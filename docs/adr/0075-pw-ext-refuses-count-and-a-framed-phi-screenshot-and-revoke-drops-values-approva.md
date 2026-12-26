@@ -31,7 +31,7 @@ Related: this record replaces consequence L11 of [ADR 0074](0074-dg-snipe-runs-a
 
 - A `dg snipe` run on a PHI site is refused at its `selection` gate, so it never needed `count` there. A recipe that polls `count` on a PHI site now gets the PHI refusal, which the driver maps to the `phi-site` outcome. On a site the person flagged in the popup, `current` now answers with the origin and the hidden title, so the run stops with `phi-site` at its first `current` reply instead of waiting for the page address to change.
 - The person who revokes a site must approve the values popup again on the next `--values` call.
-- The check and the capture are two steps. The second check makes the gap short but not zero.
+- The check and the capture are two steps. Each address that a frame loads between them is collected and checked too, and the image is dropped when one is a PHI site. A browser that cannot report frame loads gets no screenshot.
 - An older CLI or extension keeps working: the daemon adds a `phiSites` member only when a list applies.
 - A `getByText` or `getByLabel` target still answers yes or no about page text, and a refusal of the click says which. Refs come from `snapshot`, which a PHI site refuses, so an agent there acts with CSS selectors. Whether to refuse name locators on a PHI site is open. [ADR 0076](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-site-in-ext-and-local-mode.md) closes it.
 - `pick` no longer lists the options of a PHI page when none matches.

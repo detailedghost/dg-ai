@@ -4371,6 +4371,26 @@ describe("Web MCP on the person's own tabs", () => {
 		expect(h.fake.raw.tabGroups.update).not.toHaveBeenCalled();
 	}
 
+	it.each(["webmcp-tools", "webmcp-call"] as const)("%s gives nothing from a tab that is flagged as PHI while its tools are listed", async (verb) => {
+		let flagged = false;
+		const h = anyTabHarness({
+			assertCapture: async (_session, url) => {
+				if (flagged) throw new PhiCaptureRefusedError(new URL(url).origin);
+			},
+		});
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => {
+			flagged = true;
+			return script(details);
+		};
+
+		const answer = await h.mcp(verb === "webmcp-tools" ? { verb } : { verb, tool: "dg_outlook_list", args: {} });
+
+		if (verb === "webmcp-tools") expect(answer).toMatchObject({ ok: true, data: { tools: [] } });
+		else expect(answer.ok).toBe(false);
+		expect(h.ran.map(({ action }) => action.kind)).toEqual(["tools"]);
+	});
+
 	it("lists the dg tools of a normal Outlook tab with no agent group, banner or site question", async () => {
 		const h = anyTabHarness();
 		const answer = await h.mcp({ verb: "webmcp-tools" });

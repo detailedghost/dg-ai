@@ -1314,7 +1314,7 @@ export function createPwExtHandler({
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
 			shown.push(url);
 		}
-		context.acted.frames = shown;
+		context.acted.frames = [...(context.acted.frames ?? []), ...shown];
 		return undefined;
 	}
 
@@ -2085,7 +2085,7 @@ export function createPwExtHandler({
 		const readsPage = PAGE_DATA_VERBS.has(request.verb);
 		const hides = () =>
 			readsPage
-				? phiRefusal(context.sessionId, tab.url as string, context.phiSites).then((refusal) => refusal !== undefined, () => true)
+				? isPhi(tab, context)
 				: hidesPage(tab.url, context.sessionId, context.phiSites);
 		const hiddenBefore = await hides();
 		if (hiddenBefore && readsPage) throw new Refusal(PHI_FLAGGED_DURING);
@@ -2107,7 +2107,7 @@ export function createPwExtHandler({
 		}
 		if (!hiddenBefore && (await hides())) return { ok: false, error: PHI_FLAGGED_DURING };
 		for (const url of context.acted.frames ?? [])
-			if (await phiRefusal(context.sessionId, url, context.phiSites).then((refusal) => refusal !== undefined, () => true)) return { ok: false, error: PHI_FLAGGED_DURING };
+			if (await isPhi({ url }, context)) return { ok: false, error: PHI_FLAGGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2139,6 +2139,9 @@ export function createPwExtHandler({
 			return CANCELED;
 		}
 		const phi = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		const flaggedMeanwhile = async (): Promise<PwExtResult | undefined> =>
+			!phi && (await isPhi(tab, context)) ? { ok: false, error: PHI_FLAGGED_DURING } : undefined;
+		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await flaggedMeanwhile());
 		const page = () => pageLines(tab, unmasked, secrets, phi);
 		const pageError = (error: string): PwExtResult =>
 			mailbox(tab.url)
@@ -2345,7 +2348,7 @@ export function createPwExtHandler({
 				const options = { unmasked, secrets };
 				const values = request.values === true;
 				if (values) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await approveValues();
 					if (refused) return refused;
 				}
 				await beforeDeadline(syncShim(tab.id, false));
@@ -2379,7 +2382,7 @@ export function createPwExtHandler({
 				const options = { unmasked, secrets };
 				const values = request.values === true;
 				if (values) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await approveValues();
 					if (refused) return refused;
 				}
 				const area = request.area ?? "local";
@@ -2423,7 +2426,7 @@ export function createPwExtHandler({
 				if (target.origin !== new URL(tab.url as string).origin)
 					return failed(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(tab.url as string).origin}; nothing was sent.`);
 				if (values || request.auth === "page" || (method !== "GET" && method !== "HEAD")) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await approveValues();
 					if (refused) return refused;
 				}
 				await beforeDeadline(syncShim(tab.id, false));
@@ -2456,7 +2459,7 @@ export function createPwExtHandler({
 			}
 			case "credential": {
 				if (phi && (request.source === "local" || request.source === "session")) return failed(PHI_CREDENTIAL_REFUSED);
-				const refused = await allowValues(tab, context, signal);
+				const refused = await approveValues();
 				if (refused) return refused;
 				if (new URL(tab.url as string).protocol !== "https:")
 					return failed(`pw --ext credential save works only on https pages. ${NOT_SAVED}`);
@@ -2523,6 +2526,8 @@ export function createPwExtHandler({
 					return failed(`This session already holds ${MAX_FILLED_SECRETS} secret values; start a new dg session to save more. ${NOT_SAVED}`);
 				if (signal?.aborted) return CANCELED;
 				if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
+				const flagged = await flaggedMeanwhile();
+				if (flagged) return flagged;
 				let stored: string;
 				try {
 					stored = await context.storeCredential({ site, name: request.name as string, value, meta });
@@ -2876,7 +2881,7 @@ export function createPwExtHandler({
 	async function approveDgTool(
 		request: TabVerbRequest,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult | undefined> {
 		const tool = request.tool as string;
@@ -2892,6 +2897,7 @@ export function createPwExtHandler({
 			return { ok: false, error: `The tab left the agent's group; ${tool} did not run.` };
 		if (live.url !== tab.url)
 			return { ok: false, error: `The page changed while the approval was open; ${tool} did not run. Retry.` };
+		if (await isPhi(tab, context)) return { ok: false, error: PHI_FLAGGED_DURING };
 		return undefined;
 	}
 
@@ -2954,8 +2960,10 @@ export function createPwExtHandler({
 		if (request.verb === "webmcp-tools") {
 			const found = new Map<string, PwExtTool>();
 			let bytes = 0;
-			for (const tools of await Promise.all(tabs.map(toolsOf)))
-				for (const tool of tools) {
+			const listings = await Promise.all(tabs.map(toolsOf));
+			const flagged = await Promise.all(tabs.map((tab) => isPhi(tab, context)));
+			for (const [index, tools] of listings.entries())
+				for (const tool of flagged[index] ? [] : tools) {
 					if (found.has(tool.name) || found.size >= PW_EXT_MAX_TOOLS) continue;
 					const size = new TextEncoder().encode(JSON.stringify(tool)).length;
 					if (bytes + size > MAX_WEBMCP_LIST_BYTES) continue;
@@ -3025,6 +3033,11 @@ export function createPwExtHandler({
 
 	function phiRefusal(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
 		return phiDecision("read", sessionId, url, phiSites);
+	}
+
+	/** The answer of phiRefusal as a yes or no; a check that cannot be made is a yes. */
+	function isPhi({ url }: { url?: string }, { sessionId, phiSites }: PhiScoped<PwExtContext>): Promise<boolean> {
+		return phiRefusal(sessionId, url as string, phiSites).then((refusal) => refusal !== undefined, () => true);
 	}
 
 	async function assertPageDataAllowed(sessionId: string, url: string, phiSites: readonly string[]): Promise<void> {
@@ -3256,8 +3269,8 @@ export function createPwExtHandler({
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
-				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
 				if (await targetHidden(request, sessionId, phiSites, acted.tab)) return { ok: false, error: PHI_BROWSER_FAILED };
+				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
 				return {
 					ok: false,
 					error: clean(

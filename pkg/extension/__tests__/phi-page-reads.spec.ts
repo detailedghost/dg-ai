@@ -191,6 +191,18 @@ describe("screenshot with a PHI frame", () => {
 		expect(errorOf(result)).toContain("The person flagged this site as PHI while the request ran");
 	});
 
+	it("drops the image when a frame is flagged during the capture and then goes away", async () => {
+		const flagged: string[] = [];
+		const h = harness({ flagged, frames: frames(`${PHI}/chart`) });
+		await h.control.allow(SESSION, SITE);
+		h.fake.state.duringCapture = () => {
+			flagged.push(PHI);
+			h.fake.state.frames = [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }];
+		};
+
+		expect(errorOf(await h.run({ verb: "screenshot" }))).toContain("The person flagged this site as PHI while the request ran");
+	});
+
 	it("is refused when the browser cannot report frame changes", async () => {
 		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
 		await h.control.allow(SESSION, SITE);

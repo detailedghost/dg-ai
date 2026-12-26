@@ -14,7 +14,7 @@ const FLAGGED = "The person flagged this site as PHI while the request ran, so t
 
 type Call = { func: string; args: unknown[] };
 
-function harness({ flagged = [] as string[], onScript, afterCheck, frames }: { flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
+function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk }: { onAsk?: () => void; flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -38,7 +38,12 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames }: { f
 		runningThirdParty: async () => [],
 		lock,
 		control,
-		approvals: { ask: async () => ({ answer: "allow", remember: false }) },
+		approvals: {
+			ask: async () => {
+				onAsk?.();
+				return { answer: "allow", remember: false };
+			},
+		},
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
 			assertCaptureAllowed: async (_session, url) => {
@@ -47,15 +52,23 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames }: { f
 			},
 		},
 	});
+	const saved: string[] = [];
 	const run = (request: Record<string, unknown>) =>
 		handler({
 			request,
 			timeoutMs: 60_000,
 			signal: new AbortController().signal,
 			progress: () => undefined,
-			context: { sessionId: SESSION, agentIdentity: "claude" },
+			context: {
+				sessionId: SESSION,
+				agentIdentity: "claude",
+				storeCredential: async ({ name }: { name: string }) => {
+					saved.push(name);
+					return name;
+				},
+			},
 		} as never);
-	return { fake, flagged, control, run };
+	return { fake, flagged, control, run, saved };
 }
 
 const textOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? result.data.text : result.error);
@@ -231,5 +244,52 @@ describe("a PHI flag that arrives while real input is sent", () => {
 		};
 
 		expect(textOf(await h.run({ verb: "click", at: [10, 10], trusted: true }))).toBe(FLAGGED);
+	});
+});
+
+describe("a PHI flag that arrives while the values approval is open", () => {
+	const kindOf = (args: unknown[]) => (args[0] as { kind?: string } | undefined)?.kind;
+	const flaggedAt = async (moment: "ask" | "read" | "never") => {
+		const kinds: (string | undefined)[] = [];
+		const flag = () => void h.flagged.push(SITE);
+		const h: ReturnType<typeof harness> = harness({
+			onAsk: () => (moment === "ask" ? flag() : undefined),
+			onScript: ({ func, args }) => {
+				if (func !== "pwExtNetwork") return undefined;
+				kinds.push(kindOf(args));
+				if (kindOf(args) !== "storage-get") return undefined;
+				if (moment === "read") flag();
+				return { value: "patient-42-value" };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+		return { ...h, kinds };
+	};
+	const SAVE = { verb: "credential", name: "tok", source: "local", key: "auth" };
+
+	it("saves a stored value when no flag arrives", async () => {
+		const h = await flaggedAt("never");
+
+		expect((await h.run(SAVE)).ok).toBe(true);
+		expect(h.saved).toEqual(["tok"]);
+	});
+
+	it.each(["ask", "read"] as const)("saves nothing when the flag arrives at the %s", async (moment) => {
+		const h = await flaggedAt(moment);
+
+		expect((await h.run(SAVE)).ok).toBe(false);
+		expect(h.saved).toEqual([]);
+		expect(h.kinds.includes("storage-get")).toBe(moment === "read");
+	});
+
+	it.each([
+		["network", { verb: "network", values: true }, "read"],
+		["storage", { verb: "storage", values: true }, "storage"],
+		["fetch", { verb: "fetch", url: "/api/save", method: "POST" }, "fetch"],
+	])("%s does not run on the page", async (_name, request, kind) => {
+		const h = await flaggedAt("ask");
+
+		expect(textOf(await h.run(request))).toBe(FLAGGED);
+		expect(h.kinds).not.toContain(kind);
 	});
 });
