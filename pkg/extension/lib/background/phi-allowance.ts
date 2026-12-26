@@ -26,6 +26,13 @@ export function originOf(url: string | undefined, opener?: string): string | und
 
 type SessionArea = AgentTabsStorage["session"];
 
+type AccessiblePort = { session: { setAccessLevel?(options: { accessLevel: "TRUSTED_CONTEXTS" }): Promise<void> } };
+
+/** Keeps storage.session, which holds the allowances and the PHI list, out of reach of content scripts. */
+export async function pinSessionStorage(storage: AccessiblePort): Promise<void> {
+	await storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+}
+
 /** Allowances live in storage.session only: memory, not disk, cleared by a browser restart or an extension reload. */
 export function createPhiAllowances({ storage }: { storage: { session: SessionArea } }) {
 	const listeners = new Set<() => void>();
