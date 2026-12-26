@@ -39,6 +39,10 @@ uses the exit code to pick `format-fail`. `waybar` always exits 0.
 The waybar tooltip lists the jobs. In the `stuck` and `missing` states it shows
 the reason. The tooltip text is escaped for Pango markup and for JSON.
 
+In waybar the ghost icon shows the state: colored for `on`, gray for `off`, red for
+`stuck` and `missing`. `text` holds only the job count. It is one space when there
+is no job, because waybar hides a module with empty text.
+
 The polybar label holds fixed words and a number. It never holds job text, so
 a job name cannot inject a `%{...}` format tag.
 
@@ -94,7 +98,8 @@ menu, for example `click-left = DG_BAR_MENU='rofi -dmenu -i' ~/.config/polybar/s
 
 ## waybar
 
-Copy `dg-bar.sh` to `~/.config/waybar/scripts/` and make it executable. Waybar
+Copy `dg-bar.sh` to `~/.config/waybar/scripts/` and make it executable. Copy the
+folder `pkg/skills-cli/bar-icons` to `~/.config/waybar/icons`. Waybar
 has no `dmenu`. Use a Wayland menu that reads stdin, such as `fuzzel --dmenu`,
 `wofi --dmenu` or `bemenu`.
 
@@ -109,12 +114,19 @@ has no `dmenu`. Use a Wayland menu that reads stdin, such as `fuzzel --dmenu`,
 }
 ```
 
-Add `"custom/dg"` to `modules-right`. To color each state, add this to the
+Add `"custom/dg"` to `modules-right`. To show the ghost, add this to the
 waybar `style.css`:
 
 ```css
-#custom-dg.off { color: #888888; }
-#custom-dg.stuck, #custom-dg.missing { color: #e06c75; }
+#custom-dg {
+  background-image: url("icons/ghost-on.svg");
+  background-repeat: no-repeat;
+  background-position: 8px center;
+  background-size: 20px 20px;
+  padding: 0 8px 0 32px;
+}
+#custom-dg.off { background-image: url("icons/ghost-off.svg"); }
+#custom-dg.stuck, #custom-dg.missing { background-image: url("icons/ghost-error.svg"); }
 ```
 
 ## Try it

@@ -139,12 +139,12 @@ cmd_label() {
 
 cmd_waybar() {
 	collect_state
-	text="dg $state"
+	text=" "
 	{
 		printf '%s\n' "$detail"
 		if [ "$state" = on ]; then
 			collect_jobs
-			text="dg on $jobs_count"
+			[ "$jobs_count" = 0 ] || text="$jobs_count"
 			if [ -n "$jobs_error" ]; then
 				printf '%s\n' "$jobs_error"
 			else

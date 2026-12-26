@@ -268,9 +268,18 @@ posix("dg-bar.sh waybar", () => {
 		r.set("job_list.out", JOB_A + JOB_B);
 		const { out, json } = waybar(r);
 		expect(out.code).toBe(0);
-		expect(json.text).toBe("dg on 2");
+		expect(json.text).toBe("2");
 		expect(json.class).toBe("on");
 		expect(json.tooltip).toBe(`dg daemon: running\njobs (2):\n${JOB_A.trim()}\n${JOB_B.trim()}`);
+	});
+
+	test("keeps the module visible with one space when a live daemon has no jobs", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", "no jobs\n");
+		const { json } = waybar(r);
+		expect(json.text).toBe(" ");
+		expect(json.class).toBe("on");
 	});
 
 	test("escapes job text for Pango markup and JSON", () => {
@@ -287,7 +296,7 @@ posix("dg-bar.sh waybar", () => {
 		r.set("job_list.rc", "1");
 		r.set("job_list.err", "dg home: default; daemon: x\ndg daemon: <bad> & \"worse\"\n");
 		const { json } = waybar(r);
-		expect(json.text).toBe("dg on ?");
+		expect(json.text).toBe("?");
 		expect(json.tooltip).toBe('dg daemon: running\ndg daemon: &lt;bad&gt; &amp; "worse"');
 	});
 
@@ -296,7 +305,7 @@ posix("dg-bar.sh waybar", () => {
 		r.set("daemon_status.out", NO_DAEMON);
 		const { out, json } = waybar(r);
 		expect(out.code).toBe(0);
-		expect(json).toEqual({ text: "dg off", tooltip: "dg daemon: stopped", class: "off" });
+		expect(json).toEqual({ text: " ", tooltip: "dg daemon: stopped", class: "off" });
 		expect(r.calls()).toEqual(["daemon status"]);
 	});
 
@@ -306,7 +315,7 @@ posix("dg-bar.sh waybar", () => {
 		const { out, json } = waybar(r);
 		expect(out.code).toBe(0);
 		expect(json.class).toBe("stuck");
-		expect(json.text).toBe("dg stuck");
+		expect(json.text).toBe(" ");
 		expect(json.tooltip).toBe(HUNG.trim());
 		expect(r.calls()).toEqual(["daemon status"]);
 	});
@@ -325,7 +334,7 @@ posix("dg-bar.sh waybar", () => {
 		const { out, json } = waybar(r);
 		expect(out.code).toBe(0);
 		expect(json.class).toBe("missing");
-		expect(json.text).toBe("dg missing");
+		expect(json.text).toBe(" ");
 	});
 });
 
