@@ -38,6 +38,41 @@ describe("pw --ext revoked sessions", () => {
 	});
 });
 
+describe("pw --ext dg-site", () => {
+	const alive = { verb: "dg-site", mode: "alive", session: "default" };
+	const ask = { verb: "dg-site", mode: "ask", session: "default", url: "https://ehr.example.org", id: "0123456789abcdef", instance: 1 };
+
+	it("answers a revoked session in alive with the Stop text and relays nothing", () => {
+		const { deps, prepare } = rig(["s1"]);
+		revokePwExt(deps, "s1");
+		expect(prepare("s1", alive)).toEqual({ error: PW_EXT_STOPPED });
+	});
+
+	it("answers a revoked session in ask with the Stop text and relays nothing", () => {
+		const { deps, prepare } = rig(["s1"]);
+		revokePwExt(deps, "s1");
+		expect(prepare("s1", ask)).toEqual({ error: PW_EXT_STOPPED });
+	});
+
+	it("relays alive for a live session and does not touch the revoke list", () => {
+		const { prepare } = rig(["s1", "s2"]);
+		expect(prepare("s1", alive)).toMatchObject({ request: { verb: "dg-site", mode: "alive", session: "default" } });
+	});
+
+	it("keeps a second session live when the first is revoked", () => {
+		const { deps, prepare } = rig(["s1", "s2"]);
+		revokePwExt(deps, "s1");
+		expect(prepare("s2", alive)).toMatchObject({ request: { verb: "dg-site", mode: "alive" } });
+		expect(prepare("s1", alive)).toEqual({ error: PW_EXT_STOPPED });
+	});
+
+	it("lets the question carry no answer: the relayed request has only the members of the verb and the list", () => {
+		const { prepare } = rig(["s1"]);
+		const prepared = prepare("s1", ask) as { request: Record<string, unknown> };
+		expect(Object.keys(prepared.request).sort()).toEqual(["id", "instance", "mode", "session", "step", "url", "verb"]);
+	});
+});
+
 describe("pw --ext step", () => {
 	it("adds a plain-English step to a request that has none", () => {
 		const { prepare } = rig(["s1"]);

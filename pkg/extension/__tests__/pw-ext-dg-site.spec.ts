@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { PwExtRequest } from "@dg/common";
+import { DG_SITE_BUSY, dgSiteAnswer, type PwExtRequest } from "@dg/common";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import type { DgSiteOutcome, DgSiteRequest } from "@/lib/background/site-allow-prompt";
@@ -46,14 +46,15 @@ const ask: PwExtRequest = { verb: "dg-site", url: ENTRY, session: "default", id:
 describe("pw --ext dg-site", () => {
 	it("asks for the entry and answers allow", async () => {
 		const h = harness();
-		expect(await h.run(ask)).toEqual({ ok: true, data: { text: "allow" } });
-		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, siteKey: ENTRY, browserSession: "default" }]);
+		expect(await h.run(ask)).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "ask", id: ask.id, url: ENTRY, session: "default" }) } });
+		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, agent: "claude (session-)", siteKey: ENTRY, browserSession: "default" }]);
 		expect(h.realAsks()).toBe(0);
 	});
 
 	it("asks the shared login question with the site that the login would reach", async () => {
 		const h = harness();
-		expect(await h.run({ ...ask, mode: "login", site: "https://portal.example.org" })).toEqual({ ok: true, data: { text: "yes" } });
+		const site = "https://portal.example.org";
+		expect(await h.run({ ...ask, mode: "login", site })).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "login", id: ask.id, url: ENTRY, session: "default", site }) } });
 		expect(h.asked[0]).toMatchObject({ kind: "login", site: "https://portal.example.org" });
 	});
 
@@ -61,6 +62,7 @@ describe("pw --ext dg-site", () => {
 		["deny", "did not allow this site"],
 		["held", "10 minutes"],
 		["unopened", "could not open"],
+		["busy", DG_SITE_BUSY],
 	] as const)("answers a refusal for %s and never says to change the list", async (outcome, text) => {
 		const answer = await harness(outcome).run(ask);
 		expect(answer.ok).toBe(false);

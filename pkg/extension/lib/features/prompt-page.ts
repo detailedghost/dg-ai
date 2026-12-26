@@ -61,6 +61,8 @@ export function siteAllowView(request: SiteAllowRequest): PromptView {
 	};
 }
 
+const agentLine = (request: DgSiteRequest): string => `Asked by "${request.agent}".`;
+
 const DG_BROWSER_LINE = "This is for the browser that dg opens.";
 
 export function dgSiteView(request: DgSiteRequest): PromptView {
@@ -70,7 +72,7 @@ export function dgSiteView(request: DgSiteRequest): PromptView {
 		return {
 			title: "Use a shared login in the browser that dg opens?",
 			subject: site,
-			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site}. Agents cannot read its value. Default: No.`,
+			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? ${agentLine(request)} The browser ("${request.browserSession}") can send that login to ${site}. Agents cannot read its value. Default: No.`,
 			lines: [],
 			cards: [deny, { choice: "allow", title: "Yes, use the login", hint: "It stays in this browser until the browser closes or you click Stop." }],
 			durations: false,
@@ -84,7 +86,7 @@ export function dgSiteView(request: DgSiteRequest): PromptView {
 	return {
 		title: "Allow this site in the browser that dg opens?",
 		subject: `${request.siteKey} and all its subdomains and ports`,
-		intro: `${DG_BROWSER_LINE} The site is on your PHI list. Every agent that uses this browser ("${request.browserSession}") can read the pages of this site, and a sign-in stays in the browser profile. Allowing opens the browser again, and that closes the tabs of every agent that uses it.`,
+		intro: `${DG_BROWSER_LINE} ${agentLine(request)} The site is on your PHI list. Every agent that uses this browser ("${request.browserSession}") can read the pages of this site, and a sign-in stays in the browser profile. Allowing opens the browser again, and that closes the tabs of every agent that uses it.`,
 		lines: [],
 		cards: [deny, { choice: "allow", title: "Allow", hint: "Agents can open and read this site in this browser until it closes or you click Stop." }],
 		durations: false,

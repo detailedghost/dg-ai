@@ -93,6 +93,15 @@ export type PwExtVerb =
 
 export const PW_EXT_DG_SITE_MODES = ["ask", "login", "alive"] as const;
 export type PwExtDgSiteMode = (typeof PW_EXT_DG_SITE_MODES)[number];
+/** The refusal for a question that joined the open question of another dg browser. */
+export const DG_SITE_BUSY = "The person was asked for another dg browser at the same time. Next: run the command again.";
+const DG_SITE_YES: Record<PwExtDgSiteMode, string> = { ask: "allow", login: "yes", alive: "alive" };
+
+/** The text of a positive answer; ask and login repeat the id, entry, session and site of the question. */
+export function dgSiteAnswer(answer: { mode: PwExtDgSiteMode; id?: string; url?: string; session?: string; site?: string }): string {
+	if (answer.mode === "alive") return DG_SITE_YES.alive;
+	return [DG_SITE_YES[answer.mode], answer.id, answer.url, answer.session, answer.site].filter((part) => part !== undefined).join("\n");
+}
 const DG_SITE_SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
 const DG_SITE_ID = /^[0-9a-f]{8,64}$/;
 

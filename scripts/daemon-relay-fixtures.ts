@@ -17,6 +17,7 @@ const PW_EXT_VERSION = "9.12.0";
 const OLD_VERSION = "7.99.0";
 const SLUG = "account-summary-1a2b3c4d";
 const MARKED_URL = "https://example.test/account#_proto=fixture";
+const DG_SITE_ALIVE = { verb: "dg-site", mode: "alive", session: "default" };
 const CORE_VERBS = ["current", "tabs", "new", "select", "close", "snapshot", "click", "fill", "type", "upload"];
 
 const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
@@ -154,6 +155,22 @@ const DEFS: Record<RelayFile, Scenario[]> = {
 			expectFrame("E"),
 			none("C"),
 		]),
+		scenario("relay-dg-site-listed", [
+			cli("C"),
+			...extension("E", PW_EXT_VERSION, "A", { pwExtVerbs: [...CORE_VERBS, "dg-site"] }),
+			send("C", pw("p-1", DG_SITE_ALIVE)),
+			expectFrame("E"),
+			send("E", pwResult("p-1")),
+			expectFrame("C"),
+		]),
+		scenario("relay-dg-site-peer-without-the-verb", [
+			cli("C"),
+			...extension("E", PW_EXT_VERSION, "A", { pwExtVerbs: CORE_VERBS }),
+			send("C", pw("p-1", DG_SITE_ALIVE)),
+			expectFrame("C"),
+			none("E"),
+		]),
+		scenario("relay-dg-site-peer-with-no-verb-list", [cli("C"), ...extension("E"), send("C", pw("p-1", DG_SITE_ALIVE)), expectFrame("C"), none("E")]),
 		scenario("relay-proto-duplicate-same-requester", [
 			cli("C"),
 			...extension("E"),

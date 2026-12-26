@@ -26,6 +26,8 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 			: [];
 	const listedHits = () => hits.filter((hit) => hit.host.endsWith("ehr.clinic.localhost"));
 
+	const childEnv = () => ({ ...process.env, HOME: path.join(root, "home"), XDG_CONFIG_HOME: path.join(root, "home", ".config"), DG_HOME: path.join(root, "dg") }) as Record<string, string>;
+
 	beforeAll(async () => {
 		root = mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "phi-allow-"));
 		server = Bun.serve({
@@ -35,6 +37,9 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 				const url = new URL(request.url);
 				hits.push({ host: url.hostname, path: url.pathname, cookie: request.headers.get("cookie") ?? "" });
 				const page = (body: string, headers: Record<string, string> = {}) => new Response(`<!doctype html><title>t</title>${body}`, { headers: { "content-type": "text/html", ...headers } });
+				if (url.pathname === "/redir") return new Response(null, { status: 302, headers: { location: `${listed()}/redirected` } });
+				if (url.pathname === "/frame") return page(`<iframe src="${listed()}/framed"></iframe>`);
+				if (url.pathname === "/script") return page(`<script>fetch("${listed()}/fetched",{mode:"no-cors"}).catch(()=>{});window.open("${listed()}/opened");setTimeout(()=>{location.href="${listed()}/navigated"},300)</script>`);
 				if (url.pathname === "/sso") return page("signed in", { "set-cookie": "sso=SHARED-TOKEN; Domain=.clinic.localhost; Path=/; HttpOnly" });
 				if (url.hostname === "ehr.clinic.localhost") return page(`<p>${SECRET}</p>`);
 				return page(`<p id="c">cookie:${request.headers.get("cookie") ?? ""}</p>`);
@@ -43,7 +48,7 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 		port = server.port as number;
 		mkdirSync(path.join(root, "home"), { recursive: true });
 		writeFileSync(files().answers, "{}");
-		const env = { ...process.env, HOME: path.join(root, "home"), XDG_CONFIG_HOME: path.join(root, "home", ".config"), DG_HOME: path.join(root, "dg") } as Record<string, string>;
+		const env = childEnv();
 		const configToml = resolveDgPaths({ env }).configTomlPath;
 		mkdirSync(path.dirname(configToml), { recursive: true });
 		writeFileSync(configToml, `[pw]\nphi_sites = ["${listed()}"]\n`);
@@ -109,6 +114,13 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 		await pw("goto", `${listed()}/again`);
 		expect(calls().filter((c) => c.mode === "ask").length).toBe(asksAfterAllow);
 
+		const record = JSON.parse(
+			Bun.spawnSync(["bun", "-e", `import { read } from ${JSON.stringify(path.join(import.meta.dir, "../../../src/pw/core/registry.ts"))}; console.log(JSON.stringify(read("allow-e2e")))`], { env: childEnv() }).stdout.toString(),
+		) as Record<string, unknown>;
+		expect(record["name"]).toBe("allow-e2e");
+		expect(JSON.stringify(record)).not.toMatch(/allowed|allowance|ehr\.clinic/i);
+		expect(Object.keys(record).sort()).toEqual(["browser", "codegen", "cwd", "executablePath", "guard", "headless", "key", "mode", "name", "outputDir", "pid", "profileDir", "scratch", "socketPath", "startedAt"]);
+
 		answer({ ask: "yes", alive: "stopped" });
 		await new Promise((resolve) => setTimeout(resolve, 5_500));
 		const after = await pw("snapshot");
@@ -144,5 +156,17 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 		expect(await pw("network", "--request-headers")).not.toContain("SHARED-TOKEN");
 		expect(await pw("eval", "() => document.cookie")).not.toContain("SHARED-TOKEN");
 		expect(yes).toBeDefined();
+	}, 120_000);
+
+	test("a redirect, a frame and a script never ask the person", async () => {
+		const asksBefore = calls().length;
+		const hitsBefore = listedHits().length;
+		for (const route of ["redir", "frame", "script"]) {
+			await pw("goto", `${sibling()}/${route}`);
+			await new Promise((resolve) => setTimeout(resolve, 1_200));
+		}
+		await pw("snapshot");
+		expect(calls().slice(asksBefore).filter((c) => c.mode !== "alive")).toEqual([]);
+		expect(listedHits().length).toBe(hitsBefore);
 	}, 120_000);
 });

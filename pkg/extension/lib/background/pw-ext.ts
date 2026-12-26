@@ -7,6 +7,8 @@ import {
 	isDgToolName,
 	PW_EXT_CREDENTIAL_SITE,
 	parsePwExtCredentialRef,
+	DG_SITE_BUSY,
+	dgSiteAnswer,
 	isPhiSite,
 	phiPageAddress,
 	withoutTextDirective,
@@ -3203,7 +3205,7 @@ export function createPwExtHandler({
 	}
 
 	/** Answers the pw daemon of a dg browser. It touches no grant, allowed site, PHI mark or tab of the real browser, and it starts no step. */
-	async function dgSite(request: PwExtRequest, sessionId: string, phiSites: readonly string[], signal: AbortSignal | undefined): Promise<PwExtResult> {
+	async function dgSite(request: PwExtRequest, sessionId: string, agentIdentity: string, phiSites: readonly string[], signal: AbortSignal | undefined): Promise<PwExtResult> {
 		if (await isStopped(sessionId)) return endedResult(sessionId);
 		if (request.mode === "alive") return { ok: true, data: { text: "alive" } };
 		const ask = siteAllow?.requestDgBrowser;
@@ -3224,12 +3226,12 @@ export function createPwExtHandler({
 		const login = request.mode === "login";
 		try {
 			const outcome = await Promise.race([
-				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
+				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, agent: `${agentIdentity.slice(0, 40)} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
 				stopped,
 			]);
 			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
-			if (outcome === "allow") return { ok: true, data: { text: login ? "yes" : "allow" } };
-			return { ok: false, error: outcome === "held" ? DG_SITE_HELD : outcome === "unopened" ? DG_SITE_UNOPENED : login ? DG_LOGIN_DENIED : DG_SITE_DENIED };
+			if (outcome === "allow") return { ok: true, data: { text: dgSiteAnswer({ mode: login ? "login" : "ask", id: request.id, url: entry, session: request.session, site: request.site }) } };
+			return { ok: false, error: outcome === "busy" ? DG_SITE_BUSY : outcome === "held" ? DG_SITE_HELD : outcome === "unopened" ? DG_SITE_UNOPENED : login ? DG_LOGIN_DENIED : DG_SITE_DENIED };
 		} finally {
 			signal?.removeEventListener("abort", relay);
 			running.delete(run);
@@ -3259,7 +3261,7 @@ export function createPwExtHandler({
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;
-		if (request.verb === "dg-site") return dgSite(request, sessionId, phiSites, signal);
+		if (request.verb === "dg-site") return dgSite(request, sessionId, context.agentIdentity, phiSites, signal);
 		if (isHalted(sessionId)) return await endedResult(sessionId);
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];

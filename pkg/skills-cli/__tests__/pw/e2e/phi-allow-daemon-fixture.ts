@@ -1,12 +1,10 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import type { PwExtCliRequest } from "@dg/common";
+import { dgSiteAnswer, type PwExtCliRequest } from "@dg/common";
 import { serveSession } from "../../../src/pw/daemon";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 
 const [specFile, answersFile, callsFile] = process.argv.slice(2) as [string, string, string];
 const spec = JSON.parse(readFileSync(specFile, "utf8")) as LaunchSpec;
-
-const POSITIVE = { ask: "allow", login: "yes", alive: "alive" } as const;
 
 await serveSession(spec, {
 	ask: {
@@ -15,10 +13,10 @@ await serveSession(spec, {
 				async request(frame: PwExtCliRequest) {
 					const { request } = frame;
 					const answers = JSON.parse(readFileSync(answersFile, "utf8")) as Record<string, string>;
-					const mode = request.mode as keyof typeof POSITIVE;
+					const mode = request.mode as "ask" | "login" | "alive";
 					appendFileSync(callsFile, `${JSON.stringify({ agentSession, verb: request.verb, mode, url: request.url, site: request.site, session: request.session, instance: request.instance, id: request.id })}\n`);
 					const answer = answers[mode] ?? "deny";
-					return answer === "yes" ? { ok: true, data: { text: POSITIVE[mode] } } : { ok: false, error: `The person said ${answer}.` };
+					return answer === "yes" ? { ok: true, data: { text: dgSiteAnswer({ mode, id: request.id, url: request.url, session: request.session, site: request.site }) } } : { ok: false, error: `The person said ${answer}.` };
 				},
 				close() {},
 			};

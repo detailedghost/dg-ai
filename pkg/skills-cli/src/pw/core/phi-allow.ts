@@ -20,9 +20,16 @@ export const NO_ASK_ERROR = (site: string): string =>
 export const coveringEntries = (address: string, entries: readonly string[]): string[] =>
 	entries.filter((entry) => phiOrigin(address, [entry]) !== undefined);
 
-/** The list as the browser sees it: the configured list without the entries that the person allowed here. `all` stays the whole list. */
-export function withAllowances(list: PhiList, allowed: ReadonlySet<string>): PhiList {
-	const minus = (sites: readonly string[]): readonly string[] => sites.filter((site) => !allowed.has(site));
+const endLeft = (allowed: Set<string>, whole: readonly string[]): void => {
+	for (const entry of allowed) if (!whole.includes(entry)) allowed.delete(entry);
+};
+
+/** The list as the browser sees it: the configured list without the entries that the person allowed here. `all` stays the whole list. An allowed entry that the list no longer holds loses its allowance, so it is blocked if it comes back. */
+export function withAllowances(list: PhiList, allowed: Set<string>): PhiList {
+	const minus = (sites: readonly string[]): readonly string[] => {
+		endLeft(allowed, list.all?.() ?? sites);
+		return sites.filter((site) => !allowed.has(site));
+	};
 	return {
 		get: () => minus(list.get()),
 		refresh: () => minus(list.refresh()),
@@ -64,7 +71,18 @@ export function createAllowFlow(deps: FlowDeps) {
 	const allowed = new Set<string>();
 	const owners = new Map<string, string>();
 	const joined = new Map<string, Promise<Asked>>();
-	const everything = (): readonly string[] => list.all?.() ?? list.get();
+	const everything = (): readonly string[] => {
+		const whole = list.all?.() ?? list.get();
+		endLeft(allowed, whole);
+		settle();
+		return whole;
+	};
+	const settle = (): void => {
+		for (const key of [...owners.keys()]) {
+			const [kind, entry] = key.split("\n") as [string, string];
+			if (kind === "allow" && !allowed.has(entry)) owners.delete(key);
+		}
+	};
 
 	const ask = (input: AskInput): Promise<Asked> => {
 		const key = `${input.mode}\n${input.entry}\n${input.site ?? ""}`;
@@ -78,7 +96,7 @@ export function createAllowFlow(deps: FlowDeps) {
 
 	return {
 		allowed,
-		active: (): boolean => owners.size > 0,
+		active: (): boolean => (everything(), owners.size > 0),
 
 		/** Asks the person about each listed entry that covers the address, then about each shared login that the address would reach. It runs outside the verb queue. */
 		async plan(typed: string, agentSession: string | undefined, askable: boolean): Promise<Plan> {
@@ -135,6 +153,7 @@ export function createAllowFlow(deps: FlowDeps) {
 		/** Asks the dg daemon whether each asking session still runs. It returns true when an allowance ended and the browser needs a relaunch with the full block. */
 		async sweep(): Promise<boolean> {
 			let relaunch = false;
+			everything();
 			for (const session of new Set(owners.values())) {
 				if ((await deps.ask({ mode: "alive", agentSession: session, browserSession })).yes) continue;
 				for (const [key, owner] of [...owners]) {

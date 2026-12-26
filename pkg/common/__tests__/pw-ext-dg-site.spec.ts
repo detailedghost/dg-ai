@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { validatePwExtRequest } from "../src/pw-ext-format";
+import { dgSiteAnswer, validatePwExtRequest } from "../src/pw-ext-format";
 
 const ask = { verb: "dg-site", url: "https://ehr.example.org", session: "default", id: "0123456789abcdef", instance: 1, mode: "ask" };
 
@@ -24,5 +24,26 @@ describe("the dg-site verb", () => {
 		["a member that carries a scope", { ...ask, scope: "all" }],
 	])("rejects %s", (_name, request) => {
 		expect(() => validatePwExtRequest(request)).toThrow();
+	});
+});
+
+describe("the text of a positive answer", () => {
+	test("an ask answer repeats the id, the entry and the browser session", () => {
+		expect(dgSiteAnswer({ mode: "ask", id: ask.id, url: ask.url, session: ask.session })).toBe(`allow\n${ask.id}\n${ask.url}\ndefault`);
+	});
+
+	test("a login answer also repeats the site", () => {
+		expect(dgSiteAnswer({ mode: "login", id: ask.id, url: ask.url, session: ask.session, site: "https://portal.example.org" })).toBe(`yes\n${ask.id}\n${ask.url}\ndefault\nhttps://portal.example.org`);
+	});
+
+	test("an alive answer carries nothing else", () => {
+		expect(dgSiteAnswer({ mode: "alive" })).toBe("alive");
+	});
+
+	test("a different id, entry or session gives a different text", () => {
+		const base = dgSiteAnswer({ mode: "ask", id: ask.id, url: ask.url, session: "default" });
+		expect(dgSiteAnswer({ mode: "ask", id: "ffffffffffffffff", url: ask.url, session: "default" })).not.toBe(base);
+		expect(dgSiteAnswer({ mode: "ask", id: ask.id, url: "https://lab.example.org", session: "default" })).not.toBe(base);
+		expect(dgSiteAnswer({ mode: "ask", id: ask.id, url: ask.url, session: "other" })).not.toBe(base);
 	});
 });

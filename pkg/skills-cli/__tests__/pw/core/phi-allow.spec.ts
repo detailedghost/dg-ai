@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
 import { CHANGED_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
@@ -163,6 +164,55 @@ describe("Stop ends an allowance", () => {
 	});
 });
 
+describe("an allowance ends when its entry leaves the list", () => {
+	const allowedRig = async () => {
+		const r = rig({ entries: [EHR, LAB] });
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, r.launch);
+		return r;
+	};
+
+	test("the entry is blocked again when it comes back", async () => {
+		const r = await allowedRig();
+		expect(r.view.get()).toEqual([LAB]);
+		r.list.set([LAB]);
+		expect(r.view.refresh()).toEqual([LAB]);
+		r.list.set([EHR, LAB]);
+		expect(r.view.get()).toEqual([EHR, LAB]);
+		expect(r.view.refresh()).toEqual([EHR, LAB]);
+		expect(r.flow.allowed.size).toBe(0);
+		expect(r.flow.active()).toBe(false);
+	});
+
+	test("the next listed address asks the person again", async () => {
+		const r = await allowedRig();
+		r.list.set([LAB]);
+		r.view.refresh();
+		r.list.set([EHR, LAB]);
+		const before = r.asked.length;
+		expect(await r.flow.plan("https://ehr.clinic.example/", "agent-1", true)).toMatchObject({ kind: "go", allow: [EHR] });
+		expect(r.asked.length).toBe(before + 1);
+	});
+
+	test("an entry that stays on the list stays allowed when another entry changes", async () => {
+		const r = await allowedRig();
+		r.list.set([EHR]);
+		expect(r.view.refresh()).toEqual([]);
+		expect(r.flow.allowed.has(EHR)).toBe(true);
+	});
+
+	test("a later sweep does not ask for or relaunch an allowance that already ended", async () => {
+		const r = await allowedRig();
+		r.list.set([LAB]);
+		r.view.refresh();
+		r.list.set([EHR, LAB]);
+		const before = r.asked.length;
+		expect(await r.flow.sweep()).toBe(false);
+		expect(r.asked.length).toBe(before);
+	});
+});
+
 describe("no extension, no answer", () => {
 	const link = (reply: () => Promise<{ ok: boolean; data?: { text?: string }; error?: string }>): { connect(): Promise<AskLink> } => ({ connect: async () => ({ request: reply, close: () => undefined }) });
 
@@ -172,17 +222,49 @@ describe("no extension, no answer", () => {
 		expect((answer as { reason: string }).reason).toContain("connect the extension");
 	});
 
+	const ASK = { mode: "ask", agentSession: "a", browserSession: "default", entry: EHR, id: "00000000aaaaaaaa", instance: 1 } as const;
+	const LOGIN = { mode: "login", agentSession: "a", browserSession: "default", entry: EHR, site: PORTAL, id: "00000000aaaaaaaa", instance: 1 } as const;
+	const reply = (text: string) => link(async () => ({ ok: true, data: { text } }));
+
 	test("an error reply and any other text are a no", async () => {
-		const base = { mode: "ask", agentSession: "a", browserSession: "default", entry: EHR, id: "00000000aaaaaaaa", instance: 1 } as const;
-		expect((await askExtension(link(async () => ({ ok: false, error: "unsupported" })), base)).yes).toBe(false);
-		expect((await askExtension(link(async () => ({ ok: true, data: { text: "yes" } })), base)).yes).toBe(false);
-		expect((await askExtension(link(async () => ({ ok: true, data: { text: "allow" } })), base)).yes).toBe(true);
+		expect((await askExtension(link(async () => ({ ok: false, error: "unsupported" })), ASK)).yes).toBe(false);
+		expect((await askExtension(reply("yes"), ASK)).yes).toBe(false);
+		expect((await askExtension(reply("allow"), ASK)).yes).toBe(false);
 	});
 
-	test("a login question needs the text yes, not allow", async () => {
-		const base = { mode: "login", agentSession: "a", browserSession: "default", entry: EHR, site: PORTAL, id: "00000000aaaaaaaa", instance: 1 } as const;
-		expect((await askExtension(link(async () => ({ ok: true, data: { text: "allow" } })), base)).yes).toBe(false);
-		expect((await askExtension(link(async () => ({ ok: true, data: { text: "yes" } })), base)).yes).toBe(true);
+	test("an answer that repeats the id, the entry and the browser session is a yes", async () => {
+		expect((await askExtension(reply(dgSiteAnswer({ mode: "ask", id: ASK.id, url: EHR, session: "default" })), ASK)).yes).toBe(true);
+	});
+
+	test.each([
+		["another id", { id: "00000000bbbbbbbb" }],
+		["another entry", { url: LAB }],
+		["another browser session", { session: "other" }],
+	])("an answer with %s is dropped", async (_name, change) => {
+		const echoed = { mode: "ask" as const, id: ASK.id, url: EHR, session: "default", ...change };
+		const answer = await askExtension(reply(dgSiteAnswer(echoed)), ASK);
+		expect(answer.yes).toBe(false);
+	});
+
+	test("a login answer needs the id, the entry, the browser session and the site", async () => {
+		const full = { mode: "login" as const, id: LOGIN.id, url: EHR, session: "default", site: PORTAL };
+		expect((await askExtension(reply(dgSiteAnswer(full)), LOGIN)).yes).toBe(true);
+		expect((await askExtension(reply(dgSiteAnswer({ ...full, site: "https://other.clinic.example" })), LOGIN)).yes).toBe(false);
+		expect((await askExtension(reply(dgSiteAnswer({ ...full, site: undefined })), LOGIN)).yes).toBe(false);
+		expect((await askExtension(reply("allow"), LOGIN)).yes).toBe(false);
+	});
+
+	test("an ask answer is not a login answer", async () => {
+		expect((await askExtension(reply(dgSiteAnswer({ mode: "ask", id: LOGIN.id, url: EHR, session: "default" })), LOGIN)).yes).toBe(false);
+	});
+
+	test("the alive answer is the one word", async () => {
+		expect((await askExtension(reply("alive"), { mode: "alive", agentSession: "a", browserSession: "default" })).yes).toBe(true);
+	});
+
+	test("the busy refusal reaches the reason text", async () => {
+		const answer = await askExtension(link(async () => ({ ok: false, error: DG_SITE_BUSY })), ASK);
+		expect(answer).toEqual({ yes: false, reason: DG_SITE_BUSY });
 	});
 });
 

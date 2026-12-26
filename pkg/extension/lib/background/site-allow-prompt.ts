@@ -24,13 +24,14 @@ export type DgSiteRequest = {
 	browser: "dg";
 	kind: "allow" | "login";
 	sessionId: string;
+	agent: string;
 	siteKey: string;
 	browserSession: string;
 	site?: string;
 };
 export type PromptRequest = SiteAllowRequest | DgSiteRequest;
-/** held means the person decided no a short time ago and nothing was shown. */
-export type DgSiteOutcome = SiteAllowOutcome | "held";
+/** held means the person decided no a short time ago and nothing was shown; busy means the question joined the open question of another dg browser, whose Allow does not count here. */
+export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy";
 
 export const DG_HOLD_MS = 10 * 60_000;
 export const DG_ALWAYS_KEY = "dgSharedLoginsAlways";
@@ -291,7 +292,7 @@ export function createSiteAllow({
 	}
 
 	const holds = new Map<string, number>();
-	const dgAsking = new Map<string, Promise<DgSiteOutcome>>();
+	const dgAsking = new Map<string, { browserSession: string; outcome: Promise<DgSiteOutcome> }>();
 	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
 
 	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
@@ -325,17 +326,17 @@ export function createSiteAllow({
 	async function requestDgBrowser(request: DgSiteRequest): Promise<DgSiteOutcome> {
 		if (request.kind === "login" && (await alwaysOn())) return "allow";
 		if (await dgHeld(request.kind, request.siteKey)) return "held";
-		const key = `${request.kind}\n${request.browserSession}\n${request.siteKey}\n${request.site ?? ""}`;
+		const key = `${request.kind}\n${request.siteKey}\n${request.site ?? ""}`;
 		let held = dgAsking.get(key);
 		if (!held) {
-			held = askDg(request);
-			dgAsking.set(key, held);
-			void held.then(
-				() => dgAsking.delete(key),
-				() => dgAsking.delete(key),
-			);
+			const created = { browserSession: request.browserSession, outcome: askDg(request) };
+			held = created;
+			dgAsking.set(key, created);
+			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
+			void created.outcome.then(done, done);
 		}
-		return held;
+		const outcome = await held.outcome;
+		return outcome === "allow" && held.browserSession !== request.browserSession ? "busy" : outcome;
 	}
 
 	return {

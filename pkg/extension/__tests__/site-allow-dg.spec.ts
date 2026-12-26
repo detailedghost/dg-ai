@@ -43,7 +43,7 @@ function setup({ timeoutMs = 60_000 }: { timeoutMs?: number } = {}) {
 	return { allow, storage, touched, opened, closed, removed, advance: (ms: number) => void (clock += ms) };
 }
 
-const ask = (over: Partial<DgSiteRequest> = {}): DgSiteRequest => ({ browser: "dg", kind: "allow", sessionId: "agent-1", siteKey: ENTRY, browserSession: "default", ...over });
+const ask = (over: Partial<DgSiteRequest> = {}): DgSiteRequest => ({ browser: "dg", kind: "allow", sessionId: "agent-1", agent: "claude (agent-1)", siteKey: ENTRY, browserSession: "default", ...over });
 
 describe("a question for dg's own browser", () => {
 	it("opens the popup and resolves allow after the person's click", async () => {
@@ -142,10 +142,47 @@ describe("a question for dg's own browser", () => {
 		expect(await Promise.all([first, second])).toEqual(["allow", "allow"]);
 	});
 
-	it("does not join a second dg browser to the question of the first", async () => {
+	it("joins a second dg browser to the open question for the entry: one popup, and the Allow counts only for the browser that the popup names", async () => {
+		const { allow, opened } = setup();
+		const first = allow.requestDgBrowser(ask());
+		const second = allow.requestDgBrowser(ask({ browserSession: "other", agent: "codex (agent-2)" }));
+		await tick();
+		expect(opened).toHaveLength(1);
+		expect(allow.show("id1")).toMatchObject({ browserSession: "default", agent: "claude (agent-1)" });
+		allow.answer("id1", ALLOW);
+		expect(await Promise.all([first, second])).toEqual(["allow", "busy"]);
+	});
+
+	it("lets the joined browser ask again at once after an Allow, with no hold", async () => {
+		const { allow, opened } = setup();
+		const first = allow.requestDgBrowser(ask());
+		const second = allow.requestDgBrowser(ask({ browserSession: "other" }));
+		await tick();
+		allow.answer("id1", ALLOW);
+		await Promise.all([first, second]);
+		const later = allow.requestDgBrowser(ask({ browserSession: "other" }));
+		await tick();
+		expect(opened).toHaveLength(2);
+		expect(allow.show("id2")).toMatchObject({ browserSession: "other" });
+		allow.answer("id2", ALLOW);
+		expect(await later).toBe("allow");
+	});
+
+	it("gives a joined browser the same refusal and one shared hold after a No", async () => {
+		const { allow, opened } = setup();
+		const first = allow.requestDgBrowser(ask());
+		const second = allow.requestDgBrowser(ask({ browserSession: "other" }));
+		await tick();
+		allow.answer("id1", DENY);
+		expect(await Promise.all([first, second])).toEqual(["deny", "deny"]);
+		expect(await allow.requestDgBrowser(ask({ browserSession: "third" }))).toBe("held");
+		expect(opened).toHaveLength(1);
+	});
+
+	it("keeps a login question and an entry question for the same entry apart", async () => {
 		const { allow, opened } = setup();
 		void allow.requestDgBrowser(ask());
-		void allow.requestDgBrowser(ask({ browserSession: "other" }));
+		void allow.requestDgBrowser(ask({ kind: "login", site: "https://portal.example.org", browserSession: "other" }));
 		await tick();
 		expect(opened).toHaveLength(2);
 	});
@@ -226,6 +263,12 @@ describe("the popup for dg's own browser", () => {
 		expect(view.intro).toContain("Every agent that uses this browser");
 		expect(view.intro).toContain("closes the tabs of every agent");
 		expect(view.subject).toContain("all its subdomains and ports");
+	});
+
+	it("names the asking agent and the browser session, for both kinds of question", () => {
+		expect(dgSiteView(ask()).intro).toContain('"claude (agent-1)"');
+		expect(dgSiteView(ask()).intro).toContain('"default"');
+		expect(dgSiteView(ask({ kind: "login", site: "https://portal.example.org" })).intro).toContain('"claude (agent-1)"');
 	});
 
 	it("names both sites in the login question and defaults to No", () => {
