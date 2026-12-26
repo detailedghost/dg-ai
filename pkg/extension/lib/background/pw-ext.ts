@@ -86,6 +86,7 @@ import {
 	bindFrame,
 	createFrameRegistry,
 	effectiveFrameUrl,
+	frameAddressUnknown,
 	FRAME_REF,
 	type FrameBinding,
 	type FrameGate,
@@ -446,7 +447,7 @@ function jwtExpiry(value: string): string | undefined {
 const DIALOG_ANSWERS = ["accept", "dismiss"];
 
 type PhiQuestion = "read" | "record" | "lookup" | "hide";
-type PhiScoped<T> = T & { phiSites: readonly string[] };
+type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab } };
 
 /** Per-request seams that need the session capability. */
 export type PwExtContext = {
@@ -1285,6 +1286,7 @@ export function createPwExtHandler({
 		byId: ReadonlyMap<number, FrameInfo>,
 		phiSites?: readonly string[],
 	): Promise<string | undefined> {
+		if (frameAddressUnknown(frame, byId)) return "frame address unknown";
 		const url = effectiveFrameUrl(frame, byId, tab.url);
 		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
 		if (phiSites && (await phiDecision("read", sessionId, url, phiSites))) return "protected site";
@@ -1298,6 +1300,7 @@ export function createPwExtHandler({
 		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 		for (const frame of listed) {
+			if (frameAddressUnknown(frame, byId)) return FRAMES_UNKNOWN;
 			const url = effectiveFrameUrl(frame, byId, tab.url);
 			let site: string;
 			try {
@@ -2960,6 +2963,7 @@ export function createPwExtHandler({
 			const offered = refusedListings.some((tools) => tools.some((entry) => entry.name === tool));
 			return { ok: false, error: offered ? phiToolRefusal(tool) : noWebMcpTab(tool) };
 		}
+		context.acted.tab = tab;
 		await guard("call", tab, tool);
 		const refused = await askDgTool(tool, request.args ?? {}, tab, context, approvalTabTitle(tab));
 		if (signal.aborted) return CANCELED;
@@ -3028,9 +3032,10 @@ export function createPwExtHandler({
 		if (refusal) throw new Refusal(refusal);
 	}
 
-	/** True when the tab the request targets is a PHI page, or when that cannot be told. */
-	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[]): Promise<boolean> {
+	/** True when the tab the request acted on, or else the one it targets, was or is a PHI page, or when that cannot be told. */
+	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[], acted: LiveTab | undefined): Promise<boolean> {
 		try {
+			if (acted) return (await hidesPage(acted.url, sessionId, phiSites)) || (await hidesPage((await api.tabs.get(acted.id)).url, sessionId, phiSites));
 			const tab = await resolveTab(request, sessionId);
 			return tab !== undefined && (await hidesPage(tab.url, sessionId, phiSites));
 		} catch {
@@ -3069,6 +3074,7 @@ export function createPwExtHandler({
 			const tab = await resolveTab(request, context.sessionId);
 			if (!tab) throw new Refusal((await agentTabs.list({ sessionId: context.sessionId })).length ? SELECTED_GONE : NO_TAB);
 			checked = tab;
+			context.acted.tab = tab;
 			if (tab.incognito) throw new Refusal(PW_EXT_PRIVATE_ERROR);
 			if (!allowedPage(tab.url)) throw new Refusal(PW_EXT_BLOCKED_ERROR);
 			if (mailbox(tab.url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
@@ -3091,6 +3097,7 @@ export function createPwExtHandler({
 			checked = tab;
 		}
 		if ((STORAGE_VERBS as readonly string[]).includes(request.verb)) checked = await resolveTab(request, context.sessionId);
+		context.acted.tab = checked;
 		if (checked && request.tabId === undefined) request = { ...request, tabId: checked.id };
 		if (signal.aborted) return CANCELED;
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
@@ -3163,6 +3170,7 @@ export function createPwExtHandler({
 			}
 			throw new Refusal(NO_TAB);
 		}
+		context.acted.tab = tab;
 		await guard(request.verb, tab, request.tool);
 		if (!NO_SITE_ASK.has(request.verb)) {
 			if (!WEB_MCP_VERBS.has(request.verb))
@@ -3207,6 +3215,7 @@ export function createPwExtHandler({
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
+		const acted: { tab?: LiveTab } = {};
 		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
@@ -3225,14 +3234,14 @@ export function createPwExtHandler({
 			try {
 				if (await isStopped(sessionId)) return await endedResult(sessionId);
 				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
-				const result = await Promise.race([execute(request, { ...context, phiSites }, controller.signal, verb), stopped]);
+				const result = await Promise.race([execute(request, { ...context, phiSites, acted }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				return scrub(result, await held());
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
 				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
-				if (await targetHidden(request, sessionId, phiSites)) return { ok: false, error: PHI_BROWSER_FAILED };
+				if (await targetHidden(request, sessionId, phiSites, acted.tab)) return { ok: false, error: PHI_BROWSER_FAILED };
 				return {
 					ok: false,
 					error: clean(

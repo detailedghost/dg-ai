@@ -716,7 +716,7 @@ export function registerDaemonLink(
 
 	async function closeSessionGroup(sessionId: string): Promise<void> {
 		const { groupKey } = await agentTabs.closeGroup({ sessionId });
-		if (groupKey !== undefined) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]);
+		if (groupKey !== undefined) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey, sessionId)]);
 	}
 
 	const pendingForgets = new Set<Promise<unknown>>();

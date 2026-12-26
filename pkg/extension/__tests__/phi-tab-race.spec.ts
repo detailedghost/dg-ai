@@ -13,7 +13,7 @@ const GROUP = 10;
 const PHI_TAB = 7;
 const OPEN_TAB = 8;
 
-function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck }: { onSelected?: (call: number) => void; flagged?: string[]; failFrom?: number; afterCheck?: (call: number) => void } = {}) {
+function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck, onAction }: { onAction?: () => void; onSelected?: (call: number) => void; flagged?: string[]; failFrom?: number; afterCheck?: (call: number) => void } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -28,7 +28,10 @@ function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck }:
 	fake.state.script = (details) => {
 		const raw = details as { func: { name: string }; target?: { tabId?: number } };
 		ran.push({ func: raw.func.name, tabId: raw.target?.tabId });
-		if (raw.func.name === "pwExtInputAction" || raw.func.name === "pwExtPointerAction") return { detail: "done" };
+		if (raw.func.name === "pwExtInputAction" || raw.func.name === "pwExtPointerAction" || raw.func.name === "pwExtPageAction") {
+			onAction?.();
+			return { detail: "done" };
+		}
 		return raw.func.name === "evaluate" ? { ok: true, text: '"page text"' } : undefined;
 	};
 	const lock = createLock();
@@ -196,5 +199,58 @@ describe("input, pointer and navigation verbs act on the tab that was asked", ()
 
 		expect(result.ok).toBe(false);
 		expect(evaluated(h.ran)).toEqual([]);
+	});
+});
+
+describe("a browser error of a request on a PHI tab", () => {
+	const RAW = `Cannot access contents of url "${PHI}/records/12345".`;
+	const HIDDEN_ERROR = "pw --ext failed in the browser (details hidden: PHI site).";
+	const REQUESTS: [string, Record<string, unknown>][] = [
+		["click", { verb: "click", target: "#a" }],
+		["check", { verb: "check", target: "#a" }],
+		["hover", { verb: "hover", target: "#a" }],
+	];
+	const failing = async (before: (h: ReturnType<typeof harness>) => unknown) => {
+		const h: ReturnType<typeof harness> = harness({
+			onAction: () => {
+				throw new Error(RAW);
+			},
+		});
+		const script = h.fake.state.script;
+		h.fake.state.script = (async (details: never) => {
+			await before(h);
+			return script?.(details);
+		}) as never;
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, "https://phi.test");
+		return h;
+	};
+
+	it.each(REQUESTS)("%s hides it when another request selected a tab that is not PHI", async (_name, request) => {
+		const h = await failing((rig) => rig.select(OPEN_TAB));
+		await h.select(PHI_TAB);
+
+		expect(errorOf(await h.run(request, [PHI]))).toBe(HIDDEN_ERROR);
+	});
+
+	it.each(REQUESTS)("%s hides it when the tab is gone", async (_name, request) => {
+		const h = await failing((rig) => rig.fake.removeTab(OPEN_TAB));
+
+		expect(errorOf(await h.run(request, [PHI]))).toBe(HIDDEN_ERROR);
+	});
+
+	it.each(REQUESTS)("%s hides it when the tab moved onto a PHI page", async (_name, request) => {
+		const h = await failing((rig) => {
+			const tab = rig.fake.tabs.get(OPEN_TAB);
+			if (tab) tab.url = `${PHI}/records/12345`;
+		});
+
+		expect(errorOf(await h.run(request, [PHI]))).toBe(HIDDEN_ERROR);
+	});
+
+	it("shows it for a tab that is not PHI", async () => {
+		const h = await failing(() => undefined);
+
+		expect(errorOf(await h.run({ verb: "click", target: "#a" }, [PHI]))).toContain("Cannot access contents");
 	});
 });

@@ -80,7 +80,7 @@ export function createSiteAllow({
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "groupKey">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "groupKey" | "groupHeld">;
 	storage: Pick<AgentTabsStorage, "session" | "local">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
@@ -287,9 +287,9 @@ export function createSiteAllow({
 			}
 		},
 
-		/** Removes the flags of one group key, once its tab group is gone for good. */
-		async dropGroup(groupKey: string): Promise<void> {
-			if (!storage.local) return;
+		/** Removes the flags of one group key once its tab group is gone for good, unless a live session other than the ended one still holds the key. */
+		async dropGroup(groupKey: string, ended?: string): Promise<void> {
+			if (!storage.local || (await control.groupHeld(groupKey, ended))) return;
 			const prefix = groupPhiPrefix(groupKey);
 			for (const key of Object.keys(await storage.local.get(null))) if (key.startsWith(prefix)) await storage.local.remove(key);
 		},

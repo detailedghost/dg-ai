@@ -16,6 +16,7 @@ const PANEL = 5;
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,

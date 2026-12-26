@@ -256,6 +256,17 @@ export function matchIframes(
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */
 export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | FrameBinding>;
 
+/** True when the browser gave no address for the frame, or for the frame that a blank frame takes its address from. */
+export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>): boolean {
+	let at: FrameInfo | undefined = frame;
+	for (let hops = 0; at && at.parentFrameId !== -1 && hops < MAX_FRAMES; hops++) {
+		if (at.url === undefined) return true;
+		if (!BLANK.has(at.url)) return false;
+		at = byId.get(at.parentFrameId);
+	}
+	return at?.parentFrameId !== -1;
+}
+
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
 export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {
 	let at: FrameInfo | undefined = frame;

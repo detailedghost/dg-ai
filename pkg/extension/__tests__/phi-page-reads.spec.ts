@@ -181,6 +181,16 @@ describe("screenshot with a PHI frame", () => {
 		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
 	});
 
+	it("is refused when the browser gives no address for a frame", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, { frameId: 4, parentFrameId: 0 }] });
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("cannot be listed");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
 	it("discards the image when the frames cannot be listed after the capture", async () => {
 		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
 		await h.control.allow(SESSION, SITE);

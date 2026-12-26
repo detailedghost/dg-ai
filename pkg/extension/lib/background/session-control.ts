@@ -18,7 +18,8 @@ const VALUES_PREFIX = "pwExtValues:";
 const valuesKey = (sessionId: string) => `${VALUES_PREFIX}${sessionId}`;
 const GROUP_SITES_PREFIX = "pwExtGroupSites:";
 const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
-const sessionKeyKey = (sessionId: string) => `pwExtSessionKey:${sessionId}`;
+const SESSION_KEY_PREFIX = "pwExtSessionKey:";
+const sessionKeyKey = (sessionId: string) => `${SESSION_KEY_PREFIX}${sessionId}`;
 
 /** Most group keys whose site lists are kept; the oldest drops out first. */
 export const MAX_GROUP_SITE_LISTS = 50;
@@ -141,6 +142,13 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		async groupKey(sessionId: string): Promise<string | undefined> {
 			const held = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 			return typeof held === "string" ? held : undefined;
+		},
+
+		/** True when a live session, other than the one that ended, is bound to the group key. */
+		async groupHeld(groupKey: string, ended?: string): Promise<boolean> {
+			return Object.entries(await storage.session.get(null)).some(
+				([key, held]) => key.startsWith(SESSION_KEY_PREFIX) && held === groupKey && key !== (ended === undefined ? undefined : sessionKeyKey(ended)),
+			);
 		},
 
 		async allowed(sessionId: string, site: string): Promise<boolean> {

@@ -280,9 +280,27 @@ describe("old PHI flags are swept", () => {
 		await control.adoptSites("session-2", "other-key");
 		await flagAsPhi(rig, "session-2");
 
-		await siteAllow.dropGroup("group-key");
+		await siteAllow.dropGroup("group-key", SESSION);
 
 		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([`agentGroupPhi:other-key:${PHI_SITE}`]);
+	});
+
+	it.each([
+		["another session of the key ends its group", SESSION],
+		["an idle group closes and its session lives on", undefined],
+	])("keeps the group flag when %s", async (_name, ended) => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+		await control.adoptSites("session-2", "group-key");
+
+		await siteAllow.dropGroup("group-key", ended);
+		await siteAllow.forget(SESSION);
+
+		expect(await siteAllow.phiSites("session-2")).toEqual([PHI_SITE]);
+		await expect(siteAllow.assertCaptureAllowed("session-2", `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
 	});
 
 	it("drops nothing when the storage read fails", async () => {
