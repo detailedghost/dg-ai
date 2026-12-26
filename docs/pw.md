@@ -370,8 +370,14 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   makes the site act like a site that is not PHI. The site stays marked as PHI
   in both cases. The popup and a small note in the page say which allowance is
   on. One line in the popup says when it ends: when the person turns it off,
-  when the browser restarts, and when the extension reloads. Stop, Revoke and
-  Revoke all also end it, and so does the end of a session.
+  when any agent session ends (by `dg agent close`, by Stop, or because its
+  group lost its last tab), after Stop, Revoke or Revoke all, when the browser
+  restarts, and when the extension reloads. It ends earlier than the person's
+  choice on purpose: the end of any session clears every allowance, so the
+  person gives it again.
+  - The popup sends the site it showed with each choice. The extension refuses
+    a choice when the tab shows another site now, redraws, and says why. Off
+    applies to the site that was shown.
   - It covers one exact origin, not the subdomains. It lives in
     `storage.session` and never goes to disk. No CLI verb, daemon frame, config
     key, page script, content script message or Web MCP tool can give, widen
@@ -379,6 +385,11 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     own popup page. An agent that needs it gets a refusal that says to ask the
     person to use the popup.
   - It also applies to a site from `pw.phi_sites`, for this browser only.
+  - A site that the person flagged as PHI in the site question stays PHI for
+    capture in every session and for every agent until the browser restarts.
+    Ending a session, closing a group, Revoke and Revoke all do not clear it,
+    and neither does a 30-day grant of another group that was flagged. A host
+    with a final dot counts as the same site as the host without it.
   - Agents can see that a site is PHI and which allowance is on: the refusal
     text and the `### Page` block say so. This tells an agent that the person
     judged the site, and that the person was at the browser. It does not tell
@@ -397,7 +408,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     list in `storage.session`. Until it has a list, or when the daemon could
     not read `config.toml`, it refuses every capture and says why; it does not
     call the page a PHI site. After a browser restart it needs the daemon
-    again before it can record or prototype.
+    again before it can record or prototype. The extension only adds to the
+    list: a site that the person removes from `config.toml` stays PHI in the
+    extension until the browser restarts, an empty or unreadable list removes
+    no site, and frames are applied in the order they arrive.
   - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
     start, steps or setup touch a site in `pw.phi_sites`, and drops a run that
     reaches one. `dg proto --ext` has no check of its own: the extension

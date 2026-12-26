@@ -64,7 +64,9 @@ An unknown `type` fails with `chat frame.type must be one of the ratified discri
 
 The daemon sends it right after the `session-list` frame of each `connect` from the extension, including the first connect of a fresh home, where the extension origin is pinned in the same handshake. It sends it again after an extension keepalive when the list differs from the one it sent last on that socket. The extension sends a keepalive every 20 seconds, so a change reaches it within that time. The daemon sends it to no page, no CLI socket and no peer of another origin.
 
-The extension uses this frame as its only source of the config-listed PHI sites for page capture. Until it has one, or when `readable` is false, it refuses to record, screenshot or prototype any page. A `pw-ext` request still carries its own `phiSites`, which only adds to the list for that request.
+The extension uses this frame as its only source of the config-listed PHI sites for page capture. Until it has one, or when `readable` is false, it refuses to record or prototype any page that is not a listed PHI site or marked by the person. `pw --ext screenshot` does not use this gate: it uses the `phiSites` of its own request and the stored list. A `pw-ext` request still carries its own `phiSites`, which only adds to the list for that request.
+
+The extension adds the sites of each frame to the list it stored and never removes one until the browser restarts. A frame with no sites, or with `readable` false, removes nothing. A site that the person deletes from `config.toml` stays PHI in the extension until the browser restarts.
 
 ## Error frame
 

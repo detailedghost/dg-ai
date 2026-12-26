@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/background/phi-indicator.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/background/proto.ts","pkg/extension/lib/background/recording.ts","pkg/extension/lib/features/demo-recorder.ts","pkg/extension/lib/features/popup.ts","pkg/skills-cli/src/demo/phi.ts","pkg/skills-cli/src/proto/cli.ts","pkg/extension/lib/background/daemon-link.ts","pkg/common/src/chat-format.ts","pkg/dg-daemon/src/server/frame-handlers.ts","native/src/Dg.Daemon/Sockets/SocketsReducer.Frames.cs"]
+covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/background/phi-indicator.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/background/proto.ts","pkg/extension/lib/background/recording.ts","pkg/extension/lib/features/demo-recorder.ts","pkg/extension/lib/features/popup.ts","pkg/skills-cli/src/demo/phi.ts","pkg/skills-cli/src/proto/cli.ts","pkg/extension/lib/background/daemon-link.ts","pkg/extension/lib/background/site-allow-prompt.ts","pkg/extension/lib/background/site-key.ts","pkg/extension/lib/background/session-control.ts","pkg/extension/entrypoints/offscreen/main.ts","pkg/common/src/chat-format.ts","pkg/dg-daemon/src/server/frame-handlers.ts","native/src/Dg.Daemon/Sockets/SocketsReducer.Frames.cs"]
 ---
 
 [ADR 0077](../../docs/adr/0077-phi-capture-is-blocked-by-default-and-only-the-person-can-allow-it-in-the-popup.md)
@@ -13,3 +13,6 @@ covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/back
 - Judge a `blob:`, `filesystem:` or `view-source:` address and a blank frame through `phiPageAddress`, in every PHI check.
 - Check every frame of a tab with `tabRefusal`, not the top URL, in any capture path.
 - `dg proto --ext` and the CLI decide nothing about PHI. Add no `phiSites` field to a proto frame.
+- Make a popup choice name the origin it showed, and refuse it when the tab shows another origin. Let a popup action that loosens a protection take no tab.
+- Keep a PHI mark of the person in `storage.session` outside the session flags. Ending a session or dropping a group never removes it. Decide dotted and undotted hosts with `phiSiteOf`.
+- Judge the address of a navigation event before reading the tab, in every capture watcher. Add to the stored PHI list only; never remove from it until the browser restarts.
