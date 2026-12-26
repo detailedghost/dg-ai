@@ -320,7 +320,7 @@ describe("pw and front keys", () => {
 		expect(setting<string>("pw.mode", { env })).toBe("auto");
 		expect(setting<string[]>("pw.phi_sites", { env })).toEqual([]);
 		expect(setting<boolean>("front.enabled", { env })).toBe(true);
-		expect(readDgToml(env).pw).toEqual({ mode: "auto", phi_sites: [] });
+		expect(readDgToml(env).pw).toEqual({ mode: "auto", phi_sites: [], blood: true });
 		expect(readDgToml(env).front.enabled).toBe(true);
 	});
 
@@ -330,7 +330,7 @@ describe("pw and front keys", () => {
 			["[pw]", 'mode = "local"', 'phi_sites = ["https://ehr.example.org", "http://localhost:8080"]', "[front]", "enabled = false", ""].join("\n"),
 		);
 
-		expect(readDgToml(env).pw).toEqual({ mode: "local", phi_sites: ["https://ehr.example.org", "http://localhost:8080"] });
+		expect(readDgToml(env).pw).toEqual({ mode: "local", phi_sites: ["https://ehr.example.org", "http://localhost:8080"], blood: true });
 		expect(readDgToml(env).front.enabled).toBe(false);
 	});
 
@@ -463,6 +463,32 @@ describe("daemon.native key", () => {
 		writeFileSync(file, ["[daemon]", "speed = 1", ""].join("\n"));
 
 		expect(caught(() => readDgToml(env)).message).toContain("daemon.speed is not a dg config key");
+	});
+});
+
+describe("pw.blood key", () => {
+	test("is true for no file, an empty file and [pw] alone, and false when the file says false", () => {
+		expect(readDgToml(env).pw.blood).toBe(true);
+		writeFileSync(file, "");
+		expect(readDgToml(env).pw.blood).toBe(true);
+		writeFileSync(file, "[pw]\n");
+		expect(readDgToml(env).pw.blood).toBe(true);
+		writeFileSync(file, ["[pw]", "blood = false", ""].join("\n"));
+		expect(readDgToml(env).pw.blood).toBe(false);
+		expect(setting<boolean>("pw.blood", { env })).toBe(false);
+	});
+
+	test("is a default key that follows pw.phi_sites", () => {
+		expect(DG_TOML_DEFAULTS["pw.blood"]).toBe(true);
+		const keys = Object.keys(DG_TOML_DEFAULTS);
+		expect(keys.indexOf("pw.blood")).toBe(keys.indexOf("pw.phi_sites") + 1);
+	});
+
+	test("refuses a value that is not a boolean", () => {
+		writeFileSync(file, ["[pw]", 'blood = "yes"', ""].join("\n"));
+		expect(caught(() => readDgToml(env)).message).toBe(
+			`dg config: ${file}:2: pw.blood must be a boolean, got "yes". Next: run dg config edit, or dg config set pw.blood <value>.`,
+		);
 	});
 });
 

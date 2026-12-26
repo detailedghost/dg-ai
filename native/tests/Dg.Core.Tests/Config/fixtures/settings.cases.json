@@ -328,5 +328,51 @@
     "env": {
       "DG_DB_MIGRATE": ""
     }
+  },
+  {
+    "name": "pw-blood-default",
+    "type": "bool",
+    "key": "pw.blood",
+    "toml": "",
+    "envVar": "DG_PW_BLOOD",
+    "env": {}
+  },
+  {
+    "name": "pw-blood-toml-false",
+    "type": "bool",
+    "key": "pw.blood",
+    "toml": "[pw]\nblood = false\n",
+    "envVar": "DG_PW_BLOOD",
+    "env": {}
+  },
+  {
+    "name": "pw-blood-env-off-beats-toml-true",
+    "type": "bool",
+    "key": "pw.blood",
+    "toml": "[pw]\nblood = true\n",
+    "envVar": "DG_PW_BLOOD",
+    "env": {
+      "DG_PW_BLOOD": "0"
+    }
+  },
+  {
+    "name": "pw-blood-env-beats-toml-false",
+    "type": "bool",
+    "key": "pw.blood",
+    "toml": "[pw]\nblood = false\n",
+    "envVar": "DG_PW_BLOOD",
+    "env": {
+      "DG_PW_BLOOD": "1"
+    }
+  },
+  {
+    "name": "pw-blood-env-bad",
+    "type": "bool",
+    "key": "pw.blood",
+    "toml": "",
+    "envVar": "DG_PW_BLOOD",
+    "env": {
+      "DG_PW_BLOOD": "maybe"
+    }
   }
 ]

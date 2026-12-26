@@ -31,6 +31,7 @@ public sealed record PluginEntry(
 public sealed record DgToml(
     PwMode PwMode,
     IReadOnlyList<string> PwPhiSites,
+    bool PwBlood,
     bool FrontEnabled,
     bool PhoneNative,
     bool DaemonNative,

@@ -154,5 +154,25 @@
 	{
 		"name": "db-migrate-env-empty",
 		"error": "dg config: DG_DB_MIGRATE must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_DB_MIGRATE."
+	},
+	{
+		"name": "pw-blood-default",
+		"value": true
+	},
+	{
+		"name": "pw-blood-toml-false",
+		"value": false
+	},
+	{
+		"name": "pw-blood-env-off-beats-toml-true",
+		"value": false
+	},
+	{
+		"name": "pw-blood-env-beats-toml-false",
+		"value": true
+	},
+	{
+		"name": "pw-blood-env-bad",
+		"error": "dg config: DG_PW_BLOOD must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_PW_BLOOD."
 	}
 ]

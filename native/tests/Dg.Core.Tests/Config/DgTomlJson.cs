@@ -9,7 +9,8 @@ internal static class DgTomlJson
     {
         var builder = new StringBuilder("{");
         builder.Append("\"pw\":{\"mode\":").Append(TomlJson.Stringify(toml.PwMode.Wire()));
-        builder.Append(",\"phi_sites\":").Append(TomlJson.Stringify(toml.PwPhiSites)).Append("},");
+        builder.Append(",\"phi_sites\":").Append(TomlJson.Stringify(toml.PwPhiSites));
+        builder.Append(",\"blood\":").Append(TomlJson.Stringify(toml.PwBlood)).Append("},");
         builder.Append("\"front\":{\"enabled\":").Append(TomlJson.Stringify(toml.FrontEnabled)).Append("},");
         builder.Append("\"phone\":{\"native\":").Append(TomlJson.Stringify(toml.PhoneNative)).Append("},");
         builder.Append("\"daemon\":{\"native\":").Append(TomlJson.Stringify(toml.DaemonNative)).Append("},");

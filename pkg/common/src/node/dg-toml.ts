@@ -20,7 +20,7 @@ export const PW_MODES = ["ext", "local", "auto"] as const;
 export type PwMode = (typeof PW_MODES)[number];
 
 export type DgToml = {
-	pw: { mode: PwMode; phi_sites: string[] };
+	pw: { mode: PwMode; phi_sites: string[]; blood: boolean };
 	front: { enabled: boolean };
 	phone: { native: boolean };
 	daemon: { native: boolean };
@@ -39,6 +39,7 @@ export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "db", "hooks"
 export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"pw.mode": "auto",
 	"pw.phi_sites": Object.freeze([]),
+	"pw.blood": true,
 	"front.enabled": true,
 	"phone.native": true,
 	"daemon.native": true,
@@ -259,7 +260,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 		checkSecrets(where, name, value);
 	}
 	const pw = table(where, "pw", root.pw);
-	onlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+	onlyKeys(where, "pw", pw, ["mode", "phi_sites", "blood"]);
 	const front = table(where, "front", root.front);
 	onlyKeys(where, "front", front, ["enabled"]);
 	const phone = table(where, "phone", root.phone);
@@ -285,7 +286,7 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	const meta = table(where, "meta", root.meta);
 	onlyKeys(where, "meta", meta, ["migrated"]);
 	return {
-		pw: { mode: pwMode(where, "pw.mode", pw.mode), phi_sites: siteKeys(where, "pw.phi_sites", pw.phi_sites) },
+		pw: { mode: pwMode(where, "pw.mode", pw.mode), phi_sites: siteKeys(where, "pw.phi_sites", pw.phi_sites), blood: optionalBoolean(where, "pw.blood", pw.blood, true) },
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
 		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
