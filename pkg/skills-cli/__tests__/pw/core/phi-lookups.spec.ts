@@ -3,6 +3,10 @@ import { readdirSync } from "node:fs";
 import { PHI_TARGET_REFUSED } from "@dg/common";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import click from "../../../src/pw/commands/click/spec";
+import check from "../../../src/pw/commands/check/run";
+import checkSpec from "../../../src/pw/commands/check/spec";
+import uncheck from "../../../src/pw/commands/uncheck/run";
+import uncheckSpec from "../../../src/pw/commands/uncheck/spec";
 import drag from "../../../src/pw/commands/drag/spec";
 import fill from "../../../src/pw/commands/fill/spec";
 import goto from "../../../src/pw/commands/goto/spec";
@@ -367,5 +371,37 @@ describe("the reply of open and the session ping on a listed site", () => {
 		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://other.org/home\n- Page Title: Home");
+	});
+});
+
+describe("check and uncheck on a listed site", () => {
+	const VERBS = [
+		["check", check, checkSpec],
+		["uncheck", uncheck, uncheckSpec],
+	] as const;
+	const ask = async (handler: DaemonHandler, spec: CommandSpec, sites: string[], blocked: boolean) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		if (blocked)
+			Object.assign(page.locator("#box"), {
+				[spec.name]: async () => {
+					throw new Error("Clicking the checkbox did not change its state");
+				},
+			});
+		return dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites: sites }));
+	};
+
+	test.each(VERBS)("%s answers the same when the page does not let the box change", async (name, handler, spec) => {
+		const done = await ask(handler, spec, phiSites, false);
+		const blocked = await ask(handler, spec, phiSites, true);
+
+		expect(blocked).toEqual(done);
+		expect(done.text).toContain(`Sent ${name}. A PHI site does not say if the box changed.`);
+	});
+
+	test.each(VERBS)("%s still fails on a page that is not listed", async (_name, handler, spec) => {
+		const blocked = await ask(handler, spec, ["https://other.org"], true);
+
+		expect(blocked.exitCode).toBe(1);
+		expect(blocked.text).toContain("did not change its state");
 	});
 });
