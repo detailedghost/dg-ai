@@ -392,7 +392,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const phiBox = element(doc, "section", "phi");
 	phiBox.setAttribute("aria-label", "PHI allowance");
 	let phiShown = "";
-	let phiDrawn: { tabId: number; origin: string } | undefined;
+	let phiDrawn: { tabId: number; origin: string | undefined } | undefined;
 	let phiStale = false;
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
