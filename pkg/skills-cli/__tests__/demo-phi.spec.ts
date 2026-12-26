@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TourScript } from "@dg/common";
+import { playLocal } from "../src/demo/local";
+import type { PlayerJob } from "../src/demo/player-job";
+import { runPlayer } from "../src/demo/player-process";
+import type { DemoResult } from "../src/demo/result";
+import { demoWorld, type DemoWorld } from "./demo-local-fixtures";
+import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
+import { isolatedHome } from "./demo-run-fixtures";
+
+const LISTED = "https://chart.phi.test";
+const SITES = ["https://phi.test"];
+const START = "https://example.test/";
+
+let world: DemoWorld;
+let dir: string;
+let home: ReturnType<typeof isolatedHome>;
+let log: ReturnType<typeof spyOn>;
+let error: ReturnType<typeof spyOn>;
+
+beforeEach(() => {
+	world = demoWorld();
+	dir = mkdtempSync(join(tmpdir(), "dg-demo-phi-"));
+	home = isolatedHome();
+	log = spyOn(console, "log").mockImplementation(() => undefined);
+	error = spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+	log.mockRestore();
+	error.mockRestore();
+	home.restore();
+	world.cleanup();
+	rmSync(dir, { recursive: true, force: true });
+	rmSync(home.dir, { recursive: true, force: true });
+});
+
+const script = (over: Partial<TourScript> = {}): TourScript => ({
+	startUrl: START,
+	steps: [{ title: "One", body: "first", advance: 0 }],
+	...over,
+});
+
+const errors = () => error.mock.calls.map((call: unknown[]) => call.join(" ")).join("\n");
+const deps = (over: Record<string, unknown> = {}) => world.localDeps({ phiSites: () => SITES, ...over } as never);
+
+describe("the local demo recorder on a PHI site", () => {
+	test("refuses a plan that starts on a listed site and starts no player", async () => {
+		const code = await playLocal(script({ startUrl: `${LISTED}/chart` }), {}, deps());
+
+		expect(code).toBe(1);
+		expect(world.spawned).toHaveLength(0);
+		expect(errors()).toContain("phi_sites");
+		expect(errors()).toContain("--ext");
+	});
+
+	test("refuses a plan with a step that navigates to a listed site", async () => {
+		const code = await playLocal(script({ steps: [{ body: "go", navigate: `${LISTED}/chart` }] }), {}, deps());
+
+		expect(code).toBe(1);
+		expect(world.spawned).toHaveLength(0);
+	});
+
+	test("refuses a plan whose setup steps open a listed site", async () => {
+		const code = await playLocal(
+			script({ setup: { includeInTour: false, steps: [{ body: "sign in", navigate: `${LISTED}/login` }] } }),
+			{},
+			deps(),
+		);
+
+		expect(code).toBe(1);
+		expect(world.spawned).toHaveLength(0);
+	});
+
+	test("refuses when the config cannot be read, since it cannot tell which sites are PHI", async () => {
+		const code = await playLocal(script(), {}, deps({ phiSites: () => { throw new Error("bad toml"); } }));
+
+		expect(code).toBe(1);
+		expect(world.spawned).toHaveLength(0);
+		expect(errors()).toContain("cannot tell which sites are PHI");
+	});
+
+	test("records a plan that touches no listed site", async () => {
+		const code = await playLocal(script(), {}, deps());
+
+		expect(code).toBe(0);
+		expect(world.spawned).toHaveLength(1);
+	});
+});
+
+describe("a local recording that reaches a PHI site", () => {
+	const job = (over: Partial<PlayerJob> = {}): PlayerJob => ({
+		slug: "phi-tour",
+		planPath: join(dir, "phi-tour.demo.md"),
+		dir,
+		startUrl: START,
+		script: script({ steps: [{ title: "Open", body: "x", selector: "#go", action: { do: "click" as const }, advance: 0 }, { title: "Look", body: "y", advance: 0 }] }),
+		...over,
+	});
+	const result = (): DemoResult => JSON.parse(readFileSync(join(dir, "phi-tour.result.json"), "utf8"));
+
+	test("stops, keeps no video and says why when a step moves the page onto a listed site", async () => {
+		const browser = fakeBrowser({ dir, clickNavigates: { "#go": `${LISTED}/chart` } });
+		const encode = fakeEncode();
+
+		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => SITES } as never);
+
+		expect(code).toBe(1);
+		expect(result().outcome).toBe("error");
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+		expect(encode.commands).toHaveLength(0);
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
+	test("opens no browser when the plan starts on a listed site", async () => {
+		const browser = fakeBrowser({ dir });
+
+		await runPlayer(job({ startUrl: `${LISTED}/chart`, script: script({ startUrl: `${LISTED}/chart` }) }), { launch: browser.launch, phiSites: () => SITES } as never);
+
+		expect(browser.opens).toHaveLength(0);
+		expect(result().outcome).toBe("error");
+	});
+
+	test("records as before when no site is listed", async () => {
+		const browser = fakeBrowser({ dir });
+		const encode = fakeEncode();
+
+		expect(await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => [] } as never)).toBe(0);
+		expect(result().outcome).toBe("done");
+	});
+});

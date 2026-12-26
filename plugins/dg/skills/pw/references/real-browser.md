@@ -199,3 +199,7 @@ group, until the human hands you a tab from the extension popup.
   own validator error until you restart it.
 - After an extension reload, run `pw --ext new` again. The reload clears the
   agent's tab binding.
+
+## PHI allowance
+
+The person can allow PHI use for one origin in the extension popup: "Recording and prototypes only", or "Everything". You cannot give, widen or extend it. A refusal that tells you to ask the person means the popup is the only way. Under "Recording and prototypes only" you still cannot read the page, its titles or its values, and the reply says so. Under "Everything" the site acts like a site that is not PHI, and the `### Page` block shows `PHI allowance: everything (set by the person)`. It ends when the person turns it off, when the browser restarts, on Stop or Revoke, when any session ends and when the extension reloads; a reply that was still running then is dropped. A site that the person flagged stays PHI for every session until the browser restarts: reads, titles, addresses and element names stay refused or hidden there in a new session too, whatever Allow you were given, and ending your session does not clear it. Only "Everything" in the popup lifts it. Do not retry a refused read.

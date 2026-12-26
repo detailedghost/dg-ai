@@ -419,6 +419,10 @@
 				"mark": "not-ported",
 				"reason": "only the Bun skills list the host strings a local browser sends for a listed host; the daemon has no caller"
 			},
+			"withoutFinalDots": {
+				"mark": "not-ported",
+				"reason": "the extension and the Bun skills fold a final dot of a host into the host; the daemon has no caller"
+			},
 			"withoutTextDirective": {
 				"mark": "not-ported",
 				"reason": "the extension and the Bun skills cut the directive before they navigate; the daemon forwards the address as it was given"

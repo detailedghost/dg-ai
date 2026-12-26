@@ -28,7 +28,8 @@
 		"pw-ext-credential-stored",
 		"pw-ext-credential-read",
 		"pw-ext-credential-value",
-		"pw-ext-stop"
+		"pw-ext-stop",
+		"phi-sites"
 	],
 	"inboundTypes": [
 		"user-message",

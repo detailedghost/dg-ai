@@ -1,0 +1,283 @@
+import { isPhiSite, phiPageAddress, withoutFinalDots } from "@dg/common";
+import type { AgentTabsStorage } from "./agent-tabs";
+import { type FramesApi, listEveryFrame } from "./frames";
+import { createRejectingQueue } from "./grant-store";
+import { isOwnPageSender } from "./popup-sender";
+import { siteOf } from "./site-key";
+
+import type { PhiAllowanceChoice, PhiAllowanceLevel, PhiAllowanceView } from "@/lib/phi-allowance-messages";
+import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
+
+export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
+
+const ALLOWANCE_PREFIX = "phiAllowance:";
+export const CONFIG_LIST_KEY = "phiConfigList";
+
+const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
+
+const DAEMON_FIRST = "Start the dg daemon, wait until the extension connects to it, then try again.";
+
+type ConfigList = { readable: boolean; sites: string[] };
+
+const phiRefusal = (origin: string): string =>
+	`${origin} is a PHI site. Recording, screenshots and prototypes are refused there. ${PHI_ASK_PERSON}`;
+
+export const PHI_ASK_PERSON =
+	"Ask the person to choose an allowance for this site in the DeeGee popup. Nothing else can give one.";
+
+export function originOf(url: string | undefined, opener?: string): string | undefined {
+	if (!url) return undefined;
+	try {
+		const parsed = new URL(phiPageAddress(url, opener));
+		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+		parsed.hostname = withoutFinalDots(parsed.hostname);
+		return parsed.origin;
+	} catch {
+		return undefined;
+	}
+}
+
+type SessionArea = AgentTabsStorage["session"];
+
+type AccessiblePort = { session: { setAccessLevel?(options: { accessLevel: "TRUSTED_CONTEXTS" }): Promise<void> } };
+
+/** Keeps storage.session, which holds the allowances and the PHI list, out of reach of content scripts. */
+export async function pinSessionStorage(storage: AccessiblePort): Promise<void> {
+	await storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+}
+
+/** Allowances live in storage.session only: memory, not disk, cleared by a browser restart or an extension reload. */
+export function createPhiAllowances({ storage }: { storage: { session: SessionArea } }) {
+	const listeners = new Set<() => void>();
+	const changed = () => {
+		for (const listener of listeners) {
+			try {
+				listener();
+			} catch {}
+		}
+	};
+	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
+
+	return {
+		/** The allowance for the exact origin of this address, or undefined. A failed read means none. */
+		async levelOf(url: string | undefined, opener?: string): Promise<PhiAllowanceLevel | undefined> {
+			const origin = originOf(url, opener);
+			if (!origin) return undefined;
+			try {
+				const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
+				return held === "capture" || held === "all" ? held : undefined;
+			} catch {
+				return undefined;
+			}
+		},
+
+		async all(): Promise<Record<string, PhiAllowanceLevel>> {
+			try {
+				return Object.fromEntries(
+					Object.entries(await storage.session.get(null)).flatMap(([key, value]) =>
+						key.startsWith(ALLOWANCE_PREFIX) && (value === "capture" || value === "all")
+							? [[key.slice(ALLOWANCE_PREFIX.length), value] as const]
+							: [],
+					),
+				);
+			} catch {
+				return {};
+			}
+		},
+
+		/** Only the popup registrar may call this. */
+		async set(url: string, choice: PhiAllowanceChoice): Promise<boolean> {
+			const origin = originOf(url);
+			if (!origin) return false;
+			if (choice === "off") await storage.session.remove(keyOf(origin));
+			else await storage.session.set({ [keyOf(origin)]: choice });
+			changed();
+			return true;
+		},
+
+		async clearSite(url: string): Promise<void> {
+			const origin = originOf(url);
+			if (!origin) return;
+			await storage.session.remove(keyOf(origin));
+			changed();
+		},
+
+		async clearAll(): Promise<void> {
+			const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
+			if (held.length > 0) await storage.session.remove(held);
+			changed();
+		},
+
+		onChange(listener: () => void): void {
+			listeners.add(listener);
+		},
+	};
+}
+
+export type PhiAllowances = ReturnType<typeof createPhiAllowances>;
+type AllowanceReader = Pick<PhiAllowances, "levelOf" | "onChange">;
+
+type SiteMarks = {
+	siteMarked(siteKey: string): Promise<boolean>;
+	onMark?(listener: () => void): void;
+};
+
+/** What the capture paths (prototype, recorders) ask before they read, copy or record a page. */
+export function createPhiGate({
+	siteAllow,
+	allowances,
+	storage,
+	frames = {},
+}: {
+	siteAllow: SiteMarks;
+	allowances: AllowanceReader;
+	storage: { session: SessionArea };
+	frames?: FramesApi;
+}) {
+	const listeners = new Set<() => void>();
+	const changed = () => {
+		for (const listener of listeners) {
+			try {
+				listener();
+			} catch {}
+		}
+	};
+	allowances.onChange(changed);
+	siteAllow.onMark?.(changed);
+
+	async function configList(): Promise<ConfigList | undefined> {
+		const held = (await storage.session.get(CONFIG_LIST_KEY))[CONFIG_LIST_KEY] as { readable?: unknown; sites?: unknown } | undefined;
+		if (!held || typeof held.readable !== "boolean") return undefined;
+		const sites = Array.isArray(held.sites) ? held.sites.filter((site): site is string => typeof site === "string") : [];
+		return { readable: held.readable, sites };
+	}
+
+	const enqueue = createRejectingQueue();
+
+	const gate = {
+		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
+		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
+			return enqueue(async () => {
+				const held = await configList();
+				const sites = [...new Set([...(held?.sites ?? []), ...(list.readable ? list.sites : [])])];
+				const next: ConfigList = { readable: list.readable, sites };
+				if (JSON.stringify(held) === JSON.stringify(next)) return;
+				await storage.session.set({ [CONFIG_LIST_KEY]: next });
+				changed();
+			});
+		},
+
+		async configSites(): Promise<string[]> {
+			return (await configList())?.sites ?? [];
+		},
+
+		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
+		async captureRefusal(url: string | undefined, opener?: string): Promise<string | undefined> {
+			const origin = originOf(url, opener);
+			if (!origin) return undefined;
+			try {
+				const allowed = (await allowances.levelOf(url, opener)) !== undefined;
+				if (await siteAllow.siteMarked(siteOf(origin).key)) return allowed ? undefined : phiRefusal(origin);
+				if (allowed) return undefined;
+				const list = await configList();
+				if (!list) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
+				if (isPhiSite(origin, list.sites)) return phiRefusal(origin);
+				if (!list.readable) return `${origin} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
+				return undefined;
+			} catch {
+				return `The PHI state of ${origin} could not be checked, so nothing was captured.`;
+			}
+		},
+
+		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. */
+		async tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined> {
+			const top = await gate.captureRefusal(tab?.url);
+			if (top) return top;
+			if (tab?.id === undefined) return FRAMES_UNKNOWN;
+			const listed = await listEveryFrame(frames, tab.id).catch(() => undefined);
+			if (!listed) return FRAMES_UNKNOWN;
+			for (const frame of listed) {
+				const refusal = await gate.captureRefusal(frame.url);
+				if (refusal && frame.parentFrameId === -1) return refusal;
+				if (refusal) {
+					const site = originOf(frame.url) ?? "another site";
+					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
+				}
+			}
+			return undefined;
+		},
+
+		async viewOf(url: string | undefined): Promise<PhiAllowanceView> {
+			const origin = originOf(url);
+			if (!origin) return { origin: undefined, phi: false, level: undefined };
+			const level = await allowances.levelOf(url);
+			let phi = level !== undefined;
+			try {
+				const list = await configList();
+				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || (list !== undefined && isPhiSite(origin, list.sites));
+			} catch {}
+			return { origin, phi, level };
+		},
+
+		onChange(listener: () => void): void {
+			listeners.add(listener);
+		},
+	};
+	return gate;
+}
+
+export type PhiGate = ReturnType<typeof createPhiGate>;
+
+type PopupRuntime = {
+	id?: string;
+	getURL(path: string): string;
+	onMessage: {
+		addListener(
+			listener: (message: unknown, sender: unknown, sendResponse: (reply: unknown) => void) => unknown,
+		): void;
+	};
+};
+
+const CHOICES = new Set<unknown>(["capture", "all", "off"]);
+
+/** Takes an allowance only from the popup page of this extension, never from a tab, a frame, another extension page or the daemon. */
+export function registerPhiAllowance({
+	runtime,
+	allowances,
+	gate,
+	tabUrl,
+}: {
+	runtime: PopupRuntime;
+	allowances: PhiAllowances;
+	gate: PhiGate;
+	tabUrl(tabId: number): Promise<string | undefined>;
+}): void {
+	const popup = runtime.getURL("popup.html");
+	runtime.onMessage.addListener((message, sender, sendResponse) => {
+		const { type, tabId, choice, origin } = (message ?? {}) as Record<string, unknown>;
+		if (type !== PHI_ALLOWANCE_MSG.get && type !== PHI_ALLOWANCE_MSG.set) return undefined;
+		const from = sender as { tab?: unknown; frameId?: unknown };
+		if (!isOwnPageSender(sender, runtime.id, popup) || from.tab !== undefined || (from.frameId ?? 0) !== 0 || typeof tabId !== "number") {
+			sendResponse(undefined);
+			return undefined;
+		}
+		void (async () => {
+			const url = await tabUrl(tabId);
+			if (type === PHI_ALLOWANCE_MSG.set) {
+				const shown = typeof origin === "string" ? originOf(origin) : undefined;
+				if (!CHOICES.has(choice) || url === undefined || shown === undefined) return { ok: false };
+				const live = originOf(url);
+				if (live === shown) {
+					if (!(await allowances.set(url, choice as PhiAllowanceChoice))) return { ok: false };
+					return { ok: true, view: await gate.viewOf(url) };
+				}
+				const off = choice === "off";
+				if (off) await allowances.clearSite(shown);
+				const outcome = off ? `The allowance for ${shown} is off.` : "Nothing was allowed.";
+				return { ok: off, reason: `The tab now shows ${live ?? "another page"}, not ${shown}. ${outcome}`, view: await gate.viewOf(url) };
+			}
+			return { ok: true, view: await gate.viewOf(url) };
+		})().then(sendResponse, () => sendResponse({ ok: false }));
+		return true;
+	});
+}

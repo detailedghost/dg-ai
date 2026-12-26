@@ -326,3 +326,14 @@ summary:focus-visible,
 .webmcp [hidden] {
 	display: none;
 }
+
+.phi {
+	margin: 0 0 12px;
+	padding: 8px 10px;
+	border: 1px solid var(--accent-ink);
+}
+
+.phi .row {
+	margin: 2px 0;
+	font-size: 13px;
+}

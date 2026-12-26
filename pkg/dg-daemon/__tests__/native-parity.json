@@ -58,6 +58,7 @@
 		"pkg/dg-daemon/__tests__/server/outside-service.spec.ts",
 		"pkg/dg-daemon/__tests__/server/overwatch-frames.spec.ts",
 		"pkg/dg-daemon/__tests__/server/overwatch-http.spec.ts",
+		"pkg/dg-daemon/__tests__/server/phi-sites-frame.spec.ts",
 		"pkg/dg-daemon/__tests__/server/proto-relay.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential-read.spec.ts",
 		"pkg/dg-daemon/__tests__/server/pw-ext-credential.spec.ts",

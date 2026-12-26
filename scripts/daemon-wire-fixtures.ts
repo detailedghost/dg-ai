@@ -657,6 +657,24 @@ const HAND: Record<string, HandCase> = {
 		],
 	},
 	"pw-ext-stop": { inbound: true, valid: [["", {}]], invalid: [["session-id-empty", (f) => ({ ...f, sessionId: "" })]] },
+	"phi-sites": {
+		inbound: false,
+		valid: [
+			["", { sites: ["https://ehr.example.org", "http://clinic.example.org:8080"], readable: true }],
+			["empty", { sites: [], readable: true }],
+			["unreadable", { sites: [], readable: false }],
+		],
+		invalid: [
+			["readable-missing", (f) => omit(f, "readable")],
+			["readable-not-boolean", (f) => ({ ...f, readable: "yes" })],
+			["sites-missing", (f) => omit(f, "sites")],
+			["sites-not-list", (f) => ({ ...f, sites: "https://ehr.example.org" })],
+			["site-not-key", (f) => ({ ...f, sites: ["https://ehr.example.org/path"] })],
+			["site-upper-case", (f) => ({ ...f, sites: ["https://EHR.example.org"] })],
+			["unreadable-with-sites", (f) => ({ ...f, readable: false })],
+			["too-many-sites", (f) => ({ ...f, sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) })],
+		],
+	},
 };
 
 const FRAME_EXPORTS = ["chat-frame/validateChatFrame", "chat-format/createChatFrameValidator"];
@@ -1674,6 +1692,7 @@ const PW_REGISTRY: Record<string, Registered> = {
 			phiListedHosts: notPorted("only the Bun skills turn the list into host names for a local browser; the daemon has no caller"),
 			phiSpellings: notPorted("only the Bun skills list the host strings a local browser sends for a listed host; the daemon has no caller"),
 			isBrowserPage: notPorted("only the Bun skills and the local demo check refuse a page of the browser itself; the daemon has no caller"),
+			withoutFinalDots: notPorted("the extension and the Bun skills fold a final dot of a host into the host; the daemon has no caller"),
 			phiSitesDropped: notPorted("the config writers refuse a narrowed list on the Bun side, and the C# config writer has its own rule"),
 		},
 	},

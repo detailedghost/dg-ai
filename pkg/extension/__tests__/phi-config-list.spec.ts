@@ -1,0 +1,193 @@
+import { describe, expect, it } from "bun:test";
+import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+
+const PHI_SITE = "https://phi.test";
+const OTHER_SITE = "https://clinic.test";
+const PAGE = "https://chart.phi.test/patient/1";
+const OTHER_PAGE = "https://app.clinic.test/";
+
+function area(delayMs = 0) {
+	const held = new Map<string, unknown>();
+	const wait = () => (delayMs > 0 ? new Promise((resolve) => setTimeout(resolve, delayMs)) : Promise.resolve());
+	return {
+		held,
+		get: async (keys: string | string[] | null) => {
+			await wait();
+			return keys === null ? Object.fromEntries(held) : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((key) => held.has(key)).map((key) => [key, held.get(key)]));
+		},
+		set: async (items: Record<string, unknown>) => {
+			await wait();
+			for (const [key, value] of Object.entries(items)) held.set(key, value);
+		},
+		remove: async (keys: string | string[]) => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) held.delete(key);
+		},
+	};
+}
+
+function gateOf(session = area()) {
+	const allowances = createPhiAllowances({ storage: { session } });
+	const gate = createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances, storage: { session } });
+	return { gate, session, allowances };
+}
+
+describe("the PHI list in the extension only grows until the browser restarts", () => {
+	it("keeps a site when a later list is empty", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [], readable: true });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.configSites()).toEqual([PHI_SITE]);
+	});
+
+	it("keeps a site when a later list drops it and lists another", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal(OTHER_PAGE)).toContain("PHI site");
+	});
+
+	it("keeps a site when a later list narrows it to a smaller host", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: ["https://chart.phi.test"], readable: true });
+
+		expect(await gate.captureRefusal("https://other.phi.test/")).toContain("PHI site");
+	});
+
+	it("keeps the sites when the daemon cannot read config.toml, and still refuses everything", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [], readable: false });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
+		expect(await gate.configSites()).toEqual([PHI_SITE]);
+	});
+
+	it("keeps the sites through an unreadable list and an empty one after it", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [], readable: false });
+		await gate.noteConfigList({ sites: [], readable: true });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal("https://plain.test/")).toBeUndefined();
+	});
+
+	it("does not list a site that no list ever named", async () => {
+		const { gate } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+
+		expect(await gate.captureRefusal("https://plain.test/")).toBeUndefined();
+	});
+
+	it("refuses a site from the list even when an allowance is gone and the list was replaced by an empty one", async () => {
+		const { gate, allowances } = gateOf();
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await allowances.set(PAGE, "capture");
+		await gate.noteConfigList({ sites: [], readable: true });
+		await allowances.clearAll();
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+	});
+
+	it("reads a stored list of an older shape as it was", async () => {
+		const session = area();
+		await session.set({ [CONFIG_LIST_KEY]: { readable: true, sites: [PHI_SITE] } });
+		const { gate } = gateOf(session);
+		await gate.noteConfigList({ sites: [], readable: true });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+	});
+
+	it("tells its listeners when a site is added, and not when nothing new came", async () => {
+		const { gate } = gateOf();
+		let calls = 0;
+		gate.onChange(() => void calls++);
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await gate.noteConfigList({ sites: [], readable: true });
+
+		expect(calls).toBe(1);
+	});
+});
+
+describe("list frames are applied in the order they arrive", () => {
+	it("keeps the older list when an empty frame and the same list arrive close together", async () => {
+		const { gate } = gateOf(area(1));
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await Promise.all([gate.noteConfigList({ sites: [], readable: true }), gate.noteConfigList({ sites: [PHI_SITE], readable: true })]);
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+	});
+
+	it("keeps both lists when two different frames arrive together", async () => {
+		const { gate } = gateOf(area(1));
+		await Promise.all([gate.noteConfigList({ sites: [PHI_SITE], readable: true }), gate.noteConfigList({ sites: [OTHER_SITE], readable: true })]);
+
+		expect(new Set(await gate.configSites())).toEqual(new Set([PHI_SITE, OTHER_SITE]));
+	});
+
+	it("ends readable when the last frame is readable, even if the frames overlap", async () => {
+		const { gate } = gateOf(area(1));
+		await Promise.all([gate.noteConfigList({ sites: [], readable: false }), gate.noteConfigList({ sites: [PHI_SITE], readable: true })]);
+
+		expect(await gate.captureRefusal("https://plain.test/")).toBeUndefined();
+	});
+
+	it("ends unreadable when the last frame is unreadable, even if the frames overlap", async () => {
+		const { gate } = gateOf(area(1));
+		await Promise.all([gate.noteConfigList({ sites: [PHI_SITE], readable: true }), gate.noteConfigList({ sites: [], readable: false })]);
+
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+	});
+
+	it("goes on after a write that failed", async () => {
+		const session = area();
+		let fail = true;
+		const flaky = { ...session, set: async (items: Record<string, unknown>) => (fail ? Promise.reject(new Error("quota")) : session.set(items)) };
+		const { gate } = gateOf(flaky as never);
+
+		await expect(gate.noteConfigList({ sites: [PHI_SITE], readable: true })).rejects.toThrow("quota");
+		fail = false;
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+	});
+});
+
+describe("the top frame of the list is judged as well as the address of the tab", () => {
+	it("refuses a tab whose address is stale and whose top frame shows a PHI page", async () => {
+		const session = area();
+		const allowances = createPhiAllowances({ storage: { session } });
+		const gate = createPhiGate({
+			siteAllow: { siteMarked: async () => false },
+			allowances,
+			storage: { session },
+			frames: { webNavigation: { getAllFrames: async () => [{ frameId: 0, parentFrameId: -1, url: PAGE }] } },
+		});
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+
+		expect(await gate.tabRefusal({ id: 1, url: "https://plain.test/" })).toContain("PHI site");
+	});
+
+	it("lets a tab through when its top frame has an allowance", async () => {
+		const session = area();
+		const allowances = createPhiAllowances({ storage: { session } });
+		const gate = createPhiGate({
+			siteAllow: { siteMarked: async () => false },
+			allowances,
+			storage: { session },
+			frames: { webNavigation: { getAllFrames: async () => [{ frameId: 0, parentFrameId: -1, url: PAGE }] } },
+		});
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		await allowances.set(PAGE, "capture");
+
+		expect(await gate.tabRefusal({ id: 1, url: PAGE })).toBeUndefined();
+	});
+});

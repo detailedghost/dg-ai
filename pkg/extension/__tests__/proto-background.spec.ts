@@ -19,6 +19,13 @@ import {
 	PROTO_SAVE_VERDICT,
 } from "@/lib/features/prototype";
 
+const openGate = {
+	captureRefusal: async () => undefined,
+	tabRefusal: async () => undefined,
+	viewOf: async () => ({ origin: undefined, phi: false, level: undefined }),
+	onChange: () => undefined,
+};
+
 type ProtoListener = (
 	message: unknown,
 	sender: { tab?: { id?: number; windowId?: number } },
@@ -69,7 +76,7 @@ function buildApi(overrides: ApiOverrides = {}): {
 			},
 		},
 	} as unknown as ProtoBrowserApi;
-	registerProto({ browserApi: api });
+	registerProto({ browserApi: api, gate: openGate });
 	if (!listener) throw new Error("prototype listener was not registered");
 	return { api, listener, removeTab: (tabId) => onRemoved(tabId) };
 }
@@ -154,7 +161,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 				throw new Error("no such window");
 			}),
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 
 		const result = await callProto(handler, defaultRequest(), mock(() => {}));
 
@@ -166,7 +173,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("reports a clear error when the opened tab has no id", async () => {
 		const { api } = buildApi({ create: mock(async () => ({})) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 
 		const result = await callProto(handler, defaultRequest(), mock(() => {}));
 
@@ -178,7 +185,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("resolves a scrape request once the correlated tab reports a style guide", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 7 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const styleGuide = buildStyleGuide();
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
@@ -197,7 +204,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("reports an invalid style guide instead of resolving with it", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 7 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
 		await flush();
@@ -214,7 +221,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("resolves a plant request's verdict with no preview when none was captured", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 9 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const verdict = buildVerdict();
 
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
@@ -228,7 +235,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("reports an invalid verdict instead of resolving with it", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 9 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
@@ -251,7 +258,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const verdict = buildVerdict();
 
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
@@ -285,7 +292,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const verdict = buildVerdict();
 
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
@@ -317,7 +324,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		void callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
 
@@ -337,7 +344,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("resolves with a typed not-ready error instead of treating it as a transport failure", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 7 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const notReady = buildNotReady();
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
@@ -349,7 +356,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("reports an invalid not-ready error instead of resolving with it", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 7 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
 		await flush();
@@ -366,7 +373,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 
 	it("reports progress without settling the pending request", async () => {
 		const { api, listener } = buildApi({ create: mock(async () => ({ id: 7 })) });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const onProgress = mock((_status: string) => {});
 
 		const resultPromise = callProto(handler, defaultRequest(), onProgress);
@@ -414,7 +421,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 		const { api, listener } = buildApi({
 			create,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const styleGuide = buildStyleGuide();
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
@@ -440,7 +447,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 		const { api, listener } = buildApi({
 			create,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const styleGuide = buildStyleGuide();
 
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
@@ -474,7 +481,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query,
 		});
-		void callProto(createProtoHandler({ browserApi: api }), defaultRequest({ phase: "plant" }), mock(() => {}));
+		void callProto(createProtoHandler({ gate: openGate, browserApi: api }), defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
 
 		const captureResponse = await new Promise((resolve) => {
@@ -504,7 +511,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query,
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const verdict = buildVerdict();
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
@@ -542,7 +549,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab,
 			query: mock(async () => [{ id: 9 }]),
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const verdict = buildVerdict();
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
@@ -604,7 +611,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 				captureVisibleTab: mock(async () => oversized),
 				query: mock(async () => [{ id: 9 }]),
 			});
-			const handler = createProtoHandler({ browserApi: api });
+			const handler = createProtoHandler({ gate: openGate, browserApi: api });
 			const verdict = buildVerdict();
 			const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 			await flush();
@@ -641,7 +648,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 		const { api, listener, removeTab } = buildApi({
 			create: mock(async () => ({ id: 7 })),
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
 		await flush();
 		removeTab(7);
@@ -660,7 +667,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 		const { api, listener } = buildApi({
 			create: mock(async () => ({ id: 7 })),
 		});
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
 		await flush();
 		const pending = await new Promise((resolve) => {
@@ -686,7 +693,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			captureVisibleTab: mock(async () => preview),
 			query: mock(async () => [{ id: 7 }]),
 		});
-		const handler = createProtoHandler({ browserApi: api, deadlineMs: 400 });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api, deadlineMs: 400 });
 		const resultPromise = callProto(handler, defaultRequest({ phase: "plant" }), mock(() => {}));
 		await flush();
 		const captureResponse = await new Promise((resolve) => {
@@ -740,7 +747,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 			),
 			remove,
 		});
-		const handler = createProtoHandler({ browserApi: api, deadlineMs: 30 });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api, deadlineMs: 30 });
 		const resultPromise = callProto(handler, defaultRequest(), mock(() => {}));
 
 		await expect(resultPromise).resolves.toEqual({
@@ -762,7 +769,7 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 	it("refuses to open a non-http URL or one past the marker limit", async () => {
 		const create = mock(async () => ({ id: 7 }));
 		const { api } = buildApi({ create });
-		const handler = createProtoHandler({ browserApi: api });
+		const handler = createProtoHandler({ gate: openGate, browserApi: api });
 		expect(
 			await callProto(handler, defaultRequest({ markedUrl: "javascript:alert(1)" }), mock(() => {})),
 		).toEqual({

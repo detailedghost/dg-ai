@@ -62,8 +62,10 @@ tabs in its own group, so your current tab keeps focus.
 The first visit to each new site opens a popup that asks you to allow it. A PHI
 checkbox on that popup makes every verb that reads page data refuse the site, and
 a target that searches by text or value is refused there too.
-`pw.phi_sites` in `config.toml` does the same for good. See
-the [pw guide](pw.md#real-browser---ext).
+`pw.phi_sites` in `config.toml` does the same for good. A PHI site also refuses
+`dg proto --ext` and the tour recorder. In the extension popup the person can
+allow recording and prototypes only, or everything, for one site until the
+browser restarts. See the [pw guide](pw.md#real-browser---ext).
 
 Tab groups that `dg pw --ext` makes for an agent take their title from the
 agent identity and the first four characters of the session id. They take their

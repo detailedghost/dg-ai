@@ -1348,7 +1348,7 @@ describe("mountPopup agent tabs", () => {
 
 describe("mountPopup daemon changed", () => {
 	const changed = (sessions: Row[] = []): Partial<World> => ({
-		connection: { connected: false, sessions, daemonChanged: true },
+		connection: { connected: false, sessions, daemonChanged: true, daemonId: "daemon-b" },
 	});
 
 	test("shows The daemon changed with a Trust this daemon button instead of the empty state", async () => {
@@ -1380,7 +1380,7 @@ describe("mountPopup daemon changed", () => {
 		byText<HTMLButtonElement>(harness.root, "button", "Trust this daemon")?.click();
 		await settle();
 
-		expect(harness.sent(MSG.trustDaemon)).toHaveLength(1);
+		expect(harness.sent(MSG.trustDaemon)).toEqual([{ type: MSG.trustDaemon, daemonId: "daemon-b" }]);
 		expect(harness.root.textContent).not.toContain("The daemon changed");
 	});
 
@@ -1712,6 +1712,125 @@ describe("popup kept tab groups", () => {
 
 		expect(kept(harness.root)?.querySelector(".err")?.textContent).toBe("This tab group is no longer kept.");
 		expect(closeButton(harness.root, "claude · repo")?.disabled).toBe(false);
+		harness.handle.destroy();
+	});
+});
+
+describe("PHI allowance in the popup", () => {
+	const view = (level?: "capture" | "all", phi = true) => ({
+		ok: true,
+		view: { origin: "https://chart.phi.test", phi, level },
+	});
+	const GET = "dg-phi-allowance:get";
+	const SET = "dg-phi-allowance:set";
+
+	test("shows nothing on a page that is not PHI", async () => {
+		const { root } = await mounted({ replies: { [GET]: view(undefined, false) } });
+
+		expect(root.querySelector(".phi")).toBeNull();
+	});
+
+	test("shows nothing when the background does not answer", async () => {
+		const { root } = await mounted({ replies: { [GET]: undefined } });
+
+		expect(root.querySelector(".phi")).toBeNull();
+	});
+
+	test("offers off, recording and prototypes only, and everything on a PHI site, with the end line", async () => {
+		const { root } = await mounted({ replies: { [GET]: view() } });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect(box.textContent).toContain("PHI site");
+		expect(box.textContent).toContain("Recording and prototypes only");
+		expect(box.textContent).toContain("Everything");
+		expect(box.textContent).toContain("Ends when you turn it off, when an agent session ends, after Stop or Revoke, and when the browser restarts or the extension reloads.");
+		expect((box.querySelector("input:checked") as HTMLInputElement | null)?.nextElementSibling?.textContent).toBe("Off");
+	});
+
+	test("says PHI is okay here and marks the choice while an allowance is on", async () => {
+		const { root } = await mounted({ replies: { [GET]: view("capture") } });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect(box.textContent).toContain("PHI is okay here");
+		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Recording and prototypes only");
+	});
+
+	test("sends the choice with the active tab when the person picks one", async () => {
+		const harness = await mounted({ replies: { [GET]: view(), [SET]: view("all") } }, { tabId: 9 });
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything") as HTMLElement;
+
+		(everything.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		expect(harness.sent(SET)).toEqual([{ type: SET, tabId: 9, choice: "all", origin: "https://chart.phi.test" }]);
+		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
+	});
+
+	test("shows no choices for the new site and says why when the background refuses the choice", async () => {
+		const moved = {
+			ok: false,
+			reason: "The tab now shows https://ehr.phi.test, not https://chart.phi.test. Nothing was allowed.",
+			view: { origin: "https://ehr.phi.test", phi: true, level: undefined },
+		};
+		const harness = await mounted({ replies: { [GET]: view(), [SET]: moved } }, { tabId: 9 });
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything") as HTMLElement;
+
+		(everything.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect(box.querySelector("input")).toBeNull();
+		expect(box.textContent).toContain("Nothing was allowed.");
+		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab changed. Open the popup again.");
+	});
+
+	test("takes the choices away when the tab moves to another site while the popup is open", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(3);
+
+		harness.world.replies[GET] = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect(box.querySelectorAll("input")).toHaveLength(0);
+		expect(box.textContent).toContain("The tab changed. Open the popup again.");
+		expect(box.textContent).not.toContain("https://ehr.phi.test");
+		harness.handle.destroy();
+	});
+
+	test("keeps the choices away when the tab moves back to the first site", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		harness.world.replies[GET] = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		harness.world.replies[GET] = view();
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(0);
+		harness.handle.destroy();
+	});
+
+	test("keeps the choices while the tab stays on the same site", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+
+		harness.world.replies[GET] = view("capture");
+		jest.advanceTimersByTime(2000);
+		await flush();
+
+		expect(harness.root.querySelectorAll(".phi input")).toHaveLength(3);
+		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
 		harness.handle.destroy();
 	});
 });

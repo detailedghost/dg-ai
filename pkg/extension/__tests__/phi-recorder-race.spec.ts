@@ -1,0 +1,355 @@
+import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
+import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { createRecordingRouter } from "@/lib/background/recording";
+import { MSG } from "@/lib/demo-messages";
+import type { TourScript } from "@/lib/demo-types";
+import { handleRecordingReady, handleRecordingSaved, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+
+const TAB = 42;
+const PHI = "https://chart.phi.test";
+const PLAIN = "https://plain.test";
+const script: TourScript = { startUrl: PLAIN, mode: "video", steps: [{ body: "Look" }] };
+
+function area() {
+	const held = new Map<string, unknown>();
+	return {
+		get: async (keys: string | string[] | null) =>
+			keys === null ? Object.fromEntries(held) : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((key) => held.has(key)).map((key) => [key, held.get(key)])),
+		set: async (items: Record<string, unknown>) => {
+			for (const [key, value] of Object.entries(items)) held.set(key, value);
+		},
+		remove: async (keys: string | string[]) => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) held.delete(key);
+		},
+	};
+}
+
+type Committed = (details: { tabId: number; frameId: number; url?: string }) => void;
+type Updated = (tabId: number, change: { url?: string; status?: string }) => void;
+
+let tabUrl: string;
+let tabFrames: { frameId: number; parentFrameId: number; url: string }[] | undefined;
+let storageData: Record<string, unknown>;
+let tabMessages: Record<string, unknown>[];
+let runtimeMessages: { type?: string; target?: string; reason?: string; takeId?: string }[];
+let updated: Updated[];
+let committed: Committed[];
+
+function harness() {
+	const session = area();
+	void session.set({ [CONFIG_LIST_KEY]: { readable: true, sites: [] } });
+	const allowances = createPhiAllowances({ storage: { session } });
+	const frames = { webNavigation: { getAllFrames: async () => tabFrames ?? [{ frameId: 0, parentFrameId: -1, url: tabUrl }] } };
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
+	return { allowances, gate };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+const aborted = () => runtimeMessages.filter((msg) => msg.type === MSG.abortRecording);
+const cues = () => tabMessages.filter((msg) => msg.type === MSG.videoStart);
+
+beforeEach(() => {
+	(globalThis as any).indexedDB = new IDBFactory();
+	(globalThis as any).IDBKeyRange = FakeIDBKeyRange;
+	tabUrl = `${PLAIN}/start`;
+	tabFrames = undefined;
+	storageData = { demo_active_recording: { tabId: TAB, hideBody: false } };
+	tabMessages = [];
+	runtimeMessages = [];
+	updated = [];
+	committed = [];
+	(globalThis as any).chrome = {
+		tabs: {
+			get: mock(async (id: number) => ({ id, url: tabUrl })),
+			sendMessage: mock((_id: number, message: Record<string, unknown>) => void tabMessages.push(message)),
+			create: mock(async () => ({ id: 77 })),
+			onUpdated: { addListener: (fn: Updated) => updated.push(fn) },
+		},
+		webNavigation: { onCommitted: { addListener: (fn: Committed) => committed.push(fn) } },
+		tabCapture: { getMediaStreamId: mock(async () => "stream") },
+		offscreen: { closeDocument: mock(async () => undefined), createDocument: mock(async () => undefined) },
+		commands: { getAll: mock(async () => []) },
+		storage: {
+			local: {
+				get: mock(async (key: string) => ({ [key]: storageData[key] })),
+				set: mock(async (items: Record<string, unknown>) => void Object.assign(storageData, items)),
+				remove: mock(async (keys: string | string[]) => {
+					for (const key of Array.isArray(keys) ? keys : [keys]) delete storageData[key];
+				}),
+			},
+		},
+		runtime: {
+			id: "ext",
+			getContexts: mock(async () => []),
+			getURL: (path: string) => `chrome-extension://ext/${path}`,
+			sendMessage: mock(async (msg: (typeof runtimeMessages)[number]) => void runtimeMessages.push(msg)),
+		},
+	};
+});
+
+describe("a take is judged by the address of the navigation event", () => {
+	it("is dropped when the tab commits to a PHI page and moves on before the check reads the tab", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.reason).toContain("PHI");
+	});
+
+	it("is dropped when the url change of the tab names a PHI page that the tab has left by the time of the check", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of updated) listener(TAB, { url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("is dropped when a frame commits to a PHI page and is gone before the frames are listed", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 3, url: `${PHI}/embed` });
+		await flush();
+
+		expect(tabFrames).toBeUndefined();
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.reason).toContain("PHI");
+	});
+
+	it("is dropped for a PHI page that carries an allowance of another site only", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PLAIN, "all");
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("is kept when the event names a PHI page that has an allowance", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PHI, "capture");
+		tabUrl = `${PHI}/patient/42`;
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("is kept when the event names a page that is not PHI", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PLAIN}/next` });
+		for (const listener of updated) listener(TAB, { url: `${PLAIN}/next` });
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("is kept when the event is for another tab, even for a PHI address", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB + 1, frameId: 0, url: `${PHI}/patient/42` });
+		for (const listener of updated) listener(TAB + 1, { url: `${PHI}/patient/42` });
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("still checks the tab when the event carries no address", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+		tabUrl = `${PHI}/patient/42`;
+
+		for (const listener of updated) listener(TAB, { status: "loading" });
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("is dropped after the service worker restarts, with the take only in storage and a new watcher", async () => {
+		const first = harness();
+		watchRecordingForPhi(first.gate);
+		updated.length = 0;
+		committed.length = 0;
+		const restarted = harness();
+		watchRecordingForPhi(restarted.gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+	});
+});
+
+describe("a take is checked again when the capture goes live", () => {
+	it("drops the take and sends no start cue when the tab shows a PHI page", async () => {
+		const { gate } = harness();
+		tabUrl = `${PHI}/patient/42`;
+
+		await handleRecordingReady([1000], gate);
+
+		expect(cues()).toHaveLength(0);
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.reason).toContain("PHI");
+	});
+
+	it("drops the take when a PHI frame of another origin is in the page", async () => {
+		const { gate } = harness();
+		tabFrames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+			{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+		];
+
+		await handleRecordingReady([1000], gate);
+
+		expect(cues()).toHaveLength(0);
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("drops the take when the check cannot be made", async () => {
+		const { gate } = harness();
+		const broken = { ...gate, tabRefusal: async () => Promise.reject(new Error("storage is unavailable")) };
+
+		await handleRecordingReady([1000], broken);
+
+		expect(cues()).toHaveLength(0);
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("cues the tab when the page is not PHI", async () => {
+		const { gate } = harness();
+
+		await handleRecordingReady([1000, 2000], gate);
+
+		expect(cues()).toHaveLength(1);
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("cues the tab when the PHI page has an allowance", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PHI, "capture");
+		tabUrl = `${PHI}/patient/42`;
+
+		await handleRecordingReady([1000], gate);
+
+		expect(cues()).toHaveLength(1);
+	});
+
+	it("drops the take when the router forwards the ready message of a take on a PHI page", async () => {
+		const { gate } = harness();
+		tabUrl = `${PHI}/patient/42`;
+		const route = createRecordingRouter({ gate, handleRecordingReady } as never);
+
+		route({ type: MSG.recordingReady, target: "background", durations: [1000] } as never, {} as never, () => undefined);
+		await flush();
+
+		expect(cues()).toHaveLength(0);
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("does nothing when no take is active", async () => {
+		const { gate } = harness();
+		storageData = {};
+		tabUrl = `${PHI}/patient/42`;
+
+		await handleRecordingReady([1000], gate);
+
+		expect(cues()).toHaveLength(0);
+		expect(aborted()).toHaveLength(0);
+	});
+});
+
+describe("an abort names the take it is for", () => {
+	const readConfig = async () => ({ color: "random" as const, voice: "af_heart", narration: "both" as const, videoQuality: "1440p" as const, theme: "dark" as const, closeGroupOnStop: true });
+
+	it("gives each take its own id, in the active record and in the start message", async () => {
+		await startVideoRecording(TAB, script, readConfig);
+		const start = runtimeMessages.find((msg) => msg.type === MSG.startRecording);
+		const first = (storageData.demo_active_recording as { takeId?: string }).takeId;
+		storageData = {};
+		await startVideoRecording(TAB, script, readConfig);
+
+		expect(typeof first).toBe("string");
+		expect(start?.takeId).toBe(first);
+		expect((storageData.demo_active_recording as { takeId?: string }).takeId).not.toBe(first);
+	});
+
+	it("sends the id of the active take with the abort", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+		expect(aborted()[0]?.takeId).toBe((storageData.demo_active_recording as { takeId?: string }).takeId);
+	});
+});
+
+describe("a saved take whose id was aborted", () => {
+	const readConfig = async () => ({ color: "random" as const, voice: "af_heart", narration: "both" as const, videoQuality: "1440p" as const, theme: "dark" as const, closeGroupOnStop: true });
+	const errors = () => tabMessages.filter((msg) => msg.type === MSG.videoError);
+	const reviews = () => (globalThis as any).chrome.tabs.create.mock.calls.length;
+
+	it("is refused when the tab left the PHI page before the save was reported", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(0);
+		expect(errors()).toHaveLength(1);
+		expect(String(errors()[0]?.error)).toContain("PHI");
+	});
+
+	it("is refused after two quick starts, because the abort names the second take", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(0);
+		expect(errors()).toHaveLength(1);
+	});
+
+	it("does not refuse the next take", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/patient/42` });
+		tabUrl = `${PLAIN}/next`;
+		await flush();
+		storageData = {};
+		await startVideoRecording(TAB, script, readConfig);
+
+		await handleRecordingSaved(true, undefined, gate);
+
+		expect(reviews()).toBe(1);
+		expect(errors()).toHaveLength(0);
+	});
+});

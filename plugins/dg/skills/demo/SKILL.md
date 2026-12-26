@@ -112,7 +112,7 @@ Run `dg demo status <slug>` until it prints the result. The result holds the MP4
 | `--edit` | none | `--ext` only: open the review panel first. | off |
 | `--attach-pr <pr>` | none | Skill flag, not a CLI flag: after the run, attach the video to a GitHub PR. See [references/attach-pr.md](references/attach-pr.md). | off |
 
-Local-only flags with `--ext` exit 1.
+Local-only flags with `--ext` exit 1. A plan on a `pw.phi_sites` site is refused in local mode.
 
 ## Browser mode
 

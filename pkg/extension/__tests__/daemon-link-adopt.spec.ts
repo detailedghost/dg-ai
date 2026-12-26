@@ -387,7 +387,7 @@ test("Trust this daemon replaces daemon:id and the link reconnects to the live d
 	await settle();
 	const opened = boot.urls.length;
 
-	const reply = await boot.ask({ type: MSG.trustDaemon });
+	const reply = await boot.ask({ type: MSG.trustDaemon, daemonId: OTHER_DAEMON_ID });
 	await settle();
 
 	expect(reply).toEqual({ ok: true });
@@ -396,12 +396,53 @@ test("Trust this daemon replaces daemon:id and the link reconnects to the live d
 	expect(boot.urls.at(-1)).toBe(`ws://127.0.0.1:${CHAT_DEFAULT_PORT + 1}/ws`);
 });
 
+test("the connection reply names the daemon that it judged changed", async () => {
+	healthByPort({ [CHAT_DEFAULT_PORT + 1]: OTHER_DAEMON_ID });
+	const boot = bootLink(makeLocalArea({ [DAEMON_ID_KEY]: TEST_DAEMON_ID }));
+	await settle();
+
+	const status = (await boot.ask({ type: MSG.connectionRequest })) as { daemonId?: string };
+
+	expect(status.daemonId).toBe(OTHER_DAEMON_ID);
+});
+
+test("the connection reply names no daemon when nothing changed", async () => {
+	const boot = bootLink(makeLocalArea({ [DAEMON_ID_KEY]: TEST_DAEMON_ID }));
+	await settle();
+
+	const status = (await boot.ask({ type: MSG.connectionRequest })) as { daemonId?: string };
+
+	expect(status.daemonId).toBeUndefined();
+});
+
+test("Trust this daemon pins nothing when another daemon is live than the one the popup showed", async () => {
+	healthByPort({ [CHAT_DEFAULT_PORT + 1]: OTHER_DAEMON_ID });
+	const boot = bootLink(makeLocalArea({ [DAEMON_ID_KEY]: TEST_DAEMON_ID }));
+	await settle();
+
+	const reply = (await boot.ask({ type: MSG.trustDaemon, daemonId: "a-third-daemon" })) as { ok: boolean };
+
+	expect(reply.ok).toBe(false);
+	expect(boot.local.data[DAEMON_ID_KEY]).toBe(TEST_DAEMON_ID);
+});
+
+test.each([[undefined], [""], [42], [{ id: OTHER_DAEMON_ID }]])("Trust this daemon pins nothing when the popup names no daemon (%p)", async (daemonId) => {
+	healthByPort({ [CHAT_DEFAULT_PORT + 1]: OTHER_DAEMON_ID });
+	const boot = bootLink(makeLocalArea({ [DAEMON_ID_KEY]: TEST_DAEMON_ID }));
+	await settle();
+
+	const reply = (await boot.ask({ type: MSG.trustDaemon, daemonId })) as { ok: boolean };
+
+	expect(reply.ok).toBe(false);
+	expect(boot.local.data[DAEMON_ID_KEY]).toBe(TEST_DAEMON_ID);
+});
+
 test("Trust this daemon replies with an error when no daemon is live", async () => {
 	healthByPort({});
 	const boot = bootLink(makeLocalArea({ [DAEMON_ID_KEY]: TEST_DAEMON_ID }));
 	await settle();
 
-	const reply = (await boot.ask({ type: MSG.trustDaemon })) as { ok: boolean };
+	const reply = (await boot.ask({ type: MSG.trustDaemon, daemonId: OTHER_DAEMON_ID })) as { ok: boolean };
 
 	expect(reply.ok).toBe(false);
 	expect(boot.local.data[DAEMON_ID_KEY]).toBe(TEST_DAEMON_ID);
@@ -413,7 +454,7 @@ test("Trust this daemon ignores a sender that is not the popup", async () => {
 	await settle();
 
 	const reply = await boot.ask(
-		{ type: MSG.trustDaemon },
+		{ type: MSG.trustDaemon, daemonId: OTHER_DAEMON_ID },
 		{ url: "chrome-extension://test-ext/options.html", tab: { id: 3 } },
 	);
 

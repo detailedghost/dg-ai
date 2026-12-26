@@ -4,7 +4,7 @@ import { PW_EXT_MAILBOX_ERROR } from "@/lib/background/tab-guards";
 import { createAgentTabs, groupTitle } from "@/lib/background/agent-tabs";
 import type { ApprovalRequest } from "@/lib/background/approval";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
-import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PHI_CHANGED_DURING } from "@/lib/background/phi-hidden";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createUnmaskGrants } from "@/lib/background/unmask-grants";
 import { createRememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
@@ -212,10 +212,10 @@ function harness(options: Options = {}) {
 		control,
 		...(options.onStop ? { onStop: options.onStop } : {}),
 		...(options.assertCapture
-			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: options.assertCapture } }
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: options.assertCapture, siteMarked: async () => false } }
 			: {}),
 		...(options.onSiteForget
-			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, forget: async (id: string) => options.onSiteForget?.(id) } }
+			? { siteAllow: { requestSiteAllow: async () => ({ answer: "allow" as const }), assertCaptureAllowed: async () => undefined, siteMarked: async () => false, forget: async (id: string) => options.onSiteForget?.(id) } }
 			: {}),
 		closeGroupOnStop: async () => options.closeGroupOnStop === true,
 	});
@@ -4416,7 +4416,7 @@ describe("Web MCP on the person's own tabs", () => {
 
 		const answer = await h.mcp({ verb: "webmcp-call", tool: "dg_outlook_list", args: { folder: "inbox" } });
 
-		expect(answer).toEqual({ ok: false, error: PHI_FLAGGED_DURING });
+		expect(answer).toEqual({ ok: false, error: PHI_CHANGED_DURING });
 	});
 
 	it("scans no tab when no enabled script covers it", async () => {

@@ -19,7 +19,7 @@ import { MSG } from "@/lib/demo-messages";
 import { NarrationProgressTracker } from "@/lib/narration-progress";
 import { holdFor } from "@/lib/video-timing";
 import { loadKokoro, narrationLoaded } from "@/utils/kokoro";
-import { getRecording, saveRecording } from "@/utils/recording-db";
+import { getRecording, removeRecording, saveRecording } from "@/utils/recording-db";
 
 type Step = { body?: string; advance?: unknown };
 
@@ -35,6 +35,10 @@ let chunks: Blob[] = [];
 let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
+let discarding: string | undefined;
+let currentTake: string | undefined;
+const abortedTakes = new Map<string, string>();
+const ABORTED_TAKES_KEPT = 32;
 let audioCtx: AudioContext | null = null;
 let narrationDest: MediaStreamAudioDestinationNode | null = null;
 let stepBuffers: (AudioBuffer | null)[] = [];
@@ -58,11 +62,13 @@ chrome.runtime.onMessage.addListener(
 			voice?: string;
 			narrate?: boolean;
 			index?: number;
+			reason?: string;
 			tabId?: number;
 			slug?: string;
 			planMarkdown?: string;
 			url?: string;
 			quality?: string;
+			takeId?: string;
 		},
 		_sender,
 		sendResponse,
@@ -81,6 +87,7 @@ chrome.runtime.onMessage.addListener(
 					planMarkdown: msg.planMarkdown ?? "",
 				},
 				msg.quality,
+				typeof msg.takeId === "string" ? msg.takeId : undefined,
 			);
 		} else if (msg.type === MSG.mintBlobUrl && typeof msg.tabId === "number") {
 			// The one handler whose answer *is* the payload, so it cannot ack up front
@@ -92,6 +99,17 @@ chrome.runtime.onMessage.addListener(
 			URL.revokeObjectURL(msg.url);
 		} else if (msg.type === MSG.stopRecording) {
 			sendResponse({ ok: true });
+			stop();
+		} else if (msg.type === MSG.abortRecording) {
+			sendResponse({ ok: true });
+			const reason = typeof msg.reason === "string" ? msg.reason : "The recording was stopped.";
+			if (typeof msg.takeId === "string") {
+				abortedTakes.set(msg.takeId, reason);
+				if (abortedTakes.size > ABORTED_TAKES_KEPT) abortedTakes.delete(abortedTakes.keys().next().value as string);
+				if (currentTake === undefined) return;
+			}
+			discarding = reason;
+			chunks = [];
 			stop();
 		} else if (msg.type === MSG.playStep && typeof msg.index === "number") {
 			sendResponse({ ok: true });
@@ -111,12 +129,20 @@ async function start(
 	narrate: boolean,
 	target: RecordingTarget,
 	quality: QualityName,
+	takeId?: string,
 ): Promise<void> {
 	// Double-start guard: ignore a second start while one is in flight or active.
 	if (starting || recorder) return;
+	if (takeId !== undefined && abortedTakes.has(takeId)) {
+		discarding = abortedTakes.get(takeId);
+		abort();
+		return;
+	}
+	currentTake = takeId;
 	starting = true;
 	const preset = presetFor(quality);
 	stopRequested = false;
+	discarding = undefined;
 	let videoStream: MediaStream | null = null;
 	try {
 		// Acquire the tab stream BEFORE synthesizing narration. The streamId from
@@ -182,7 +208,14 @@ async function start(
 		};
 		recorder.onstop = () => {
 			teardown(capture);
-			void persist(new Blob(chunks, { type: "video/webm" }), target);
+			if (discarding !== undefined) {
+				chunks = [];
+				abort();
+				return;
+			}
+			const take = currentTake;
+			currentTake = undefined;
+			void persist(new Blob(chunks, { type: "video/webm" }), target, take);
 		};
 		recorder.start();
 		starting = false;
@@ -214,10 +247,16 @@ async function start(
  * reported rather than swallowed: the review tab would otherwise open on a recording
  * that does not exist.
  */
-async function persist(blob: Blob, target: RecordingTarget): Promise<void> {
+async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
 	let error: string | undefined;
 	try {
 		await saveRecording({ ...target, blob, createdAt: Date.now() });
+		const reason = takeId === undefined ? undefined : abortedTakes.get(takeId);
+		if (takeId !== undefined && reason !== undefined) {
+			abortedTakes.delete(takeId);
+			await removeRecording(target.tabId);
+			error = reason;
+		}
 	} catch (e) {
 		console.error("[dg-ai-extension] could not store the recording", e);
 		error = "the recording could not be stored";
@@ -243,8 +282,7 @@ async function mintBlobUrl(tabId: number): Promise<string | null> {
 
 function stop(): void {
 	if (recorder) {
-		recorder.stop();
-		recorder = null;
+		if (recorder.state !== "inactive") recorder.stop();
 	} else {
 		// start() hasn't finished creating the recorder yet — flag for it to honor.
 		stopRequested = true;
@@ -394,6 +432,10 @@ function reportNarrationProgress(progress: number, label: string): void {
 
 /** Tell background the recording aborted (no data) so it can clean up + notify. */
 function abort(): void {
+	const reason = discarding ?? "recording did not start";
+	discarding = undefined;
+	currentTake = undefined;
+	chunks = [];
 	void audioCtx?.close();
 	audioCtx = null;
 	narrationDest = null;
@@ -402,7 +444,7 @@ function abort(): void {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: false,
-		error: "recording did not start",
+		error: reason,
 	});
 }
 

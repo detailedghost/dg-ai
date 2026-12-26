@@ -208,7 +208,7 @@ describe("PHI sites", () => {
 		await expect(s.allow.assertCaptureAllowed("s2", "https://example.com/")).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 	});
 
-	it("removes the flag and rethrows when the allow call throws", async () => {
+	it("removes the session flag, keeps the capture mark and rethrows when the allow call throws", async () => {
 		const s = setup({
 			onAllow: () => {
 				throw new Error("storage down");
@@ -218,7 +218,7 @@ describe("PHI sites", () => {
 		await tick();
 		s.allow.answer("id1", PHI);
 		await expect(pending).rejects.toThrow("storage down");
-		expect(Object.keys(s.storage.data)).toEqual([]);
+		expect(Object.keys(s.storage.data)).toEqual(["phiCaptureMark:https://example.com"]);
 	});
 
 	it("stores the flag before the site counts as allowed", async () => {
@@ -636,6 +636,17 @@ describe("site grants by scope and duration", () => {
 		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
 		await settle();
 		expect(s.allow.show("g2")).toMatchObject({ groupAvailable: true });
+	});
+
+	it("tells the page when the site already carries a PHI mark, and not when it does not", async () => {
+		const s = grantSetup();
+		await s.storage.session.set({ [`phiCaptureMark:${SITE}`]: true });
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: "https://elsewhere.test" });
+		await settle();
+
+		expect(s.allow.show("g1")).toMatchObject({ marked: true });
+		expect(s.allow.show("g2")).not.toHaveProperty("marked", true);
 	});
 
 	it("gives the page the name the agent's refusal uses for the site", async () => {

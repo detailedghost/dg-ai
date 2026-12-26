@@ -30,6 +30,7 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { playbackSteps } from "./recorder/drive";
+import { DEMO_PHI_UNREADABLE, DemoPhiRefusedError, listedInPlan } from "./phi";
 import { playerPid } from "./result";
 
 export type LocalDeps = {
@@ -38,6 +39,7 @@ export type LocalDeps = {
 	pickLaunch(): LaunchPick;
 	spawn(argv: string[], logPath: string): { pid: number };
 	inGitWorkTree(dir: string): boolean;
+	phiSites(): readonly string[];
 };
 
 export type LocalOpts = {
@@ -70,7 +72,7 @@ function spawnDetached(argv: string[], logPath: string): { pid: number } {
 	}
 }
 
-export const defaultLocalDeps: LocalDeps = {
+export const defaultLocalDeps: Omit<LocalDeps, "phiSites"> = {
 	isWSL,
 	windowsBrowserPresent: () =>
 		exePath("chrome") !== null || exePath("msedge") !== null,
@@ -171,7 +173,7 @@ const planLabel = (plan: BrowserPlan): string =>
 export async function playLocal(
 	script: TourScript,
 	opts: LocalOpts,
-	deps: LocalDeps = defaultLocalDeps,
+	deps: LocalDeps,
 ): Promise<number> {
 	if (opts.print || opts.edit) {
 		console.error("demo: --print/--edit need --ext");
@@ -188,6 +190,18 @@ export async function playLocal(
 			throw error;
 		console.error(error.message);
 		return error.exitCode;
+	}
+	let sites: readonly string[];
+	try {
+		sites = deps.phiSites();
+	} catch {
+		console.error(DEMO_PHI_UNREADABLE);
+		return 1;
+	}
+	const listed = listedInPlan(script, sites);
+	if (listed) {
+		console.error(new DemoPhiRefusedError(listed).message);
+		return 1;
 	}
 	const out = opts.out ? resolve(opts.out) : undefined;
 	if (out && !out.endsWith(".mp4")) {
@@ -239,6 +253,7 @@ export async function playLocal(
 		startUrl: script.startUrl,
 		plan,
 		...(out ? { out } : {}),
+		...(sites.length > 0 ? { phiSites: [...sites] } : {}),
 		...(opts.narration ? { narration: true } : {}),
 		timeoutMin: opts.timeout ?? DEFAULT_TIMEOUT_MIN,
 	};

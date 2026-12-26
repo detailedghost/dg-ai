@@ -161,7 +161,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingReady).toHaveBeenCalledWith([1, 2]);
+		expect(handleRecordingReady).toHaveBeenCalledWith([1, 2], undefined);
 	});
 
 	it("defaults recordingReady durations to [] when absent", () => {
@@ -170,7 +170,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingReady).toHaveBeenCalledWith([]);
+		expect(handleRecordingReady).toHaveBeenCalledWith([], undefined);
 	});
 
 	it("routes narration progress targeting background", () => {
@@ -209,7 +209,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined);
+		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined, undefined);
 	});
 
 	it("passes the recorder's failure reason through to handleRecordingSaved", () => {
@@ -226,6 +226,7 @@ describe("handleRecordingMessage", () => {
 		expect(handleRecordingSaved).toHaveBeenCalledWith(
 			false,
 			"recording did not start",
+			undefined,
 		);
 	});
 

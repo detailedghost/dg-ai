@@ -62,6 +62,7 @@ public static partial class ChatFormat
         "pw-ext-credential-read",
         "pw-ext-credential-value",
         "pw-ext-stop",
+        "phi-sites",
     ];
 
     private static readonly string[] HandInboundTypes =

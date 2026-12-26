@@ -621,6 +621,17 @@
 					}
 				},
 				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
 					"op": "send",
 					"socket": "P",
 					"frame": {
@@ -1190,6 +1201,17 @@
 								"presence": "idle"
 							}
 						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
 					}
 				},
 				{

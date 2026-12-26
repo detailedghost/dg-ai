@@ -1,0 +1,146 @@
+import { describe, expect, it } from "bun:test";
+import { createPhiAllowances, createPhiGate, PHI_ALLOWANCE_MSG, registerPhiAllowance } from "@/lib/background/phi-allowance";
+
+const ID = "ext-id";
+const POPUP = { id: ID, url: `chrome-extension://${ID}/popup.html` };
+const SHOWN = "https://chart.phi.test";
+const OTHER = "https://ehr.phi.test";
+const LOW = "https://low.test";
+const TAB = 4;
+
+function area() {
+	const held = new Map<string, unknown>();
+	return {
+		held,
+		get: async (keys: string | string[] | null) =>
+			keys === null ? Object.fromEntries(held) : Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((key) => held.has(key)).map((key) => [key, held.get(key)])),
+		set: async (items: Record<string, unknown>) => {
+			for (const [key, value] of Object.entries(items)) held.set(key, value);
+		},
+		remove: async (keys: string | string[]) => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) held.delete(key);
+		},
+	};
+}
+
+type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: boolean; level?: string } } | undefined;
+
+function popup(shownUrl = `${SHOWN}/chart/1`) {
+	const session = area();
+	let url = shownUrl;
+	const allowances = createPhiAllowances({ storage: { session } });
+	const gate = createPhiGate({ siteAllow: { siteMarked: async () => true }, allowances, storage: { session } });
+	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
+	registerPhiAllowance({
+		runtime: { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}`, onMessage: { addListener: (listener) => listeners.push(listener) } },
+		allowances,
+		gate,
+		tabUrl: async () => url,
+	});
+	const send = (message: unknown) =>
+		new Promise<Reply>((resolve) => {
+			listeners[0]?.(message, POPUP, resolve as (value: unknown) => void);
+		});
+	return { allowances, send, moveTo: (next: string) => void (url = next) };
+}
+
+const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
+
+describe("a PHI allowance goes to the site that the person saw", () => {
+	it("is given when the tab still shows the site of the choice", async () => {
+		const h = popup();
+
+		const reply = await h.send(give("all", SHOWN));
+
+		expect(reply?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it.each(["capture", "all"])("refuses %s when the tab moved to another PHI site after the popup drew", async (choice) => {
+		const h = popup();
+		await h.send({ type: PHI_ALLOWANCE_MSG.get, tabId: TAB });
+		h.moveTo(`${OTHER}/chart/42`);
+
+		const reply = await h.send(give(choice, SHOWN));
+
+		expect(reply?.ok).toBe(false);
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("answers a refused choice with the site that the tab shows now and says why", async () => {
+		const h = popup();
+		h.moveTo(`${OTHER}/chart/42`);
+
+		const reply = await h.send(give("all", SHOWN));
+
+		expect(reply?.view?.origin).toBe(OTHER);
+		expect(reply?.reason).toContain(OTHER);
+		expect(reply?.reason).toContain(SHOWN);
+		expect(reply?.reason).toMatch(/nothing was allowed/i);
+	});
+
+	it("refuses a choice when the tab moved to a site that is not PHI", async () => {
+		const h = popup();
+		h.moveTo(`${LOW}/a`);
+
+		await h.send(give("all", SHOWN));
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("refuses a choice when only the scheme or the port differs", async () => {
+		const h = popup();
+		h.moveTo("http://chart.phi.test/chart/1");
+		await h.send(give("all", SHOWN));
+		h.moveTo("https://chart.phi.test:8443/chart/1");
+		await h.send(give("all", SHOWN));
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("refuses a choice that names no site, a site that is not a web origin, or a site that is not a string", async () => {
+		const h = popup();
+
+		for (const origin of [undefined, "", "about:blank", "javascript:1", "not a url"]) await h.send(give("all", origin));
+		await h.send({ ...give("all"), origin: 42 });
+		await h.send({ ...give("all"), origin: { href: SHOWN } });
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("takes the shown site with a path, and treats a final dot as the same site", async () => {
+		const h = popup(`${SHOWN}./chart/1`);
+
+		expect((await h.send(give("all", `${SHOWN}/other/path`)))?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it("turns the allowance off for the site that was shown even when the tab moved, and leaves the new site alone", async () => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+		await h.allowances.set(OTHER, "capture");
+		h.moveTo(`${OTHER}/chart/42`);
+
+		const reply = await h.send(give("off", SHOWN));
+
+		expect(await h.allowances.all()).toEqual({ [OTHER]: "capture" });
+		expect(reply?.view?.origin).toBe(OTHER);
+		expect(reply?.view?.level).toBe("capture");
+		expect(reply?.reason).toContain(SHOWN);
+	});
+
+	it("does not turn the allowance off for a site that the tab shows when the choice names none", async () => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+
+		await h.send(give("off"));
+
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it("gives no reason when nothing moved", async () => {
+		const h = popup();
+
+		expect((await h.send(give("capture", SHOWN)))?.reason).toBeUndefined();
+	});
+});

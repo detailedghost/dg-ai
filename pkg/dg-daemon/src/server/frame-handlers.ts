@@ -84,7 +84,7 @@ import type { Logger } from "./log";
 import { pinOriginIfUnset } from "./origin";
 import type { PageCodes } from "./page-codes";
 import { protoRelayHooks } from "./proto";
-import { pwExtRelayHooks, revokePwExt } from "./pw-ext";
+import { pwExtRelayHooks, readPhiSitesFrame, revokePwExt } from "./pw-ext";
 import type { SecretIntent } from "./secret-intake";
 
 export type FrameHandlerDeps = {
@@ -944,6 +944,20 @@ async function handleConnectHandshake(
 	if (ws.data.kind === "ws" && ws.data.originHeader) {
 		pinOriginIfUnset(deps.paths, ws.data.originHeader);
 	}
+	if (isExtensionPeer(ws)) await sendPhiSites(ws, handshake.sessionId, deps, true);
+}
+
+async function sendPhiSites(
+	ws: ServerWebSocket<SocketState>,
+	sessionId: string,
+	deps: FrameHandlerDeps,
+	always: boolean,
+): Promise<void> {
+	const list = readPhiSitesFrame(deps);
+	const key = list.readable ? `=${list.sites.join("\n")}` : "!";
+	if (!always && ws.data.phiSitesSent === key) return;
+	ws.data.phiSitesSent = key;
+	await sendFrame(ws, sessionId, { type: "phi-sites", ...list });
 }
 
 async function handleSessionCreate(
@@ -1197,6 +1211,7 @@ async function dispatchFrame(
 ): Promise<void> {
 	if (frame.type === "keepalive") {
 		deps.noteActivity();
+		if (isExtensionPeer(ws)) await sendPhiSites(ws, frame.sessionId, deps, false);
 		return;
 	}
 	deps.registry.touch(frame.sessionId);

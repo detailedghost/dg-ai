@@ -70,6 +70,8 @@ import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
 import { closeApprovalSession, type PopupWindowApi, popupWindows } from "./approval";
 import { createSessionControl } from "./session-control";
+import type { FramesApi } from "./frames";
+import { createPhiAllowances, createPhiGate, type PhiAllowances, type PhiGate } from "./phi-allowance";
 import { createSiteAllow, type SiteAllow } from "./site-allow-prompt";
 import { PW_EXT_STOP_MESSAGE } from "@/lib/features/pw-ext-ghost";
 import {
@@ -101,6 +103,8 @@ const GROUP_IDLE_MS = 60 * 60 * 1000;
 const NOT_DRIVING = "This session drives no agent tab.";
 const LINK_RETRY_PERIOD_MINUTES = 0.5;
 const DAEMON_ID_KEY = "daemon:id";
+const DAEMON_CHANGED_AGAIN =
+	"A different daemon is running now than the one the popup showed. Nothing was trusted. Open the popup again.";
 const DAEMON_UNREACHABLE =
 	"Daemon unreachable. Start it with dg agent start, then retry.";
 
@@ -212,6 +216,8 @@ export function registerDaemonLink(
 	daemonPort(): Promise<number | undefined>;
 	pending(sessionId?: string): RelayRun[];
 	siteAllow: SiteAllow;
+	allowances: PhiAllowances;
+	phiGate: PhiGate;
 	lastTabClosed(sessionId: string): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
@@ -265,6 +271,8 @@ export function registerDaemonLink(
 			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
 		},
 	});
+	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
+	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage, frames: api as unknown as FramesApi });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
 		agentTabs,
@@ -273,7 +281,9 @@ export function registerDaemonLink(
 		rememberedWebMcpGrants,
 		sharedGrants,
 		control: sessionControl,
-		onStop: (sessionId) => sendPwExtStop(sessionId),
+		allowances,
+		configSites: () => phiGate.configSites(),
+		onStop: sendPwExtStop,
 		siteAllow,
 	});
 	const relayHandlers: {
@@ -283,6 +293,7 @@ export function registerDaemonLink(
 			browserApi: api as unknown as InboxBrowserApi,
 		}),
 		proto: createProtoHandler({
+			gate: phiGate,
 			browserApi: api as unknown as ProtoBrowserApi,
 		}),
 		"pw-ext": pwExtRelay,
@@ -585,6 +596,7 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
 			await Promise.all([
+				allowances.clearAll(),
 				webmcpGrants.forgetAll(),
 				rememberedWebMcpGrants.forgetAll(),
 				rememberedSiteGrants.forgetAll(),
@@ -596,6 +608,7 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevoke) {
 			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
 			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			await allowances.clearAll();
 			if (kind === "site") {
 				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
 				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
@@ -766,6 +779,7 @@ export function registerDaemonLink(
 			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
+			() => allowances.clearAll(),
 			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
@@ -843,25 +857,29 @@ export function registerDaemonLink(
 		}
 	}
 
-	async function daemonChanged(): Promise<boolean> {
+	async function changedDaemonId(): Promise<string | undefined> {
 		if (
 			pinnedDaemonId === undefined ||
 			client.getConnectionState() === "connected"
 		) {
-			return false;
+			return undefined;
 		}
-		if ((await findPinnedDaemonPort(pinnedDaemonId)) !== undefined) return false;
-		return (await findDaemonPort()) !== undefined;
+		if ((await findPinnedDaemonPort(pinnedDaemonId)) !== undefined) return undefined;
+		const port = await findDaemonPort();
+		return port === undefined ? undefined : (await fetchDaemonHealth(port))?.daemonId;
 	}
 
-	async function trustLiveDaemon(): Promise<
-		{ ok: true } | { ok: false; error: string }
-	> {
+	async function trustLiveDaemon(
+		shown: unknown,
+	): Promise<{ ok: true } | { ok: false; error: string }> {
 		const port = await findDaemonPort();
 		const daemonId =
 			port === undefined ? undefined : (await fetchDaemonHealth(port))?.daemonId;
 		if (port === undefined || daemonId === undefined) {
 			return { ok: false, error: DAEMON_UNREACHABLE };
+		}
+		if (typeof shown !== "string" || shown === "" || shown !== daemonId) {
+			return { ok: false, error: DAEMON_CHANGED_AGAIN };
 		}
 		await pinDaemon(daemonId);
 		for (const held of [...bootstrapsBySession.values()]) {
@@ -963,6 +981,11 @@ export function registerDaemonLink(
 				...(frame.checked ? { checked: true as const } : {}),
 				...(frame.error === undefined ? {} : { error: frame.error }),
 			});
+			return;
+		}
+		if (frame.type === "phi-sites") {
+			if (bootstrapsBySession.has(frame.sessionId))
+				void phiGate.noteConfigList({ sites: frame.sites, readable: frame.readable }).catch(logStoreError);
 			return;
 		}
 		if (frame.type === "pw-ext-credential-stored") {
@@ -1133,14 +1156,18 @@ export function registerDaemonLink(
 			switch (payload.type) {
 				case MSG.connectionRequest:
 					void ready
-						.then(daemonChanged)
-						.then((changed) =>
-							sendResponse({ ...pairingStatus(), daemonChanged: changed }),
+						.then(changedDaemonId)
+						.then((daemonId) =>
+							sendResponse({
+								...pairingStatus(),
+								daemonChanged: daemonId !== undefined,
+								...(daemonId === undefined ? {} : { daemonId }),
+							}),
 						);
 					return true;
 				case MSG.trustDaemon:
 					if (!isPopupSender(sender, api.runtime.getURL(""))) return undefined;
-					void trustLiveDaemon().then(sendResponse, (error: unknown) =>
+					void trustLiveDaemon((payload as { daemonId?: unknown }).daemonId).then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),
 					);
 					return true;
@@ -1295,5 +1322,5 @@ export function registerDaemonLink(
 		);
 	}
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed };
+	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, allowances, phiGate, lastTabClosed };
 }

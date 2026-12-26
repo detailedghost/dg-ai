@@ -12,12 +12,20 @@ import {
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
 import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
+import {
+	PHI_ALLOWANCE_ENDS,
+	PHI_ALLOWANCE_LABELS,
+	PHI_ALLOWANCE_MSG,
+	type PhiAllowanceChoice,
+	type PhiAllowanceView,
+} from "@/lib/phi-allowance-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
+const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
 const DAEMON_DOWN = "Daemon not running. Run dg agent start.";
@@ -381,7 +389,89 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		setText(view.error, text);
 	}
 
+	const phiBox = element(doc, "section", "phi");
+	phiBox.setAttribute("aria-label", "PHI allowance");
+	let phiShown = "";
+	let phiDrawn: { tabId: number; origin: string | undefined } | undefined;
+	let phiStale = false;
+
+	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
+		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
+		if (typeof view?.origin !== "string") return undefined;
+		const level = view.level === "capture" || view.level === "all" ? view.level : undefined;
+		return { origin: view.origin, phi: view.phi === true, level };
+	}
+
+	function showPhi(tabId: number, view: PhiAllowanceView | undefined, reason?: string): void {
+		if (phiDrawn && !phiStale && (tabId !== phiDrawn.tabId || (view && view.origin !== phiDrawn.origin))) {
+			phiStale = true;
+			phiShown = "";
+		}
+		if (phiStale) {
+			if (phiShown) return;
+			phiShown = "stale";
+			const note = element(doc, "p", "note", PHI_TAB_CHANGED);
+			note.setAttribute("role", "status");
+			phiBox.replaceChildren(
+				element(doc, "div", "cnt", "PHI allowance"),
+				note,
+				...(reason === undefined ? [] : [element(doc, "p", "note", reason)]),
+			);
+			if (phiBox.parentElement !== root) header.after(phiBox);
+			return;
+		}
+		const key = JSON.stringify([tabId, view, reason]);
+		if (key === phiShown) return;
+		phiShown = key;
+		const why = reason === undefined ? [] : [element(doc, "p", "note", reason)];
+		why[0]?.setAttribute("role", "status");
+		if (!view || !(view.phi || view.level)) {
+			if (why.length === 0) {
+				phiBox.remove();
+				return;
+			}
+			phiBox.replaceChildren(element(doc, "div", "cnt", "PHI allowance"), ...why);
+			if (phiBox.parentElement !== root) header.after(phiBox);
+			return;
+		}
+		phiDrawn = { tabId, origin: view.origin };
+		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
+		const site = element(doc, "div", "sub", view.origin);
+		const choices = (["off", "capture", "all"] as const).map((choice) => {
+			const label = element(doc, "label", "row");
+			const input = doc.createElement("input");
+			input.type = "radio";
+			input.name = "phi-allowance";
+			input.checked = (view.level ?? "off") === choice;
+			input.addEventListener("change", () => void choosePhi(tabId, choice, view.origin));
+			label.append(input, element(doc, "span", "", PHI_ALLOWANCE_LABELS[choice]));
+			return label;
+		});
+		phiBox.replaceChildren(heading, site, ...choices, ...why, element(doc, "p", "note", PHI_ALLOWANCE_ENDS));
+		if (phiBox.parentElement !== root) header.after(phiBox);
+	}
+
+	async function readPhi(): Promise<void> {
+		const [tab] = await queryActiveTab().catch(() => []);
+		if (destroyed || tab?.id === undefined) return;
+		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.get, tabId: tab.id }).catch(() => undefined);
+		if (!destroyed) showPhi(tab.id, parsePhi(reply));
+	}
+
+	async function choosePhi(tabId: number, choice: PhiAllowanceChoice, origin: string | undefined): Promise<void> {
+		const reply = (await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice, origin }).catch(() => undefined)) as
+			| { ok?: unknown; reason?: unknown }
+			| undefined;
+		if (destroyed) return;
+		phiShown = "";
+		const view = parsePhi(reply);
+		const reason = typeof reply?.reason === "string" ? reply.reason : undefined;
+		if (view || reason) showPhi(tabId, view, reason);
+		else void readPhi();
+	}
+
 	async function readAgents(): Promise<void> {
+		void readPhi();
 		const version = ++readVersion;
 		const [reply, tabsReply, grantsReply] = await Promise.all([
 			runtime.sendMessage({ type: MSG.connectionRequest }).catch(() => undefined),
@@ -397,7 +487,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		webmcpKnown = Array.isArray((grantsReply as { grants?: unknown } | undefined)?.grants);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
 			showDriving();
-			showDaemonChanged();
+			const shown = (reply as { daemonId?: unknown }).daemonId;
+			showDaemonChanged(typeof shown === "string" ? shown : undefined);
 			return;
 		}
 		sessions = parseSessions(reply);
@@ -814,10 +905,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		});
 	}
 
-	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement): Promise<void> {
+	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement, daemonId: string | undefined): Promise<void> {
 		trust.disabled = true;
 		const reply = (await runtime
-			.sendMessage({ type: MSG.trustDaemon })
+			.sendMessage({ type: MSG.trustDaemon, daemonId })
 			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
 		if (destroyed) return;
 		setText(error, replyError(reply) ?? "");
@@ -825,7 +916,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		await readAgents();
 	}
 
-	function showDaemonChanged(): void {
+	function showDaemonChanged(daemonId: string | undefined): void {
 		if (changed) return;
 		empty = undefined;
 		if (paired) {
@@ -836,7 +927,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const error = element(doc, "p", "note err");
 		error.setAttribute("role", "status");
 		const trust = button(doc, "btn", "Trust this daemon", () => {
-			void trustDaemon(error, trust);
+			void trustDaemon(error, trust, daemonId);
 		});
 		section.append(
 			element(doc, "h2", "", DAEMON_CHANGED),

@@ -294,6 +294,12 @@ Rules:
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
   it covers, even a session that allowed the site without PHI.
+  The mark does more than the grant: it makes `pw --ext` refuse page reads on that
+  site, and hide its titles, addresses and element names, in every session and
+  for every agent until the browser restarts. A plain Allow, an older grant or
+  a grant for all sessions does not open it. The site question then shows no
+  plain Allow card and points to the popup. "Everything" in the popup lifts it
+  for that site. "Recording and prototypes only" keeps reads refused.
 
 ### Scope and Remember
 
@@ -332,7 +338,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   to a smaller host, scheme or port, and says that the person edits
   `config.toml`. This guards against an agent that uses dg. It is not a boundary
   against a program that has your own file rights: such a program can edit the
-  file, set `XDG_CONFIG_HOME` for a local-mode daemon it starts, or run
+  file, set `XDG_CONFIG_HOME` for a daemon it starts, in either mode, or run
   `dg config edit` with its own `EDITOR`. In `--ext` mode the CLI and the
   daemon read the list and send it with each request, because the extension
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
@@ -467,6 +473,74 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   joins that the browser has no block for.
   `dg demo --verify` also refuses a plan that opens a listed host or a page of
   the browser, and the player command ignores a `profile` in its job.
+- A PHI site refuses capture by default. `dg proto --ext` and the tour recorder
+  of the extension (`Alt+Shift+D` or Record demo in the popup) refuse a page on
+  a PHI site: no tab opens, no stream starts, and no preview picture is taken.
+  A recording that is running is dropped, with no frame kept, as soon as its
+  tab moves to a PHI site, a site becomes PHI, or an allowance ends. The text
+  tells the person why.
+- The person can allow PHI use for one site, in the extension popup only. The
+  popup shows "PHI is okay here" on a PHI page with three choices. Off is the
+  default. "Recording and prototypes only" lets the capture paths above work;
+  agents still cannot read the page, its titles or its values. "Everything"
+  makes the site act like a site that is not PHI. The site stays marked as PHI
+  in both cases. The popup and a small note in the page say which allowance is
+  on. One line in the popup says when it ends: when the person turns it off,
+  when any agent session ends (by `dg agent close`, by Disconnect in the
+  popup, by Stop, or because its group lost its last tab), after Stop, Revoke or Revoke all, when the browser
+  restarts, and when the extension reloads. It ends earlier than the person's
+  choice on purpose: the end of any session clears every allowance, so the
+  person gives it again.
+  - The popup sends the site it showed with each choice. The extension refuses
+    a choice when the tab shows another site now, and says why. When the tab
+    changes site while the popup is open, the popup drops the choices and says
+    "The tab changed. Open the popup again." Off applies to the site that was
+    shown.
+  - It covers one exact origin, not the subdomains. It lives in
+    `storage.session` and never goes to disk. No CLI verb, daemon frame, config
+    key, page script, content script message or Web MCP tool can give, widen
+    or extend it, or open a prompt for it. The extension takes it only from its
+    own popup page. An agent that needs it gets a refusal that says to ask the
+    person to use the popup.
+  - It also applies to a site from `pw.phi_sites`, for this browser only.
+  - A site that the person flagged as PHI in the site question stays PHI for
+    capture and for pw reads, titles, addresses and element names in every
+    session and for every agent until the browser restarts.
+    Ending a session, closing a group, Revoke and Revoke all do not clear it,
+    and a 30-day grant of another group that was flagged counts too. A browser
+    restart or an extension reload clears it. After that, `dg proto --ext` asks
+    no site question, so it treats the site as PHI only through the list in
+    `pw.phi_sites` or through a flag that the site question set again. A host
+    with a final dot counts as the same site as the host without it.
+  - Agents can see that a site is PHI and which allowance is on: the refusal
+    text and the `### Page` block say so. This tells an agent that the person
+    judged the site, and that the person was at the browser. It does not tell
+    the agent what the page holds.
+  - Each frame is checked by its own origin. An allowance for the page does not
+    cover a PHI frame of another origin. The recorder and `dg proto --ext` check
+    every frame of the tab, visible or not, when a take or a request starts,
+    when a frame commits while it runs, around the preview picture and at save.
+    The person allows a PHI frame in the popup on a tab of that frame's site.
+    Frames that cannot be listed refuse the capture.
+  - A reply that began under an allowance and ends after it ended, or after the
+    tab moved to a PHI site, is dropped. The text names both causes.
+  - The daemon sends the extension the list of `pw.phi_sites` when the
+    extension connects and after a keepalive that sees the list change, so a
+    change reaches the extension within 20 seconds. The extension keeps the last
+    list in `storage.session`. Until it has a list, or when the daemon could
+    not read `config.toml`, it refuses every capture and says why; it does not
+    call the page a PHI site. After a browser restart it needs the daemon
+    again before it can record or prototype. The extension only adds to the
+    list: a site that the person removes from `config.toml` stays PHI in the
+    extension until the browser restarts or the extension reloads, and its
+    refusal text still names `config.toml`, an empty or unreadable list removes
+    no site, and frames are applied in the order they arrive.
+  - The popup allowance above is for `--ext` and the extension. In local mode
+    the person allows a listed site for one dg browser through the site question.
+    `dg demo` in local mode refuses a plan whose start, steps or setup touch a
+    site in `pw.phi_sites`, and drops a run that reaches one. `dg proto --ext`
+    has no check of its own: the extension decides, and an allowance from the
+    popup reaches a site from the list.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.

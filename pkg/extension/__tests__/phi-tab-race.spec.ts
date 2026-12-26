@@ -58,6 +58,7 @@ function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck }:
 		control,
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				checks += 1;
 				if (failFrom !== undefined && checks >= failFrom) throw new Error("storage is unavailable");

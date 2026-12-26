@@ -77,6 +77,7 @@ async function harness(options: Options = {}) {
 				if (answer === "allow" && options.flagOnAllow) phi = true;
 				return { answer };
 			},
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				if (phi) throw new PhiCaptureRefusedError(new URL(url).host);
 			},
@@ -270,7 +271,7 @@ describe("registered verb modules", () => {
 			const result = await h.run({ ...call, phiSites: PHI_SITES });
 			expect(result).toEqual({
 				ok: false,
-				error: "The tab that offers dg_outlook_list is a PHI site for this session; the agent may not use it.",
+				error: "The tab that offers dg_outlook_list is a PHI site; the agent may not use it.",
 			});
 			expect(actionsOf(h)).toEqual(["tools"]);
 		});
