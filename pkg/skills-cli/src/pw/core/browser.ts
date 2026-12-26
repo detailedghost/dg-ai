@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
+import { BLOOD_START_ERROR } from "./blood";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock } from "../../utils/phi-block";
 import { freshCache } from "../../utils/stored-pages";
@@ -131,6 +132,7 @@ async function engine(
 		case "msedge":
 			return { type: chromium, channel: browser };
 		case "chromium":
+		case "blood":
 			return { type: chromium };
 		case "firefox":
 			return { type: firefox };
@@ -201,7 +203,7 @@ export async function start(
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
 	if (sites.length > 0 && !blocksSites(spec.browser))
-		throw new Error(NO_BLOCK_ENGINE_ERROR);
+		throw new Error(spec.browser === "blood" ? BLOOD_START_ERROR : NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
 	const block = phiBlock(sites);

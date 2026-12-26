@@ -1,0 +1,320 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { main } from "../../src/pw/cli";
+import { COMMANDS, type CommandEntry } from "../../src/pw/commands/index";
+import { type OpenDeps, runOpen } from "../../src/pw/commands/open/run";
+import spec from "../../src/pw/commands/open/spec";
+import { type BloodProgram, BloodMissingError } from "../../src/pw/core/blood";
+import { chromiumExecutable, type LaunchSpec, pickLaunch } from "../../src/pw/core/browser";
+import type { ClientHandler } from "../../src/pw/core/spec";
+import { findInstalledChromium } from "../../src/utils/find-browser";
+import { argsFor, clientEnv, useTempEnv, useTempScratch } from "../../src/pw/test-support";
+
+useTempScratch();
+useTempEnv("XDG_CACHE_HOME");
+useTempEnv("AI_STATE_DIR");
+
+const PROGRAM: BloodProgram = { path: "/opt/blood-browser", version: "0.1.1" };
+const URL = "http://127.0.0.1:1/";
+const FORBIDDEN = ["DG_BROWSER", "DG_VERIFY_BROWSER"] as const;
+
+let saved: Record<string, string | undefined>;
+beforeEach(() => {
+	saved = Object.fromEntries(FORBIDDEN.map((name) => [name, process.env[name]]));
+	for (const name of FORBIDDEN) delete process.env[name];
+});
+afterEach(() => {
+	for (const name of FORBIDDEN) {
+		if (saved[name] === undefined) delete process.env[name];
+		else process.env[name] = saved[name];
+	}
+});
+
+function harness(overrides: Partial<OpenDeps> = {}) {
+	const launched: LaunchSpec[] = [];
+	const resolved: number[] = [];
+	const deps: OpenDeps = {
+		isWSL: () => false,
+		windowsBrowserPresent: () => false,
+		pickLaunch: () => ({ channel: "chrome" }),
+		chromiumExecutable: () => "/dl/chromium/chrome",
+		channelPresent: () => true,
+		startDaemon: async (launchSpec) => {
+			launched.push(launchSpec);
+			return 0;
+		},
+		startWindowsBrowser: async ({ browser, profileDir }) => ({
+			browser: browser ?? "chrome",
+			profileDir,
+			port: 1,
+			cdpUrl: "http://127.0.0.1:1",
+			winPid: 7,
+		}),
+		closeWindowsBrowser: async () => ({ forced: 0, remaining: 0 }),
+		windowsProfileDir: async (name) => `C:\\profiles\\${name}`,
+		phiSites: () => [],
+		bloodEnabled: () => true,
+		resolveBlood: () => (resolved.push(1), PROGRAM),
+		...overrides,
+	};
+	return { deps, launched, resolved };
+}
+
+const run = (deps: OpenDeps, ...argv: string[]) => {
+	const env = clientEnv();
+	return runOpen(argsFor(spec, ...argv), env, deps).then((code) => ({ code, env }));
+};
+
+describe("--browser=blood", () => {
+	test("gives the daemon a scratch headless Blood spec with no fallback member", async () => {
+		const { deps, launched } = harness();
+		const { code } = await run(deps, "--browser=blood", URL);
+		expect(code).toBe(0);
+		expect(launched).toHaveLength(1);
+		const [blood] = launched;
+		expect(blood).toMatchObject({ browser: "blood", mode: "local", scratch: true, profileDir: null, headless: true });
+		expect(blood).not.toHaveProperty("storageState");
+		expect(blood).not.toHaveProperty("fallback");
+		expect(blood?.key).toMatch(/^default@[0-9a-f]{8}$/);
+	});
+
+	test("--scratch --headless gives the same spec and prints no notice", async () => {
+		const { deps, launched } = harness();
+		const plain = await run(deps, "--browser=blood", URL);
+		const flagged = await run(deps, "--browser=blood", "--scratch", "--headless", URL);
+		expect(launched[1]).toEqual(launched[0] as LaunchSpec);
+		expect(plain.env.stderr).toEqual(["Blood Browser has no window: this session runs headless."]);
+		expect(flagged.env.stderr).toEqual([]);
+	});
+
+	test("without --headless prints the no-window notice one time, after the program is found and before the daemon starts", async () => {
+		const order: string[] = [];
+		const { deps } = harness({
+			resolveBlood: () => (order.push("resolve"), PROGRAM),
+			startDaemon: async () => (order.push("start"), 0),
+		});
+		const env = clientEnv();
+		const original = env.err;
+		env.err = (text) => (order.push(`err ${text}`), original(text));
+		await runOpen(argsFor(spec, "--browser=blood"), env, deps);
+		expect(order).toEqual(["resolve", "err Blood Browser has no window: this session runs headless.", "start"]);
+	});
+
+	test.each([
+		["--profile", "--profile=/p/x", "--browser=blood does not take --profile: dg puts no profile into Blood Browser."],
+		["--from", "--from=nope", "--browser=blood does not take --from: dg puts no saved login into Blood Browser."],
+		["--wsl-headed", "--wsl-headed", "--browser=blood does not take --wsl-headed: Blood Browser has no window."],
+	])("%s is a usage error with exit code 2 and no daemon", async (_name, flag, message) => {
+		const { deps, launched, resolved } = harness({ isWSL: () => true });
+		const env = clientEnv();
+		const error = await runOpen(argsFor(spec, "--browser=blood", flag), env, deps).catch((caught: unknown) => caught);
+		expect(error).toMatchObject({ message, exitCode: 2 });
+		expect(launched).toEqual([]);
+		expect(resolved).toEqual([]);
+		expect(env.stderr).toEqual([]);
+	});
+
+	test("names the first of --profile, --from and --wsl-headed when there are several", async () => {
+		const { deps } = harness();
+		const error = await runOpen(argsFor(spec, "--browser=blood", "--wsl-headed", "--from=x", "--profile=/p/x"), clientEnv(), deps).catch((caught: unknown) => caught);
+		expect((error as Error).message).toContain("does not take --profile");
+		const second = await runOpen(argsFor(spec, "--browser=blood", "--wsl-headed", "--from=x"), clientEnv(), deps).catch((caught: unknown) => caught);
+		expect((second as Error).message).toContain("does not take --from");
+	});
+
+	test("--from=nope gives the usage text and never reads a saved state", async () => {
+		const { deps } = harness();
+		const env = clientEnv();
+		const error = await runOpen(argsFor(spec, "--browser=blood", "--from=nope"), env, deps).catch((caught: unknown) => caught);
+		expect((error as Error).message).not.toContain("No saved state");
+		expect(env.stderr.join("\n")).not.toContain("No saved state");
+	});
+
+	test("--profile starts no daemon and makes no directory", async () => {
+		const { deps, launched } = harness();
+		const dir = path.join(mkdtempSync(path.join(tmpdir(), "blood-profile-")), "p");
+		await runOpen(argsFor(spec, "--browser=blood", `--profile=${dir}`), clientEnv(), deps).catch(() => undefined);
+		expect(launched).toEqual([]);
+		expect(existsSync(dir)).toBe(false);
+	});
+
+	test("--windows keeps the existing usage text with exit code 2", async () => {
+		const { deps } = harness({ isWSL: () => true });
+		const error = await runOpen(argsFor(spec, "--browser=blood", "--windows"), clientEnv(), deps).catch((caught: unknown) => caught);
+		expect(error).toMatchObject({ message: "--windows supports chrome and msedge", exitCode: 2 });
+	});
+
+	test("a missing program starts no daemon and rethrows the exit code 3 error", async () => {
+		const { deps, launched } = harness({
+			resolveBlood: () => {
+				throw new BloodMissingError("Blood Browser not found.");
+			},
+		});
+		const error = await run(deps, "--browser=blood").catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(BloodMissingError);
+		expect(launched).toEqual([]);
+	});
+
+	test("does not ask for the WSL plan: a Windows browser does not take the open", async () => {
+		const { deps, launched } = harness({ isWSL: () => true, windowsBrowserPresent: () => true });
+		await run(deps, "--browser=blood", URL);
+		expect(launched[0]).toMatchObject({ browser: "blood", mode: "local" });
+	});
+});
+
+describe("the pick of Blood Browser for a headless scratch open", () => {
+	test("gives a Blood spec with fallback: true", async () => {
+		const { deps, launched } = harness();
+		const { env } = await run(deps, "--scratch", "--headless", URL);
+		expect(launched[0]).toMatchObject({ browser: "blood", mode: "local", scratch: true, profileDir: null, headless: true, fallback: true });
+		expect(launched[0]).not.toHaveProperty("storageState");
+		expect(env.stderr).toEqual([]);
+	});
+
+	test.each([
+		["no --scratch", ["--headless"]],
+		["no --headless", ["--scratch"]],
+		["--browser=chromium", ["--scratch", "--headless", "--browser=chromium"]],
+		["--browser=chrome", ["--scratch", "--headless", "--browser=chrome"]],
+		["--from", ["--scratch", "--headless", "--from=x"]],
+		["--profile", ["--scratch", "--headless", "--profile=/p/x"]],
+		["--wsl-headed", ["--scratch", "--headless", "--wsl-headed"]],
+	])("is not picked with %s", async (_name, flags) => {
+		const { deps, launched, resolved } = harness();
+		await run(deps, ...flags, URL).catch(() => undefined);
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(resolved).toEqual([]);
+	});
+
+	test.each(FORBIDDEN)("is not picked when %s has a value, and resolveBlood does not run", async (name) => {
+		process.env[name] = "/usr/bin/chromium";
+		const { deps, launched, resolved } = harness();
+		await run(deps, "--scratch", "--headless", URL);
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(resolved).toEqual([]);
+	});
+
+	test("is not picked when the switch is off", async () => {
+		const { deps, launched, resolved } = harness({ bloodEnabled: () => false });
+		await run(deps, "--scratch", "--headless", URL);
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(resolved).toEqual([]);
+	});
+
+	test.each([
+		["a listed site", () => ["http://ehr.localhost"]],
+		["a list that cannot be read", () => {
+			throw new Error("config broken");
+		}],
+	])("is not picked with %s", async (_name, phiSites) => {
+		const { deps, launched, resolved } = harness({ phiSites });
+		await run(deps, "--scratch", "--headless", URL).catch(() => undefined);
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(resolved).toEqual([]);
+	});
+
+	test("runs as the base does and prints nothing when the program is missing", async () => {
+		const seen: LaunchSpec[] = [];
+		const { deps } = harness({
+			resolveBlood: () => {
+				throw new BloodMissingError("Blood Browser not found.");
+			},
+			startDaemon: async (launchSpec) => (seen.push(launchSpec), 4),
+		});
+		const { code, env } = await run(deps, "--scratch", "--headless", URL);
+		expect(code).toBe(4);
+		expect(seen[0]?.browser).toBe("chrome");
+		expect(env.stderr).toEqual([]);
+		expect(env.stdout).toEqual([]);
+	});
+
+	test("on WSL, --scratch with no --headless gives Blood, with a Windows browser and with none", async () => {
+		for (const present of [true, false]) {
+			const { deps, launched } = harness({ isWSL: () => true, windowsBrowserPresent: () => present });
+			await run(deps, "--scratch", URL);
+			expect(launched[0]).toMatchObject({ browser: "blood", fallback: true, headless: true });
+		}
+	});
+
+	test("on WSL with a Windows browser, --headless with no --scratch takes the Windows browser path", async () => {
+		const { deps, launched } = harness({ isWSL: () => true, windowsBrowserPresent: () => true });
+		await run(deps, "--headless", URL);
+		expect(launched[0]).toMatchObject({ mode: "cdp" });
+	});
+
+	test("a mail session with a profile stays on its profile", async () => {
+		const { deps, launched } = harness();
+		const dir = mkdtempSync(path.join(tmpdir(), "blood-mail-"));
+		await run(deps, "-s=mail", `--profile=${dir}`, "--headless");
+		expect(launched[0]?.browser).not.toBe("blood");
+		expect(launched[0]?.profileDir).toBe(dir);
+	});
+
+	test("open and open --headless keep the default profile directory", async () => {
+		for (const flags of [[], ["--headless"]]) {
+			const { deps, launched } = harness();
+			await run(deps, ...flags, URL);
+			expect(launched[0]?.browser).not.toBe("blood");
+			expect(launched[0]?.profileDir).toMatch(/profiles/);
+		}
+	});
+});
+
+describe("pw main with --browser=blood and no program", () => {
+	test("returns 3 with the message as the only text on stderr", async () => {
+		const message = new BloodMissingError("Blood Browser not found.").message;
+		const deps = harness({
+			resolveBlood: () => {
+				throw new BloodMissingError(message);
+			},
+		}).deps;
+		const open: ClientHandler = (args, env) => runOpen(args, env, deps);
+		const commands: readonly CommandEntry[] = COMMANDS.map((entry) =>
+			entry.spec.name === "open" ? { ...entry, load: async () => ({ default: open }) } : entry,
+		);
+		const env = clientEnv();
+		expect(await main(["open", "--browser=blood"], env, commands)).toBe(3);
+		expect(env.stderr).toEqual([message]);
+		expect(env.stdout).toEqual([]);
+	});
+});
+
+describe("the Chromium finders never return Blood Browser", () => {
+	test("pickLaunch, chromiumExecutable and findInstalledChromium ignore a program at the three Blood places", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "blood-finders-"));
+		const bin = path.join(dir, ".local", "bin");
+		Bun.spawnSync(["mkdir", "-p", bin]);
+		const file = path.join(bin, "blood-browser");
+		writeFileSync(file, "#!/bin/sh\necho 'blood-browser 0.1.1'\n");
+		chmodSync(file, 0o755);
+		const before = { PATH: process.env["PATH"], HOME: process.env["HOME"], DG_BLOOD_BROWSER: process.env["DG_BLOOD_BROWSER"] };
+		try {
+			process.env["PATH"] = `${bin}:${process.env["PATH"] ?? ""}`;
+			process.env["HOME"] = dir;
+			process.env["DG_BLOOD_BROWSER"] = file;
+			const seams = { env: process.env, platform: "linux" as const, which: (name: string) => Bun.which(name, { PATH: process.env["PATH"] ?? "" }), exists: existsSync };
+			expect(findInstalledChromium(seams)).not.toBe(file);
+			expect(findInstalledChromium(seams)).not.toContain("blood-browser");
+			expect(chromiumExecutable({ installed: () => findInstalledChromium(seams), downloaded: () => null })).not.toBe(file);
+			const picked = (() => {
+				try {
+					return pickLaunch({ system: () => false, installed: () => findInstalledChromium(seams), downloaded: () => null });
+				} catch {
+					return undefined;
+				}
+			})();
+			expect(JSON.stringify(picked ?? {})).not.toContain("blood-browser");
+		} finally {
+			for (const [name, value] of Object.entries(before)) {
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			}
+		}
+	});
+
+	test("the test preload turns Blood Browser off", () => {
+		expect(process.env["DG_PW_BLOOD"]).toBe("0");
+	});
+});

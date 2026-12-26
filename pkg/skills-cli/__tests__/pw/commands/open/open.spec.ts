@@ -8,7 +8,9 @@ import {
 } from "../../../../src/pw/commands/open/run";
 import spec from "../../../../src/pw/commands/open/spec";
 import { UsageError } from "../../../../src/pw/core/args";
-import { refusal } from "../../../../src/pw/core/launch";
+import type { LaunchSpec } from "../../../../src/pw/core/browser";
+import { launch, refusal } from "../../../../src/pw/core/launch";
+import { serve } from "../../../../src/pw/core/socket";
 import {
 	read,
 	type SessionRecord,
@@ -225,4 +227,37 @@ describe("parseSessionDepth", () => {
 			expect(() => parseSessionDepth(value)).toThrow("Invalid --depth");
 		},
 	);
+});
+
+describe("launch prints the browser line", () => {
+	const specFor = (browser: LaunchSpec["browser"]): LaunchSpec => ({
+		name: "t",
+		key: "t@abc12345",
+		socketPath: socketPathFor("t@abc12345"),
+		cwd: "/work",
+		outputDir: "/tmp/out",
+		mode: "local",
+		browser,
+		headless: true,
+		scratch: true,
+		codegen: false,
+		profileDir: null,
+	});
+
+	test.each([
+		["blood", ["### Browser `t` opened with pid 4242.", "- Browser: blood", "ready"]],
+		["chromium", ["### Browser `t` opened with pid 4242.", "ready"]],
+	] as const)("%s", async (browser, lines) => {
+		const server = await serve(socketPathFor("t@abc12345"), async (request) => ({
+			id: request.id,
+			result: { text: "ready", exitCode: 0 },
+		}));
+		try {
+			const env = clientEnv();
+			expect(await launch(specFor(browser), undefined, env, undefined, { startDaemon: async () => 4242 })).toBe(0);
+			expect(env.stdout.join("\n").split("\n")).toEqual([...lines]);
+		} finally {
+			server.close();
+		}
+	});
 });

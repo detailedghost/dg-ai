@@ -117,10 +117,11 @@ export async function launch(
 	url: string | undefined,
 	env: ClientEnv,
 	onFailure: () => Promise<unknown> = async () => undefined,
+	seams: { startDaemon?: (spec: LaunchSpec) => Promise<number> } = {},
 ): Promise<number> {
 	let pid: number;
 	try {
-		pid = await startDaemon(spec);
+		pid = await (seams.startDaemon ?? startDaemon)(spec);
 	} catch (error) {
 		remove(spec.key);
 		await onFailure().catch(() => undefined);
@@ -132,6 +133,7 @@ export async function launch(
 	}
 
 	env.out(`### Browser \`${spec.name}\` opened with pid ${pid}.`);
+	if (spec.browser === "blood") env.out("- Browser: blood");
 	return runRemote(spec, url ? ["goto", url] : undefined, env);
 }
 

@@ -8,6 +8,7 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
+import { resolveBlood } from "./core/blood";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
@@ -230,6 +231,7 @@ function storageState(wire: Wire): Pick<LaunchSpec, "storageState"> {
 function chromiumTarget(
 	browser: BrowserName,
 ): Pick<LaunchSpec, "executablePath"> {
+	if (browser === "blood") return { executablePath: resolveBlood().path };
 	if (browser !== "chromium") return {};
 	const executablePath = chromiumExecutable();
 	return executablePath ? { executablePath } : {};
@@ -240,9 +242,25 @@ type Target = Pick<
 	"mode" | "browser" | "profileDir" | "executablePath" | "cdpUrl" | "winPid"
 >;
 
+function bloodRules(wire: Wire, scratch: boolean): void {
+	if (!scratch) invalid("scratch", "must be true for browser blood");
+	if (wire["storageState"] !== undefined)
+		invalid("storageState", "is not allowed for browser blood");
+	if (wire["headless"] !== true) invalid("headless", "must be true for browser blood");
+}
+
+function fallback(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "fallback"> {
+	const value = wire["fallback"];
+	if (value === undefined) return {};
+	if (browser !== "blood") invalid("fallback", "is only for browser blood");
+	if (value !== true) invalid("fallback", "must be true");
+	return { fallback: true };
+}
+
 function localTarget(wire: Wire, scratch: boolean): Target {
 	const browser = BROWSERS.find((known) => known === wire["browser"]);
 	if (!browser) invalid("browser", `must be one of ${BROWSERS.join(", ")}`);
+	if (browser === "blood") bloodRules(wire, scratch);
 	if (scratch && wire["profileDir"] !== null)
 		invalid("profileDir", "must be null for a scratch session");
 	const profileDir = scratch ? null : absolutePath(wire, "profileDir");
@@ -321,6 +339,7 @@ export function validateSpec(input: unknown): LaunchSpec {
 		...snapshotDepth(wire),
 		...storageState(wire),
 		...launchSites(wire),
+		...fallback(wire, target.browser),
 		...target,
 	};
 }

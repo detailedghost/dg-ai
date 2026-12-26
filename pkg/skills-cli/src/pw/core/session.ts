@@ -2,8 +2,9 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
+import { bloodStartCheck } from "./blood";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
-import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
+import { type BloodFacts, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
@@ -22,6 +23,7 @@ export type Session = {
 	state: DispatchState;
 	guard: PhiGuard | undefined;
 	unguarded: boolean;
+	blood: BloodFacts | undefined;
 	launchSites: readonly string[];
 };
 
@@ -57,6 +59,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	return {
 		phiSites,
 		unguarded: session.unguarded,
+		blood: session.blood,
 		launchSites: session.launchSites,
 		configError,
 		clearError,
@@ -87,6 +90,14 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		throw error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
+	if (spec.browser === "blood" && current) {
+		try {
+			await bloodStartCheck(current);
+		} catch (error) {
+			await handle.close().catch(() => undefined);
+			throw error;
+		}
+	}
 	handle.context.on("page", (page) => {
 		current = page;
 	});
@@ -112,5 +123,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
+	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, blood: spec.browser === "blood" ? { fallback: spec.fallback === true } : undefined, launchSites };
 }

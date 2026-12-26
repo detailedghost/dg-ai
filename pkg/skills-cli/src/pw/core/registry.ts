@@ -20,6 +20,7 @@ export const BROWSERS = [
 	"msedge",
 	"firefox",
 	"webkit",
+	"blood",
 ] as const;
 
 export type BrowserName = (typeof BROWSERS)[number];
@@ -41,6 +42,7 @@ export type SessionRecord = {
 	cdpUrl?: string;
 	winPid?: number;
 	launchSites?: readonly string[];
+	fallback?: true;
 	guard?: number;
 	startedAt: string;
 };

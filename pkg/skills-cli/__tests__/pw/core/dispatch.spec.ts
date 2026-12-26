@@ -3,6 +3,7 @@ import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
 import evalSpec from "../../../src/pw/commands/eval/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import stateLoad from "../../../src/pw/commands/state-load/spec";
 import { UsageError } from "../../../src/pw/core/args";
 import {
 	type DispatchOptions,
@@ -489,5 +490,32 @@ describe("dispatch phi_sites", () => {
 		});
 		const out = await dispatch(returning({}), goto, argsFor(goto, "a.test"), ctx, options({ phiSites: ["https://other.org"] }));
 		expect(out.text).toContain('dialog with message "Hi"');
+	});
+});
+
+describe("dispatch in a Blood Browser session", () => {
+	const REFUSED = "pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.";
+
+	test("state-load is refused before its handler runs, and no cookie is added", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		let ran = false;
+		const out = await dispatch(
+			async () => ((ran = true), {}),
+			stateLoad,
+			argsFor(stateLoad, "/work/state.json"),
+			ctx,
+			options({ unguarded: true, blood: { fallback: true } }),
+		);
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text.split("\n")).toContain(REFUSED);
+		expect(page.calls.filter((call) => call.startsWith("context.addCookies"))).toEqual([]);
+	});
+
+	test("state-load runs in a session that is not Blood", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		await dispatch(async () => ((ran = true), {}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, options());
+		expect(ran).toBe(true);
 	});
 });

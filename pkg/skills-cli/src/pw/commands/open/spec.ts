@@ -25,7 +25,7 @@ export default defineCommand({
 		{
 			name: "browser",
 			type: "string",
-			help: "browser or channel: chrome, chromium, msedge, firefox, webkit (default: first of chrome, msedge, downloaded chromium)",
+			help: "browser or channel: chrome, chromium, msedge, firefox, webkit, blood (default: first of chrome, msedge, downloaded chromium; a headless --scratch open uses blood first when it is installed)",
 		},
 		{
 			name: "profile",

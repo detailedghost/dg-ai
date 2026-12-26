@@ -3,6 +3,7 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
+import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -28,10 +29,13 @@ import { resolveTarget } from "./targets";
 
 export type DispatchState = { lastHeader?: string };
 
+export type BloodFacts = { fallback: boolean };
+
 /** What a verb needs to know about the list. Each member is required, so a caller that forgets one fails to compile instead of running with no block. */
 export type VerbGate = {
 	phiSites: readonly string[];
 	unguarded: boolean;
+	blood?: BloodFacts;
 	launchSites: readonly string[];
 	configError: string | undefined;
 	clearError: string | undefined;
@@ -168,7 +172,7 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	if (options.clearError !== undefined) return CLEAR_ERROR(options.clearError);
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
-	if (options.unguarded) return UNGUARDED_ERROR;
+	if (options.unguarded) return options.blood ? BLOOD_RUNNING_ERROR : UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
@@ -225,6 +229,8 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
+	if (options.blood && spec.name === "state-load")
+		return { text: render({ error: BLOOD_STATE_LOAD_ERROR }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
 	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());

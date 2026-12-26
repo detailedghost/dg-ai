@@ -18,7 +18,9 @@ import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
 import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
 import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
-import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
+import { blocksSites, NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
+import { BLOOD_RUNNING_ERROR, BLOOD_START_ERROR } from "../../../src/pw/core/blood";
+import evalSpec from "../../../src/pw/commands/eval/spec";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
@@ -491,5 +493,66 @@ describe("cookies, saved state and routes of a listed site", () => {
 		const events = attachEvents({ pages: () => [], on: () => undefined } as never, scratch.dir);
 		events.note(page as never, "- [Blocked]");
 		expect(events.drainNotices(page as never)).toEqual(["- [Blocked]"]);
+	});
+});
+
+describe("Blood Browser and the list", () => {
+	const START = "Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.";
+	const RUNNING = "pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.";
+	const bloodSpec = (): LaunchSpec => ({
+		name: "t",
+		key: "t@abc12345",
+		socketPath: "/tmp/t.sock",
+		cwd: "/work",
+		outputDir: "/tmp/out",
+		mode: "local",
+		browser: "blood",
+		headless: true,
+		scratch: true,
+		codegen: false,
+		profileDir: null,
+		executablePath: "/nonexistent/blood-browser",
+	});
+
+	test("the two texts are the contract words", () => {
+		expect(BLOOD_START_ERROR).toBe(START);
+		expect(BLOOD_RUNNING_ERROR).toBe(RUNNING);
+	});
+
+	test("the texts do not hold the word allow", () => {
+		expect(START).not.toMatch(/allow/i);
+		expect(RUNNING).not.toMatch(/allow/i);
+	});
+
+	test("a Blood spec is not guardable and gets no resolver flag", () => {
+		expect(blocksSites("blood")).toBe(false);
+		expect(canGuard(bloodSpec())).toBe(false);
+	});
+
+	test("the start throws the Blood start text before a program is launched while the list is not empty", async () => {
+		await expect(start(bloodSpec(), sites)).rejects.toThrow(START);
+		await expect(start(bloodSpec(), sites)).rejects.not.toThrow(NO_BLOCK_ENGINE_ERROR);
+	});
+
+	test.each([
+		["goto", goto, ["https://other.test/"]],
+		["snapshot", snapshotSpec, []],
+		["eval", evalSpec, ["1"]],
+	] as const)("%s in a Blood session returns the running text with exit code 1 and runs no handler", async (_name, verb, argv) => {
+		const { ran, out } = await refusesBeforeRunning(verb, [...argv], { unguarded: true, blood: { fallback: false } })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(RUNNING);
+		expect(out.text).not.toContain(UNGUARDED_ERROR);
+	});
+
+	test("a Blood session with an empty list runs the verb", async () => {
+		const { ran } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, phiSites: [], blood: { fallback: true } })();
+		expect(ran).toBe(true);
+	});
+
+	test("a session that is not Blood keeps the base text", async () => {
+		const { out } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true })();
+		expect(out.text).toContain(UNGUARDED_ERROR);
 	});
 });
