@@ -36,10 +36,7 @@ export function phiBlock(sites: readonly string[], env: NodeJS.ProcessEnv = proc
 
 const probeHost = (host: string, nonce: string): string => (host.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(host) ? host : `dg-probe-${nonce}.${host}`);
 
-/**
- * Asks the running browser to load a name that does not exist below each listed host, over http and https.
- * Only the name block can answer with a name error, so any other answer means a proxy or a setting skipped it.
- */
+/** Loads a name that does not exist below each listed host and requires a name error for it, so a proxy or a setting that skips the flag fails the start. */
 export async function proveBlock(context: BrowserContext, sites: readonly string[]): Promise<void> {
 	const hosts = phiListedHosts(sites);
 	if (hosts.length === 0) return;

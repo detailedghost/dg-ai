@@ -39,10 +39,7 @@ const html = (body: string, headers: Record<string, string> = {}): Response =>
 
 const script = (body: string): Response => new Response(body, { headers: { "content-type": "text/javascript" } });
 
-/**
- * One server for the open site and one for the listed site. A TCP front counts every connection to the
- * listed port and a UDP socket counts every datagram, so a request that never gets to the HTTP layer still shows.
- */
+/** An open site and a listed site; the listed port counts every connection and datagram. */
 export async function startSites(): Promise<Sites> {
 	const hits: Hit[] = [];
 	let connections = 0;
