@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { readDgToml } from "@dg/common/node";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
 import type { Events } from "./events";
 import { BROWSER_PAGE_LABEL, blockedAddress, phiOrigin } from "./phi";
@@ -10,23 +12,36 @@ const ENFORCE_MS = 15_000;
 export type PhiList = {
 	get(): readonly string[];
 	refresh(): readonly string[];
+	failure(): string | undefined;
 };
 
-/** The list from config.toml. A read that fails keeps the last list, so a broken file never opens a site. */
+const MESSAGE_MAX = 200;
+
+const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
+
+/** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(
 	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
 	now: () => number = Date.now,
+	exists: () => boolean = () => existsSync(configFile()),
 ): PhiList {
 	let sites = read();
 	let readAt = now();
+	let failure: string | undefined;
 	const refresh = (): readonly string[] => {
 		try {
-			sites = read();
-		} catch {}
+			const next = read();
+			if (next.length === 0 && sites.length > 0 && !exists()) throw new Error("the file is gone");
+			sites = next;
+			failure = undefined;
+		} catch (error) {
+			const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+			failure = `config.toml cannot be read: ${reason.slice(0, MESSAGE_MAX)}`;
+		}
 		readAt = now();
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure };
 }
 
 export const blockedNotice = (what: string): string =>
@@ -38,6 +53,9 @@ export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "Pages of the browser itself stay closed while [pw] phi_sites is not empty, because they can list the pages of a listed site."
 		: `${what} is on the PHI site list in [pw] phi_sites, so dg's own browser does not open it. The person can allow it. Next: ask the person to allow this site.`;
+
+export const CONFIG_ERROR = (failure: string): string =>
+	`${failure}. pw cannot tell which sites [pw] phi_sites lists now, so it runs nothing here but close. Next: ask the person to fix config.toml, or close this browser.`;
 
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";

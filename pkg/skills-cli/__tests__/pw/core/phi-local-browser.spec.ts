@@ -274,6 +274,58 @@ describe("the list in a running browser", () => {
 		broken = true;
 		expect(list.refresh()).toEqual(sites);
 	});
+
+	test("a read that fails after a good read names the error until the next good read", () => {
+		let mode: "good" | "bad" = "good";
+		const list = configPhiList(() => {
+			if (mode === "bad") throw new Error("bad toml at line 3");
+			return sites;
+		}, () => 0, () => true);
+		expect(list.failure()).toBeUndefined();
+		mode = "bad";
+		expect(list.refresh()).toEqual(sites);
+		expect(list.failure()).toContain("bad toml at line 3");
+		mode = "good";
+		list.refresh();
+		expect(list.failure()).toBeUndefined();
+	});
+
+	test("a file that is gone while the last list was not empty counts as a failed read", () => {
+		let present = true;
+		const list = configPhiList(() => (present ? sites : []), () => 0, () => present);
+		present = false;
+		expect(list.refresh()).toEqual(sites);
+		expect(list.failure()).toContain("config.toml");
+		present = true;
+		expect(list.refresh()).toEqual(sites);
+		expect(list.failure()).toBeUndefined();
+	});
+
+	test("a missing file reads as an empty list while no list was ever set", () => {
+		const list = configPhiList(() => [], () => 0, () => false);
+		expect(list.refresh()).toEqual([]);
+		expect(list.failure()).toBeUndefined();
+	});
+});
+
+describe("a list that cannot be read in a running browser", () => {
+	const broken = { configError: "config.toml cannot be read: bad toml at line 3" };
+
+	test.each([[[]], [sites]])("refuses every verb, with the last list %j, names the config error and does not run the handler", async (last) => {
+		const { ran, out } = await refusesBeforeRunning(snapshotSpec, [], { phiSites: last, launchSites: last, ...broken })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("bad toml at line 3");
+		expect(out.text).not.toContain("close this browser and open it again");
+	});
+
+	test("drops the reply when the list cannot be read after the verb and names the config error", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => { throw new Error("config.toml cannot be read: bad toml at line 3"); } }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("bad toml at line 3");
+		expect(out.text).not.toContain("PHI-BODY");
+	});
 });
 
 describe("cookies, saved state and routes of a listed site", () => {

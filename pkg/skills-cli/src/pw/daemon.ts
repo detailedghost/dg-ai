@@ -10,7 +10,7 @@ import {
 } from "./core/args";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
-import { configPhiList } from "./core/phi-guard";
+import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
 import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
@@ -119,7 +119,9 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
 				const tab = page();
-				return pingText(tab, events.totals(tab), list.refresh());
+				const sites = list.refresh();
+				const failure = list.failure();
+				return failure === undefined ? pingText(tab, events.totals(tab), sites) : CONFIG_ERROR(failure);
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}

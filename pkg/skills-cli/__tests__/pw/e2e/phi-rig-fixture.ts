@@ -11,6 +11,7 @@ export type Rig = {
 	session: Session;
 	run(...argv: string[]): Promise<string>;
 	set(next: string[]): void;
+	fail(message: string | undefined): void;
 	out: string;
 	files(): string[];
 	close(): Promise<void>;
@@ -34,7 +35,8 @@ const withEnv = async <T>(env: Record<string, string>, work: () => Promise<T>): 
 /** A pw session over `openSession` and `prepareVerb`, the same assembly as the daemon, with a list that the test sets. */
 export async function openRig(root: string, id: number, initial: string[], options: RigOptions): Promise<Rig> {
 	let current = initial;
-	const list: PhiList = { get: () => current, refresh: () => current };
+	let failure: string | undefined;
+	const list: PhiList = { get: () => current, refresh: () => current, failure: () => failure };
 	const out = path.join(root, `o${id}`);
 	mkdirSync(out, { recursive: true });
 	const spec: LaunchSpec = {
@@ -67,7 +69,7 @@ export async function openRig(root: string, id: number, initial: string[], optio
 		}
 	};
 	const files = () => readdirSync(out).filter((name) => name !== "s.sock");
-	return { session, run, set: (next) => void (current = next), out, files, close: () => session.handle.close() };
+	return { session, run, set: (next) => void (current = next), fail: (message) => void (failure = message === undefined ? undefined : `config.toml cannot be read: ${message}`), out, files, close: () => session.handle.close() };
 }
 
 export const savedBytes = (rig: Rig): string =>

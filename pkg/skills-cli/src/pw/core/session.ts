@@ -46,8 +46,20 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	const phiSites = list.refresh();
 	session.ctx.phiSites = phiSites;
 	await session.guard?.enforce();
-	if (phiHostsMissing(session.launchSites, phiSites)) await discardRecordings(session.ctx);
-	return { phiSites, unguarded: session.unguarded, launchSites: session.launchSites, recheck: () => list.refresh() };
+	const configError = list.failure();
+	if (configError !== undefined || phiHostsMissing(session.launchSites, phiSites)) await discardRecordings(session.ctx);
+	return {
+		phiSites,
+		unguarded: session.unguarded,
+		launchSites: session.launchSites,
+		configError,
+		recheck: () => {
+			const live = list.refresh();
+			const failure = list.failure();
+			if (failure !== undefined) throw new Error(failure);
+			return live;
+		},
+	};
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {

@@ -4,7 +4,7 @@ import { UsageError } from "./args";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
-import { BLOCKED_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { BLOCKED_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -31,6 +31,7 @@ export type VerbGate = {
 	phiSites: readonly string[];
 	unguarded: boolean;
 	launchSites: readonly string[];
+	configError: string | undefined;
 	recheck(): readonly string[];
 };
 
@@ -152,6 +153,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 }
 
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOptions): string | undefined {
+	if (options.configError !== undefined) return CONFIG_ERROR(options.configError);
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
@@ -162,11 +164,11 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOpti
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
-function listGrewDuringVerb(options: DispatchOptions): boolean {
+function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
-		return phiHostsMissing(options.launchSites, options.recheck());
-	} catch {
-		return true;
+		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
+	} catch (error) {
+		return CONFIG_ERROR(error instanceof Error ? error.message : String(error));
 	}
 }
 
@@ -179,7 +181,8 @@ export async function dispatch(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	return listGrewDuringVerb(options) ? { text: render({ error: STALE_ERROR }, options), exitCode: 1 } : result;
+	const stale = staleAfterVerb(options);
+	return stale ? { text: render({ error: stale }, options), exitCode: 1 } : result;
 }
 
 async function dispatchVerb(
