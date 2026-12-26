@@ -215,6 +215,12 @@ const CANCELED: PwExtResult = {
 	error: "The request was canceled before it ran.",
 };
 const NO_SESSION = "pw --ext needs a paired session.";
+const DG_SITE_UNAVAILABLE = "This extension cannot ask about the browser that dg opens.";
+const DG_SITE_NOT_LISTED = "That site is not on the PHI site list, so there is nothing to ask.";
+const DG_SITE_DENIED = "The person did not allow this site in the browser that dg opens.";
+const DG_LOGIN_DENIED = "The person did not allow the shared login in the browser that dg opens.";
+const DG_SITE_HELD = "The person was asked a short time ago and did not allow it. The question does not show again for 10 minutes.";
+const DG_SITE_UNOPENED = "The extension could not open the question.";
 const STOPPED: PwExtResult = { ok: false, error: ENDED_MESSAGE.stop };
 const SITE_REFUSED = {
 	deny: "The user clicked Deny in the browser",
@@ -833,7 +839,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget">>;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "requestDgBrowser">>;
 	allowances?: Pick<PhiAllowances, "levelOf"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: () => Promise<readonly string[]>;
 	closeGroupOnStop?: () => Promise<boolean>;
@@ -2710,7 +2716,7 @@ export function createPwExtHandler({
 								}
 							: request.verb === "press"
 								? { kind: "press", chord: request.key as string, ...(parseKeyChord(request.key as string) as KeyChord) }
-								: { kind: request.verb };
+								: { kind: request.verb as "console" | "selection" | "snapshot" };
 				if (request.verb === "fill" && request.secret && grant) {
 					const live = await api.tabs.get(tab.id).catch(() => undefined);
 					if (!live || !(await grants.active(context.sessionId, live))) {
@@ -3196,6 +3202,41 @@ export function createPwExtHandler({
 		return run(request, tab, context, signal);
 	}
 
+	/** Answers the pw daemon of a dg browser. It touches no grant, allowed site, PHI mark or tab of the real browser, and it starts no step. */
+	async function dgSite(request: PwExtRequest, sessionId: string, phiSites: readonly string[], signal: AbortSignal | undefined): Promise<PwExtResult> {
+		if (await isStopped(sessionId)) return endedResult(sessionId);
+		if (request.mode === "alive") return { ok: true, data: { text: "alive" } };
+		const ask = siteAllow?.requestDgBrowser;
+		const entry = request.url;
+		if (!ask || entry === undefined || request.session === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
+		if (!phiSites.includes(entry)) return { ok: false, error: DG_SITE_NOT_LISTED };
+		const controller = new AbortController();
+		const relay = () => controller.abort();
+		signal?.addEventListener("abort", relay, { once: true });
+		let markStopped = () => undefined as void;
+		const stopped = new Promise<"stopped">((resolve) => {
+			markStopped = () => resolve("stopped");
+		});
+		const run: Running = { controller, stopped: markStopped };
+		const running = live.get(sessionId) ?? new Set<Running>();
+		running.add(run);
+		live.set(sessionId, running);
+		const login = request.mode === "login";
+		try {
+			const outcome = await Promise.race([
+				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
+				stopped,
+			]);
+			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
+			if (outcome === "allow") return { ok: true, data: { text: login ? "yes" : "allow" } };
+			return { ok: false, error: outcome === "held" ? DG_SITE_HELD : outcome === "unopened" ? DG_SITE_UNOPENED : login ? DG_LOGIN_DENIED : DG_SITE_DENIED };
+		} finally {
+			signal?.removeEventListener("abort", relay);
+			running.delete(run);
+			if (running.size === 0) live.delete(sessionId);
+		}
+	}
+
 	const handler = async ({
 		request: raw,
 		signal,
@@ -3218,6 +3259,7 @@ export function createPwExtHandler({
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;
+		if (request.verb === "dg-site") return dgSite(request, sessionId, phiSites, signal);
 		if (isHalted(sessionId)) return await endedResult(sessionId);
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];

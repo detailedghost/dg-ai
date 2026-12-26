@@ -10,7 +10,7 @@ export type StoredScope = "all" | "group";
 export type AnswerScope = "session" | "all";
 export type AnswerDuration = "session" | "30d";
 export type GrantChoice = "allow" | "phi" | "deny";
-export type GrantAnswer = { choice: GrantChoice; scope: AnswerScope; remember: AnswerDuration; reason?: string };
+export type GrantAnswer = { choice: GrantChoice; scope: AnswerScope; remember: AnswerDuration; reason?: string; always?: true };
 
 export const REMEMBER_DAYS = 30;
 export const REMEMBER_MS = REMEMBER_DAYS * 24 * 60 * 60 * 1000;
@@ -44,13 +44,14 @@ const parseScope = (value: unknown): AnswerScope => (value === "all" ? "all" : "
 
 /** An unknown choice reads as deny, so a malformed answer never grants. */
 export function parseGrantAnswer(message: Record<string, unknown>): GrantAnswer {
-	const { choice, scope, remember, reason } = message;
+	const { choice, scope, remember, reason, always } = message;
 	const known: GrantChoice = choice === "allow" || choice === "phi" ? choice : "deny";
 	return {
 		choice: known,
 		scope: parseScope(scope),
 		remember: parseDuration(remember),
 		...(typeof reason === "string" && reason.trim() !== "" ? { reason } : {}),
+		...(always === true ? { always: true as const } : {}),
 	};
 }
 

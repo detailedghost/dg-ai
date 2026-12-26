@@ -22,6 +22,7 @@ import { loadKokoro } from "@/utils/kokoro";
 import { userScriptsAvailable } from "@/lib/background/webmcp-scripts";
 import { mountAgentsPanel } from "./agents-panel";
 import { mountAssetDirectoryPanel } from "./asset-directory";
+import { mountBrowserAutomationSection } from "./browser-automation-section";
 import { mountRemoteApprovalSection } from "./remote-approval-section";
 import { mountTabs } from "./tabs";
 import { mountWebMcpSection } from "./webmcp-section";
@@ -203,6 +204,8 @@ mountAssetDirectoryPanel($<HTMLElement>("assetDirectoryPanel"), {
 mountAgentsPanel($<HTMLElement>("agentsSection"));
 
 mountRemoteApprovalSection($<HTMLElement>("remoteApprovalSection"));
+
+mountBrowserAutomationSection($<HTMLElement>("browserAutomationSection"));
 
 mountWebMcpSection($<HTMLElement>("webmcpSection"), {
 	available: userScriptsAvailable(),
