@@ -1,48 +1,11 @@
-import { existsSync } from "node:fs";
-import { readDgToml } from "@dg/common/node";
-import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
+import type { PhiList } from "../../utils/phi-config";
+export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
-const READ_TTL_MS = 1_000;
 const MOVE_MS = 3_000;
 const ENFORCE_MS = 15_000;
-
-export type PhiList = {
-	get(): readonly string[];
-	refresh(): readonly string[];
-	failure(): string | undefined;
-};
-
-const MESSAGE_MAX = 200;
-
-const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
-
-/** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
-export function configPhiList(
-	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
-	now: () => number = Date.now,
-	exists: () => boolean = () => existsSync(configFile()),
-): PhiList {
-	let sites = read();
-	let readAt = now();
-	let failure: string | undefined;
-	const refresh = (): readonly string[] => {
-		try {
-			const next = read();
-			if (next.length === 0 && sites.length > 0 && !exists()) throw new Error("the file is gone");
-			sites = next;
-			failure = undefined;
-		} catch (error) {
-			const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
-			failure = `config.toml cannot be read: ${reason.slice(0, MESSAGE_MAX)}`;
-		}
-		readAt = now();
-		return sites;
-	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure };
-}
 
 export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
