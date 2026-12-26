@@ -572,11 +572,15 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 		test("a trace that was running when a shared login arrived is discarded, so no trace file holds it", async () => {
 			const r = await rig([sibling()]);
 			try {
+				r.set([]);
 				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
 				await r.run("tracing-start");
+				r.set([sibling()]);
 				await r.run("eval", SSO);
 				const stopped = await r.run("tracing-stop");
-				expect(stopped).toMatch(/not started/i);
+				expect(stopped).toMatch(/shared login was cleared/i);
+				expect(stopped).toMatch(/trace was discarded/i);
+				expect(stopped).not.toMatch(/EHRTOKEN|PARENT/);
 				expect(r.files().filter((name) => /trace/.test(name))).toEqual([]);
 			} finally {
 				await r.close();

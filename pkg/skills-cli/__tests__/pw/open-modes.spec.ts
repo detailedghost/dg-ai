@@ -336,6 +336,21 @@ describe("runOpen --windows and the PHI site list", () => {
 		expect(launched[0]).toMatchObject({ mode: "cdp", winPid: 7 });
 	});
 
+	test("reads the list one time and starts the Windows browser with that value", async () => {
+		const reads: string[][] = [[], ["https://ehr.test"]];
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: () => reads.shift() ?? ["https://ehr.test"] });
+		const seen: (readonly string[])[] = [];
+		const start = deps.startWindowsBrowser;
+		deps.startWindowsBrowser = async (request) => {
+			seen.push(request.phiSites);
+			return start(request);
+		};
+		expect(await runOpen(argsFor(spec, "--windows"), clientEnv(), deps)).toBe(0);
+		expect(reads).toHaveLength(1);
+		expect(seen).toEqual([[]]);
+		expect(launched[0]).toMatchObject({ launchSites: [] });
+	});
+
 	test("a local browser still opens while the list is not empty", async () => {
 		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: listed });
 		expect(await runOpen(argsFor(spec, "--browser=chrome"), clientEnv(), deps)).toBe(0);

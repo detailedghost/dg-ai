@@ -23,7 +23,7 @@ import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
-import { configPhiList, RUN_CODE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { configPhiList, RUN_CODE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { canGuard, openSession } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
@@ -225,10 +225,28 @@ describe("recordings and the new tab page", () => {
 		expect(out.text).toContain("new tab page");
 	});
 
-	test("a recording starts when no new tab page is open", async () => {
+	test("a video starts when no new tab page is open", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		let ran = false;
-		await dispatch(async () => ((ran = true), {}), tracingStartSpec, argsFor(tracingStartSpec), ctx, options());
+		await dispatch(async () => ((ran = true), {}), videoStartSpec, argsFor(videoStartSpec), ctx, options());
+		expect(ran).toBe(true);
+	});
+
+	test("tracing-start is refused before its handler runs while the list is not empty, and gives the reason and the next step", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		const out = await dispatch(async () => ((ran = true), {}), tracingStartSpec, argsFor(tracingStartSpec), ctx, options());
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(TRACE_REFUSED_ERROR);
+		expect(out.text).toContain("Next:");
+		expect(out.text).not.toMatch(/\b(remove|edit)\b/i);
+	});
+
+	test("tracing-start runs when the list is empty", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		await dispatch(async () => ((ran = true), {}), tracingStartSpec, argsFor(tracingStartSpec), ctx, options({ phiSites: [] }));
 		expect(ran).toBe(true);
 	});
 });

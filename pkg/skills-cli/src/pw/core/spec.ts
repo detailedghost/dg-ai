@@ -39,6 +39,8 @@ export type CommandSpec = {
 	runsCode?: true;
 	/** The verb starts a recording of pages, which would hold a new tab page that is open. */
 	recordsPages?: true;
+	/** The verb starts a trace, which can hold a login that a listed site shares with other sites. */
+	startsTrace?: true;
 };
 
 export type ParsedArgs = {
@@ -63,6 +65,7 @@ export type RouteEntry = {
 export type DaemonState = {
 	routes: RouteEntry[];
 	tracing: boolean;
+	traceDiscarded?: true;
 	video?: { page: Page; file: string; recording: string };
 };
 

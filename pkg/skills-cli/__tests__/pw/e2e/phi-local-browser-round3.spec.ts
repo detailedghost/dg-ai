@@ -395,8 +395,10 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			const r = await fullRig([listedUrl()]);
 			try {
 				await r.run("goto", `${ok()}/x`);
+				r.set([]);
 				await r.run("tracing-start");
 				expect(r.session.ctx.state.tracing).toBe(true);
+				r.set([listedUrl()]);
 				const page = await r.session.ctx.context.newPage();
 				await page.goto("chrome://newtab");
 				await settle(500);

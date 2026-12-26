@@ -9,4 +9,5 @@ export default defineCommand({
 	help: "Start trace recording",
 	changesPage: false,
 	recordsPages: true,
+	startsTrace: true,
 });

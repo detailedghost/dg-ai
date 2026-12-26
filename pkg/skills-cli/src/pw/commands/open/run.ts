@@ -183,12 +183,13 @@ function windowsProfileOverride(
 export const WINDOWS_PHI_ERROR = (reason: string): string =>
 	`pw open does not start the Windows browser while [pw] phi_sites lists a site or cannot be read. Reason: ${reason}. This browser cannot start with an empty page cache, so a page of a listed site that it stored before could still open. Next: open a browser in WSL (pw open --browser=chrome, or add --wsl-headed to see it), or use pw --ext.`;
 
-function windowsPhiRefusal(deps: OpenDeps): string | undefined {
+function windowsPhiRead(deps: OpenDeps): { sites: readonly string[]; refusal?: undefined } | { refusal: string } {
 	try {
-		return deps.phiSites().length > 0 ? WINDOWS_PHI_ERROR("it lists a site") : undefined;
+		const sites = deps.phiSites();
+		return sites.length > 0 ? { refusal: WINDOWS_PHI_ERROR("it lists a site") } : { sites };
 	} catch (error) {
 		const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
-		return WINDOWS_PHI_ERROR(reason.slice(0, 200));
+		return { refusal: WINDOWS_PHI_ERROR(reason.slice(0, 200)) };
 	}
 }
 
@@ -199,9 +200,9 @@ async function openWindows(
 	deps: OpenDeps,
 ): Promise<number> {
 	if (!isWindowsBrowser(browser)) throw new UsageError(WINDOWS_ONLY_MESSAGE);
-	const refusal = windowsPhiRefusal(deps);
-	if (refusal) {
-		env.err(`### Error\n${refusal}`);
+	const phi = windowsPhiRead(deps);
+	if (phi.refusal !== undefined) {
+		env.err(`### Error\n${phi.refusal}`);
 		return 1;
 	}
 	if (args.flags["scratch"] === true)
@@ -218,7 +219,7 @@ async function openWindows(
 	if (refused !== null) return refused;
 	const base = baseSpec(args, env, key, false);
 
-	const launchSites = deps.phiSites();
+	const launchSites = phi.sites;
 	let windows: Awaited<ReturnType<OpenDeps["startWindowsBrowser"]>>;
 	try {
 		const profileDir =

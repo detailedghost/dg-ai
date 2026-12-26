@@ -30,6 +30,12 @@ export const CONFIG_ERROR = (failure: string): string =>
 export const RECORDING_NEW_TAB_ERROR =
 	"The new tab page of the browser is open and can name sites that this profile opened before, so pw does not start a recording while [pw] phi_sites is not empty. Next: close the new tab page, then start the recording.";
 
+export const TRACE_REFUSED_ERROR =
+	"pw does not start a trace while [pw] phi_sites is not empty: a trace can hold a login that a listed site shares with other sites. Next: ask the person whether a trace is needed.";
+
+export const TRACE_DISCARDED_ERROR =
+	"A shared login was cleared from this browser, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
+
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
 

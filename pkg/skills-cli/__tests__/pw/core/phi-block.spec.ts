@@ -280,4 +280,20 @@ describe("removeStaleCaches", () => {
 		}
 		expect(existsSync(dir)).toBe(false);
 	});
+
+	test("freshCache removes the directory of a process that is gone", () => {
+		withRoot((root) => {
+			const dead = make(root, `dg-phi-cache-${deadPid()}-abc123`);
+			const before = process.env["TMPDIR"];
+			process.env["TMPDIR"] = root;
+			const cache = freshCache(["https://ehr.test"]);
+			try {
+				expect(existsSync(dead)).toBe(false);
+			} finally {
+				cache.remove();
+				if (before === undefined) delete process.env["TMPDIR"];
+				else process.env["TMPDIR"] = before;
+			}
+		});
+	});
 });

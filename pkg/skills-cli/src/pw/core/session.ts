@@ -27,9 +27,10 @@ export type Session = {
 
 const ignore = (): undefined => undefined;
 
-async function discardTrace(ctx: Ctx): Promise<void> {
+async function discardTrace(ctx: Ctx, byClear = false): Promise<void> {
 	if (!ctx.state.tracing) return;
 	ctx.state.tracing = false;
+	if (byClear) ctx.state.traceDiscarded = true;
 	await ctx.context.tracing.stop().catch(ignore);
 }
 
@@ -80,7 +81,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx) : undefined));
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx, true) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

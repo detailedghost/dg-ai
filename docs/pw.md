@@ -30,7 +30,9 @@ headless Chromium inside WSL otherwise. `--windows` forces the Windows browser.
 `pw open` refuses to start the Windows browser, with `--windows` and as the
 default, while `[pw] phi_sites` lists a site or cannot be read, because that
 browser has no fresh page cache; the text names the reason and says to use
-`pw open --browser=chrome` (add `--wsl-headed` to see it) or `pw --ext`.
+`pw open --browser=chrome` (add `--wsl-headed` to see it) or `pw --ext`. The
+Proton inbox uses this browser on WSL, so it does not open on WSL while
+`[pw] phi_sites` holds a site.
 `--wsl-headed` opens a headed browser through WSLg and is experimental. Agents
 never pass it unless the human asks.
 
@@ -449,10 +451,15 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
   are open. A cache directory that a killed daemon left behind
   (`dg-phi-cache-<pid>-...` in the temp directory) is removed at the next
-  start by a dg process of the same user, when the pid in its name is gone. Data that a page of an unlisted origin stored itself (Cache Storage,
+  start by a dg process of the same user, when the pid in its name is gone. A process in a container with its own pid
+  space can see a live pid as gone and delete that cache, so the browser loses
+  its cache; nothing leaks. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
-  is stopped and deleted when a new tab page opens, and `tracing-start` and
-  `video-start` are refused while one is open; Edge is reported to serve that page
+  is stopped and deleted when a new tab page opens, and `video-start` is
+  refused while one is open. `tracing-start` is refused while the list is not
+  empty, so a trace cannot start in a browser that holds a listed site; a trace
+  that started before a site joined is discarded as above, and a clear of a
+  shared login that discards it makes `tracing-stop` say so; Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more
