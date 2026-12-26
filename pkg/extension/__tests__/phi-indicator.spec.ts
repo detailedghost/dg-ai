@@ -18,7 +18,7 @@ function area() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 function harness() {
-	const allowances = createPhiAllowances({ session: area() });
+	const allowances = createPhiAllowances({ storage: { session: area() } });
 	const calls: { tabId: number; text: string | null }[] = [];
 	const tabs = [{ id: 1, url: `${PHI}/a` }, { id: 2, url: "https://plain.test/" }];
 	let updated!: (tabId: number, change: { status?: string }, tab: { url?: string }) => void;

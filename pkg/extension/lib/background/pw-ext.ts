@@ -129,6 +129,8 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
+import { PHI_ASK_PERSON, type PhiAllowances, type PhiGate } from "./phi-allowance";
+import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
@@ -806,6 +808,8 @@ export function createPwExtHandler({
 	control = createSessionControl({ storage: api.storage }),
 	onStop,
 	siteAllow,
+	allowances,
+	phiGate,
 	closeGroupOnStop = readCloseGroupOnStop,
 }: {
 	browserApi: PwExtBrowserApi;
@@ -826,6 +830,8 @@ export function createPwExtHandler({
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget">>;
+	allowances?: Pick<PhiAllowances, "levelOf">;
+	phiGate?: Pick<PhiGate, "noteConfigSites">;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -2113,7 +2119,11 @@ export function createPwExtHandler({
 			return CANCELED;
 		}
 		const phi = await hidesPage(tab.url, context.sessionId, context.phiSites);
-		const page = () => pageLines(tab, unmasked, secrets, phi);
+		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(tab.url) : undefined;
+		const page = () => [
+			...pageLines(tab, unmasked, secrets, phi),
+			...(allowance ? [`- PHI allowance: ${PHI_ALLOWANCE_LABELS[allowance].toLowerCase()} (set by the person)`] : []),
+		];
 		const pageError = (error: string): PwExtResult =>
 			mailbox(tab.url)
 				? { ok: false, error: MAILBOX_TOOL_FAILED }
@@ -2977,7 +2987,17 @@ export function createPwExtHandler({
 	}
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
-	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+	async function phiDecision(question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+		const refusal = await phiMark(sessionId, url, phiSites);
+		if (!refusal) return undefined;
+		const level = await allowances?.levelOf(url);
+		if (level === "all") return undefined;
+		return level === "capture"
+			? `${refusal} The person allowed recording and prototypes only on ${siteOf(url).key}; reads, titles and lookups stay refused.`
+			: `${refusal} ${PHI_ASK_PERSON}`;
+	}
+
+	async function phiMark(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
 		if (isPhiSite(url, phiSites)) return new PhiCaptureRefusedError(siteOf(url).key, "config").message;
 		try {
 			await siteAllow?.assertCaptureAllowed(sessionId, url);
@@ -3183,6 +3203,7 @@ export function createPwExtHandler({
 				error: "pw --ext works only in Chromium-family browsers (Chrome, Edge, Brave, Vivaldi).",
 			};
 		if (!context?.sessionId) return { ok: false, error: NO_SESSION };
+		await phiGate?.noteConfigSites(phiSites).catch(() => undefined);
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;

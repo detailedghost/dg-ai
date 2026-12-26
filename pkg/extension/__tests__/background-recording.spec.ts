@@ -209,7 +209,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined);
+		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined, undefined);
 	});
 
 	it("passes the recorder's failure reason through to handleRecordingSaved", () => {
@@ -226,6 +226,7 @@ describe("handleRecordingMessage", () => {
 		expect(handleRecordingSaved).toHaveBeenCalledWith(
 			false,
 			"recording did not start",
+			undefined,
 		);
 	});
 

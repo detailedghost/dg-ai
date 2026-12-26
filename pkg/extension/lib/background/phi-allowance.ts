@@ -27,7 +27,7 @@ export function originOf(url: string | undefined): string | undefined {
 type SessionArea = AgentTabsStorage["session"];
 
 /** Allowances live in storage.session only: memory, not disk, cleared by a browser restart or an extension reload. */
-export function createPhiAllowances({ session }: { session: SessionArea }) {
+export function createPhiAllowances({ storage }: { storage: { session: SessionArea } }) {
 	const listeners = new Set<() => void>();
 	const changed = () => {
 		for (const listener of listeners) {
@@ -44,7 +44,7 @@ export function createPhiAllowances({ session }: { session: SessionArea }) {
 			const origin = originOf(url);
 			if (!origin) return undefined;
 			try {
-				const held = (await session.get(keyOf(origin)))[keyOf(origin)];
+				const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
 				return held === "capture" || held === "all" ? held : undefined;
 			} catch {
 				return undefined;
@@ -54,7 +54,7 @@ export function createPhiAllowances({ session }: { session: SessionArea }) {
 		async all(): Promise<Record<string, PhiAllowanceLevel>> {
 			try {
 				return Object.fromEntries(
-					Object.entries(await session.get(null)).flatMap(([key, value]) =>
+					Object.entries(await storage.session.get(null)).flatMap(([key, value]) =>
 						key.startsWith(ALLOWANCE_PREFIX) && (value === "capture" || value === "all")
 							? [[key.slice(ALLOWANCE_PREFIX.length), value] as const]
 							: [],
@@ -69,8 +69,8 @@ export function createPhiAllowances({ session }: { session: SessionArea }) {
 		async set(url: string, choice: PhiAllowanceChoice): Promise<boolean> {
 			const origin = originOf(url);
 			if (!origin) return false;
-			if (choice === "off") await session.remove(keyOf(origin));
-			else await session.set({ [keyOf(origin)]: choice });
+			if (choice === "off") await storage.session.remove(keyOf(origin));
+			else await storage.session.set({ [keyOf(origin)]: choice });
 			changed();
 			return true;
 		},
@@ -78,13 +78,13 @@ export function createPhiAllowances({ session }: { session: SessionArea }) {
 		async clearSite(url: string): Promise<void> {
 			const origin = originOf(url);
 			if (!origin) return;
-			await session.remove(keyOf(origin));
+			await storage.session.remove(keyOf(origin));
 			changed();
 		},
 
 		async clearAll(): Promise<void> {
-			const held = Object.keys(await session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
-			if (held.length > 0) await session.remove(held);
+			const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
+			if (held.length > 0) await storage.session.remove(held);
 			changed();
 		},
 
@@ -106,11 +106,11 @@ type SiteMarks = {
 export function createPhiGate({
 	siteAllow,
 	allowances,
-	session,
+	storage,
 }: {
 	siteAllow: SiteMarks;
 	allowances: AllowanceReader;
-	session: SessionArea;
+	storage: { session: SessionArea };
 }) {
 	const listeners = new Set<() => void>();
 	const changed = () => {
@@ -124,7 +124,7 @@ export function createPhiGate({
 	siteAllow.onMark?.(changed);
 
 	async function configSites(): Promise<string[]> {
-		const held = (await session.get(CONFIG_SITES_KEY))[CONFIG_SITES_KEY];
+		const held = (await storage.session.get(CONFIG_SITES_KEY))[CONFIG_SITES_KEY];
 		return Array.isArray(held) ? held.filter((site): site is string => typeof site === "string") : [];
 	}
 
@@ -139,7 +139,7 @@ export function createPhiGate({
 		async noteConfigSites(sites: readonly string[]): Promise<void> {
 			const before = JSON.stringify(await configSites());
 			if (before === JSON.stringify(sites)) return;
-			await session.set({ [CONFIG_SITES_KEY]: [...sites] });
+			await storage.session.set({ [CONFIG_SITES_KEY]: [...sites] });
 			changed();
 		},
 

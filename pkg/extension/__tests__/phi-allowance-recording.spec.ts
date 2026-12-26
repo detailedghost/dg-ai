@@ -36,8 +36,8 @@ const getMediaStreamId = mock(async () => "stream");
 
 function harness() {
 	const session = area();
-	const allowances = createPhiAllowances({ session });
-	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, session });
+	const allowances = createPhiAllowances({ storage: { session } });
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
 	return { allowances, gate };
 }
 
@@ -161,10 +161,10 @@ describe("a recording that is running", () => {
 
 	it("is dropped when the site becomes PHI during the take", async () => {
 		const session = area();
-		const allowances = createPhiAllowances({ session });
+		const allowances = createPhiAllowances({ storage: { session } });
 		let marked = false;
 		const marks: (() => void)[] = [];
-		const gate = createPhiGate({ siteAllow: { siteMarked: async () => marked, onMark: (l) => marks.push(l) }, allowances, session });
+		const gate = createPhiGate({ siteAllow: { siteMarked: async () => marked, onMark: (l) => marks.push(l) }, allowances, storage: { session } });
 		watchRecordingForPhi(gate);
 		tabUrl = `${PHI}/chart`;
 

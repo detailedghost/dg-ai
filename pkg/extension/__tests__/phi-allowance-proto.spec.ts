@@ -30,8 +30,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 function harness({ tabUrl = `${PHI}/chart` }: { tabUrl?: string } = {}) {
 	const TAB = nextTab++;
 	const session = area();
-	const allowances = createPhiAllowances({ session });
-	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, session });
+	const allowances = createPhiAllowances({ storage: { session } });
+	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session } });
 	let listener!: Listener;
 	const state = { url: tabUrl, afterCapture: async () => {} };
 	const created: string[] = [];

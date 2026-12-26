@@ -268,9 +268,8 @@ export function registerDaemonLink(
 			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
 		},
 	});
-	const session = api.storage.session as unknown as AgentTabsStorage["session"];
-	const allowances = createPhiAllowances({ session });
-	const phiGate = createPhiGate({ siteAllow, allowances, session });
+	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
+	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
 		agentTabs,
@@ -279,6 +278,8 @@ export function registerDaemonLink(
 		rememberedWebMcpGrants,
 		sharedGrants,
 		control: sessionControl,
+		allowances,
+		phiGate,
 		onStop: (sessionId) => {
 			void allowances.clearAll().catch(logCleanupError);
 			sendPwExtStop(sessionId);

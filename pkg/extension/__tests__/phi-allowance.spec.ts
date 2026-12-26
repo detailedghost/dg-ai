@@ -33,13 +33,13 @@ function area() {
 function harness({ marked = true }: { marked?: boolean } = {}) {
 	const session = area();
 	const local = area();
-	const allowances = createPhiAllowances({ session });
+	const allowances = createPhiAllowances({ storage: { session } });
 	const marks = { marked, listeners: [] as (() => void)[] };
 	const siteAllow = {
 		siteMarked: async () => marks.marked,
 		onMark: (listener: () => void) => marks.listeners.push(listener),
 	};
-	const gate = createPhiGate({ siteAllow, allowances, session });
+	const gate = createPhiGate({ siteAllow, allowances, storage: { session } });
 	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
 	registerPhiAllowance({
 		runtime: {
@@ -83,7 +83,7 @@ describe("the PHI allowance store", () => {
 	});
 
 	it("reads no allowance when the read fails", async () => {
-		const failing = createPhiAllowances({ session: { ...area(), get: async () => Promise.reject(new Error("no")) } });
+		const failing = createPhiAllowances({ storage: { session: { ...area(), get: async () => Promise.reject(new Error("no")) } } });
 
 		expect(await failing.levelOf(SITE)).toBeUndefined();
 	});
@@ -231,7 +231,7 @@ describe("the capture gate", () => {
 		const gate = createPhiGate({
 			siteAllow: { siteMarked: async () => true },
 			allowances: { levelOf: async () => Promise.reject(new Error("no")), onChange: () => undefined },
-			session,
+			storage: { session },
 		});
 
 		expect(await gate.captureRefusal(SITE)).toContain("could not be checked");
@@ -240,8 +240,8 @@ describe("the capture gate", () => {
 	it("refuses when the marks cannot be read", async () => {
 		const gate = createPhiGate({
 			siteAllow: { siteMarked: async () => Promise.reject(new Error("no")) },
-			allowances: createPhiAllowances({ session: area() }),
-			session: area(),
+			allowances: createPhiAllowances({ storage: { session: area() } }),
+			storage: { session: area() },
 		});
 
 		expect(await gate.captureRefusal(SITE)).toContain("could not be checked");
