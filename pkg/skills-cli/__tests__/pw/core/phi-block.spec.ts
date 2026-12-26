@@ -69,6 +69,10 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
+	test("a daemon of guard version 2 lacks the config-error refusal and the shared login clear, so it is refused", () => {
+		expect(guardRefusal({ name: "s", guard: 2 }, list(["https://ehr.test"]))).toContain("pw -s=s close");
+	});
+
 	test("a daemon with the current guard version always runs", () => {
 		expect(guardRefusal({ name: "s", guard: GUARD_VERSION }, list(["https://ehr.test"]))).toBeUndefined();
 	});

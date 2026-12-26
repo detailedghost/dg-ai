@@ -370,9 +370,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   before the flag lets it through.
   A proxy can skip the flag, because the proxy looks up the name. A proxy from
   the environment (`http_proxy`, `https_proxy`, `all_proxy`, `ftp_proxy`,
-  `socks_server`, `auto_proxy`, in any letter case) is
+  `socks_server`, in any letter case) is
   told to skip every listed host and its subdomains through `no_proxy`, also
-  with a trailing dot, and an IPv4 address also in its IPv4-mapped IPv6 form.
+  with a trailing dot, and an IPv4 address also in its IPv4-mapped IPv6 form. A PAC file that
+  `auto_proxy` names is not skipped by `no_proxy`, so the probe below fails the
+  start; the headless shell ignored `auto_proxy` in the test, so this is not
+  proven.
   After each start, dg asks the browser to load a name that does not exist
   below each listed host and the exact host (also with a trailing dot, and the
   mapped IPv6 form of an IPv4 entry), over http and https, and starts only when
@@ -433,8 +436,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   open. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
   is stopped and deleted when a new tab page opens, and `tracing-start` and
-  `video-start` are refused while one is open; Edge serves that page from
-  `https://ntp.msn.com`, which pw treats the same way (not run against Edge).
+  `video-start` are refused while one is open; Edge is reported to serve that page
+  from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
+  run against Edge).
   `dg demo` re-reads the list once a second during a recording, and stops the
   run and keeps no video when a host joins that the browser has no block for.
   `dg demo --verify` also refuses a plan that opens a listed host or a page of

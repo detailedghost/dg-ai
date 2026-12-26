@@ -25,4 +25,4 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - A verb that starts a recording sets `recordsPages`; the guard calls `onNewTab` so the session discards a running one.
 - `enforce` clears shared parent-domain logins (`clearSharedLogins` in `core/cookies.ts`) and notes it. The later site request step asks the person before one stays; it needs the cookies held in daemon memory first, never on disk.
 - A job argv never carries `profile` or `phiSites`; `servePlayer` drops both.
-- Change `GUARD_VERSION` for each check that an old daemon lacks (it is 2).
+- Change `GUARD_VERSION` for each check that an old daemon lacks (it is 3).

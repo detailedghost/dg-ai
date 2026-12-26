@@ -432,4 +432,70 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			}
 		}, 90_000);
 	});
+
+	describe("the stale-list error and a download that the verb started", () => {
+		test("control: with the list empty the same click saves a download file", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
+				expect(r.files().some((name) => /^download-.*\.bin$/.test(name))).toBe(true);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("prints no file name of a listed download and leaves no file of it", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				const pending = r.run(
+					"eval",
+					`new Promise((resolve) => setTimeout(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); }, 1000))`,
+				);
+				await settle(300);
+				r.set([listedUrl()]);
+				const reply = await pending;
+				expect(reply).toContain("close this browser and open it again");
+				expect(reply).not.toMatch(/Jane|Doe/);
+				expect(r.files().some((name) => /^download-/.test(name))).toBe(false);
+				expect(savedBytes(r)).not.toContain(SECRET);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+	});
+
+	describe("N4: auto_proxy and SOCKS_SERVER in the environment", () => {
+		const seen = async <T>(work: (port: number, seen: string[]) => Promise<T>): Promise<T> => {
+			const hosts: string[] = [];
+			const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => (hosts.push(new URL(request.url).host), new Response("x", { headers: { "content-type": "text/html" } })) });
+			try {
+				return await work(proxy.port as number, hosts);
+			} finally {
+				proxy.stop(true);
+			}
+		};
+
+		test("a PAC file from auto_proxy never gets a request for a listed name: the start fails or the proxy sees none", async () => {
+			await seen(async (port, hosts) => {
+				const pac = `data:application/x-ns-proxy-autoconfig,function FindProxyForURL(u,h){return "PROXY 127.0.0.1:${port}"}`;
+				const started = await rig(["http://ehr.test"], { env: { auto_proxy: pac } }).then(
+					(r) => r,
+					(error: Error) => error,
+				);
+				if (started instanceof Error) expect(started.message).toMatch(/proxy/i);
+				else {
+					try {
+						await started.run("goto", "http://ok.test/x");
+					} finally {
+						await started.close();
+					}
+				}
+				expect(hosts.filter((host) => host.includes("ehr.test") && !host.includes("dg-probe-") && !host.endsWith(":5"))).toEqual([]);
+			});
+		}, 90_000);
+	});
 });
