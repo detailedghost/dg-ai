@@ -402,10 +402,16 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cookies of a listed site and `page.request` sends requests from dg itself.
   `cookie-list`, `cookie-get` and `state-save` leave out a cookie that a listed
   host sends or sets, which includes a parent domain cookie, and the stored
-  origins of a listed host. `state-load` skips them. The same parent domain
-  cookie still goes with a request to a sibling host, so `network
-  --request-headers`, `eval document.cookie` and a trace can show it. This is
-  open until the person answers how to close it. An agent `route` never gets
+  origins of a listed host. `state-load` skips them. A parent domain cookie
+  (`Domain=.clinic.example` of a listed `ehr.clinic.example`) is a login that
+  the listed site shares with its siblings. dg does not reuse it by default: it
+  clears it from the browser at start, before each verb and every second, also
+  when a profile stored it, a saved state seeded it or a page set it later, so
+  an unlisted sibling gets no such cookie and `document.cookie` shows none. The
+  next reply says that a shared login was withheld and that you can sign in on
+  the site; it names no cookie. The clear deletes the cookie from the profile.
+  A cookie set during a verb can go with a request of that verb before the next
+  clear. A later step will ask you before a shared login stays. An agent `route` never gets
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
   the held back console lines) stay as a second layer. In local mode a person

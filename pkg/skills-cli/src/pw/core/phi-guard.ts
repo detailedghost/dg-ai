@@ -2,6 +2,7 @@ import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
 import type { PhiList } from "../../utils/phi-config";
 export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
+import { clearSharedLogins } from "./cookies";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const MOVE_MS = 3_000;
@@ -11,6 +12,9 @@ export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "- [Blocked: a page of the browser itself; it stays closed while [pw] phi_sites is not empty]"
 		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it]`;
+
+export const SHARED_LOGIN_NOTICE =
+	"- [A shared login was withheld: a login that a site in [pw] phi_sites shares with other sites was removed from this browser; the user can sign in on this site]";
 
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
@@ -140,8 +144,14 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 				}),
 		);
 
+	const withholdSharedLogins = async (): Promise<void> => {
+		if ((await clearSharedLogins(context, list.get()).catch(() => 0)) === 0) return;
+		for (const page of context.pages()) events.note(page, SHARED_LOGIN_NOTICE);
+	};
+
 	const enforce = async (): Promise<void> => {
 		await openDialogs();
+		await within(withholdSharedLogins(), MOVE_MS);
 		await within(route(), MOVE_MS);
 		events.purgeDownloads();
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);

@@ -297,6 +297,24 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			}
 		}, 60_000);
 
+		test("the recorder browser drops a login that a listed site shares through a parent domain", async () => {
+			const profile = path.join(root, `pr${counter++}`);
+			const plan = { mode: "local" as const, headless: true, pick: { executablePath: executablePath as string }, label: "chromium" };
+			const sibling = `http://ehr.clinic.localhost:${sites.listedPort}`;
+			const cookie = { name: "sso", value: "PARENT", domain: ".clinic.localhost", path: "/", expires: 4_102_444_800 };
+			const first = await launchLocal({ ...(job(profile) as object), phiSites: [] } as never, plan);
+			const before = await first.open(false);
+			await before.addCookies([cookie]);
+			await first.close();
+			const player = await configured(() => launchLocal({ ...(job(profile) as object), phiSites: [sibling] } as never, plan), sibling);
+			const context = await configured(() => player.open(false), sibling);
+			try {
+				expect((await context.cookies()).map((c) => c.value)).not.toContain("PARENT");
+			} finally {
+				await player.close();
+			}
+		}, 60_000);
+
 		test("a capture does not load a listed loopback site", async () => {
 			sites.reset();
 			const site = `http://localhost:${sites.listedPort}`;

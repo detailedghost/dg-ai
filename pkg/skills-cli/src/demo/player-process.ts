@@ -31,6 +31,7 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
+import { clearSharedLogins } from "../pw/core/cookies";
 import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
 import { proveBlock } from "../utils/phi-probe";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
@@ -165,6 +166,7 @@ export async function launchLocal(
 			});
 			try {
 				await proveBlock(current, block.sites);
+				await clearSharedLogins(current, block.sites);
 				if (state) await restoreState(current, state, block.sites);
 			} catch (error) {
 				await current.close().catch(() => undefined);

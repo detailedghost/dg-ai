@@ -39,7 +39,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	async function rig(initial: string[], options: { profile?: string; executable?: string } = {}): Promise<Rig> {
+	async function rig(initial: string[], options: { profile?: string; executable?: string; storageState?: string } = {}): Promise<Rig> {
 		let current = initial;
 		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
 		const out = path.join(root, `o${counter++}`);
@@ -57,6 +57,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			scratch: options.profile === undefined,
 			codegen: false,
 			profileDir: options.profile ?? null,
+			...(options.storageState ? { storageState: options.storageState } : {}),
 		};
 		const session = await openSession(spec, list);
 		const run = async (...argv: string[]): Promise<string> => {
@@ -498,33 +499,112 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 		}, 60_000);
 	});
 
-	describe("finding 4 (open): a cookie of a sibling host of a listed site", () => {
+	describe("finding 4: a login that a listed site shares through a parent domain", () => {
 		const sibling = () => `http://ehr.clinic.localhost:${sites.listedPort}`;
+		const SHARED = [
+			{ name: "sso", value: "PARENT-HTTPONLY", domain: ".clinic.localhost", path: "/", httpOnly: true },
+			{ name: "js", value: "PARENT-JS", domain: ".clinic.localhost", path: "/" },
+		];
 
 		async function withCookies(): Promise<Rig> {
 			const r = await rig([sibling()]);
-			await r.session.ctx.context.addCookies([
-				{ name: "sso", value: "PARENT-HTTPONLY", domain: ".clinic.localhost", path: "/", httpOnly: true },
-				{ name: "js", value: "PARENT-JS", domain: ".clinic.localhost", path: "/" },
-			]);
+			await r.session.ctx.context.addCookies(SHARED);
 			return r;
 		}
 
-		test("OPEN, waiting for the answer: network --request-headers shows the cookie to a sibling host", async () => {
+		test("network --request-headers shows no shared cookie to a sibling host", async () => {
 			const r = await withCookies();
 			try {
 				expect(await r.run("cookie-list")).not.toContain("PARENT-HTTPONLY");
 				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
-				expect(await r.run("network", "--static", "--request-headers")).toContain("PARENT-HTTPONLY");
+				const headers = await r.run("network", "--static", "--request-headers");
+				expect(headers).not.toContain("PARENT-HTTPONLY");
+				expect(headers).not.toContain("PARENT-JS");
 			} finally {
 				await r.close();
 				sites.reset();
 			}
 		}, 60_000);
 
-		test("OPEN, waiting for the answer: eval document.cookie shows the script-readable cookie", async () => {
+		test("eval document.cookie shows no shared cookie, and the reply says that a shared login was withheld without naming it", async () => {
 			const r = await withCookies();
 			try {
+				const opened = await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				const reply = await r.run("eval", "document.cookie");
+				expect(reply).not.toContain("PARENT-JS");
+				expect(`${opened}${reply}`).toMatch(/shared login was withheld/i);
+				expect(`${opened}${reply}`).not.toMatch(/PARENT|\bsso\b|\bjs=/);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a page of an unlisted sibling that sets a parent-domain cookie later does not get it back", async () => {
+			const r = await withCookies();
+			try {
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				await r.run("eval", `document.cookie = "late=PARENT-LATE; domain=.clinic.localhost; path=/"`);
+				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-LATE");
+				expect((await r.session.ctx.context.cookies()).map((cookie) => cookie.value)).not.toContain("PARENT-LATE");
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a host that joins the list takes the cookies that its parent domain shares", async () => {
+			const r = await rig([]);
+			try {
+				await r.session.ctx.context.addCookies(SHARED);
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(await r.run("eval", "document.cookie")).toContain("PARENT-JS");
+				r.set([sibling()]);
+				await r.run("snapshot");
+				expect((await r.session.ctx.context.cookies()).map((cookie) => cookie.value)).not.toContain("PARENT-JS");
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a saved state that holds the cookie does not put it in the browser at open or at state-load", async () => {
+			const file = path.join(root, `shared-state${Math.random().toString(36).slice(2)}.json`);
+			writeFileSync(file, JSON.stringify({ cookies: [{ ...SHARED[1], expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] }));
+			const r = await rig([sibling()], { storageState: file });
+			try {
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-JS");
+				await r.run("state-load", file);
+				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-JS");
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a profile that stored the cookie before the host was listed does not send it", async () => {
+			const profile = path.join(root, `shared-prof${Math.random().toString(36).slice(2)}`);
+			const before = await rig([], { profile });
+			try {
+				await before.session.ctx.context.addCookies(SHARED.map((cookie) => ({ ...cookie, expires: 4_102_444_800 })));
+			} finally {
+				await before.close();
+			}
+			const r = await rig([sibling()], { profile });
+			try {
+				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-JS");
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("with an empty list the cookie stays", async () => {
+			const r = await rig([]);
+			try {
+				await r.session.ctx.context.addCookies(SHARED);
 				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
 				expect(await r.run("eval", "document.cookie")).toContain("PARENT-JS");
 			} finally {

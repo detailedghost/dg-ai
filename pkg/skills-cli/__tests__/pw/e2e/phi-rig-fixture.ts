@@ -17,7 +17,7 @@ export type Rig = {
 	close(): Promise<void>;
 };
 
-export type RigOptions = { executable: string; profile?: string; env?: Record<string, string> };
+export type RigOptions = { executable: string; profile?: string; env?: Record<string, string>; storageState?: string };
 
 const withEnv = async <T>(env: Record<string, string>, work: () => Promise<T>): Promise<T> => {
 	const before = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
@@ -52,6 +52,7 @@ export async function openRig(root: string, id: number, initial: string[], optio
 		scratch: options.profile === undefined,
 		codegen: false,
 		profileDir: options.profile ?? null,
+		...(options.storageState ? { storageState: options.storageState } : {}),
 	};
 	const session = await withEnv(options.env ?? {}, () => openSession(spec, list));
 	const run = async (...argv: string[]): Promise<string> => {
