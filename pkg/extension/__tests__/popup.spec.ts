@@ -1348,7 +1348,7 @@ describe("mountPopup agent tabs", () => {
 
 describe("mountPopup daemon changed", () => {
 	const changed = (sessions: Row[] = []): Partial<World> => ({
-		connection: { connected: false, sessions, daemonChanged: true },
+		connection: { connected: false, sessions, daemonChanged: true, daemonId: "daemon-b" },
 	});
 
 	test("shows The daemon changed with a Trust this daemon button instead of the empty state", async () => {
@@ -1380,7 +1380,7 @@ describe("mountPopup daemon changed", () => {
 		byText<HTMLButtonElement>(harness.root, "button", "Trust this daemon")?.click();
 		await settle();
 
-		expect(harness.sent(MSG.trustDaemon)).toHaveLength(1);
+		expect(harness.sent(MSG.trustDaemon)).toEqual([{ type: MSG.trustDaemon, daemonId: "daemon-b" }]);
 		expect(harness.root.textContent).not.toContain("The daemon changed");
 	});
 

@@ -103,6 +103,8 @@ const GROUP_IDLE_MS = 60 * 60 * 1000;
 const NOT_DRIVING = "This session drives no agent tab.";
 const LINK_RETRY_PERIOD_MINUTES = 0.5;
 const DAEMON_ID_KEY = "daemon:id";
+const DAEMON_CHANGED_AGAIN =
+	"A different daemon is running now than the one the popup showed. Nothing was trusted. Open the popup again.";
 const DAEMON_UNREACHABLE =
 	"Daemon unreachable. Start it with dg agent start, then retry.";
 
@@ -855,25 +857,29 @@ export function registerDaemonLink(
 		}
 	}
 
-	async function daemonChanged(): Promise<boolean> {
+	async function changedDaemonId(): Promise<string | undefined> {
 		if (
 			pinnedDaemonId === undefined ||
 			client.getConnectionState() === "connected"
 		) {
-			return false;
+			return undefined;
 		}
-		if ((await findPinnedDaemonPort(pinnedDaemonId)) !== undefined) return false;
-		return (await findDaemonPort()) !== undefined;
+		if ((await findPinnedDaemonPort(pinnedDaemonId)) !== undefined) return undefined;
+		const port = await findDaemonPort();
+		return port === undefined ? undefined : (await fetchDaemonHealth(port))?.daemonId;
 	}
 
-	async function trustLiveDaemon(): Promise<
-		{ ok: true } | { ok: false; error: string }
-	> {
+	async function trustLiveDaemon(
+		shown: unknown,
+	): Promise<{ ok: true } | { ok: false; error: string }> {
 		const port = await findDaemonPort();
 		const daemonId =
 			port === undefined ? undefined : (await fetchDaemonHealth(port))?.daemonId;
 		if (port === undefined || daemonId === undefined) {
 			return { ok: false, error: DAEMON_UNREACHABLE };
+		}
+		if (typeof shown !== "string" || shown === "" || shown !== daemonId) {
+			return { ok: false, error: DAEMON_CHANGED_AGAIN };
 		}
 		await pinDaemon(daemonId);
 		for (const held of [...bootstrapsBySession.values()]) {
@@ -1150,14 +1156,18 @@ export function registerDaemonLink(
 			switch (payload.type) {
 				case MSG.connectionRequest:
 					void ready
-						.then(daemonChanged)
-						.then((changed) =>
-							sendResponse({ ...pairingStatus(), daemonChanged: changed }),
+						.then(changedDaemonId)
+						.then((daemonId) =>
+							sendResponse({
+								...pairingStatus(),
+								daemonChanged: daemonId !== undefined,
+								...(daemonId === undefined ? {} : { daemonId }),
+							}),
 						);
 					return true;
 				case MSG.trustDaemon:
 					if (!isPopupSender(sender, api.runtime.getURL(""))) return undefined;
-					void trustLiveDaemon().then(sendResponse, (error: unknown) =>
+					void trustLiveDaemon((payload as { daemonId?: unknown }).daemonId).then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),
 					);
 					return true;

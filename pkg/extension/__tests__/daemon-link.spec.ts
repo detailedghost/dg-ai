@@ -2127,6 +2127,19 @@ test("a session end drops its Web MCP session grants and keeps remembered grants
 	expect(await remembered.list()).toHaveLength(1);
 });
 
+test("a session disconnect from the popup ends every PHI allowance", async () => {
+	const { sessionData, session } = webMcpStores();
+	sessionData["phiAllowance:https://chart.phi.test"] = "all";
+	const local = makeLocalArea(storedPairings(FIRST));
+	const { ask, api } = bootWithStored([], { local });
+	Object.assign(api.storage.session, session);
+	await settle();
+	await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+	await settle();
+
+	expect(sessionData["phiAllowance:https://chart.phi.test"]).toBeUndefined();
+});
+
 test("adopt writes no key until a session-list confirms the session", async () => {
 	const { api, local, getOnMessage } = makeBrowserApi();
 	const socket = makeFakeSocket();

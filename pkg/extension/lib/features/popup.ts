@@ -466,7 +466,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		webmcpKnown = Array.isArray((grantsReply as { grants?: unknown } | undefined)?.grants);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
 			showDriving();
-			showDaemonChanged();
+			const shown = (reply as { daemonId?: unknown }).daemonId;
+			showDaemonChanged(typeof shown === "string" ? shown : undefined);
 			return;
 		}
 		sessions = parseSessions(reply);
@@ -883,10 +884,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		});
 	}
 
-	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement): Promise<void> {
+	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement, daemonId: string | undefined): Promise<void> {
 		trust.disabled = true;
 		const reply = (await runtime
-			.sendMessage({ type: MSG.trustDaemon })
+			.sendMessage({ type: MSG.trustDaemon, daemonId })
 			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
 		if (destroyed) return;
 		setText(error, replyError(reply) ?? "");
@@ -894,7 +895,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		await readAgents();
 	}
 
-	function showDaemonChanged(): void {
+	function showDaemonChanged(daemonId: string | undefined): void {
 		if (changed) return;
 		empty = undefined;
 		if (paired) {
@@ -905,7 +906,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const error = element(doc, "p", "note err");
 		error.setAttribute("role", "status");
 		const trust = button(doc, "btn", "Trust this daemon", () => {
-			void trustDaemon(error, trust);
+			void trustDaemon(error, trust, daemonId);
 		});
 		section.append(
 			element(doc, "h2", "", DAEMON_CHANGED),

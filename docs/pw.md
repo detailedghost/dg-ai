@@ -370,8 +370,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   makes the site act like a site that is not PHI. The site stays marked as PHI
   in both cases. The popup and a small note in the page say which allowance is
   on. One line in the popup says when it ends: when the person turns it off,
-  when any agent session ends (by `dg agent close`, by Stop, or because its
-  group lost its last tab), after Stop, Revoke or Revoke all, when the browser
+  when any agent session ends (by `dg agent close`, by Disconnect in the
+  popup, by Stop, or because its group lost its last tab), after Stop, Revoke or Revoke all, when the browser
   restarts, and when the extension reloads. It ends earlier than the person's
   choice on purpose: the end of any session clears every allowance, so the
   person gives it again.
@@ -388,7 +388,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   - A site that the person flagged as PHI in the site question stays PHI for
     capture in every session and for every agent until the browser restarts.
     Ending a session, closing a group, Revoke and Revoke all do not clear it,
-    and neither does a 30-day grant of another group that was flagged. A host
+    and a 30-day grant of another group that was flagged counts too. A browser
+    restart or an extension reload clears it. After that, `dg proto --ext` asks
+    no site question, so it treats the site as PHI only through the list in
+    `pw.phi_sites` or through a flag that the site question set again. A host
     with a final dot counts as the same site as the host without it.
   - Agents can see that a site is PHI and which allowance is on: the refusal
     text and the `### Page` block say so. This tells an agent that the person
@@ -410,7 +413,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     call the page a PHI site. After a browser restart it needs the daemon
     again before it can record or prototype. The extension only adds to the
     list: a site that the person removes from `config.toml` stays PHI in the
-    extension until the browser restarts, an empty or unreadable list removes
+    extension until the browser restarts or the extension reloads, and its
+    refusal text still names `config.toml`, an empty or unreadable list removes
     no site, and frames are applied in the order they arrive.
   - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
     start, steps or setup touch a site in `pw.phi_sites`, and drops a run that

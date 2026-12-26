@@ -169,10 +169,9 @@ export function createSiteAllow({
 		for (const listener of markListeners) listener();
 	}
 
-	async function unmark(sessionId: string, siteKey: string, keepCaptureMark: boolean): Promise<void> {
+	async function unmark(sessionId: string, siteKey: string): Promise<void> {
 		const flag = phiKey(sessionId, siteKey);
 		await storage.session.remove(flag);
-		if (!keepCaptureMark) await storage.session.remove(captureMarkKey(siteKey));
 		if (!storage.local) return;
 		await storage.local.remove(flag);
 		const groupKey = await control.groupKey(sessionId);
@@ -181,7 +180,6 @@ export function createSiteAllow({
 
 	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
 		const flagged = phi && (await isFlagged(sessionId, siteKey));
-		const captureMarkHeld = phi && (await captureMarked(siteKey));
 		if (phi) await mark(sessionId, siteKey);
 		let allowed = false;
 		try {
@@ -193,7 +191,7 @@ export function createSiteAllow({
 				return "closed";
 			}
 		} finally {
-			if (!allowed && phi && !flagged) await unmark(sessionId, siteKey, captureMarkHeld);
+			if (!allowed && phi && !flagged) await unmark(sessionId, siteKey);
 		}
 		return allowed ? "allow" : "deny";
 	}
@@ -258,7 +256,7 @@ export function createSiteAllow({
 				throw new PhiCaptureRefusedError(key);
 		},
 
-		/** True when the person marked this site as PHI in any session, group or grant. The mark outlives the session that set it, so an agent cannot clear it by ending the session; only the browser ending clears it. */
+		/** True when the person marked this site as PHI in any session, group or grant. */
 		async siteMarked(siteKey: string): Promise<boolean> {
 			if (await captureMarked(siteKey)) return true;
 			const suffix = `:${phiSiteKey(siteKey)}`;

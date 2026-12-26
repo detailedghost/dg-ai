@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { MSG } from "@/lib/demo-messages";
+import { watchRecordingForPhi } from "@/lib/features/demo-recorder";
 import { createGrantStore, createSharedGrants } from "@/lib/background/grant-store";
 import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createSessionControl } from "@/lib/background/session-control";
@@ -25,6 +27,7 @@ function area() {
 }
 
 const clock = { now: 1_000_000 };
+const hooks: { onAllow?: () => void } = {};
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: OTHER_GROUP }) {
@@ -47,7 +50,10 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 		createSiteAllow({
 			control: {
 				allowed: async (sessionId: string, siteKey: string) => allowed.has(`${sessionId}${siteKey}`),
-				allow: async (sessionId: string, siteKey: string) => void allowed.add(`${sessionId}${siteKey}`),
+				allow: async (sessionId: string, siteKey: string) => {
+					allowed.add(`${sessionId}${siteKey}`);
+					hooks.onAllow?.();
+				},
 				removeSite: async () => undefined,
 				groupKey: async (sessionId: string) => groupOf[sessionId],
 			} as never,
@@ -209,7 +215,7 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		expect(await world.gate.captureRefusal(PHI)).toContain("PHI site");
 	});
 
-	it("does not keep a mark that a failed Allow rolled back", async () => {
+	it("keeps the capture mark that the person ticked when the Allow then fails, and drops the session flag", async () => {
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);
 		const failing = createSiteAllow({
@@ -224,7 +230,24 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		failing.answer("failing", { choice: "phi", scope: "session", remember: "session" });
 		expect((await asked).answer).toBe("deny");
 
-		expect(await world.gate.captureRefusal(PHI)).toBeUndefined();
+		expect(await world.gate.captureRefusal(PHI)).toContain("PHI site");
+		expect([...world.session.held.keys()].filter((key) => key.startsWith("agentWindowPhi:"))).toEqual([]);
+	});
+
+	it("keeps the mark when the agent ends its session while the Allow is applied", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		hooks.onAllow = () => void world.siteAllow.forget("s1");
+		try {
+			const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+			await settle();
+			world.siteAllow.answer(world.ids.at(-1) as string, { choice: "phi", scope: "session", remember: "session" });
+			expect((await asked).answer).toBe("closed");
+		} finally {
+			hooks.onAllow = undefined;
+		}
+
+		expect(await world.gate.captureRefusal(PHI)).toContain("PHI site");
 	});
 
 	it("keeps an earlier mark when a later Allow with the box ticked fails", async () => {
@@ -263,6 +286,38 @@ describe("the end of a session while a capture runs under an allowance", () => {
 
 		expect(seen.length).toBeGreaterThan(0);
 		expect(await world.gate.tabRefusal({ id: 1, url: PHI })).toContain("PHI site");
+	});
+});
+
+describe("the take of a session that ends under an allowance", () => {
+	it("is dropped: the recorder sends the abort once the allowance and the session end", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		await flagAs(world, "s1", "session");
+		await world.allowances.set(PHI, "capture");
+		world.frames[1] = [{ frameId: 0, parentFrameId: -1, url: PHI }];
+		const sent: { type?: string }[] = [];
+		const before = (globalThis as { chrome?: unknown }).chrome;
+		Object.assign(globalThis, {
+			chrome: {
+				tabs: { get: async () => ({ id: 1, url: PHI }), sendMessage: () => undefined, onUpdated: { addListener: () => undefined } },
+				webNavigation: { onCommitted: { addListener: () => undefined } },
+				storage: { local: { get: async (key: string) => ({ [key]: { tabId: 1, hideBody: false, takeId: "take" } }), remove: async () => undefined, set: async () => undefined } },
+				runtime: { sendMessage: async (message: { type?: string }) => void sent.push(message) },
+				offscreen: { closeDocument: async () => undefined },
+			},
+		});
+		try {
+			watchRecordingForPhi(world.gate);
+			await world.siteAllow.forget("s1");
+			await world.siteAllow.dropGroup(GROUP);
+			await world.allowances.clearAll();
+			await settle();
+		} finally {
+			Object.assign(globalThis, { chrome: before });
+		}
+
+		expect(sent.filter((message) => message.type === MSG.abortRecording)).toHaveLength(1);
 	});
 });
 

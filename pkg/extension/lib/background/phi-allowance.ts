@@ -155,7 +155,7 @@ export function createPhiGate({
 	const enqueue = createRejectingQueue();
 
 	const gate = {
-		/** Adds the sites of the daemon list to the stored list, which never shrinks until the browser restarts. Only the daemon link may call this. */
+		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
 			return enqueue(async () => {
 				const held = await configList();

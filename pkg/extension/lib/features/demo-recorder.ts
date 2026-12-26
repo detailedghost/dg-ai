@@ -245,7 +245,7 @@ export async function discardLiveRecording(tabId: number, reason: string): Promi
 	}
 }
 
-/** Drops the active recording as soon as its tab shows a PHI page without an allowance, or the PHI state changes under it. The address in the event is judged first, because the tab may have moved on by the time it is read. */
+/** Drops the active recording when its tab shows a PHI page without an allowance or the PHI state changes. */
 export function watchRecordingForPhi(gate: RecorderGate): void {
 	const check = async (only?: number, eventUrl?: string): Promise<void> => {
 		const active = await getActive();
@@ -262,7 +262,7 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 	gate.onChange(() => void check().catch(() => {}));
 }
 
-/** Offscreen reports capture is live: cue the tour tab to auto-play with these holds, unless the page is PHI without an allowance. */
+/** Offscreen reports capture is live: cue the tour tab with these holds, unless the page is PHI without an allowance. */
 export async function handleRecordingReady(durations: number[], gate?: RecorderGate): Promise<void> {
 	const active = await getActive();
 	if (active?.tabId == null) return;

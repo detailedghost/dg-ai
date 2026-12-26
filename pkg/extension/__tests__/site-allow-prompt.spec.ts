@@ -208,7 +208,7 @@ describe("PHI sites", () => {
 		await expect(s.allow.assertCaptureAllowed("s2", "https://example.com/")).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 	});
 
-	it("removes the flag and rethrows when the allow call throws", async () => {
+	it("removes the session flag, keeps the capture mark and rethrows when the allow call throws", async () => {
 		const s = setup({
 			onAllow: () => {
 				throw new Error("storage down");
@@ -218,7 +218,7 @@ describe("PHI sites", () => {
 		await tick();
 		s.allow.answer("id1", PHI);
 		await expect(pending).rejects.toThrow("storage down");
-		expect(Object.keys(s.storage.data)).toEqual([]);
+		expect(Object.keys(s.storage.data)).toEqual(["phiCaptureMark:https://example.com"]);
 	});
 
 	it("stores the flag before the site counts as allowed", async () => {
