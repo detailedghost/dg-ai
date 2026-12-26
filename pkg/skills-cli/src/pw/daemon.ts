@@ -15,6 +15,7 @@ import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
+	GUARD_VERSION,
 	remove,
 	socketPathFor,
 	touch,
@@ -40,12 +41,9 @@ import { exitAfterDrain } from "@dg/common/exit";
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const list = configPhiList();
 	const session = await openSession(spec, list);
-	const { handle, ctx, events, state, guard } = session;
+	const { handle, ctx, events, state } = session;
 	const page = ctx.page;
-	const watchList = setInterval(() => {
-		ctx.phiSites = list.refresh();
-		void guard?.enforce();
-	}, 1_000);
+	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
 	let cleanup: Promise<boolean> | undefined;
@@ -129,7 +127,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, startedAt: new Date().toISOString() });
+		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

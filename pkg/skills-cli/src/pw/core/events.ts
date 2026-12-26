@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import type {
 	BrowserContext,
 	ConsoleMessage,
@@ -38,6 +39,8 @@ export type Events = {
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
 	watchDialog(page: Page): DialogWatch;
+	guardDownloads(listed: (url: string) => boolean): void;
+	purgeDownloads(): void;
 };
 
 type Tab = {
@@ -83,8 +86,12 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
+export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
+
 export function attach(context: BrowserContext, outputDir: string): Events {
 	const tabs = new WeakMap<Page, Tab>();
+	let listed: (url: string) => boolean = () => false;
+	let saved: { file: string; url: string; page: Page }[] = [];
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -119,12 +126,23 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		const tab = tabFor(page);
 		const name = download.suggestedFilename();
 		try {
+			if (listed(download.url())) {
+				await download.cancel().catch(() => undefined);
+				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+				return;
+			}
 			const file = resolveOutput(
 				outputDir,
 				timestampedName("download", safeExtension(name)),
 			);
 			await download.saveAs(file);
 			restrictFile(file);
+			if (listed(download.url())) {
+				rmSync(file, { force: true });
+				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+				return;
+			}
+			saved.push({ file, url: download.url(), page });
 			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
 			push(
@@ -225,6 +243,20 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const { chooser } = tab;
 			tab.chooser = undefined;
 			return chooser;
+		},
+		guardDownloads(next) {
+			listed = next;
+		},
+		purgeDownloads() {
+			const gone = saved.filter((entry) => listed(entry.url));
+			if (gone.length === 0) return;
+			saved = saved.filter((entry) => !gone.includes(entry));
+			for (const { file, page } of gone) {
+				rmSync(file, { force: true });
+				const tab = tabFor(page);
+				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
+				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			}
 		},
 		watchDialog(page) {
 			const tab = tabFor(page);

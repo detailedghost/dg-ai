@@ -1,9 +1,11 @@
 import { readDgToml } from "@dg/common/node";
-import type { BrowserContext, Frame, Page } from "playwright-core";
+import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
 import type { Events } from "./events";
 import { BROWSER_PAGE_LABEL, blockedAddress, phiOrigin } from "./phi";
 
 const READ_TTL_MS = 1_000;
+const MOVE_MS = 3_000;
+const ENFORCE_MS = 15_000;
 
 export type PhiList = {
 	get(): readonly string[];
@@ -37,6 +39,12 @@ export const BLOCKED_ERROR = (what: string): string =>
 		? "Pages of the browser itself stay closed while [pw] phi_sites is not empty, because they can list the pages of a listed site."
 		: `${what} is on the PHI site list in [pw] phi_sites, so dg's own browser does not open it. The person can allow it. Next: ask the person to allow this site.`;
 
+export const STALE_ERROR =
+	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
+
+export const NEW_TAB_ERROR =
+	"The new tab page of the browser can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
+
 export const UNGUARDED_ERROR =
 	"This browser cannot be kept off the sites in [pw] phi_sites (it is attached, or it is Firefox or WebKit), so pw runs nothing in it while the list is not empty. Next: ask the person to empty the list, or open a Chromium browser with dg.";
 
@@ -47,39 +55,80 @@ export type PhiGuard = { enforce(): Promise<void> };
 
 const ignore = (): undefined => undefined;
 
+const within = async <T>(work: Promise<T>, ms: number): Promise<T | "timeout"> => {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([work, new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), ms)))]);
+	} finally {
+		clearTimeout(timer);
+	}
+};
+
+const release = (dialog: Dialog): Promise<void> => (dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss()).catch(ignore);
+
 /** Aborts every request to a listed host and cuts every tab or frame that shows a listed or browser-internal page. */
 export async function installPhiGuard(context: BrowserContext, events: Events, list: PhiList): Promise<PhiGuard> {
+	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
+	events.guardDownloads((url) => listed(url));
+
 	const note = (page: Page | undefined, what: string): void => {
 		const target = page && !page.isClosed() ? page : context.pages()[0];
 		if (target) events.note(target, blockedNotice(what));
 	};
 
-	let routed = false;
+	let routing: Promise<void> | undefined;
+	let routedHttp = false;
+	let routedSocket = false;
+	const installRoutes = async (): Promise<void> => {
+		if (!routedHttp) {
+			await context.route(listed, async (route) => {
+				const request = route.request();
+				let page: Page | undefined;
+				try {
+					page = request.frame().page();
+				} catch {}
+				note(page, phiOrigin(request.url(), list.get()) ?? "an address");
+				await route.abort("blockedbyclient").catch(ignore);
+			});
+			routedHttp = true;
+		}
+		if (!routedSocket) {
+			await context.routeWebSocket(listed, (socket) => void socket.close().catch(ignore));
+			routedSocket = true;
+		}
+	};
 	const route = async (): Promise<void> => {
-		if (routed || list.get().length === 0) return;
-		routed = true;
-		const listed = (url: URL) => phiOrigin(url.href, list.get()) !== undefined;
-		await context.route(listed, async (route) => {
-			const request = route.request();
-			let page: Page | undefined;
-			try {
-				page = request.frame().page();
-			} catch {}
-			note(page, phiOrigin(request.url(), list.get()) ?? "an address");
-			await route.abort("blockedbyclient").catch(ignore);
+		if ((routedHttp && routedSocket) || list.get().length === 0) return;
+		routing ??= installRoutes().finally(() => {
+			routing = undefined;
 		});
-		await context.routeWebSocket(listed, (socket) => void socket.close().catch(ignore));
+		await routing;
+	};
+
+	const leave = async (page: Page): Promise<void> => {
+		if (context.pages().length > 1) return void (await page.close().catch(ignore));
+		if ((await within(page.goto("about:blank").catch(ignore), MOVE_MS)) !== "timeout") return;
+		await context.newPage().catch(ignore);
+		await page.close().catch(ignore);
 	};
 
 	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
 		events.clearConsole(page);
 		events.clearRequests(page);
 		events.drainNotices(page);
-		events.takeDialog(page);
 		events.takeChooser(page);
-		if (frame !== page.mainFrame()) await frame.goto("about:blank").catch(ignore);
-		else if (context.pages().length > 1) await page.close().catch(ignore);
-		else await page.goto("about:blank").catch(ignore);
+		const open = events.takeDialog(page);
+		const onDialog = (dialog: Dialog): void => void release(dialog);
+		page.on("dialog", onDialog);
+		try {
+			if (open) await release(open);
+			if (frame !== page.mainFrame()) {
+				if ((await within(frame.goto("about:blank").catch(ignore), MOVE_MS)) === "timeout") await leave(page);
+			} else await leave(page);
+		} finally {
+			page.off("dialog", onDialog);
+			events.takeDialog(page);
+		}
 		note(page, what);
 	};
 
@@ -95,9 +144,22 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 	for (const page of context.pages()) watch(page);
 	context.on("page", watch);
 
+	const openDialogs = (): Promise<unknown> =>
+		Promise.all(
+			context
+				.pages()
+				.filter((page) => page.frames().some((frame) => blockedAddress(frame.url(), list.get()) !== undefined))
+				.map((page) => {
+					const open = events.takeDialog(page);
+					return open ? release(open) : undefined;
+				}),
+		);
+
 	const enforce = async (): Promise<void> => {
-		await route();
-		await Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame))));
+		await openDialogs();
+		await within(route(), MOVE_MS);
+		events.purgeDownloads();
+		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
 	};
 	await enforce();
 	return { enforce };

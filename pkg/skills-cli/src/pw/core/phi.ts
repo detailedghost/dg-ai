@@ -21,8 +21,13 @@ const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrus
 /** True for a page of the browser itself, such as its history, which can list the addresses and titles of listed pages. */
 export const BROWSER_PAGE_LABEL = "a browser page";
 
+const NEW_TAB = /^(?:chrome:\/\/(?:newtab|new-tab-page)|chrome-untrusted:\/\/new-tab-page)(?:[/?#]|$)/i;
+
+/** True for the new tab page, which the person may open but whose tiles can name sites that this profile visited. */
+export const isNewTab = (url: string | undefined): boolean => url !== undefined && NEW_TAB.test(url);
+
 export function browserInternal(url: string): boolean {
-	return BROWSER_PAGE.test(url);
+	return BROWSER_PAGE.test(url) && !NEW_TAB.test(url);
 }
 
 /** The address a guarded browser must not hold: a listed origin, or a page of the browser itself. */

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { phiHostRules } from "@dg/common";
+import { phiLaunchArgs } from "./phi-block";
 import { UsageError } from "./args";
 
 export const WINDOWS_BROWSERS = ["chrome", "msedge"] as const;
@@ -90,14 +90,13 @@ export function buildStartArgs({
 	headless,
 	phiSites = [],
 }: StartArgsOptions): string[] {
-	const rules = phiHostRules(phiSites);
 	return [
 		`--remote-debugging-port=${port}`,
 		`--user-data-dir=${profileDir}`,
 		"--no-first-run",
 		"--no-default-browser-check",
 		...(headless ? ["--headless=new"] : []),
-		...(rules.length > 0 ? [`--host-resolver-rules=${rules.join(",")}`] : []),
+		...phiLaunchArgs(phiSites),
 	];
 }
 

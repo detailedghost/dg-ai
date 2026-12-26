@@ -1,0 +1,114 @@
+import { describe, expect, test } from "bun:test";
+import { GUARD_VERSION } from "../../../src/pw/core/registry";
+import { guardRefusal } from "../../../src/pw/core/client";
+import { phiBlock, phiLaunchArgs, phiLaunchEnv } from "../../../src/pw/core/phi-block";
+import { installPhiGuard } from "../../../src/pw/core/phi-guard";
+import { browserInternal } from "../../../src/pw/core/phi";
+import { fakeEvents } from "../../../src/pw/test-support";
+
+const sites = ["https://ehr.test", "http://10.0.0.5:8080", "http://[::1]:3000"];
+
+describe("the environment of a browser that dg starts", () => {
+	test("skips every listed host and its subdomains for a proxy from the environment", () => {
+		const env = phiLaunchEnv(sites, { http_proxy: "http://127.0.0.1:3128" });
+		expect(env["no_proxy"]).toBe("ehr.test,.ehr.test,10.0.0.5,[::1]");
+		expect(env["NO_PROXY"]).toBe(env["no_proxy"]);
+		expect(env["http_proxy"]).toBe("http://127.0.0.1:3128");
+	});
+
+	test.each(["HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"])("treats %s as a proxy", (name) => {
+		expect(phiLaunchEnv(["https://ehr.test"], { [name]: "http://p:1" })["no_proxy"]).toContain("ehr.test");
+	});
+
+	test("keeps the skips that the person already set", () => {
+		const env = phiLaunchEnv(["https://ehr.test"], { http_proxy: "http://p:1", no_proxy: "intranet.test", NO_PROXY: "other.test" });
+		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test");
+	});
+
+	test("leaves the environment as it is for an empty list and for no proxy", () => {
+		const withProxy = { http_proxy: "http://p:1" };
+		expect(phiLaunchEnv([], withProxy)).toBe(withProxy);
+		const plain = { PATH: "/bin" };
+		expect(phiLaunchEnv(sites, plain)).toBe(plain);
+	});
+
+	test("an empty list gives no flag, no change to the environment and no host to prove", () => {
+		const env = { http_proxy: "http://p:1" };
+		expect(phiBlock([], env)).toEqual({ sites: [], args: [], env });
+		expect(phiLaunchArgs([])).toEqual([]);
+	});
+});
+
+describe("a session of a daemon that has no PHI guard", () => {
+	const list = (sitesNow: string[]) => () => sitesNow;
+
+	test("is refused while the list is not empty", () => {
+		expect(guardRefusal({ name: "s" }, list(["https://ehr.test"]))).toContain("pw -s=s close");
+	});
+
+	test("is refused when the list cannot be read", () => {
+		expect(
+			guardRefusal({ name: "s" }, () => {
+				throw new Error("broken");
+			}),
+		).toContain("pw -s=s close");
+	});
+
+	test("runs while the list is empty", () => {
+		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
+	});
+
+	test("a daemon with the current guard version always runs", () => {
+		expect(guardRefusal({ name: "s", guard: GUARD_VERSION }, list(["https://ehr.test"]))).toBeUndefined();
+	});
+});
+
+describe("the guard routes", () => {
+	const fakeContext = (failures: { http: number; socket: number }) => {
+		const calls = { http: 0, socket: 0 };
+		const context = {
+			pages: () => [],
+			on: () => undefined,
+			route: async () => {
+				calls.http++;
+				if (failures.http-- > 0) throw new Error("no route");
+			},
+			routeWebSocket: async () => {
+				calls.socket++;
+				if (failures.socket-- > 0) throw new Error("no socket route");
+			},
+		};
+		return { context: context as never, calls };
+	};
+	test("a failed route is tried again at the next enforce, and a working one is not added twice", async () => {
+		const { context, calls } = fakeContext({ http: 1, socket: 0 });
+		let current: string[] = [];
+		const list = { get: () => current, refresh: () => current };
+		const guard = await installPhiGuard(context, fakeEvents(), list);
+		expect(calls).toEqual({ http: 0, socket: 0 });
+		current = ["https://ehr.test"];
+		await expect(guard.enforce()).rejects.toThrow("no route");
+		await guard.enforce();
+		await guard.enforce();
+		expect(calls).toEqual({ http: 2, socket: 1 });
+	});
+
+	test("a failed socket route does not add the HTTP route a second time", async () => {
+		const { context, calls } = fakeContext({ http: 0, socket: 1 });
+		let current: string[] = [];
+		const list = { get: () => current, refresh: () => current };
+		const guard = await installPhiGuard(context, fakeEvents(), list);
+		current = ["https://ehr.test"];
+		await expect(guard.enforce()).rejects.toThrow("no socket route");
+		await guard.enforce();
+		expect(calls).toEqual({ http: 1, socket: 2 });
+	});
+});
+
+describe("the pages of the browser itself", () => {
+	test("the new tab page is not a page that the guard closes", () => {
+		expect(browserInternal("chrome://newtab/")).toBe(false);
+		expect(browserInternal("chrome://new-tab-page/")).toBe(false);
+		expect(browserInternal("chrome://history")).toBe(true);
+	});
+});

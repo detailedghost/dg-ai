@@ -351,7 +351,7 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 				setList([`http://never.localhost:1`]);
 				const refused = await run("pw", "-s=old", "goto", `${ok()}/z`);
 				expect(refused.code).toBe(1);
-				expect(refused.text).toMatch(/started before|no guard|older/i);
+				expect(refused.text).toMatch(/could not yet keep a browser off/);
 				expect((await run("pw", "-s=old", "close")).code).toBe(0);
 			} finally {
 				await run("pw", "-s=old", "close");

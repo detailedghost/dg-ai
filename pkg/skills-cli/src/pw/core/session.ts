@@ -1,7 +1,11 @@
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import type { DispatchState } from "./dispatch";
 import { attach } from "./events";
+import { proveBlock } from "./phi-block";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -18,26 +22,46 @@ export type Session = {
 	state: DispatchState;
 	guard: PhiGuard | undefined;
 	unguarded: boolean;
+	launchSites: readonly string[];
 };
 
-export type VerbGate = { phiSites: readonly string[]; unguarded: boolean };
+export type VerbGate = { phiSites: readonly string[]; unguarded: boolean; launchSites: readonly string[] };
 
-/** Reads the live list, cuts what it now lists, and returns what dispatch needs; the daemon and the tests both run each verb through it. */
+const ignore = (): undefined => undefined;
+
+/** Stops a trace and a video and deletes what they hold, because pages of a site that this browser has no block for may be in them. */
+async function discardRecordings(ctx: Ctx): Promise<void> {
+	if (ctx.state.tracing) {
+		ctx.state.tracing = false;
+		await ctx.context.tracing.stop().catch(ignore);
+	}
+	const video = ctx.state.video;
+	if (video) {
+		ctx.state.video = undefined;
+		await video.page.screencast.stop().catch(ignore);
+		rmSync(path.dirname(video.recording), { recursive: true, force: true });
+	}
+}
+
+/** Reads the live list, cuts what it now lists, drops recordings of a browser that has no block for a new host, and returns what dispatch needs. The daemon and the tests run each verb through it. */
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
 	session.ctx.phiSites = phiSites;
 	await session.guard?.enforce();
-	return { phiSites, unguarded: session.unguarded };
+	if (phiHostsMissing(session.launchSites, phiSites)) await discardRecordings(session.ctx);
+	return { phiSites, unguarded: session.unguarded, launchSites: session.launchSites };
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
 		throw new Error(UNGUARDED_ERROR);
-	const handle = await start(spec, list.refresh());
+	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? list.refresh()) : list.refresh();
+	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let events: ReturnType<typeof attach>;
 	try {
+		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list);
 	} catch (error) {
@@ -70,5 +94,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable };
+	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
 }

@@ -14,7 +14,8 @@ import goto from "../../../src/pw/commands/goto/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
-import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, phiLaunchArgs, start } from "../../../src/pw/core/browser";
+import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
+import { phiLaunchArgs } from "../../../src/pw/core/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, phiOrigin } from "../../../src/pw/core/phi";
@@ -65,6 +66,18 @@ describe("an address that dg's own browser would open", () => {
 		const { ran, out } = await refusesBeforeRunning(tabNewSpec, ["https://ehr.test/"])();
 		expect(ran).toBe(false);
 		expect(out.exitCode).toBe(1);
+	});
+
+	test("refuses every verb when the list holds a host that the browser started without", async () => {
+		const { ran, out } = await refusesBeforeRunning(goto, ["https://other.test/"], { phiSites: ["https://ehr.test", "https://new.test"], launchSites: ["https://ehr.test"] })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("close this browser and open it again");
+	});
+
+	test("keeps working when the list only adds a port or a subdomain of a launched host", async () => {
+		const { ran } = await refusesBeforeRunning(goto, ["https://other.test/"], { phiSites: ["https://ehr.test", "http://ehr.test:81", "https://a.ehr.test"], launchSites: ["https://ehr.test"] })();
+		expect(ran).toBe(true);
 	});
 
 	test.each(["chrome://history", "chrome://downloads", "about:history"])("refuses the browser page %s while the list is not empty", async (address) => {
@@ -151,13 +164,13 @@ describe("run-code, and a browser that dg cannot guard", () => {
 	});
 
 	test("the launch flag maps every listed host and its subdomains to NOTFOUND", () => {
-		expect(phiLaunchArgs(["https://ehr.test", "http://ehr.test:8080"])).toEqual(["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND"]);
+		expect(phiLaunchArgs(["https://ehr.test", "http://ehr.test:8080"])).toEqual(["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP ehr.test. ~NOTFOUND,MAP *.ehr.test ~NOTFOUND,MAP *.ehr.test. ~NOTFOUND"]);
 		expect(phiLaunchArgs([])).toEqual([]);
 	});
 
 	test("the Windows browser that dg starts gets the same flag", () => {
 		const base = { port: 9222, profileDir: "C:\\p", headless: false };
-		expect(buildStartArgs({ ...base, phiSites: sites })).toContain("--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND");
+		expect(buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
 		expect(buildStartArgs(base).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
 	});
 });

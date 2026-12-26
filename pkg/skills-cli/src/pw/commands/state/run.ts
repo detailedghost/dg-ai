@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { scratchDir } from "@dg/common/node";
 import { UsageError } from "../../core/args";
+import { guardRefusal } from "../../core/client";
 import { resolve } from "../../core/registry";
 import { call } from "../../core/socket";
 import type { ClientEnv, ClientHandler, ParsedArgs } from "../../core/spec";
@@ -58,6 +59,11 @@ async function saveSession(
 		env.err(notOpen(args.session));
 		return 1;
 	}
+	const old = guardRefusal(record);
+	if (old) {
+		env.err(old);
+		return 1;
+	}
 	const root = scratchDir("pw", { cwdScope: false });
 	mkdirSync(root, { recursive: true, mode: 0o700 });
 	const dir = mkdtempSync(path.join(root, "state-"));
@@ -92,6 +98,11 @@ async function loadSession(
 	const record = resolve(args.session);
 	if (!record) {
 		env.err(notOpen(args.session));
+		return 1;
+	}
+	const old = guardRefusal(record);
+	if (old) {
+		env.err(old);
 		return 1;
 	}
 	return restoreState(record, name, state, env);

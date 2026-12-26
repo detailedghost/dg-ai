@@ -2,8 +2,9 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, blockedAddress, phiOrigin } from "./phi";
-import { BLOCKED_ERROR, RUN_CODE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, blockedAddress, phiOrigin } from "./phi";
+import { phiHostsMissing } from "@dg/common";
+import { BLOCKED_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -33,6 +34,7 @@ export type DispatchOptions = {
 	envDepth?: number;
 	phiSites?: readonly string[];
 	unguarded?: boolean;
+	launchSites?: readonly string[];
 };
 
 export type Dispatched = { text: string; exitCode: number };
@@ -144,6 +146,7 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOpti
 	const sites = options.phiSites;
 	if (!sites?.length) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
+	if (options.launchSites && phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
 	const blocked = address === undefined ? undefined : blockedAddress(normalizeUrl(address), sites);
@@ -162,6 +165,8 @@ export async function dispatch(
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
+	if (spec.readsPage && options.phiSites?.length && isNewTab(currentPage(ctx)?.url()))
+		return { text: render({ error: NEW_TAB_ERROR }, options), exitCode: 1 };
 	const listedBefore = onPhiSite(ctx, options);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };

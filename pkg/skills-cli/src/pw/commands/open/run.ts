@@ -198,6 +198,7 @@ async function openWindows(
 	if (refused !== null) return refused;
 	const base = baseSpec(args, env, key, false);
 
+	const launchSites = readDgToml(process.env).pw.phi_sites;
 	let windows: Awaited<ReturnType<OpenDeps["startWindowsBrowser"]>>;
 	try {
 		const profileDir =
@@ -206,7 +207,7 @@ async function openWindows(
 			browser,
 			profileDir,
 			headless: args.flags["headless"] === true,
-			phiSites: readDgToml(process.env).pw.phi_sites,
+			phiSites: launchSites,
 		});
 	} catch (error) {
 		env.err(
@@ -222,6 +223,7 @@ async function openWindows(
 		profileDir: windows.profileDir,
 		cdpUrl: windows.cdpUrl,
 		winPid: windows.winPid,
+		launchSites,
 	};
 	return launchSeeded(spec, args.positionals[0], env, seed, deps, () =>
 		deps.closeWindowsBrowser(windows.profileDir),

@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { phiHostRules } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
+import { phiBlock } from "./phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -191,11 +191,6 @@ async function connectCdp(spec: LaunchSpec): Promise<BrowserHandle> {
 export const NO_BLOCK_ENGINE_ERROR =
 	"dg's own Firefox and WebKit browsers cannot block the sites in [pw] phi_sites. Use Chromium, Chrome or Edge, or ask the person to change the list.";
 
-export function phiLaunchArgs(sites: readonly string[]): string[] {
-	const rules = phiHostRules(sites);
-	return rules.length > 0 ? [`--host-resolver-rules=${rules.join(",")}`] : [];
-}
-
 export const blocksSites = (browser: BrowserName): boolean =>
 	browser === "chrome" || browser === "chromium" || browser === "msedge";
 
@@ -208,12 +203,13 @@ export async function start(
 		throw new Error(NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
+	const block = phiBlock(sites);
 	const launchOptions = {
 		headless: spec.headless,
 		...(channel ? { channel } : {}),
 		...(spec.executablePath ? { executablePath: spec.executablePath } : {}),
 		...(chromiumBased
-			? { args: [...wslChromiumArgs(), ...phiLaunchArgs(sites)] }
+			? { args: [...wslChromiumArgs(), ...block.args], env: block.env }
 			: {}),
 	};
 	const viewport = spec.headless ? {} : { viewport: null };

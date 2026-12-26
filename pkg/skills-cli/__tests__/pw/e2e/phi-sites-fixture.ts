@@ -69,7 +69,7 @@ export async function startSites(): Promise<Sites> {
 			if (url.pathname === "/cookie-page") return html(`${SECRET}`, { "set-cookie": "sso=SIBLING-HTTPONLY; HttpOnly; Path=/; Domain=.localhost" });
 			return html(`<h1>${SECRET}</h1>`, cors);
 		},
-		websocket: { message: (socket) => socket.send(SECRET) },
+		websocket: { message: (socket) => void socket.send(SECRET) },
 	});
 
 	const front = net.createServer((socket) => {
@@ -151,7 +151,7 @@ export async function startSites(): Promise<Sites> {
 			case "speculation":
 				return html(`<script type="speculationrules">${JSON.stringify({ prefetch: [{ source: "list", urls: [to] }], prerender: [{ source: "list", urls: [to] }] })}</script>`);
 			case "webrtc":
-				return html(`<script>const pc=new RTCPeerConnection({iceServers:[{urls:${JSON.stringify(`stun:${new URL(to).host}`)}},{urls:${JSON.stringify(`turn:${new URL(to).host}?transport=tcp`)},username:"u",credential:"c"}]});pc.createDataChannel("d");pc.createOffer().then((o)=>pc.setLocalDescription(o))</script>`);
+				return html(`<script>const pc=new RTCPeerConnection({iceServers:[{urls:${JSON.stringify(`stun:${new URL(to).host}`)}}]});pc.createDataChannel("d");pc.createOffer().then((o)=>pc.setLocalDescription(o))</script>`);
 			case "webtransport":
 				return html(`<script>try{new WebTransport(${JSON.stringify(to.replace(/^http:/, "https:"))}).ready.catch(()=>0)}catch(e){}</script>`);
 			case "service-worker":

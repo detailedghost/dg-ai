@@ -1,4 +1,5 @@
-import { remove, resolve } from "./registry";
+import { readDgToml } from "@dg/common/node";
+import { GUARD_VERSION, remove, resolve, type SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv, ParsedArgs } from "./spec";
 
@@ -15,6 +16,22 @@ export function defaultEnv(): ClientEnv {
 		out: (text) => void (text === "" || process.stdout.write(line(text))),
 		err: (text) => void process.stderr.write(line(text)),
 	};
+}
+
+export const OLD_DAEMON_ERROR = (session: string): string =>
+	`Browser '${session}' was opened by a dg that could not yet keep a browser off the sites in [pw] phi_sites, and the list is not empty or cannot be read, so pw runs nothing in it. Next: run pw -s=${session} close, then pw open again.`;
+
+/** The refusal for a session whose daemon has no PHI guard, or undefined when the list is empty or the daemon has the guard. */
+export function guardRefusal(
+	record: Pick<SessionRecord, "name" | "guard">,
+	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
+): string | undefined {
+	if ((record.guard ?? 0) >= GUARD_VERSION) return undefined;
+	try {
+		return read().length > 0 ? OLD_DAEMON_ERROR(record.name) : undefined;
+	} catch {
+		return OLD_DAEMON_ERROR(record.name);
+	}
 }
 
 function envSnapshotDepth(): number | undefined {
@@ -36,6 +53,11 @@ export async function forward(
 	const record = resolve(parsed.session);
 	if (!record) {
 		env.err(notOpenMessage(parsed.session));
+		return 1;
+	}
+	const old = guardRefusal(record);
+	if (old) {
+		env.err(old);
 		return 1;
 	}
 	let response: Awaited<ReturnType<typeof call>>;

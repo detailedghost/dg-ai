@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { statSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
 import type { BrowserContext, Page } from "playwright-core";
 import {
 	attach,
+	BLOCKED_DOWNLOAD_NOTICE,
 	levelOf,
 	meetsLevel,
 	safeExtension,
@@ -199,6 +200,7 @@ describe("downloads", () => {
 		const saved: string[] = [];
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
+			url: () => "http://ok.test/report.csv",
 			saveAs: async (file: string) => {
 				saved.push(file);
 				writeFileSync(file, "a,b");
@@ -217,6 +219,7 @@ describe("downloads", () => {
 		const { existing, events, asPage } = setup();
 		existing.emit("download", {
 			suggestedFilename: () => "x.bin",
+			url: () => "http://ok.test/x.bin",
 			saveAs: async () => {
 				throw new Error("disk full");
 			},
@@ -225,6 +228,49 @@ describe("downloads", () => {
 		expect(events.drainNotices(asPage(existing))).toEqual([
 			"- Download of x.bin failed: disk full",
 		]);
+	});
+});
+
+describe("downloads from a listed address", () => {
+	const listed = (url: string): boolean => url.startsWith("http://ehr.test");
+
+	test("cancels a download whose final address is listed and saves nothing", async () => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		events.guardDownloads(listed);
+		let canceled = false;
+		let saved = false;
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => void (canceled = true),
+			saveAs: async () => void (saved = true),
+		});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(canceled).toBe(true);
+		expect(saved).toBe(false);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("deletes a saved file when its address joins the list afterwards", async () => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		let on = false;
+		events.guardDownloads((url) => on && listed(url));
+		let file = "";
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => undefined,
+			saveAs: async (target: string) => {
+				file = target;
+				writeFileSync(target, "PHI");
+			},
+		});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(existsSync(file)).toBe(true);
+		on = true;
+		events.purgeDownloads();
+		expect(existsSync(file)).toBe(false);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
 	});
 });
 
