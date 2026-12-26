@@ -10,6 +10,7 @@ import type { PhiList } from "../../../src/pw/core/phi-guard";
 import { openSession, prepareVerb } from "../../../src/pw/core/session";
 import { launchLocal } from "../../../src/demo/player-process";
 import { verifyLocal } from "../../../src/demo/verify-local";
+import { openPlaywrightCapturer } from "../../../src/verify/playwright-capturer";
 import { headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 
 const executablePath = headlessShell();
@@ -235,10 +236,10 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 		const script = (startUrl: string, navigate?: string) =>
 			({ title: "x", startUrl, steps: [{ selector: "body", title: "a", body: "b", ...(navigate ? { navigate } : {}) }] }) as never;
 
-		const configured = async <T>(work: () => Promise<T>): Promise<T> => {
+		const configured = async <T>(work: () => Promise<T>, site = listed()): Promise<T> => {
 			const home = path.join(root, `dgh${counter++}`);
 			mkdirSync(path.join(home, "config"), { recursive: true });
-			writeFileSync(path.join(home, "config", "config.toml"), `[pw]\nphi_sites = ["${listed()}"]\n`);
+			writeFileSync(path.join(home, "config", "config.toml"), `[pw]\nphi_sites = ["${site}"]\n`);
 			return withEnv({ DG_HOME: home, DG_BROWSER: executablePath as string }, work);
 		};
 
@@ -290,6 +291,20 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 				expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain("sid");
 			} finally {
 				await player.close();
+			}
+		}, 60_000);
+
+		test("a capture does not load a listed loopback site", async () => {
+			sites.reset();
+			const site = `http://localhost:${sites.listedPort}`;
+			const capturer = await configured(() => openPlaywrightCapturer({ noSandbox: true, executablePath: executablePath as string }), site);
+			try {
+				await capturer
+					.shot({ url: `${site}/`, headers: {}, cookies: [], width: 400, height: 300, theme: "light", state: "default", menuSelector: "[data-verify-menu]" })
+					.catch(() => undefined);
+				expect(sites.leaked()).toBe(false);
+			} finally {
+				await (capturer as unknown as { close?(): Promise<void> }).close?.();
 			}
 		}, 60_000);
 	});
