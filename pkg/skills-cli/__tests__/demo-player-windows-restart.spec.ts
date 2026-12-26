@@ -36,7 +36,7 @@ mock.module("playwright-core", () => ({
 }));
 const { openSession } = await import(${JSON.stringify(src("demo/player-process.ts"))});
 const needsPerson = { includeInTour: false, steps: [{ title: "Sign in", body: "b", selector: "#p", action: { do: "fill", value: "$DG_DEMO_RESTART_UNSET" } }] };
-const job = { slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [], setup: needsPerson }, plan: { mode: "windows" } };
+const job = { slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [], setup: needsPerson }, plan: { mode: "windows" }, phiSites: [] };
 const report = (extra = {}) => console.log(JSON.stringify({ events, ...extra }));
 `;
 
