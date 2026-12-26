@@ -133,7 +133,7 @@ import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
 import { PHI_ASK_PERSON, type PhiAllowances, type PhiGate } from "./phi-allowance";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
-import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
 import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -2090,7 +2090,7 @@ export function createPwExtHandler({
 		} finally {
 			hold?.done(!dropped);
 		}
-		if (!hiddenBefore && (await hidesPage(tab.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (!hiddenBefore && (await hidesPage(tab.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_CHANGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2976,7 +2976,7 @@ export function createPwExtHandler({
 			]),
 		);
 		await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites).catch((error: unknown) => {
-			throw error instanceof Refusal ? new Refusal(PHI_FLAGGED_DURING) : error;
+			throw error instanceof Refusal ? new Refusal(PHI_CHANGED_DURING) : error;
 		});
 		const options = { unmasked: false, secrets };
 		if ("error" in called)
@@ -3104,7 +3104,7 @@ export function createPwExtHandler({
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
 		if (hiddenBefore) refuseLookup(request);
 		const result = await runModule(request, context.sessionId, signal, context.phiSites);
-		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_CHANGED_DURING };
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
 			? { ok: true, data: { ...result.data, text: clean(result.data.text, options) } }

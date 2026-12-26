@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPhiAllowances } from "@/lib/background/phi-allowance";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
-import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PHI_CHANGED_DURING } from "@/lib/background/phi-hidden";
 import { createSessionControl } from "@/lib/background/session-control";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
@@ -159,7 +159,9 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		const result = await h.run({ verb: "count", target: "button" });
 
 		expect(result.ok).toBe(false);
-		expect(textOf(result)).toBe(PHI_FLAGGED_DURING);
+		expect(textOf(result)).toBe(PHI_CHANGED_DURING);
+		expect(PHI_CHANGED_DURING).toContain("an allowance ended");
+		expect(PHI_CHANGED_DURING).not.toContain("person flagged this site");
 	});
 
 	it("treats a failed read of the allowance as no allowance", async () => {
