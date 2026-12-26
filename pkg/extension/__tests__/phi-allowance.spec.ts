@@ -234,6 +234,25 @@ describe("the capture gate", () => {
 		expect(heard).toBe(1);
 	});
 
+	it("judges a blob:, filesystem: or view-source: page by its inner origin", async () => {
+		const h = harness();
+		const pages = [`blob:${SITE}/0b1f`, `filesystem:${SITE}/temporary/a`, `view-source:${SITE}/chart`];
+
+		for (const page of pages) expect(await h.gate.captureRefusal(page)).toContain(SITE);
+		await h.allowances.set(SITE, "capture");
+		for (const page of pages) expect(await h.gate.captureRefusal(page)).toBeUndefined();
+		expect(await h.allowances.levelOf(`blob:${SITE}/0b1f`)).toBe("capture");
+	});
+
+	it("judges a blank frame by its opener", async () => {
+		const h = harness();
+
+		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toContain(SITE);
+		expect(await h.gate.captureRefusal("about:srcdoc", `${SITE}/chart`)).toContain(SITE);
+		await h.allowances.set(SITE, "all");
+		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toBeUndefined();
+	});
+
 	it("refuses when the allowance cannot be read", async () => {
 		const session = area();
 		const gate = createPhiGate({

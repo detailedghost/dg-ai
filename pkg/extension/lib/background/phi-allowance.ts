@@ -1,4 +1,4 @@
-import { isPhiSite } from "@dg/common";
+import { isPhiSite, phiPageAddress } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
@@ -14,10 +14,10 @@ const CONFIG_SITES_KEY = "phiConfigSites";
 export const PHI_ASK_PERSON =
 	"Ask the person to choose an allowance for this site in the DeeGee popup. Nothing else can give one.";
 
-export function originOf(url: string | undefined): string | undefined {
+export function originOf(url: string | undefined, opener?: string): string | undefined {
 	if (!url) return undefined;
 	try {
-		const parsed = new URL(url);
+		const parsed = new URL(phiPageAddress(url, opener));
 		return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : undefined;
 	} catch {
 		return undefined;
@@ -40,8 +40,8 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 
 	return {
 		/** The allowance for the exact origin of this address, or undefined. A failed read means none. */
-		async levelOf(url: string | undefined): Promise<PhiAllowanceLevel | undefined> {
-			const origin = originOf(url);
+		async levelOf(url: string | undefined, opener?: string): Promise<PhiAllowanceLevel | undefined> {
+			const origin = originOf(url, opener);
 			if (!origin) return undefined;
 			try {
 				const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
@@ -144,12 +144,12 @@ export function createPhiGate({
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
-		async captureRefusal(url: string | undefined, given: readonly string[] = []): Promise<string | undefined> {
-			const origin = originOf(url);
+		async captureRefusal(url: string | undefined, opener?: string, given: readonly string[] = []): Promise<string | undefined> {
+			const origin = originOf(url, opener);
 			if (!origin) return undefined;
 			try {
-				if (!(await isPhi(url as string, given))) return undefined;
-				if (await allowances.levelOf(url)) return undefined;
+				if (!(await isPhi(origin, given))) return undefined;
+				if (await allowances.levelOf(url, opener)) return undefined;
 			} catch {
 				return `The PHI state of ${origin} could not be checked, so nothing was captured.`;
 			}
@@ -162,7 +162,7 @@ export function createPhiGate({
 			const level = await allowances.levelOf(url);
 			let phi = level !== undefined;
 			try {
-				phi = phi || (await isPhi(url as string));
+				phi = phi || (await isPhi(origin));
 			} catch {}
 			return { origin, phi, level };
 		},

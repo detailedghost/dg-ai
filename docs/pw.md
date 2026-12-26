@@ -351,7 +351,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   back when the next reply sees the move. Lines that wait for the next reply, a
   download that ends after the move and a page that turns listed during the load
   wait can still come out. `tracing-*`, `video-*` and `state-save` still write
-  page content to files. Each verb spec that returns page content carries a
+  page content to files, and `dg verify` still takes screenshots of any page.
+  Each verb spec that returns page content carries a
   `readsPage` flag, and a test names every verb that was checked and left out.
 - A PHI site refuses capture by default. `dg proto --ext` and the tour recorder
   of the extension (`Alt+Shift+D` or Record demo in the popup) refuse a page on

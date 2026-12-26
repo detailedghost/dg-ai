@@ -36,8 +36,13 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 	fake.seedRecord(recordOf({ sessionId: SESSION, agentIdentity: "claude", groupId: GROUP, selectedTabId: TAB }));
 	if (frames) fake.state.frames = frames;
 	const kinds: string[] = [];
+	const pointerArgs: unknown[][] = [];
 	fake.state.script = (details) => {
 		const raw = details as { func: { name: string }; args: [{ kind?: string }] };
+		if (raw.func.name === "pwExtPointerAction") {
+			pointerArgs.push(raw.args);
+			return { detail: "moved" };
+		}
 		if (raw.func.name !== "pwExtPageAction") return undefined;
 		kinds.push(raw.args[0].kind ?? "");
 		onPage?.();
@@ -67,7 +72,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { fake, control, allowances, run, kinds, noted, allow: () => control.allow(SESSION, siteKey(url)) };
+	return { fake, control, allowances, run, kinds, noted, pointerArgs, allow: () => control.allow(SESSION, siteKey(url)) };
 }
 
 const siteKey = (url: string) => new URL(url).origin.replace("chart.", "");
@@ -169,5 +174,30 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		await h.run({ verb: "tabs" }, [PHI, "https://b.test"]);
 
 		expect(h.noted.at(-1)).toEqual([PHI, "https://b.test"]);
+	});
+
+	it("judges a blob: frame by its inner address, with and without an allowance for that origin", async () => {
+		const frame = (inner: string) => [
+			{ frameId: 0, parentFrameId: -1, url: `${PHI}/chart` },
+			{ frameId: 4, parentFrameId: 0, url: `blob:${inner}/0b1f` },
+		];
+		const same = await ready({ frames: frame(PHI) }, "all");
+		const other = await ready({ frames: frame("https://other.phi.test") }, "all");
+
+		expect((await same.run({ verb: "screenshot" }, ["https://phi.test"])).ok).toBe(true);
+		expect(textOf(await other.run({ verb: "screenshot" }, ["https://phi.test"]))).toContain("frame");
+	});
+
+	it("names the element under the pointer only under everything", async () => {
+		const none = await ready();
+		const capture = await ready(undefined, "capture");
+		const all = await ready(undefined, "all");
+		await none.run({ verb: "mousemove", x: 1, y: 2 });
+		await capture.run({ verb: "mousemove", x: 1, y: 2 });
+		await all.run({ verb: "mousemove", x: 1, y: 2 });
+
+		expect(none.pointerArgs.at(-1)?.[2]).toBe("hidden: PHI site");
+		expect(capture.pointerArgs.at(-1)?.[2]).toBe("hidden: PHI site");
+		expect(all.pointerArgs.at(-1)?.[2]).toBeUndefined();
 	});
 });
