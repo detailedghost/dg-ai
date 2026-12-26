@@ -184,4 +184,38 @@ describe("dg proto --ext on a PHI site", () => {
 		expect(result.ok).toBe(false);
 		expect(result.data?.previewDataUrl).toBeUndefined();
 	});
+
+	it("drops a style guide that arrives from a PHI page the tab moved to, with no allowance change", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		await h.report({ type: PROTO_SAVE_STYLE_GUIDE, styleGuide: {} }, `${PHI}/chart`);
+
+		expect(refused(await pending).error).toContain("popup");
+	});
+
+	it("takes no picture when the tab is on a PHI page, though the request began elsewhere", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		void h.start("plant", `${OTHER}/page`);
+		await flush();
+		h.state.url = `${PHI}/chart`;
+
+		const reply = (await h.report({ type: PROTO_CAPTURE_PREVIEW })) as { saved: boolean };
+
+		expect(reply.saved).toBe(false);
+		expect(h.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("keeps no picture when the tab moves to a PHI page during the capture", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		void h.start("plant", `${OTHER}/page`);
+		await flush();
+		h.state.afterCapture = async () => void (h.state.url = `${PHI}/chart`);
+
+		const reply = (await h.report({ type: PROTO_CAPTURE_PREVIEW })) as { saved: boolean };
+
+		expect(reply.saved).toBe(false);
+		expect(h.api.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
+	});
 });

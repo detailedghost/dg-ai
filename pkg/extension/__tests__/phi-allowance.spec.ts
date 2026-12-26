@@ -74,12 +74,20 @@ describe("the PHI allowance store", () => {
 		expect(await h.allowances.levelOf("http://chart.phi.test/")).toBeUndefined();
 	});
 
-	it("writes to storage.session only", async () => {
-		const h = harness();
-		await h.allowances.set(SITE, "all");
+	it("writes to storage.session only and never touches storage.local", async () => {
+		const session = area();
+		const touched: string[] = [];
+		const local = new Proxy({}, { get: (_, name) => (touched.push(String(name)), () => undefined) });
+		const allowances = createPhiAllowances({ storage: { session, local } as never });
+		await allowances.set(SITE, "all");
+		await allowances.levelOf(SITE);
+		await allowances.all();
+		await allowances.clearSite(SITE);
+		await allowances.clearAll();
 
-		expect([...h.session.held.keys()]).toEqual([`phiAllowance:${SITE}`]);
-		expect(h.local.held.size).toBe(0);
+		expect(touched).toEqual([]);
+		await allowances.set(SITE, "capture");
+		expect([...session.held.keys()]).toEqual([`phiAllowance:${SITE}`]);
 	});
 
 	it("reads no allowance when the read fails", async () => {

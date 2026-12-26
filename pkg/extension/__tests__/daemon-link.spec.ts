@@ -2913,3 +2913,62 @@ test("a popup Close group drops the kept group and its kept sites, only from thi
 		else Reflect.deleteProperty(navigator, "locks");
 	}
 });
+
+describe("the PHI allowance ends when control ends", () => {
+	const SITE = "https://chart.phi.test/a";
+
+	async function withAllowance(bootstraps: SessionBootstrap[] = []) {
+		const boot = bootWithStored(bootstraps);
+		const stored: Record<string, unknown> = { [`agentTabs:${FIRST.sessionId}`]: { sessionId: FIRST.sessionId, groupId: 5 } };
+		const held = new Map<string, unknown>();
+		Object.assign(boot.api.storage.session, {
+			get: mock(async (key: unknown) => (key === null ? { ...stored, ...Object.fromEntries(held) } : typeof key === "string" && held.has(key) ? { [key]: held.get(key) } : stored)),
+			set: mock(async (items: Record<string, unknown>) => void Object.entries(items).forEach(([key, value]) => held.set(key, value))),
+			remove: mock(async (keys: string | string[]) => void (Array.isArray(keys) ? keys : [keys]).forEach((key) => held.delete(key))),
+		});
+		await settle();
+		await boot.link.allowances.set(SITE, "all");
+		expect(await boot.link.allowances.levelOf(SITE)).toBe("all");
+		return boot;
+	}
+	const sendFrom = (boot: Awaited<ReturnType<typeof withAllowance>>, message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			const sender = { id: boot.api.runtime.id, url: boot.api.runtime.getURL("popup.html") };
+			if (!boot.getOnMessage()?.(message, sender, resolve)) resolve(undefined);
+		});
+
+	test("Revoke all ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.webmcpRevokeAll });
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("Revoke of one grant ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.webmcpRevoke, grant: { kind: "remembered", site: "https://live.com", tool: "t" } });
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("Stop of a session ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.pwExtStop, sessionId: FIRST.sessionId });
+		await settle();
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("the end of a session ends it", async () => {
+		const boot = await withAllowance([FIRST]);
+
+		await sendFrom(boot, { type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+		await settle();
+		await settle();
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+});
