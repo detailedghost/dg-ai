@@ -5,7 +5,7 @@ import type { DaemonHandler } from "../../core/spec";
 const cookieList: DaemonHandler = async (ctx, args) => {
 	const domain = stringFlag(args, "domain");
 	const path = stringFlag(args, "path");
-	const cookies = visibleCookies(await ctx.context.cookies(), ctx.phiSites).filter(
+	const cookies = visibleCookies(await ctx.context.cookies(), ctx.listedSites).filter(
 		(cookie) =>
 			(!domain || cookie.domain.includes(domain)) &&
 			(!path || cookie.path.startsWith(path)),

@@ -9,6 +9,8 @@ const READ_TTL_MS = 1_000;
 
 export type PhiList = {
 	get(): readonly string[];
+	/** The whole configured list, also the entries that the person allowed in this browser. A list with no allowances is its own `all`. */
+	all?(): readonly string[];
 	refresh(): readonly string[];
 	failure(): string | undefined;
 };

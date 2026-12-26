@@ -8,7 +8,7 @@ const stateSave: DaemonHandler = async (ctx, args) => {
 		ctx.outputDir,
 		args.positionals[0] ?? timestampedName("storage-state", "json"),
 	);
-	const state = visibleState(await ctx.context.storageState({ indexedDB: true }), ctx.phiSites);
+	const state = visibleState(await ctx.context.storageState({ indexedDB: true }), ctx.listedSites);
 	writePrivate(file, `${JSON.stringify(state, null, 2)}\n`);
 	return {
 		result: `- [Storage state](${file})`,

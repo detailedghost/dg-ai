@@ -7,6 +7,8 @@ export type RunParams = {
 	cwd: string;
 	raw: boolean;
 	snapshotDepth?: number;
+	/** The DG_SESSION_ID of the agent that ran the verb, for a question to the person. */
+	agentSession?: string;
 };
 
 export type DaemonRequest =

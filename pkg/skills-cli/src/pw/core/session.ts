@@ -6,6 +6,7 @@ import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./brows
 import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
+import type { SharedLogins } from "./cookies";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -48,7 +49,9 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 /** Reads the live list, cuts what it now lists, drops recordings of a browser that has no block for a new host, and returns what dispatch needs. The daemon and the tests run each verb through it. */
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
+	const listedSites = list.all?.() ?? phiSites;
 	session.ctx.phiSites = phiSites;
+	session.ctx.listedSites = listedSites;
 	await session.guard?.enforce();
 	const configError = list.failure();
 	const clearError = session.guard?.clearFailure();
@@ -56,6 +59,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 		await discardRecordings(session.ctx);
 	return {
 		phiSites,
+		listedSites,
 		unguarded: session.unguarded,
 		launchSites: session.launchSites,
 		configError,
@@ -69,7 +73,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	};
 }
 
-export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
+export async function openSession(spec: LaunchSpec, list: PhiList, logins?: SharedLogins): Promise<Session> {
 	const guardable = canGuard(spec);
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
 		throw new Error(UNGUARDED_ERROR);
@@ -81,7 +85,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx, true) : undefined));
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx, true) : undefined), logins);
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;
@@ -111,6 +115,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		state: { routes: [], tracing: false },
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
+		listedSites: list.all?.() ?? list.get(),
 	};
 	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
 }

@@ -2,7 +2,7 @@ import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
 import type { PhiList } from "../../utils/phi-config";
 export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
-import { clearSharedLogins } from "./cookies";
+import { clearSharedLogins, type SharedLogins } from "./cookies";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const MOVE_MS = 3_000;
@@ -70,6 +70,7 @@ export async function installPhiGuard(
 	list: PhiList,
 	onNewTab: () => void = ignore,
 	onSharedLogin: () => Promise<void> | void = ignore,
+	logins?: SharedLogins,
 ): Promise<PhiGuard> {
 	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
 	events.guardDownloads((url) => listed(url));
@@ -163,7 +164,7 @@ export async function installPhiGuard(
 	let clearFailure: string | undefined;
 	const withholdSharedLogins = async (): Promise<void> => {
 		try {
-			const cleared = await within(clearSharedLogins(context, list.get()), MOVE_MS);
+			const cleared = await within(clearSharedLogins(context, list.all?.() ?? list.get(), logins), MOVE_MS);
 			if (cleared === "timeout") throw new Error("it took too long");
 			clearFailure = undefined;
 			if (cleared.length === 0) return;

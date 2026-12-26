@@ -8,7 +8,11 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { createSharedLogins } from "./core/cookies";
+import { ALIVE_MS, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
+import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
+import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
 import { openSession, prepareVerb } from "./core/session";
@@ -39,18 +43,24 @@ import {
 import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
 import { exitAfterDrain } from "@dg/common/exit";
 
-async function serveSession(spec: LaunchSpec): Promise<void> {
+export type ServeDeps = { ask: AskDeps };
+
+export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: defaultAskDeps }): Promise<void> {
 	const list = configPhiList();
-	const session = await openSession(spec, list);
-	const { handle, ctx, events, state } = session;
-	const page = ctx.page;
-	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
+	const logins = createSharedLogins();
+	let instance = 1;
+	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), browserSession: spec.name, instance: () => instance });
+	const view = withAllowances(list, flow.allowed);
+	let session = await openSession(spec, view, logins);
+	let relaunching = false;
+	let lost = false;
+	const watchList = setInterval(() => void prepareVerb(session, view).catch(() => undefined), 1_000);
 	watchList.unref();
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
 		cleanup ??= (async () => {
-			const closed = await handle.close().then(
+			const closed = lost || await session.handle.close().then(
 				() => true,
 				(error) => {
 					console.error(`browser close failed: ${describeError(error)}`);
@@ -64,6 +74,24 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
+	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (session.handle === handle && !relaunching ? shutdown(0) : undefined));
+
+	const relaunch = async (): Promise<void> => {
+		relaunching = true;
+		try {
+			await session.handle.close();
+			instance += 1;
+			session = await openSession(spec, view, logins);
+			watchClosed(session.handle);
+		} catch (error) {
+			lost = true;
+			setImmediate(() => void shutdown(1));
+			throw error;
+		} finally {
+			relaunching = false;
+		}
+	};
+
 	let queue: Promise<unknown> = Promise.resolve();
 	const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
 		const result = queue.then(task, task);
@@ -71,8 +99,41 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		return result;
 	};
 
+	let aliveAt = 0;
+	const sweep = async (): Promise<void> => {
+		if (!flow.active() || Date.now() - aliveAt < ALIVE_MS) return;
+		aliveAt = Date.now();
+		if (await flow.sweep()) await relaunch();
+	};
+	const watchAlive = setInterval(() => void enqueue(sweep).catch(() => undefined), ALIVE_MS);
+	watchAlive.unref();
+
+	type RunRequest = Extract<DaemonRequest, { params: unknown }>;
+	const refused = (request: RunRequest, text: string): DaemonResponse => ({
+		id: request.id,
+		result: { text: render({ error: text }, { raw: request.params.raw, codegen: false }), exitCode: 1 },
+	});
+
+	const askable = (): boolean => spec.mode === "local" && !session.unguarded;
+
+	const preflight = async (request: RunRequest): Promise<{ response?: DaemonResponse; plan?: Plan }> => {
+		let address: string | undefined;
+		try {
+			const argv = normalize(request.params.argv);
+			const entry = COMMANDS.find((candidate) => candidate.spec.name === commandName(argv));
+			if (!entry?.spec.opensAddress) return {};
+			address = parse(argv, entry.spec).positionals[0];
+		} catch {
+			return {};
+		}
+		if (address === undefined || !askable() || view.failure() !== undefined) return {};
+		const plan = await flow.plan(address, request.params.agentSession, true);
+		return plan.kind === "refused" ? { response: refused(request, plan.text) } : { plan };
+	};
+
 	const run = async (
-		request: Extract<DaemonRequest, { params: unknown }>,
+		request: RunRequest,
+		plan?: Plan,
 	): Promise<DaemonResponse> => {
 		touch(spec.key);
 		const argv = normalize(request.params.argv);
@@ -90,9 +151,15 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 		try {
 			const args = parse(argv, entry.spec);
+			await sweep();
+			if (plan?.kind === "go") {
+				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context });
+				if (failed !== undefined) return refused(request, failed);
+			}
+			const { ctx, state } = session;
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
-			const gate = await prepareVerb(session, list);
+			const gate = await prepareVerb(session, view);
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
@@ -118,12 +185,17 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
-				const tab = page();
-				const sites = list.refresh();
-				const failure = list.failure();
-				return failure === undefined ? pingText(tab, events.totals(tab), sites) : CONFIG_ERROR(failure);
+				const tab = session.ctx.page();
+				const sites = view.refresh();
+				const failure = view.failure();
+				return failure === undefined ? pingText(tab, session.events.totals(tab), sites) : CONFIG_ERROR(failure);
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
+		}
+		if (request.method === "run") {
+			const asked = await preflight(request);
+			if (asked.response) return asked.response;
+			return enqueue(() => run(request, asked.plan));
 		}
 		return enqueue(() => run(request));
 	};
@@ -132,10 +204,10 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		await serve(spec.socketPath, onRequest);
 		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
 	} catch (error) {
-		await handle.close().catch(() => undefined);
+		await session.handle.close().catch(() => undefined);
 		throw error;
 	}
-	void handle.closed.then(() => shutdown(0));
+	watchClosed(session.handle);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));
 	process.stdout.write(`READY ${spec.socketPath}\n`);

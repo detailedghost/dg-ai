@@ -79,6 +79,8 @@ export type Ctx = {
 	state: DaemonState;
 	restricted?: boolean;
 	phiSites: readonly string[];
+	/** The whole configured list, also the entries that the person allowed in this browser; it keeps cookies and traces hidden. */
+	listedSites: readonly string[];
 };
 
 export type SnapshotRequest = {

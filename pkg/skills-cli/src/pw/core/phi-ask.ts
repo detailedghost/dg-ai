@@ -1,0 +1,63 @@
+import { isPwExtCliResult, type PwExtCliRequest, type PwExtDgSiteMode, validatePwExtRequest } from "@dg/common";
+import { CliClient, resolveCliSession } from "@dg/common/node";
+
+export const ASK_TIMEOUT_MS = 70_000;
+export const ALIVE_TIMEOUT_MS = 8_000;
+const REPLY_GRACE_MS = 5_000;
+
+export type AskInput = {
+	mode: PwExtDgSiteMode;
+	agentSession: string | undefined;
+	browserSession: string;
+	entry?: string;
+	site?: string;
+	instance?: number;
+	id?: string;
+};
+
+export type Asked = { yes: true } | { yes: false; reason: string };
+
+export type AskLink = {
+	request(frame: PwExtCliRequest, accept: ReturnType<typeof isPwExtCliResult>, timeoutMs: number): Promise<{ ok: boolean; data?: { text?: string }; error?: string }>;
+	close(): void;
+};
+
+export type AskDeps = {
+	connect(agentSession: string | undefined): Promise<AskLink>;
+};
+
+export const defaultAskDeps: AskDeps = {
+	async connect(agentSession) {
+		const client = await CliClient.connect(await resolveCliSession(agentSession));
+		return { request: (frame, accept, timeoutMs) => client.request(frame, accept, timeoutMs), close: () => client.close() };
+	},
+};
+
+const REASON_MAX = 300;
+const failure = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0]?.slice(0, REASON_MAX) ?? "";
+
+const POSITIVE: Record<PwExtDgSiteMode, string> = { ask: "allow", login: "yes", alive: "alive" };
+
+/** One question to the person through the dg daemon and the extension. Any error, timeout or lost connection is a no. */
+export async function askExtension(deps: AskDeps, input: AskInput): Promise<Asked> {
+	const requestId = crypto.randomUUID();
+	let link: AskLink | undefined;
+	try {
+		const request = validatePwExtRequest({
+			verb: "dg-site",
+			mode: input.mode,
+			session: input.browserSession,
+			...(input.mode === "alive" ? {} : { url: input.entry, id: input.id, instance: input.instance }),
+			...(input.mode === "login" ? { site: input.site } : {}),
+		});
+		const timeoutMs = input.mode === "alive" ? ALIVE_TIMEOUT_MS : ASK_TIMEOUT_MS;
+		link = await deps.connect(input.agentSession);
+		const result = await link.request({ type: "cli-pw-ext-request", requestId, request, timeoutMs }, isPwExtCliResult(requestId), timeoutMs + REPLY_GRACE_MS);
+		if (result.ok && result.data?.text === POSITIVE[input.mode]) return { yes: true };
+		return { yes: false, reason: result.ok ? "the person did not allow it" : (result.error ?? "no answer").slice(0, REASON_MAX) };
+	} catch (error) {
+		return { yes: false, reason: failure(error) };
+	} finally {
+		link?.close();
+	}
+}

@@ -31,6 +31,7 @@ export type DispatchState = { lastHeader?: string };
 /** What a verb needs to know about the list. Each member is required, so a caller that forgets one fails to compile instead of running with no block. */
 export type VerbGate = {
 	phiSites: readonly string[];
+	listedSites: readonly string[];
 	unguarded: boolean;
 	launchSites: readonly string[];
 	configError: string | undefined;
@@ -167,11 +168,11 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	if (options.configError !== undefined) return CONFIG_ERROR(options.configError);
 	if (options.clearError !== undefined) return CLEAR_ERROR(options.clearError);
 	const sites = options.phiSites;
-	if (sites.length === 0) return undefined;
+	if (options.listedSites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
-	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
+	if (spec.recordsPages && sites.length > 0 && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
 	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
@@ -223,6 +224,7 @@ async function dispatchVerb(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	ctx.phiSites = options.phiSites;
+	ctx.listedSites = options.listedSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;

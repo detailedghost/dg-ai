@@ -18,10 +18,54 @@ export const visibleCookies = <T extends Pick<Cookie, "domain">>(
 export const sharedLogin = (cookie: Pick<Cookie, "domain">, sites: readonly string[]): boolean =>
 	cookie.domain.startsWith(".") && phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
 
-/** Clears every shared login from the browser and returns the domains it cleared. A person's answer to keep one belongs here later; today the default is to clear. */
-export async function clearSharedLogins(context: BrowserContext, sites: readonly string[]): Promise<string[]> {
+const HELD_MAX = 64;
+const cookieKey = ({ name, domain, path }: Pick<Cookie, "name" | "domain" | "path">): string => `${name}\n${domain}\n${path}`;
+const reaches = (domain: string, host: string): boolean => {
+	const name = domain.replace(/^\.+/, "").toLowerCase();
+	const target = host.toLowerCase().replace(/\.+$/, "");
+	return name !== "" && (target === name || target.endsWith(`.${name}`));
+};
+
+/** The shared logins that dg cleared and holds in memory only, and the entries whose shared logins the person let the browser use. Nothing here is written to disk, a log, a reply or a trace. */
+export function createSharedLogins() {
+	const held = new Map<string, Cookie>();
+	const approved = new Set<string>();
+	const related = (cookie: Cookie, entry: string): boolean => sharedLogin(cookie, [entry]);
+	return {
+		hold(cookies: readonly Cookie[]): void {
+			for (const cookie of cookies) {
+				if (held.size >= HELD_MAX && !held.has(cookieKey(cookie))) break;
+				held.set(cookieKey(cookie), cookie);
+			}
+		},
+		approved: (entry: string): boolean => approved.has(entry),
+		pending(sites: readonly string[], host: string): string[] {
+			return sites.filter((entry) => !approved.has(entry) && [...held.values()].some((cookie) => related(cookie, entry) && reaches(cookie.domain, host)));
+		},
+		drop(entry: string): void {
+			for (const [key, cookie] of held) if (related(cookie, entry)) held.delete(key);
+		},
+		revoke(entry: string): void {
+			approved.delete(entry);
+		},
+		async approve(context: BrowserContext, entry: string, sites: readonly string[]): Promise<void> {
+			const rest = sites.filter((site) => site !== entry && !approved.has(site));
+			approved.add(entry);
+			const back = [...held].filter(([, cookie]) => related(cookie, entry) && !sharedLogin(cookie, rest));
+			if (back.length > 0) await context.addCookies(back.map(([, cookie]) => cookie));
+			for (const [key] of back) held.delete(key);
+		},
+	};
+}
+
+export type SharedLogins = ReturnType<typeof createSharedLogins>;
+
+/** Clears every shared login from the browser and returns the domains it cleared. A copy goes into memory first, for the question that the person may answer later; an entry that the person approved is left alone. */
+export async function clearSharedLogins(context: BrowserContext, sites: readonly string[], logins?: SharedLogins): Promise<string[]> {
 	if (sites.length === 0) return [];
-	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, sites));
+	const open = logins ? sites.filter((site) => !logins.approved(site)) : sites;
+	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, open));
+	logins?.hold(shared);
 	await Promise.all(shared.map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
 	return shared.map(({ domain }) => domain);
 }
