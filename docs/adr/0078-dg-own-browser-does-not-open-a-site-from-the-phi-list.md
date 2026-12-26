@@ -41,10 +41,31 @@ Related: this record narrows the "local mode" limits of [ADR 0076](0076-pw-refus
 - A bare IP address or a second DNS name of a listed host is another name and loads. No cookie of the site goes with it.
 - A person on a system proxy or a PAC file cannot start a dg browser while the list is not empty. A person with an environment proxy keeps it for every other host. A person with an empty list is not changed.
 - Open: the cookie of a parent domain (`Domain=.clinic.example`) of a listed host (`ehr.clinic.example`) goes with a request to a sibling host. `network --request-headers`, `eval document.cookie` and a trace show it, and the token opens the site outside the browser. The person decides between removing such cookies when the guard starts and hiding the headers and refusing tracing.
-- Not proven: preconnect, dns-prefetch and WebTransport (the control did not reach the listed server in either build, so no probe can tell), a headed browser, Windows, HTTPS, QUIC, the new tab page in a real browser, extensions in a profile.
+- Not proven: preconnect, dns-prefetch and WebTransport (the control did not reach the listed server in either build, so no probe can tell), a headed browser, Windows, HTTPS, QUIC, the new tab page with a tile of a listed site (the test proves no snapshot, title or address, not the tile text), extensions in a profile, a preloaded HSTS name that a proxy answers.
+- The raw CDP browsers (`launchCdpBrowser`, the extension demo check) have the flag, the skips and the plan check but no probe, so a system proxy or a PAC file removes their block. The `ssms` browser opens one fixed address.
+- A file that a verb saved before the stale-list error stays in the output directory.
+- An entry that is itself an IPv4-mapped IPv6 address is blocked by Chromium for the IPv4 spelling, but `phiOrigin` does not list it, so the guard and the filters do not know it.
 - `pw-code` is gone in local mode for a person who has a list. Ask for `--ext` verbs instead.
 - Headless Chromium cannot show a restored session. A restored tab is covered by the guard that runs at start, and was tested as a tab that is open when the guard starts.
 - The review items that stay: a person with the file rights can edit `config.toml` and the session record; `dg proto` runs through the `dg verify` capture browser.
+
+## Start paths
+
+Every row takes the flag and the skips from `phiBlock`, and reads `phiSites` as a required value.
+
+| Path | Probe | Guard | Plan check | Stored pages |
+| --- | --- | --- | --- | --- |
+| pw local (`openSession`) | yes | yes | no | route turns the cache off, guard cuts |
+| pw `open --windows` | yes | yes | no | guard |
+| pw `attach`, Firefox, WebKit | refused while the list is not empty | no | no | no |
+| demo recorder, local | yes | no | yes | deleted at start |
+| demo recorder, Windows | yes | no | yes | new CDP context |
+| `dg demo --verify` | yes | no | yes | fresh context |
+| `dg demo --verify --ext` (raw CDP) | no | no | yes | temp profile |
+| `dg verify` and `dg proto` capture | yes | route aborts non-loopback and listed | no | fresh contexts |
+| `ssms` (raw CDP) | no | no | no | deleted at start |
+
+Spellings of a host that the flag, `no_proxy` and the probe cover: the name, `host.`, `*.host`, `*.host.`, upper case, IDN, an IPv4 address in dotted, octal, hex or decimal form (Chromium canonicalizes them), its mapped IPv6 form, and an IPv6 literal in any case or expansion. `host..` is an invalid address.
 
 ## Diagram
 

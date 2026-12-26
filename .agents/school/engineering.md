@@ -61,3 +61,4 @@
 - [2026-12-26] Playwright `route.fetch` sends the request from dg, not from the browser, so the launch flag does not stop it; abort a listed address in the handler first.
 - [2026-12-26] Test a block by counting connections, datagrams and requests at the listed server, and navigate each control page away after its attack (an EventSource or STUN retry leaks into the next test).
 - [2026-12-26] Code that `demo/local.ts` loads must not import the pw tree or the TOML reader: `demo-size-budget` and `pw/lazy-graph` fail. The command layer reads config and hands the list down.
+- [2026-12-26] A block that has a second start path or a second spelling is not a block: list every launcher and every host spelling in a table before a fix, and make the list a required member so a missing one is a type error. A cached page and a service worker answer with no name lookup, so a persistent profile loses them at start.
