@@ -2,7 +2,7 @@
 	"dg-demo": {
 		"source": "plugins/dg/skills/demo",
 		"files": {
-			"SKILL.md": "d411c4e850b3edb7d8f695ed4b3c329f45dd86f74358152c7ae575b7be065121",
+			"SKILL.md": "ee8023bdb7ffa9bf0c3c97218c7ab379554e2d04c7e2c8a8d35d3911d927ebca",
 			"references/authoring.md": "41d260a2ed8f88cf86af816709ad26ee9adfba15ae3f86a392d4039c11422e4e"
 		}
 	},
