@@ -98,6 +98,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 	};
 
 	const label = (el: Element): string => `<${el.tagName.toLowerCase()}>`;
+	const under = (el: Element): string => (hide === undefined ? label(el) : `an element (${hide})`);
 	const remember = (at: Point): void => void (win[POINTER] = at);
 	const pointed = (): { el: Element; at: Point } | string => {
 		const at = win[POINTER] as Point | undefined;
@@ -158,14 +159,14 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 			const el = doc.elementFromPoint(at.x, at.y) ?? doc.body;
 			enter(el, at);
 			remember(at);
-			return { detail: `moved the pointer to ${action.x}, ${action.y} over ${label(el)}` };
+			return { detail: `moved the pointer to ${action.x}, ${action.y} over ${under(el)}` };
 		}
 		case "mousedown":
 		case "mouseup": {
 			const found = pointed();
 			if (typeof found === "string") return { error: found };
 			(action.kind === "mousedown" ? press : release)(found.el, found.at, action.button);
-			return { detail: `${action.kind === "mousedown" ? "pressed" : "released"} the ${action.button} button over ${label(found.el)}` };
+			return { detail: `${action.kind === "mousedown" ? "pressed" : "released"} the ${action.button} button over ${under(found.el)}` };
 		}
 		case "mousewheel": {
 			const found = pointed();
@@ -181,7 +182,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 				}),
 			);
 			if (free) win.scrollBy(action.dx, action.dy);
-			return { detail: `scrolled the wheel by ${action.dx}, ${action.dy} over ${label(found.el)}` };
+			return { detail: `scrolled the wheel by ${action.dx}, ${action.dy} over ${under(found.el)}` };
 		}
 	}
 }

@@ -1765,12 +1765,12 @@ describe("page actions on a PHI site", () => {
 		expect(result).toEqual({ detail: `uploaded a.txt to button (name ${HIDDEN})` });
 	});
 
-	it("names both elements of a press by role only", () => {
+	it("names no element of a press, and does not say where the focus moved", () => {
 		page('<input id="a" aria-label="Test Patient Alpha"><button id="b">Test Patient Beta</button>');
 		el<HTMLInputElement>("#a").focus();
 
 		expect(act({ kind: "press", chord: "Tab", key: "Tab", modifiers: [] })).toEqual({
-			detail: `pressed Tab on textbox (name ${HIDDEN}); focus moved to button (name ${HIDDEN})`,
+			detail: "pressed Tab on the focused element",
 		});
 	});
 

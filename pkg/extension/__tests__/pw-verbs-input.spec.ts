@@ -458,18 +458,18 @@ describe("input verbs on a PHI site", () => {
 		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
 	});
 
-	it("names the field that took the typed text by role only", () => {
+	it("names no role for the field that took the typed text", () => {
 		window.document.body.innerHTML = '<input id="t" aria-label="Test Patient Alpha">';
 		(window.document.querySelector("#t") as unknown as HTMLElement).focus();
 
-		expect(pwExtInputAction({ kind: "type", text: "ab" }, null, HIDDEN)).toEqual({ detail: `typed 2 characters into textbox (name ${HIDDEN})` });
+		expect(pwExtInputAction({ kind: "type", text: "ab" }, null, HIDDEN)).toEqual({ detail: "typed 2 characters into the focused element" });
 	});
 
-	it("names the element that got a key by role only", () => {
+	it("names no role for the element that got a key", () => {
 		window.document.body.innerHTML = '<button id="b">Test Patient Alpha</button>';
 		(window.document.querySelector("#b") as unknown as HTMLElement).focus();
 
-		expect(pwExtInputAction({ kind: "keydown", key: "Shift" }, null, HIDDEN)).toEqual({ detail: `pressed Shift down on button (name ${HIDDEN})` });
+		expect(pwExtInputAction({ kind: "keydown", key: "Shift" }, null, HIDDEN)).toEqual({ detail: "pressed Shift down on the focused element" });
 	});
 
 	it("still names elements as before when the page is not told to hide", () => {

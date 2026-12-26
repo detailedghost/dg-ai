@@ -272,13 +272,13 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 			return { error: `Typed only ${typed} of ${chars.length} characters into ${describe(field)}; the page blocked the rest.` };
 		const form = (field as HTMLInputElement).form;
 		const suffix = submit && form ? (form.requestSubmit(), "; submitted the form") : "";
-		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${describe(field)}${suffix}` };
+		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${hide === undefined ? describe(field) : "the focused element"}${suffix}` };
 	};
 
 	const pressKey = (key: string, down: boolean): InputPageResult => {
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : describe(target);
+		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
 		const name = key === "Space" ? " " : key;
 		target.dispatchEvent(new win.KeyboardEvent(down ? "keydown" : "keyup", keyInit(name, down)));
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
