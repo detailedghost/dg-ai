@@ -33,10 +33,10 @@ Related: this record replaces consequence L11 of [ADR 0074](0074-dg-snipe-runs-a
 - The person who revokes a site must approve the values popup again on the next `--values` call.
 - The check and the capture are two steps. The second check makes the gap short but not zero.
 - An older CLI or extension keeps working: the daemon adds a `phiSites` member only when a list applies.
-- A `getByText` or `getByLabel` target still answers yes or no about page text, and a refusal of the click says which. Refs come from `snapshot`, which a PHI site refuses, so an agent there acts with CSS selectors. Whether to refuse name locators on a PHI site is open.
+- A `getByText` or `getByLabel` target still answers yes or no about page text, and a refusal of the click says which. Refs come from `snapshot`, which a PHI site refuses, so an agent there acts with CSS selectors. Whether to refuse name locators on a PHI site is open. [ADR 0076](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-site-in-ext-and-local-mode.md) closes it.
 - `pick` no longer lists the options of a PHI page when none matches.
 - Trusted input is refused on a PHI page, so it never names the element under a point there.
-- Local mode is not changed here. `tab-new`, `tab-select` and `tab-close` list every tab with its title and address, and driver errors can quote element text, on a `pw.phi_sites` site.
+- Local mode is not changed here ([ADR 0076](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-site-in-ext-and-local-mode.md) changes it). `tab-new`, `tab-select` and `tab-close` list every tab with its title and address, and driver errors can quote element text, on a `pw.phi_sites` site.
 - `dg proto --ext` opens an address the agent gives and is not gated by the PHI check. It is not changed here.
 
 ## Diagram

@@ -139,3 +139,4 @@ belong with their owning private tooling repository.
 - [0072 — pw --ext closes an agent tab group at session end and after an hour idle](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md)
 - [0074 — dg snipe runs a saved shop recipe in the real browser and buys once under a limit](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-and-buys-once-under-a-limi.md)
 - [0075 — pw --ext refuses count and a framed PHI screenshot, and Revoke drops values approvals](0075-pw-ext-refuses-count-and-a-framed-phi-screenshot-and-revoke-drops-values-approva.md)
+- [0076 — pw refuses lookups by text or value on a PHI site, in ext and local mode](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-site-in-ext-and-local-mode.md)

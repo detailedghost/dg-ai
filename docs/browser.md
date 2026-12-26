@@ -61,6 +61,7 @@ you last used. Agent tabs open in the background, and the agent acts only on
 tabs in its own group, so your current tab keeps focus.
 The first visit to each new site opens a popup that asks you to allow it. A PHI
 checkbox on that popup makes every verb that reads page data refuse the site, and
+a target that searches by text or value is refused there too.
 `pw.phi_sites` in `config.toml` does the same for good. See
 the [pw guide](pw.md#real-browser---ext).
 

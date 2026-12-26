@@ -95,7 +95,7 @@ group, until the human hands you a tab from the extension popup.
   popup offers "Allow (PHI: no page reads)": a site allowed that way refuses `snapshot`,
   `screenshot` and the other page data verbs for as long as the grant lasts. Its other replies show the tab
   number and the origin only: a title, a full address, a dialog message and an element name read
-  `(hidden: PHI site)` or give a role. A site in `pw.phi_sites` does the same for good. `eval` and the storage writes never open the
+  `(hidden: PHI site)` or give a role. A site in `pw.phi_sites` does the same for good. On such a page a target may not search by text, label, name or value. It must be a ref, `getByRole('role')`, `getByTestId('id')` or a CSS selector of tags, `#id`, `.class`, `:first-child`, `:nth-child(n)` and `[id|name|type|role|data-testid=value]`; every other form is refused with one text that does not say if the text is on the page. `pick` is refused, `fill` into a select is refused, and `check`, `uncheck`, `localstorage-delete` and the clears do not say what was there. A page with no stable id, class or test id cannot be acted on. `eval` and the storage writes never open the
   popup; on a site that is not allowed yet they refuse, so run a navigation or
   read verb first.
 - Each agent tab shows an "Agent is driving this tab" banner with a Stop button.

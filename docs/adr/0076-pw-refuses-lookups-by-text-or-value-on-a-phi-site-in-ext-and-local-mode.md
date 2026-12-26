@@ -1,0 +1,52 @@
+# pw refuses lookups by text or value on a PHI site, in ext and local mode
+
+Status: Accepted
+Date: 2026-12-25
+Topic: Skills
+
+Related: this record replaces the consequence of [ADR 0075](0075-pw-ext-refuses-count-and-a-framed-phi-screenshot-and-revoke-drops-values-approva.md) that says a `getByText` or `getByLabel` target still answers yes or no about page text, and the consequence that says local mode is not changed. It builds on [ADR 0035](0035-pw-ext-real-browser.md).
+
+## Context
+
+- A PHI page refuses the verbs that return page data, and hides names, titles and addresses in replies.
+- A verb that takes a target could still test what the page holds. `getByText('Ali')` answered with a click or with "No element matches", so an agent could read a name one character at a time. A CSS value selector such as `input[value^='A12']` did the same. A `check` reply said if a box was already checked, a lost target and a repeated target gave a row count, and `pick` or `fill` on a select said if an option existed.
+- `localstorage-delete` and the clears said if a key was there and how many keys went. `credential save` read a key of the page's own storage and said if it was there.
+- In local mode a driver error quotes element text, for example the HTML of a strict mode violation. `tab-new`, `tab-select` and `tab-close` listed every tab with title and address, the `open` ping printed the title and address of the restored tab, and console lines logged on a listed page came out after a goto to another site.
+
+## Decision
+
+- One pure rule, `isPhiSafeTarget` in `@dg/common`, says if a target may be used on a PHI page. It is an allow list: a ref, `getByRole('role')` and `getByTestId('id')` with no options and with an optional `.first()`, `.last()` or `.nth(n)`, and CSS made of a tag, `#id`, `.class`, `:first-child`, `:last-child`, `:first-of-type`, `:last-of-type`, `:nth-child(n)`, `:nth-of-type(n)` and `[id|name|type|role|data-testid=value]` with the combinators space, `>`, `+`, `~` and a comma. Every other form is refused, so a form that the browser or Playwright adds later starts refused.
+- `phiLookupRefusal` applies it to the targets of a verb. A verb that picks an option by its text is refused whatever its target. The refusal texts do not depend on the page.
+- Ext mode: `refuseLookup` runs in `run` (tab verbs) and `moduleVerb` (module verbs) with the `hiddenBefore` value that also tells the page script to hide. `click`, `fill`, `upload`, `hover`, `dblclick`, `drag` (both ends), `check` and `uncheck` take only a safe target. `pick` is refused. Trusted input stays refused by the frame check, and a test pins it.
+- Ext mode replies: a lost ref, no match and many matches share one text; `check` and `uncheck` do not say that a box was already in the wanted state; `fill` into a select and `pick` refuse; the storage deletes and clears give no count and do not say if a key was there; `credential save` refuses the `local` and `session` sources. The pointer and storage handlers get the same `hidesNames` gate as the input handler.
+- Local mode: a verb spec lists its target positionals in `targets`, and `looksUpValue` for `select`. `dispatch` calls `lookupRefusal` before the handler when the current page is on a listed site. A test fails when a verb names a target positional that is not listed.
+- Local mode: one answer, taken before the handler and again after it, decides the error, the console lines, the download notices and the dialog text. A driver error on such a page is `pw failed in the browser (details hidden: PHI site).`
+- Local mode: `tab-list`, `tab-new`, `tab-select` and `tab-close` list the tab number and the origin, with `(hidden: PHI site)` in place of the title, as ext mode does. `tab-list` is no longer refused, so it loses `readsPage`. The `open` ping prints the origin only.
+- `phiOrigin` in `pkg/skills-cli/src/pw/core/phi.ts` is the one local function that decides if a page is PHI, and `phiAddress` moves to `@dg/common` so both modes cut an address the same way. A later allowance for PHI use goes into these two decisions.
+- The C# daemon needs no change. It checks the size of `target`, builds the step label for the person from the agent's own string and forwards the request. The extension decides.
+
+## Consequences
+
+- An agent on a PHI page acts with a ref, `getByRole`, `getByTestId` or a structural CSS selector. Refs come from `snapshot`, which a PHI page refuses, so in practice the agent uses `#id`, `.class`, tags, `:nth-child` and the five attributes. It cannot click a button by its label there. If a page has no stable ids, classes or test ids, the agent has no way to act on it. This is accepted.
+- A structural target can still tell if an element exists, if it is unique, if it is disabled and, in local mode, how long Playwright waited. That is page structure, not text or value. An id or a class that holds a patient value, or a repeated row that is a record, still leaks through it. Refusing all but refs would close this and would leave an agent with no way to act. Whether to do that is open.
+- `check` and `uncheck` on a PHI page do not report what the box was.
+- `fill` into a select and `pick` do not work on a PHI page.
+- `credential save` from page storage does not work on a PHI page. Cookie and header sources still do.
+- `tracing-*`, `video-*` and `state-save` in local mode still write page content to files without a PHI check. `dg proto --ext` and the demo recorder are not changed here.
+
+## Diagram
+
+```mermaid
+flowchart LR
+  A[verb with a target] --> B{page on a PHI site?}
+  B -- no --> R[run as before]
+  B -- yes --> C{isPhiSafeTarget?}
+  C -- no --> X[one fixed refusal, nothing ran]
+  C -- yes --> D[run, replies hide state and counts]
+```
+
+## Other options
+
+- Refuse every target but a ref. It closes the structure oracle and leaves an agent with no way to act, because a PHI page refuses `snapshot`.
+- A deny list of attribute operators and locator names. It misses `:checked`, `:has()`, `>>`, `xpath=` and every form that is added later.
+- Check inside each page script. There are three scripts and a local driver, so each copy can drift. One rule at the gate is shorter.

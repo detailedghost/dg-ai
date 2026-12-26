@@ -257,7 +257,26 @@ Rules:
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
   its role only. A dialog read hides the message. A browser error on such a page reads
-  "details hidden: PHI site". The flag stays through an extension reload for as long as its
+  "details hidden: PHI site".
+  On such a page a verb may not search by text, label, name or value, because a
+  yes or no answer would read the page one letter at a time. `click`, `fill`,
+  `upload`, `hover`, `dblclick`, `drag`, `check` and `uncheck` take only a ref,
+  `getByRole('role')` or `getByTestId('id')` with no options, or a CSS selector
+  built from tags, `#id`, `.class`, `:first-child`, `:last-child`,
+  `:nth-child(n)`, `:nth-of-type(n)` and `[id|name|type|role|data-testid=value]`
+  with a space, `>`, `+`, `~` or a comma between parts. Every other form is
+  refused with one text that does not say if the text is on the page. That
+  covers `getByText`, `getByLabel`, `getByPlaceholder`, `getByAltText`,
+  `getByTitle`, a role with a name, `:has-text()`, `:has()`, `:checked`, any
+  attribute test but the five above, `>>`, `xpath=` and `text=`. `pick` is
+  refused, and `fill` into a select refuses, because both look an option up by
+  its text. A lost ref, no match and many matches share one reply, `check` and
+  `uncheck` do not say if a box was already checked, and `localstorage-delete`,
+  `sessionstorage-delete` and the clears do not say if a key was there or how
+  many. `credential save` refuses the `local` and `session` sources there. A
+  ref comes from `snapshot`, which a PHI page refuses, so an agent uses ids,
+  classes and tags. A page with no stable id, class or test id cannot be acted
+  on by an agent. A selector can still tell if an element exists and is unique. The flag stays through an extension reload for as long as its
   session or tab group can come back, and the daemon adds the `phi_sites` list of its own
   config.toml to every request.
 - A remembered or shared Allow (PHI) keeps the PHI flag. A new session that
@@ -303,8 +322,17 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   current page URL before the verb runs, and a listed page gets no automatic
   snapshot and no console lines, and the page header shows the origin only,
   with no path and no title. Local mode refuses `snapshot`, `screenshot`,
-  `eval`, `run-code`, `console`, `network`, `pdf`, `tab-list`, and the
-  `localstorage-`, `sessionstorage-` and `cookie-` get and list verbs. Each
+  `eval`, `run-code`, `console`, `network`, `pdf`, and the
+  `localstorage-`, `sessionstorage-` and `cookie-` get and list verbs. The same
+  target rule as in `--ext` applies to `click`, `dblclick`, `hover`, `fill`,
+  `check`, `uncheck` and `drag`, and `select` is refused. `tab-list`,
+  `tab-new`, `tab-select` and `tab-close` list the tab number and the origin,
+  with `(hidden: PHI site)` in place of the title. A driver error on a listed
+  page, which can quote element text, reads "details hidden: PHI site", and
+  console lines, download notices and dialog text of a listed page never come
+  out after a move to another site. The page that `open` prints shows the
+  origin only. `tracing-*`, `video-*` and `state-save` still write page
+  content to files. Each
   verb spec that returns page content carries a `readsPage` flag, and a test
   names every verb that was checked and left out. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
