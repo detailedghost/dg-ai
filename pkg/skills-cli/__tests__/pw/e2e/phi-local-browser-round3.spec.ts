@@ -6,7 +6,8 @@ import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { chromium } from "playwright-core";
 import { savePlan } from "../../../src/demo/plan-file";
-import { phiLaunchArgs, proveBlock } from "../../../src/utils/phi-block";
+import { phiLaunchArgs } from "../../../src/utils/phi-block";
+import { proveBlock } from "../../../src/utils/phi-probe";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
 
 const executablePath = headlessShell();

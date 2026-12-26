@@ -31,8 +31,8 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
-import { phiBlock, phiPlanRefusal, proveBlock } from "../utils/phi-block";
-import { LIST_CHANGED_ERROR, type PhiList } from "../pw/core/phi-guard";
+import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
+import { proveBlock } from "../utils/phi-probe";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
@@ -69,7 +69,7 @@ export type PlayerHooks = {
 	fetch?: typeof fetch;
 	synthesize?: typeof synthesize;
 	encode?: EncodeDeps;
-	list?: Pick<PhiList, "refresh" | "failure">;
+	list?: { refresh(): readonly string[]; failure(): string | undefined };
 	listPollMs?: number;
 };
 

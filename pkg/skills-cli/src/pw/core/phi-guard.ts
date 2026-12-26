@@ -60,9 +60,6 @@ export const CONFIG_ERROR = (failure: string): string =>
 export const RECORDING_NEW_TAB_ERROR =
 	"The new tab page of the browser is open and can name sites that this profile opened before, so pw does not start a recording while [pw] phi_sites is not empty. Next: close the new tab page, then start the recording.";
 
-export const LIST_CHANGED_ERROR =
-	"A host joined [pw] phi_sites while this recording ran, and this browser has no block for it, so the recording stopped and no video was kept. Next: start the recording again.";
-
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
 

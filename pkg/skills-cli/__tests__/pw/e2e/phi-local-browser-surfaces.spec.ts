@@ -209,7 +209,8 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 		test("a PAC file that dg cannot bypass is found by the probe", async () => {
 			const proxy = startProxy();
 			const { chromium } = await import("playwright-core");
-			const { phiLaunchArgs, proveBlock } = await import("../../../src/utils/phi-block");
+			const { phiLaunchArgs } = await import("../../../src/utils/phi-block");
+			const { proveBlock } = await import("../../../src/utils/phi-probe");
 			const pac = `data:application/x-ns-proxy-autoconfig,function FindProxyForURL(u,h){return "PROXY 127.0.0.1:${proxy.port}"}`;
 			const browser = await chromium.launch({ executablePath: executablePath as string, args: [...phiLaunchArgs(["http://ehr.test"]), `--proxy-pac-url=${pac}`] });
 			try {
@@ -223,7 +224,8 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 
 		test("a browser with no proxy passes the probe", async () => {
 			const { chromium } = await import("playwright-core");
-			const { phiLaunchArgs, proveBlock } = await import("../../../src/utils/phi-block");
+			const { phiLaunchArgs } = await import("../../../src/utils/phi-block");
+			const { proveBlock } = await import("../../../src/utils/phi-probe");
 			const browser = await chromium.launch({ executablePath: executablePath as string, args: phiLaunchArgs(["http://ehr.test"]) });
 			try {
 				await proveBlock(await browser.newContext(), ["http://ehr.test"]);

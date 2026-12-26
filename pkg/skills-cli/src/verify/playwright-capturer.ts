@@ -1,6 +1,7 @@
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
 import { phiOrigin } from "../pw/core/phi";
-import { phiBlock, proveBlock } from "../utils/phi-block";
+import { phiBlock } from "../utils/phi-block";
+import { proveBlock } from "../utils/phi-probe";
 import { readPhiSites } from "../utils/phi-config";
 import { load as loadState, type StorageState } from "../pw/core/states";
 import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";

@@ -1,4 +1,3 @@
-import { configPhiList } from "../pw/core/phi-guard";
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -258,8 +257,8 @@ export async function playLocal(
 }
 
 /** Plays a job. The list comes from the caller, which read config.toml, and a list or a profile in the job is dropped. */
-export async function servePlayer(json: string, phiSites: readonly string[]): Promise<number> {
+export async function servePlayer(json: string, phiSites: readonly string[], list?: { refresh(): readonly string[]; failure(): string | undefined }): Promise<number> {
 	const { runPlayer } = await import("./player-process");
 	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
-	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites }, { list: configPhiList() });
+	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites }, { list });
 }

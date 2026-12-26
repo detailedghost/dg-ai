@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
-import { proveBlock } from "../../utils/phi-block";
+import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
