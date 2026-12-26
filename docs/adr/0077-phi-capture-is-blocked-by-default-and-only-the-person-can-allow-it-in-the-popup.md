@@ -16,20 +16,32 @@ Related: builds on [ADR 0076](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-
 
 - Capture is refused on a PHI site by default. In the extension, `dg proto --ext` refuses before a tab opens, again when the tab lands, on each report from the page, and around the preview picture. The tour recorder refuses at the record gesture (shortcut and popup button), drops the whole take when its tab moves to a PHI site, a site becomes PHI or an allowance ends, and checks again at save. A dropped take keeps no frame, because the offscreen buffer is cleared and nothing is written.
 - The person can allow one exact origin in the extension popup, with two choices: "Recording and prototypes only" and "Everything". Both leave the site marked as PHI. The first opens the capture paths only. Agents still cannot read the page, its titles or its values, and their refusal says so. The second makes the pw decision answer as for a site that is not PHI.
-- `phiDecision` in `pw-ext.ts` stays the one place that decides for a read, a hidden page or a lookup. It asks the allowance store for the exact origin of the address it was given, so each frame is decided by its own origin. Capture paths ask `captureRefusal` of the same gate, which also knows the session flags, the grants and the last config list the daemon sent.
+- `phiDecision` in `pw-ext.ts` stays the one place that decides for a read, a hidden page or a lookup. It asks the allowance store for the exact origin of the address it was given, so each frame is decided by its own origin. Capture paths ask `captureRefusal` or `tabRefusal` of the same gate, which also knows the session flags, the grants and the list of `pw.phi_sites` that the daemon sent. `captureRefusal` and the allowance store judge a `blob:`, `filesystem:` or `view-source:` page by its inner address, as `phiDecision` does.
 - Only the popup page can give it. The registrar takes `dg-phi-allowance:set` only from the sender `popup.html` of this extension, with no tab and no frame. A test lists the senders it refuses, and a source test lists the files that may call the writer.
 - The allowance lives in `storage.session` only: memory, never disk, cleared by a browser restart or an extension reload. It is also cleared by Stop, Revoke, Revoke all and the end of a session. A failed read means no allowance. An allowance wins over `pw.phi_sites`, for this browser only.
 - When the allowance ends or narrows, the capture gate answers at once and tells its listeners; a running take and a waiting prototype request are dropped. A pw reply that began under it is dropped by the existing check after the action. A small note in the page and the popup say which allowance is on, and one line says when it ends.
 - Agents can see that a site is PHI and which allowance is on, in the refusal text and in the `### Page` block, so they do not try in vain. This tells an agent that the person judged the site and was at the browser. It does not tell the agent what the page holds.
-- Local mode gets no allowance. `dg demo` refuses a plan that touches a site in `pw.phi_sites`, refuses when `config.toml` cannot be read, and drops a run that reaches one. `dg proto --ext` refuses such a site in the CLI.
+- The daemon sends the list of `pw.phi_sites` to the extension in a `phi-sites` frame (`sites` and `readable`). Both daemons send it after the session list of each connect from the extension, including the first connect of a fresh home, and again after an extension keepalive when the list differs from the last one sent on that socket. Neither daemon watches the file, so a change reaches the extension within one keepalive interval of 20 seconds. Pages, CLI sockets and peers of another origin get no frame.
+- The extension takes the listed sites from that frame only, and keeps the last list in `storage.session`. A pw request no longer writes it. The gate answers in this order: a mark of the person gives the PHI text unless the exact origin has an allowance; an allowance for the exact origin lets the capture through; no list yet gives a text that says the daemon has not sent the list; a list that was not readable gives a text that says the daemon could not read `config.toml`; a listed site gives the PHI text. The two texts never call a page a PHI site.
+- With no daemon connected the stored list still serves, so a daemon restart during a take does not cut it. A fresh browser has no list, because `storage.session` ends with the browser. Then every capture is refused until a daemon connects. The person can use the extension alone for everything but capture.
+- `dg proto --ext` has no check of its own. The CLI request has no `phiSites` field, and a fixture pins that in both validators. The extension ignores any word in a request about which sites are PHI.
+- The gate also judges every frame of the tab, visible or not, when a take or a prototype starts, when a frame commits while it runs, around the preview picture and at save. An allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse the capture.
+- `storage.session` is pinned to trusted contexts at start, so no content script reads or writes the allowances or the list.
+- A reply that is dropped because the page turned PHI says so: the person flagged the site, the tab moved to a PHI site, or an allowance ended. The constant is `PHI_CHANGED_DURING`; ADR 0075 names it `PHI_FLAGGED_DURING`.
+- Local mode gets no allowance. `dg demo` refuses a plan that touches a site in `pw.phi_sites`, refuses when `config.toml` cannot be read, and drops a run that reaches one.
 
 ## Consequences
 
 - A person who wants a prototype or a recording of a PHI page does one click in the popup. Nothing an agent can send gives the okay.
-- The allowance does not reach a site from `pw.phi_sites` for `dg proto --ext`, because the extension does not get that list for a prototype request. Closing this needs a field on the proto relay frame in both daemons.
-- The extension knows `pw.phi_sites` only from the last pw request that carried it, so the recorder and the popup know a config-listed site after the first pw call. Session flags and grants are known at once.
-- The popup lists an allowance only for a site the extension knows as PHI, or one that already has an allowance.
-- Not covered: `state-save`, local `tracing-*` and `video-*`, `dg verify` screenshots, and a PHI frame inside a recorded page of another origin.
+- The allowance reaches a site from `pw.phi_sites` for `dg proto --ext` and for the recorder, because the extension has the list from the daemon.
+- Capture needs a daemon that has connected since the browser started. After a browser restart with no daemon, recording and prototypes are refused.
+- A change to `pw.phi_sites` reaches the extension on its next keepalive, within 20 seconds. A site added in that gap can be recorded. A running take is dropped when the new list arrives.
+- A `config.toml` that cannot be read refuses every capture, and drops a running take.
+- The popup lists an allowance only for a site the extension knows as PHI, or one that already has an allowance. It shows nothing before the list has arrived.
+- A page with a hidden PHI frame is refused too.
+- A browser without the `webNavigation` permission (Firefox) cannot list frames, so it refuses prototypes.
+- A proto request is not gated by an extension that predates this change. The relay has no minimum extension version for proto.
+- Not covered: `state-save`, local `tracing-*` and `video-*`, and `dg verify` screenshots.
 - The on-page note shows in a recording.
 
 ## Diagram
@@ -52,3 +64,7 @@ flowchart LR
 - Keep the allowance in `storage.local` so it survives a reload. It would reach disk and outlive the person's intent.
 - One allowance for pw reads, capture and lookups. The person picks each time, so the decision splits by question.
 - An allowance in local mode through a flag or an environment variable. The agent sets both. Local mode stays without one.
+- A file watcher in each daemon to send the list the moment it changes. It costs native size and memory for a gap of 20 seconds.
+- Send the list inside each pw request only. A prototype or a recording starts with no pw request, so the gap stays.
+- Refuse capture whenever no daemon is connected, even with a stored list. A daemon restart would cut a running take for no gain.
+- Keep the list in `storage.local`. It would outlive the browser and serve a list that may be old.

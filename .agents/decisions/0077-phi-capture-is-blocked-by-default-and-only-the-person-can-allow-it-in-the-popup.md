@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/background/phi-indicator.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/background/proto.ts","pkg/extension/lib/background/recording.ts","pkg/extension/lib/features/demo-recorder.ts","pkg/extension/lib/features/popup.ts","pkg/skills-cli/src/demo/phi.ts","pkg/skills-cli/src/proto/cli.ts"]
+covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/background/phi-indicator.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/background/proto.ts","pkg/extension/lib/background/recording.ts","pkg/extension/lib/features/demo-recorder.ts","pkg/extension/lib/features/popup.ts","pkg/skills-cli/src/demo/phi.ts","pkg/skills-cli/src/proto/cli.ts","pkg/extension/lib/background/daemon-link.ts","pkg/common/src/chat-format.ts","pkg/dg-daemon/src/server/frame-handlers.ts","native/src/Dg.Daemon/Sockets/SocketsReducer.Frames.cs"]
 ---
 
 [ADR 0077](../../docs/adr/0077-phi-capture-is-blocked-by-default-and-only-the-person-can-allow-it-in-the-popup.md)
@@ -9,3 +9,7 @@ covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/back
 - Decide a pw read, hide or lookup in `phiDecision` (`pw-ext.ts`), and a capture path in `captureRefusal` (`phi-allowance.ts`). Add no second check.
 - A capture path must refuse before it starts, and drop its result when the allowance ends or the page moves to a PHI site.
 - Local mode has no allowance. Do not add one.
+- The config-listed PHI sites come from the `phi-sites` frame of the daemon only. Both daemons send it on connect and after a keepalive that sees a change. Write the list from `daemon-link.ts` and nowhere else. No list, or an unreadable one, refuses every capture and never says "PHI site".
+- Judge a `blob:`, `filesystem:` or `view-source:` address and a blank frame through `phiPageAddress`, in every PHI check.
+- Check every frame of a tab with `tabRefusal`, not the top URL, in any capture path.
+- `dg proto --ext` and the CLI decide nothing about PHI. Add no `phiSites` field to a proto frame.
