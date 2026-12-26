@@ -1,4 +1,5 @@
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
+import { phiOrigin } from "../pw/core/phi";
 import { configuredPhiBlock } from "../pw/core/phi-block";
 import { load as loadState, type StorageState } from "../pw/core/states";
 import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";
@@ -98,14 +99,14 @@ export async function openPlaywrightCapturer(options?: {
 				const refused: string[] = [];
 				await context.route("**/*", async (route) => {
 					const url = route.request().url();
-					if (!isLoopbackUrl(new URL(url))) {
+					if (!isLoopbackUrl(new URL(url)) || phiOrigin(url, block.sites)) {
 						refused.push(url);
 						return route.abort("blockedbyclient");
 					}
 					if (!route.request().isNavigationRequest()) return route.continue();
 					const response = await route.fetch({ maxRedirects: 0 });
 					const location = response.headers().location;
-					if (location && !isLoopbackUrl(new URL(location, url))) {
+					if (location && (!isLoopbackUrl(new URL(location, url)) || phiOrigin(new URL(location, url).href, block.sites))) {
 						refused.push(new URL(location, url).toString());
 						return route.abort("blockedbyclient");
 					}
