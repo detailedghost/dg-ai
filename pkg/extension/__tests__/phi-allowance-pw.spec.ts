@@ -26,7 +26,7 @@ function area(failGet = false) {
 	};
 }
 
-function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void } = {}) {
+function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites }: { url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: () => Promise<string[]> } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -61,6 +61,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 		control,
 		siteAllow: { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined },
 		allowances,
+		...(configSites ? { configSites } : {}),
 	});
 	const run = (request: Record<string, unknown>, phiSites: string[] = [PHI]) =>
 		handler({
@@ -70,7 +71,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage }: { u
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { fake, control, allowances, run, kinds, pointerArgs, allow: () => control.allow(SESSION, siteKey(url)) };
+	return { fake, control, allowances, handler, run, kinds, pointerArgs, allow: () => control.allow(SESSION, siteKey(url)) };
 }
 
 const siteKey = (url: string) => new URL(url).origin.replace("chart.", "");
@@ -192,5 +193,98 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		expect(none.pointerArgs.at(-1)?.[2]).toBe("hidden: PHI site");
 		expect(capture.pointerArgs.at(-1)?.[2]).toBe("hidden: PHI site");
 		expect(all.pointerArgs.at(-1)?.[2]).toBeUndefined();
+	});
+});
+
+describe("pw --ext uses the PHI list that the extension stored as well as the list in the request", () => {
+	it("refuses a read on a stored site when the request carries an empty list", async () => {
+		const h = harness({ configSites: async () => ["https://phi.test"] });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const text = textOf(await h.run({ verb: "count", target: "button" }, []));
+
+		expect(text).toContain("phi_sites");
+		expect(h.kinds).toEqual([]);
+	});
+
+	it("hides the title on a stored site when the request carries an empty list", async () => {
+		const h = harness({ configSites: async () => ["https://phi.test"] });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const tabs = textOf(await h.run({ verb: "tabs" }, []));
+
+		expect(tabs).not.toContain(TITLE);
+		expect(tabs).toContain("hidden: PHI site");
+	});
+
+	it("lets an allowance of the person lift it, as for a site of the request", async () => {
+		const h = harness({ configSites: async () => ["https://phi.test"] });
+		await h.control.allow(SESSION, "https://phi.test");
+		await h.allowances.set(PHI, "all");
+
+		expect((await h.run({ verb: "count", target: "button" }, [])).ok).toBe(true);
+	});
+
+	it("reads a site that no list names", async () => {
+		const h = harness({ url: `${SITE}/page`, configSites: async () => ["https://phi.test"] });
+		await h.control.allow(SESSION, SITE);
+
+		expect((await h.run({ verb: "count", target: "button" }, [])).ok).toBe(true);
+	});
+
+	it("hides the page when the stored list cannot be read", async () => {
+		const h = harness({ configSites: async () => Promise.reject(new Error("storage is unavailable")) });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const tabs = textOf(await h.run({ verb: "tabs" }, []));
+
+		expect(tabs).not.toContain(TITLE);
+		expect(h.kinds).toEqual([]);
+	});
+});
+
+describe("an allowance ends with the control of the session in every way the control can end", () => {
+	it("ends when the agent group loses its last tab", async () => {
+		const h = await ready(undefined, "all");
+
+		await h.handler.endForLastTab(SESSION);
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("ends on Stop even when nothing outside the handler clears it", async () => {
+		const h = await ready(undefined, "capture");
+
+		await h.handler.stop(SESSION);
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("ends the allowance of every site, not only of the session's tabs", async () => {
+		const h = await ready(undefined, "all");
+		await h.allowances.set("https://other.phi.test", "capture");
+
+		await h.handler.endForLastTab(SESSION);
+
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("still ends the control when the allowances cannot be cleared", async () => {
+		const h = await ready(undefined, "all");
+		await h.allowances.set(PHI, "all");
+		const failing = { ...h.allowances, clearAll: async () => Promise.reject(new Error("storage is unavailable")) };
+		const g = harness();
+		const handler = createPwExtHandler({
+			browserApi: g.fake.api,
+			agentTabs: createAgentTabs({ browserApi: g.fake.api, storage: g.fake.api.storage, lock: createLock() }),
+			isChromium: () => true,
+			runningThirdParty: async () => [],
+			control: g.control,
+			allowances: failing,
+		});
+
+		await handler.endForLastTab(SESSION);
+
+		expect(await g.control.stopped(SESSION)).toBe(true);
 	});
 });

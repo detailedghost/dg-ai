@@ -399,12 +399,19 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		return { origin: view.origin, phi: view.phi === true, level };
 	}
 
-	function showPhi(tabId: number, view: PhiAllowanceView | undefined): void {
-		const key = JSON.stringify([tabId, view]);
+	function showPhi(tabId: number, view: PhiAllowanceView | undefined, reason?: string): void {
+		const key = JSON.stringify([tabId, view, reason]);
 		if (key === phiShown) return;
 		phiShown = key;
+		const why = reason === undefined ? [] : [element(doc, "p", "note", reason)];
+		why[0]?.setAttribute("role", "status");
 		if (!view || !(view.phi || view.level)) {
-			phiBox.remove();
+			if (why.length === 0) {
+				phiBox.remove();
+				return;
+			}
+			phiBox.replaceChildren(element(doc, "div", "cnt", "PHI allowance"), ...why);
+			if (phiBox.parentElement !== root) header.after(phiBox);
 			return;
 		}
 		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
@@ -415,11 +422,11 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			input.type = "radio";
 			input.name = "phi-allowance";
 			input.checked = (view.level ?? "off") === choice;
-			input.addEventListener("change", () => void choosePhi(tabId, choice));
+			input.addEventListener("change", () => void choosePhi(tabId, choice, view.origin));
 			label.append(input, element(doc, "span", "", PHI_ALLOWANCE_LABELS[choice]));
 			return label;
 		});
-		phiBox.replaceChildren(heading, site, ...choices, element(doc, "p", "note", PHI_ALLOWANCE_ENDS));
+		phiBox.replaceChildren(heading, site, ...choices, ...why, element(doc, "p", "note", PHI_ALLOWANCE_ENDS));
 		if (phiBox.parentElement !== root) header.after(phiBox);
 	}
 
@@ -430,11 +437,15 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (!destroyed) showPhi(tab.id, parsePhi(reply));
 	}
 
-	async function choosePhi(tabId: number, choice: PhiAllowanceChoice): Promise<void> {
-		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice }).catch(() => undefined);
+	async function choosePhi(tabId: number, choice: PhiAllowanceChoice, origin: string | undefined): Promise<void> {
+		const reply = (await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice, origin }).catch(() => undefined)) as
+			| { ok?: unknown; reason?: unknown }
+			| undefined;
 		if (destroyed) return;
 		phiShown = "";
-		if ((reply as { ok?: unknown } | undefined)?.ok === true) showPhi(tabId, parsePhi(reply));
+		const view = parsePhi(reply);
+		const reason = typeof reply?.reason === "string" ? reply.reason : undefined;
+		if (view || reason) showPhi(tabId, view, reason);
 		else void readPhi();
 	}
 

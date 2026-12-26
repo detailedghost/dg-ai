@@ -18,4 +18,4 @@ export const PHI_ALLOWANCE_LABELS: Record<PhiAllowanceChoice, string> = {
 	all: "Everything",
 };
 
-export const PHI_ALLOWANCE_ENDS = "Ends when you turn it off, restart the browser, or reload the extension.";
+export const PHI_ALLOWANCE_ENDS = "Ends when you turn it off, when an agent session ends, after Stop or Revoke, and when the browser restarts or the extension reloads.";

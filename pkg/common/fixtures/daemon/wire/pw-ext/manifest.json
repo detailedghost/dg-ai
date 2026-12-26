@@ -391,6 +391,10 @@
 				"mark": "not-ported",
 				"reason": "the config writers refuse a narrowed list on the Bun side, and the C# config writer has its own rule"
 			},
+			"withoutFinalDots": {
+				"mark": "not-ported",
+				"reason": "the extension and the Bun skills fold a final dot of a host into the host; the daemon has no caller"
+			},
 			"withoutTextDirective": {
 				"mark": "not-ported",
 				"reason": "the extension and the Bun skills cut the directive before they navigate; the daemon forwards the address as it was given"

@@ -1,5 +1,6 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
+import { phiSiteKey } from "./site-key";
 
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
@@ -196,7 +197,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		parkSites(sessionId: string, groupKey: string, phiSites: readonly string[] = []): Promise<void> {
 			return enqueue(async () => {
 				const kept: KeptSites = {
-					sites: (await sites(sessionId)).filter((site) => !phiSites.includes(site)),
+					sites: (await sites(sessionId)).filter((site) => !phiSites.includes(site) && !phiSites.includes(phiSiteKey(site))),
 					at: Date.now(),
 				};
 				await storage.local?.set({ [groupSitesKey(groupKey)]: kept });

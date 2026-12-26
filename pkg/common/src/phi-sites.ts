@@ -14,6 +14,11 @@ export function phiAddress(url: string | undefined): string {
 	}
 }
 
+/** The host without its final dots, so `site.test.` and `site.test` are one site. */
+export function withoutFinalDots(hostname: string): string {
+	return hostname.replace(/\.+$/, "");
+}
+
 function hasValidLabels(hostname: string): boolean {
 	return hostname.startsWith("[") || hostname.split(".").every((label) => label !== "" && !label.startsWith("-") && !label.endsWith("-"));
 }
@@ -41,7 +46,7 @@ export function isPhiSite(url: string, sites: readonly string[]): boolean {
 	} catch {
 		return false;
 	}
-	const host = page.hostname.endsWith(".") ? page.hostname.slice(0, -1) : page.hostname;
+	const host = withoutFinalDots(page.hostname);
 	return sites.some((site) => {
 		const key = parseKey(site);
 		return (

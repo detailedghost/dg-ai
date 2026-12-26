@@ -1685,6 +1685,7 @@ const PW_REGISTRY: Record<string, Registered> = {
 			phiAddress: notPorted("the extension and local mode cut an address to its origin; the daemon has no caller"),
 			phiPageAddress: notPorted("only the extension and the Bun skills decide which address a page counts as; the daemon has no caller"),
 			withoutTextDirective: notPorted("the extension and the Bun skills cut the directive before they navigate; the daemon forwards the address as it was given"),
+			withoutFinalDots: notPorted("the extension and the Bun skills fold a final dot of a host into the host; the daemon has no caller"),
 			phiSitesDropped: notPorted("the config writers refuse a narrowed list on the Bun side, and the C# config writer has its own rule"),
 		},
 	},

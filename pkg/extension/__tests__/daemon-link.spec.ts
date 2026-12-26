@@ -1024,7 +1024,7 @@ test("regression: registerRecording still wires its message router, unaffected b
 		value: { runtime: { onMessage: { addListener: onMessageAddListener } } },
 	});
 	try {
-		expect(() => registerRecording({ tabRefusal: async () => undefined, onChange: () => undefined })).not.toThrow();
+		expect(() => registerRecording({ captureRefusal: async () => undefined, tabRefusal: async () => undefined, onChange: () => undefined })).not.toThrow();
 		expect(onMessageAddListener).toHaveBeenCalledTimes(1);
 	} finally {
 		restoreChrome();
@@ -2199,13 +2199,23 @@ describe("the PHI site list from the daemon", () => {
 		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("has not sent its PHI site list");
 	});
 
-	test("takes the newest list, so a site that leaves the list stops being refused", async () => {
+	test("keeps a site that a later list drops, until the browser restarts", async () => {
 		const { socket, gate } = await connected();
 		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
 		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [] })));
 		await settle();
 
-		expect(await gate.captureRefusal(`${PHI}/chart`)).toBeUndefined();
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("PHI site");
+	});
+
+	test("keeps a site when frames of the same list and an empty list arrive back to back", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [] })));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("PHI site");
 	});
 });
 

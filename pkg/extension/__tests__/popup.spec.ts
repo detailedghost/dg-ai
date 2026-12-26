@@ -1743,7 +1743,7 @@ describe("PHI allowance in the popup", () => {
 		expect(box.textContent).toContain("PHI site");
 		expect(box.textContent).toContain("Recording and prototypes only");
 		expect(box.textContent).toContain("Everything");
-		expect(box.textContent).toContain("Ends when you turn it off, restart the browser, or reload the extension.");
+		expect(box.textContent).toContain("Ends when you turn it off, when an agent session ends, after Stop or Revoke, and when the browser restarts or the extension reloads.");
 		expect((box.querySelector("input:checked") as HTMLInputElement | null)?.nextElementSibling?.textContent).toBe("Off");
 	});
 
@@ -1762,7 +1762,42 @@ describe("PHI allowance in the popup", () => {
 		(everything.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
 		await settle();
 
-		expect(harness.sent(SET)).toEqual([{ type: SET, tabId: 9, choice: "all" }]);
+		expect(harness.sent(SET)).toEqual([{ type: SET, tabId: 9, choice: "all", origin: "https://chart.phi.test" }]);
 		expect(harness.root.querySelector(".phi")?.textContent).toContain("PHI is okay here");
+	});
+
+	test("redraws for the site that the tab shows now and says why when the background refuses the choice", async () => {
+		const moved = {
+			ok: false,
+			reason: "The tab now shows https://ehr.phi.test, not https://chart.phi.test. Nothing was allowed.",
+			view: { origin: "https://ehr.phi.test", phi: true, level: undefined },
+		};
+		const harness = await mounted({ replies: { [GET]: view(), [SET]: moved } }, { tabId: 9 });
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything") as HTMLElement;
+
+		(everything.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect(box.textContent).toContain("https://ehr.phi.test");
+		expect(box.textContent).toContain("Nothing was allowed.");
+		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab now shows https://ehr.phi.test");
+		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Off");
+	});
+
+	test("sends the site that it drew with each later choice, not the first one", async () => {
+		const other = { ok: true, view: { origin: "https://ehr.phi.test", phi: true, level: undefined } };
+		const harness = await mounted({ replies: { [GET]: view(), [SET]: other } }, { tabId: 9 });
+		const change = (label: string) =>
+			((byText<HTMLElement>(harness.root, "label", label) as HTMLElement).querySelector("input") as HTMLInputElement).dispatchEvent(
+				new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"),
+			);
+
+		change("Everything");
+		await settle();
+		change("Recording and prototypes only");
+		await settle();
+
+		expect(harness.sent(SET).map((message) => (message as { origin: string }).origin)).toEqual(["https://chart.phi.test", "https://ehr.phi.test"]);
 	});
 });

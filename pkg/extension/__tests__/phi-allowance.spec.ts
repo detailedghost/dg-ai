@@ -66,7 +66,7 @@ async function harness({ marked = true, list = KNOWN_EMPTY }: { marked?: boolean
 	return { session, local, allowances, gate, marks, send };
 }
 
-const give = (choice: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice });
+const give = (choice: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, origin: SITE });
 
 describe("the PHI allowance store", () => {
 	it("keeps an allowance for one exact origin and not for a subdomain", async () => {

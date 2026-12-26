@@ -280,10 +280,8 @@ export function registerDaemonLink(
 		sharedGrants,
 		control: sessionControl,
 		allowances,
-		onStop: (sessionId) => {
-			void allowances.clearAll().catch(logCleanupError);
-			sendPwExtStop(sessionId);
-		},
+		configSites: () => phiGate.configSites(),
+		onStop: sendPwExtStop,
 		siteAllow,
 	});
 	const relayHandlers: {
