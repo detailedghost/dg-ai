@@ -1664,6 +1664,7 @@ const PW_REGISTRY: Record<string, Registered> = {
 			PHI_SITES_MAX: C,
 			isPhiSite: notPorted("the extension matches pages against the site keys; the daemon has no caller"),
 			isSiteKey: V,
+			phiAddress: notPorted("the extension and local mode cut an address to its origin; the daemon has no caller"),
 		},
 	},
 	"relay-features": {

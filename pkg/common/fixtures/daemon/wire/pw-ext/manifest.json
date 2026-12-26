@@ -378,6 +378,10 @@
 			},
 			"isSiteKey": {
 				"mark": "validator"
+			},
+			"phiAddress": {
+				"mark": "not-ported",
+				"reason": "the extension and local mode cut an address to its origin; the daemon has no caller"
 			}
 		},
 		"relay-features": {
