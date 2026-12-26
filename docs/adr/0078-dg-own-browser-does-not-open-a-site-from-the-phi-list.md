@@ -8,48 +8,56 @@ Related: this record narrows the "local mode" limits of [ADR 0076](0076-pw-refus
 
 ## Context
 
+- The security review of 3f2651a6b found paths past both layers: a trailing dot, a host that joins the list while the browser runs, a proxy, the demo browsers, an open dialog, a running trace and an old daemon. This record states what each layer does and does not do after those fixes.
 - In local mode a Playwright browser that dg starts could load a listed site. Each path to its content needed its own check: `route`, frames, `blob:` pages, moves during a read, downloads, console lines, cookies, `run-code` and `network`.
 - The review found a hole in most of those checks, and a new browser feature would add another.
 - The decision of the person: a listed site is blocked in dg's own browser by default, and a later step lets the person allow one site in the extension popup.
 
 ## Decision
 
-- A listed host and its subdomains do not load in a browser that dg starts, on any scheme and any port. A list entry with a scheme or a port blocks the whole host here. Cookies do not follow ports, and a second port of the same host can serve the same session.
-- Two layers, one decision. `phiOrigin` in `pkg/skills-cli/src/pw/core/phi.ts` decides for an address, using `phiHostListed` and `phiPageAddress` from `@dg/common`. `phiHostRules` in `@dg/common` turns the same list into the flag.
-- Layer 1: Chromium, Chrome and Edge start with `--host-resolver-rules` that maps each listed host and `*.host` to `~NOTFOUND`. It stops every request that needs a name lookup: pages, frames, popups, redirects, fetch, workers and WebSockets. It does not stop a page that the HTTP cache serves, a service worker's answer, or a request through a proxy.
-- Layer 2: `installPhiGuard` in `pkg/skills-cli/src/pw/core/phi-guard.ts` adds a context route that aborts every request to a listed host before the cache, a context WebSocket route that closes the socket, and a guard that blanks or closes every tab or frame that shows a listed or browser-internal page (`chrome:`, `about:` but `blank`). It drops the console lines, notices, dialog and file chooser of a page it cuts. The routes exist only while the list is not empty, because Playwright turns the HTTP cache off while a route exists. The guard runs when it starts, on each `framenavigated`, before each daemon request and every second, so a new entry takes effect within a second and an open listed tab is cut off.
-- The flag alone fails on a cached page and on a service worker's answer. The route and guard alone fail on nothing in the tested set, but they are the only layer when the browser was started without the entry, for example a host that joins the list later. The tests run every path with no block, with each layer alone and with both, in a real Chromium.
+- A listed host and its subdomains do not load in a browser that dg starts, on any scheme and any port. A list entry with a scheme or a port blocks the whole host here. Cookies do not follow ports, and a second port of the same host can serve the same session. The browsers are dg's own pw browser, the Windows browser of `open --windows`, the browsers of `dg demo` (`--verify` and the recorder), the `dg verify` capture browser and the `ssms` browser.
+- The launch flag is the block. The route and the guard are help. The Playwright route does not see a redirect, a SharedWorker request or a Worker WebSocket, and the guard cuts a tab after it has loaded. A claim that the route or the guard alone stops a path is wrong, and the tests do not make it.
+- One decision, one function. `phiOrigin` in `pkg/skills-cli/src/pw/core/phi.ts` decides for an address, using `phiHostListed` and `phiPageAddress` from `@dg/common`. `phiHostRules` in `@dg/common` turns the same list into the flag, and `phiBlock` in `pkg/skills-cli/src/pw/core/phi-block.ts` adds the proxy skips. Every launcher takes the flag and the environment from `phiBlock`.
+- Layer 1: Chromium, Chrome and Edge start with `--host-resolver-rules` that maps each listed host and `*.host` to `~NOTFOUND`, also with a trailing dot (`host.`, `*.host.`), an IPv6 literal without brackets, and an IPv4 address in its IPv4-mapped IPv6 form. It stops every request that needs a name lookup: pages, frames, popups, redirects, fetch, workers, WebSockets and WebRTC STUN lookups. It does not stop a page that the HTTP cache serves, a service worker's answer, or a request through a proxy.
+- Layer 2: `installPhiGuard` in `pkg/skills-cli/src/pw/core/phi-guard.ts` adds a context route that aborts every request to a listed host before the cache or a service worker can answer, a context WebSocket route that closes the socket, and a guard that blanks or closes every tab or frame that shows a listed or browser-internal page (`chrome:`, `about:` but `blank`, not the new tab page). The cut dismisses an open dialog first (it accepts a `beforeunload` prompt), bounds the move to `about:blank`, and falls back to a new tab and closing the old one. It drops the console lines, notices and file chooser of a page it cuts. The routes exist only while the list is not empty, because Playwright turns the HTTP cache off while a route exists, and a failed route is tried again at the next enforce. The guard runs when it starts, on each `framenavigated`, before each daemon request and every second.
+- The flag is read once at launch. The session keeps the hosts the flag holds (`launchSites`; for the Windows browser the record holds them). When the live list holds a host that they do not cover (`phiHostsMissing`), the daemon refuses every verb but `close` and says to close and open the browser again. The guard keeps cutting open listed tabs, `events.purgeDownloads` and the download check cancel a download whose final address is listed and delete a file that was saved, and a running trace and video are stopped and deleted. A request that a page already in the browser sends to the new host is not stopped.
+- A proxy takes name lookup away from the flag. A proxy from the environment gets every listed host and `.host` in `no_proxy` for the browser (`phiLaunchEnv`), and `--proxy-bypass-list` is not used because it does nothing without `--proxy-server`. After each start `proveBlock` loads `dg-probe-<id>.<host>` (the literal for an IP host) over http and https with no credentials and requires a name error for each. Any other answer fails the start with a text that names a proxy. dg bypasses and proves an environment proxy. It detects a system proxy, a PAC file or another setting only through the probe, and it cannot bypass them. It does not probe the exact host, so a PAC that treats the exact host and its subdomains differently is not detected. The Windows browser is probed the same way through its CDP context; not tested on Windows. With an empty list there is no flag, no `no_proxy` and no probe.
+- The pw daemon writes `GUARD_VERSION` into its session record. The CLI (`forward` and the state verbs) refuses every verb but `close` for a record without it while the list is not empty or cannot be read.
+- `dg demo --verify`, the recorder, `dg verify` and `ssms` use the same `phiBlock`. `recordTour` refuses a plan whose start address or navigate step is listed. The recorder and the Windows demo browser drop listed cookies and origins from the state they seed. The `dg verify` capture route aborts a listed address and a listed redirect target, because `route.fetch` sends the request from dg and not from the browser. The raw CDP browsers (`launchCdpBrowser`, the extension demo check) get the flag and the skips and have no probe.
 - `goto` and `tab-new` refuse a listed or browser-internal address before the browser runs. The reply names the site, says that the person can allow it and shows no page data. A blocked request from a page adds a notice to the next reply.
 - The browser that dg starts for Windows Chrome gets the same flag in `buildStartArgs`. This part has no test on Windows.
-- `attach`, Firefox and WebKit cannot be guarded: dg cannot set the flag, and the guard would change the person's own tabs. They refuse to start while the list is not empty, and every verb in a running one is refused when the list grows.
-- `run-code` is refused while the list is not empty. Its `page` holds the cookies of a listed site and `page.request` sends requests from dg itself, outside the browser.
+- `attach`, Firefox and WebKit cannot be guarded. They refuse to start while the list is not empty, and every verb in a running one is refused when the list grows.
+- `run-code` is refused while the list is not empty.
 - `cookie-list`, `cookie-get`, `state-save` and `state-load` leave out a cookie that a listed host sends or sets (`phiCookieDomainListed`) and each stored origin of a listed host.
 - An agent `route` is wrapped, so a request to a listed host goes on to the abort and never gets a mock.
-- The checks of ADR 0076 stay as a second layer in `dispatch`. The cross-tab refusal of `cookie-list` goes: the cookie filter replaces it.
-- `serviceWorkers: "block"` is not used. The guard stops a service worker's answer for a listed origin, and a test shows it.
-- A later allowance goes into `phiOrigin` and the flag together. See the step 2 design in the PR text.
+- The checks of ADR 0076 stay as a second layer in `dispatch`.
+- A later allowance goes into `phiOrigin`, the flag, `launchSites` and the probe together, through a relaunch of the browser.
 
 ## Consequences
 
 - In local mode a person cannot sign in to a listed site. Use `--ext`, or allow the site when the popup question exists.
-- A listed host stays blocked for the life of a browser that was started with the flag, even when the entry leaves the list. Layer 2 follows the list at once. The flag needs a restart, so an allowance for a running browser needs a relaunch.
-- A listed site that a person opened in a dg profile before keeps its cookies on disk. No verb shows them.
-- A site that the guard cuts leaves a blank tab or a closed tab, and the next reply carries the notice.
-- A system proxy, `HTTP_PROXY` and `--proxy-server` should skip layer 1, because the browser then never resolves the name. This is inferred from the Chromium switch docs and not tested. The route in layer 2 sees the request before the proxy.
+- A listed host stays blocked for the life of a browser that was started with the flag, even when the entry leaves the list. Layer 2 follows the list at once. The flag needs a restart, so an allowance for a running browser needs a relaunch that builds the whole block again.
+- A listed site that a person opened in a dg profile before keeps its cookies on disk. No verb that reads cookies shows them.
+- A bare IP address or a second DNS name of a listed host is another name and loads. No cookie of the site goes with it.
+- A person on a system proxy or a PAC file cannot start a dg browser while the list is not empty. A person with an environment proxy keeps it for every other host. A person with an empty list is not changed.
+- Open: the cookie of a parent domain (`Domain=.clinic.example`) of a listed host (`ehr.clinic.example`) goes with a request to a sibling host. `network --request-headers`, `eval document.cookie` and a trace show it, and the token opens the site outside the browser. The person decides between removing such cookies when the guard starts and hiding the headers and refusing tracing.
+- Not proven: preconnect, dns-prefetch and WebTransport (the control did not reach the listed server in either build, so no probe can tell), a headed browser, Windows, HTTPS, QUIC, the new tab page in a real browser, extensions in a profile.
 - `pw-code` is gone in local mode for a person who has a list. Ask for `--ext` verbs instead.
 - Headless Chromium cannot show a restored session. A restored tab is covered by the guard that runs at start, and was tested as a tab that is open when the guard starts.
-- The review items that stay: a person with the file rights can edit `config.toml`; `dg config set` can still empty the list (finding 2); `dg proto` and the demo recorder are not covered.
+- The review items that stay: a person with the file rights can edit `config.toml` and the session record; `dg proto` runs through the `dg verify` capture browser.
 
 ## Diagram
 
 ```mermaid
 flowchart TD
-  A[request to a listed host] --> B{layer 2 route}
-  B -- abort --> X[blocked, notice in the next reply]
-  B -- no route --> C{layer 1 flag}
-  C -- NOTFOUND --> X
+  A[request to a listed host] --> C{launch flag: name block}
+  C -- NOTFOUND --> X[blocked]
+  C -- cache, service worker, proxy, host added after launch --> B{route}
+  B -- direct request --> X
+  B -- redirect, SharedWorker, Worker WebSocket --> L[loads: only the flag stops it]
+  L --> S[stale list: every verb but close is refused]
   D[tab or frame shows a listed page] --> E[framenavigated or enforce]
-  E --> F[blank or close the tab, drop its console lines]
+  E --> F[dismiss dialog, blank or close the tab, drop its console lines]
 ```
 
 ## Other options

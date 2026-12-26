@@ -11,6 +11,7 @@ import cookieGetSpec from "../../../src/pw/commands/cookie-get/spec";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
@@ -66,6 +67,19 @@ describe("an address that dg's own browser would open", () => {
 		const { ran, out } = await refusesBeforeRunning(tabNewSpec, ["https://ehr.test/"])();
 		expect(ran).toBe(false);
 		expect(out.exitCode).toBe(1);
+	});
+
+	test("does not read the new tab page of the browser while the list is not empty", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		(page as unknown as { url(): string }).url = () => "chrome://newtab/";
+		let ran = false;
+		const handler: DaemonHandler = async () => {
+			ran = true;
+			return {};
+		};
+		const out = await dispatch(handler, snapshotSpec, argsFor(snapshotSpec), ctx, options());
+		expect(ran).toBe(false);
+		expect(out.text).toContain("new tab page");
 	});
 
 	test("refuses every verb when the list holds a host that the browser started without", async () => {

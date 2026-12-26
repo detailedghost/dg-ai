@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
-import { phiBlock, phiLaunchArgs, phiLaunchEnv } from "../../../src/pw/core/phi-block";
+import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/pw/core/phi-block";
 import { installPhiGuard } from "../../../src/pw/core/phi-guard";
 import { browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";
@@ -110,5 +110,21 @@ describe("the pages of the browser itself", () => {
 		expect(browserInternal("chrome://newtab/")).toBe(false);
 		expect(browserInternal("chrome://new-tab-page/")).toBe(false);
 		expect(browserInternal("chrome://history")).toBe(true);
+	});
+});
+
+describe("a demo plan on a listed host", () => {
+	const script = (startUrl: string, navigate?: string) => ({ startUrl, steps: [{ selector: "body", title: "a", body: "b", ...(navigate ? { navigate } : {}) }] }) as never;
+	const listed = ["https://ehr.test"];
+
+	test("is refused for a listed start address, a listed navigate step and a relative one on a listed start", () => {
+		expect(phiPlanRefusal(script("https://ehr.test/chart"), listed)).toContain("https://ehr.test");
+		expect(phiPlanRefusal(script("https://ok.test/", "https://app.ehr.test./x"), listed)).toContain("phi_sites");
+		expect(phiPlanRefusal(script("https://ehr.test/", "/next"), listed)).toContain("phi_sites");
+	});
+
+	test("runs for other hosts and for an empty list", () => {
+		expect(phiPlanRefusal(script("https://ok.test/", "https://other.test/"), listed)).toBeUndefined();
+		expect(phiPlanRefusal(script("https://ehr.test/"), [])).toBeUndefined();
 	});
 });
