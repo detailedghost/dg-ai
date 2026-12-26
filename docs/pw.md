@@ -438,11 +438,13 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   a verb sets can go with a request of that verb, and one verb can read a
   script-readable cookie (`eval` that fetches the sign-in address, then reads
   `document.cookie`) before the next clear; an HttpOnly cookie is not open to
-  that. A later step will ask you before a shared login stays. An agent `route` never gets
+  that. The person decides whether a shared login stays (see the allow rules
+  below). An agent `route` never gets
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
   the held back console lines) stay as a second layer. In local mode a person
-  cannot sign in to a listed site; use `--ext`. The new tab page that the
+  cannot sign in to a listed site until the person allows it in the extension
+  popup (below), or use `--ext`. The new tab page that the
   person opened is not closed. While the list is not empty, `goto` and
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
   or page read of it. A verb that began before a host joined the list, and
@@ -541,6 +543,56 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     site in `pw.phi_sites`, and drops a run that reaches one. `dg proto --ext`
     has no check of its own: the extension decides, and an allowance from the
     popup reaches a site from the list.
+- The person can allow one listed site in dg's own browser, from the same site
+  popup that `pw --ext` uses. Only `goto` and `tab-new` can ask, and only for an
+  address that a list entry covers; a redirect, a frame or a page script never
+  asks. The pw daemon of that browser sends one `dg-site` request through the dg
+  daemon, outside its verb queue. The extension shows the entry, the browser
+  session name and the asking agent. The popup shows No (the default) and Allow.
+  It has no PHI card, no scope, no 30 days and no reason box, because they do
+  nothing for this browser. It says that every agent that uses this browser can
+  read the pages of the site, that a sign-in stays in the browser profile, and
+  that Allow opens the browser again and closes the tabs of every agent that
+  uses it. Only a click in that popup window counts. The answer must carry the
+  entry, the browser session and the one-time id that the pw daemon made, and
+  the browser must still be the same launch (the pw daemon counts launches); any
+  other answer is dropped.
+  - Allow relaunches Chromium on the same profile with the entry left out of
+    `--host-resolver-rules`, the proxy skips and the probe. The flag, the guard,
+    the route, the stale-list check and the page hides all follow the list
+    without that entry. Two entries that cover one address are asked one by one,
+    and one No allows none. The cookie verbs, state files, `network`, traces and
+    `run-code` still follow the whole list, so an allowance shows pages to
+    agents and never shows a login value. `tracing-start` stays refused while
+    the list is not empty.
+  - The allowance is in the memory of the pw daemon. It is not in the session
+    record and it ends when the browser closes. A real-browser Allow, a PHI
+    mark, a 30-day grant or an all-agents grant cannot admit this browser, and
+    an answer here never writes any of them.
+  - A No, a closed popup or a timeout holds the entry for 10 minutes: the
+    extension keeps one time for each entry (`storage.local`), whatever the
+    agent session or the browser session name. No agent can reset it. Stop does
+    not clear it.
+  - Stop ends the allowance. While one exists the pw daemon asks the dg daemon
+    whether the asking agent session is still alive, before a verb when the last
+    answer is older than 5 seconds and on a 5 second timer. Any error, a
+    timeout, a lost connection or a Stop relaunches the browser with the full
+    block. With no extension, an old extension or no agent session id, the entry
+    stays blocked. A click is the only way in, with this limit: a program that
+    starts the pw daemon with another `DG_HOME` can answer from a false daemon,
+    like a program that edits `config.toml`.
+  - A shared login (a cookie of a parent domain that a listed site shares with
+    other sites) is not reused by default. dg moves it into the memory of the
+    pw daemon before it clears it. When a `goto` or `tab-new` reaches a host that
+    the cookie domain covers, the same popup asks: "this site shares a login
+    with the listed site; use it here?" The default is No. Yes puts the cookies
+    back for this browser session, and the guard leaves them alone. They never go
+    to disk, a log, a reply or a trace, and an agent still cannot read their
+    value. No, a timeout or no extension keeps them cleared and drops the copy.
+    A login that another listed entry also shares is not put back. "Always allow
+    shared logins" can be turned on only in that popup. The extension options
+    page has a Browser automation section that shows it and turns it off, never
+    on.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.

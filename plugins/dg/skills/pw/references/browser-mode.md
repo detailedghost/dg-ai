@@ -33,3 +33,12 @@ A call fits the extension when its verb has an ext verb, it has no options and n
 | `attach` | It connects to a browser over CDP, a local engine. It is refused while `pw.phi_sites` lists a site |
 
 Firefox, WebKit, headless runs and CI need local mode too. CI and recorded fixtures use `--local`.
+
+## A site on the PHI list in dg's own browser
+
+A site in `pw.phi_sites` does not open in a browser that dg starts. When you run `goto` or `tab-new` for one, dg asks the person in the DeeGee extension popup if the extension is connected. You cannot answer, prefill or hurry that question. A page cannot cause it: only `goto` and `tab-new` ask.
+
+- Allow lets every agent that uses this browser session read that site until the browser closes or the person clicks Stop. It restarts the browser and closes the open tabs of every agent in it, so run `tab-list` after it.
+- A No, a closed popup or a timeout means the site stays blocked. Do not ask again at once: the person is not asked again for 10 minutes. Use another page or `pw --ext`.
+- A login that a listed site shares with another site through a parent domain is not used unless the person says yes in the same popup. Even then no verb shows its value.
+- A command that fails with "the browser changed while the question was open" did nothing. Run it again.
