@@ -34,12 +34,12 @@ export const defaultAskDeps: AskDeps = {
 };
 
 const REASON_MAX = 300;
-const NO_EXTENSION = "the extension did not answer; the person can connect the extension and try again";
+export const NO_EXTENSION = "the extension did not answer; the person can connect the extension and try again";
 const KNOWN = ["The person did not allow", "The person was asked a short time ago", "The extension could not open the question", "The person clicked Stop", DG_SITE_BUSY];
 const reasonOf = (text: string | undefined): string => (text !== undefined && KNOWN.some((start) => text.startsWith(start)) ? text.slice(0, REASON_MAX) : NO_EXTENSION);
 const failure = (_error: unknown): string => NO_EXTENSION;
 
-/** One question to the person through the dg daemon and the extension. Any error, timeout or lost connection is a no, and so is an answer that does not repeat this question's id, entry, browser session and site. */
+/** One question to the person; an error, a timeout or an answer for another question is a no. */
 export async function askExtension(deps: AskDeps, input: AskInput): Promise<Asked> {
 	const requestId = crypto.randomUUID();
 	let link: AskLink | undefined;

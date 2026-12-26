@@ -25,12 +25,13 @@ export type DgSiteRequest = {
 	kind: "allow" | "login";
 	sessionId: string;
 	agent: string;
+	id: string;
 	siteKey: string;
 	browserSession: string;
 	site?: string;
 };
 export type PromptRequest = SiteAllowRequest | DgSiteRequest;
-/** held means the person decided no a short time ago and nothing was shown; busy means the question joined the open question of another dg browser, whose Allow does not count here. */
+/** held: no popup, the person said no a short time ago. busy: joined another asker's popup. */
 export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy";
 
 export const DG_HOLD_MS = 10 * 60_000;
@@ -292,7 +293,7 @@ export function createSiteAllow({
 	}
 
 	const holds = new Map<string, number>();
-	const dgAsking = new Map<string, { browserSession: string; site: string | undefined; outcome: Promise<DgSiteOutcome> }>();
+	const dgAsking = new Map<string, { id: string; outcome: Promise<DgSiteOutcome> }>();
 	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
 
 	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
@@ -329,14 +330,14 @@ export function createSiteAllow({
 		const key = `${request.kind}\n${request.siteKey}`;
 		let held = dgAsking.get(key);
 		if (!held) {
-			const created = { browserSession: request.browserSession, site: request.site, outcome: askDg(request) };
+			const created = { id: request.id, outcome: askDg(request) };
 			held = created;
 			dgAsking.set(key, created);
 			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
 			void created.outcome.then(done, done);
 		}
 		const outcome = await held.outcome;
-		return outcome === "allow" && (held.browserSession !== request.browserSession || held.site !== request.site) ? "busy" : outcome;
+		return outcome === "allow" && held.id !== request.id ? "busy" : outcome;
 	}
 
 	return {

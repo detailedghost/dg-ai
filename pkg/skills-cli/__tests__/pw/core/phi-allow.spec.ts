@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
-import { BUSY_ERROR, CHANGED_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { BUSY_ERROR, CHANGED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { askExtension, type AskLink } from "../../../src/pw/core/phi-ask";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
 import type { PhiList } from "../../../src/utils/phi-config";
@@ -65,6 +65,33 @@ describe("one entry at a time", () => {
 		expect(flow.allowed.size).toBe(0);
 	});
 
+	test("no extension: the text says to connect it and does not say that the person said no", async () => {
+		const flow = createAllowFlow({
+			list: config([EHR]),
+			logins: createSharedLogins(),
+			browserSession: "default",
+			instance: () => 1,
+			ask: (input) => askExtension({ connect: () => Promise.reject(new Error("no live dg daemon")) }, input),
+		});
+		const plan = await flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		expect(plan).toEqual({ kind: "refused", text: NO_EXTENSION_ERROR(EHR) });
+		const text = (plan as { text: string }).text;
+		expect(text).toContain("connect the extension");
+		expect(text).not.toContain("did not allow");
+		expect(text).not.toMatch(/config\.toml|phi_sites/);
+	});
+
+	test("an old extension answers with an error that is not a known refusal: the same text", async () => {
+		const flow = createAllowFlow({
+			list: config([EHR]),
+			logins: createSharedLogins(),
+			browserSession: "default",
+			instance: () => 1,
+			ask: (input) => askExtension({ connect: async () => ({ request: async () => ({ ok: false, error: "pw --ext dg-site needs a newer dg-ai-extension; update the extension, reload it, and reconnect this session." }), close: () => undefined }) }, input),
+		});
+		expect(await flow.plan("https://ehr.clinic.example/", "agent-1", true)).toEqual({ kind: "refused", text: NO_EXTENSION_ERROR(EHR) });
+	});
+
 	test("a busy refusal does not say that the person said no", async () => {
 		const { flow } = rig({ answers: () => ({ yes: false, reason: DG_SITE_BUSY }) });
 		const plan = await flow.plan("https://ehr.clinic.example/", "agent-1", true);
@@ -109,6 +136,13 @@ describe("the answer applies to the browser that asked", () => {
 		bump();
 		if (plan.kind !== "go") throw new Error("plan");
 		expect(await flow.apply(plan, launch)).toBe(CHANGED_ERROR);
+		expect(flow.allowed.size).toBe(0);
+		expect(ops.relaunched).toBe(0);
+	});
+
+	test("a plan with no asking session allows nothing", async () => {
+		const { flow, ops, launch } = rig();
+		expect(await flow.apply({ kind: "go", instance: 1, allow: [EHR], yes: [], owner: undefined }, launch)).toBe(CHANGED_ERROR);
 		expect(flow.allowed.size).toBe(0);
 		expect(ops.relaunched).toBe(0);
 	});
@@ -355,6 +389,23 @@ describe("shared logins", () => {
 		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
 		expect(plan).toMatchObject({ kind: "go", yes: [] });
 		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([]);
+	});
+
+	test("a Yes ends when its entry leaves the list, so the login is cleared and asked about again when the entry comes back", async () => {
+		const r = rig({ entries: [EHR] });
+		const jar = fakeContext([shared()]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
+		expect(r.logins.approved(EHR)).toBe(true);
+		r.list.set([]);
+		expect(r.flow.active()).toBe(false);
+		r.list.set([EHR]);
+		expect(r.logins.approved(EHR)).toBe(false);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		expect(jar.jar().map((c) => c.name)).toEqual([]);
+		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
 	});
 
 	test("a busy refusal keeps the copy, so the next address can ask again", async () => {

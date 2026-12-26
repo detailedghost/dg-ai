@@ -3210,7 +3210,7 @@ export function createPwExtHandler({
 		if (request.mode === "alive") return { ok: true, data: { text: "alive" } };
 		const ask = siteAllow?.requestDgBrowser;
 		const entry = request.url;
-		if (!ask || entry === undefined || request.session === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
+		if (!ask || entry === undefined || request.session === undefined || request.id === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
 		if (!(configSites ? await configSites() : phiSites).includes(entry)) return { ok: false, error: DG_SITE_NOT_LISTED };
 		const controller = new AbortController();
 		const relay = () => controller.abort();
@@ -3226,7 +3226,7 @@ export function createPwExtHandler({
 		const login = request.mode === "login";
 		try {
 			const outcome = await Promise.race([
-				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, agent: `${agentIdentity.slice(0, 40)} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
+				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, id: request.id, agent: `${agentIdentity.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 40)} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
 				stopped,
 			]);
 			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);

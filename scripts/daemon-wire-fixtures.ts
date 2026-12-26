@@ -1591,6 +1591,8 @@ const PW_REGISTRY: Record<string, Registered> = {
 			PW_EXT_UNMASK_DEFAULT_MINUTES: C,
 			PW_EXT_UNMASK_MAX_MINUTES: C,
 			PW_EXT_DG_SITE_MODES: notPorted("the daemon reads the mode through its dg-site rule; only the Bun side lists it"),
+			DG_SITE_BUSY: notPorted("the pw daemon and the extension share this refusal text; the daemon only relays it"),
+			dgSiteAnswer: notPorted("the extension builds and the pw daemon compares this answer text; the daemon relays it as text"),
 			PW_EXT_DG_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
 			PW_EXT_WEBMCP_VERBS: notPorted("the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"),
 			PW_EXT_WIRE: V,

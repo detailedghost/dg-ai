@@ -18,7 +18,7 @@ await serveSession(spec, {
 					const answer = answers[mode] ?? "deny";
 					const delayMs = Number(answers["delayMs"] ?? 0);
 					if (delayMs > 0 && mode !== "alive") await new Promise((resolve) => setTimeout(resolve, delayMs));
-					return answer === "yes" ? { ok: true, data: { text: dgSiteAnswer({ mode, id: request.id, url: request.url, session: request.session, site: request.site }) } } : { ok: false, error: `The person said ${answer}.` };
+					return answer === "yes" ? { ok: true, data: { text: dgSiteAnswer({ mode, id: request.id, url: request.url, session: request.session, site: request.site }) } } : { ok: false, error: "The person did not allow this site in the browser that dg opens." };
 				},
 				close() {},
 			};

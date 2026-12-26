@@ -1,6 +1,10 @@
 {
 	"modules": {
 		"pw-ext-format": {
+			"DG_SITE_BUSY": {
+				"mark": "not-ported",
+				"reason": "the pw daemon and the extension share this refusal text; the daemon only relays it"
+			},
 			"PW_EXT_DEFAULT_TIMEOUT_MS": {
 				"mark": "constant",
 				"value": 120000
@@ -123,6 +127,10 @@
 			"PW_EXT_WRITE_VERBS": {
 				"mark": "not-ported",
 				"reason": "the CLI and the extension read the verb lists; PwExtFormat dispatches on its field table and pw-ext-verbs.json"
+			},
+			"dgSiteAnswer": {
+				"mark": "not-ported",
+				"reason": "the extension builds and the pw daemon compares this answer text; the daemon relays it as text"
 			},
 			"isPwExtCliResult": {
 				"mark": "not-ported",

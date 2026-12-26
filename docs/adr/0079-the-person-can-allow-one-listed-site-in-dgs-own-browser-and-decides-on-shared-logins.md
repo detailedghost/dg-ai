@@ -34,3 +34,26 @@ Related: this record builds on [ADR 0078](0078-dg-own-browser-does-not-open-a-si
 - A restored shared login is in the browser, so an unlisted sibling site that the person approved can use it. The person approved that in the popup. Its value still reaches no agent read, trace or file.
 - The Windows browser of `open --windows` is not asked about, because dg did not start it in a way that it can relaunch. It stays blocked.
 - Not proven: Chrome and Edge, headed browsers, macOS and Windows.
+
+## Diagram
+
+```mermaid
+flowchart TD
+  A[goto or tab-new to a listed address] --> B[pw daemon: dg-site ask, one-time id]
+  B --> C[dg daemon relay: refuses a stopped session and a peer without the verb]
+  C --> D{hold for this entry?}
+  D -- yes, 10 minutes --> X[blocked]
+  D -- no --> E[one popup per entry: No or Allow]
+  E -- No, closed, timeout --> X
+  E -- Allow --> F{answer repeats id, entry, session, launch?}
+  F -- no --> X
+  F -- yes --> G[relaunch without the entry; the other entries keep the block]
+  G --> H[alive check keeps it while the asking session runs and the entry stays listed]
+  H -- Stop, error, entry leaves the list --> X
+```
+
+## Other options
+
+- Write the allowance to the session record. A restart or a copy of the record could then keep it, so the pw daemon keeps it in memory only.
+- Let the page or the agent send the answer. Only a click in the popup counts, so the verb has no member for it.
+- Ask for each browser session in its own popup. Several popups for one entry give a page or an agent a way to flood the person, so one popup per entry joins them.

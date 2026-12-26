@@ -9,7 +9,7 @@ import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./util
 const SESSION = "session-1";
 const ENTRY = "https://ehr.example.org";
 
-function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow") {
+function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", identity = "claude") {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: 3 })],
 		lastFocusedWindowId: 3,
@@ -37,7 +37,7 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow") {
 		},
 	});
 	const run = (request: PwExtRequest) =>
-		handler({ request, timeoutMs: 60_000, signal: new AbortController().signal, progress: () => undefined, context: { sessionId: SESSION, agentIdentity: "claude" } } as never);
+		handler({ request, timeoutMs: 60_000, signal: new AbortController().signal, progress: () => undefined, context: { sessionId: SESSION, agentIdentity: identity } } as never);
 	return { run, asked, realAsks: () => realAsks, control, handler };
 }
 
@@ -47,8 +47,16 @@ describe("pw --ext dg-site", () => {
 	it("asks for the entry and answers allow", async () => {
 		const h = harness();
 		expect(await h.run(ask)).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "ask", id: ask.id, url: ENTRY, session: "default" }) } });
-		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, agent: "claude (session-)", siteKey: ENTRY, browserSession: "default" }]);
+		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, agent: "claude (session-)", id: ask.id, siteKey: ENTRY, browserSession: "default" }]);
 		expect(h.realAsks()).toBe(0);
+	});
+
+	it("cuts an agent name down to plain characters before the popup shows it", async () => {
+		const h = harness("allow", 'evil"\nAgent: the bank <b>x</b>' + "a".repeat(80));
+		await h.run(ask);
+		const shown = h.asked[0]?.agent ?? "";
+		expect(shown).not.toMatch(/["\n<>]/);
+		expect(shown.length).toBeLessThanOrEqual(40 + " (session-)".length);
 	});
 
 	it("asks the shared login question with the site that the login would reach", async () => {

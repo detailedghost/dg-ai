@@ -64,5 +64,7 @@ describe.skipIf(executablePath === undefined)("where dg's own browser never asks
 		const again = await rig.pw("goto", `${rig.listed}/`);
 		expect(again).not.toContain(SECRET);
 		expect(rig.calls().filter((c) => c.mode === "ask")).toHaveLength(2);
+		expect(await rig.pw("snapshot")).not.toContain(SECRET);
+		expect(await rig.pw("tab-list")).not.toContain(SECRET);
 	}, 90_000);
 });

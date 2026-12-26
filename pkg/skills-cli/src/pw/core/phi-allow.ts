@@ -3,7 +3,7 @@ import type { BrowserContext } from "playwright-core";
 import type { PhiList } from "../../utils/phi-config";
 import type { SharedLogins } from "./cookies";
 import { normalizeUrl } from "./url";
-import type { AskInput, Asked } from "./phi-ask";
+import { type AskInput, type Asked, NO_EXTENSION } from "./phi-ask";
 import { phiOrigin } from "./phi";
 
 export const ALIVE_MS = 5_000;
@@ -16,6 +16,9 @@ export const DENIED_ERROR = (site: string, reason: string): string =>
 
 export const BUSY_ERROR = (site: string): string => `${site} is on the PHI site list, so dg's own browser does not open it. ${DG_SITE_BUSY}`;
 
+export const NO_EXTENSION_ERROR = (site: string): string =>
+	`${site} is on the PHI site list, so dg's own browser does not open it. Nobody was asked: ${NO_EXTENSION}. Next: open a page that is not on the list, or use pw --ext.`;
+
 export const NO_ASK_ERROR = (site: string): string =>
 	`${site} is on the PHI site list, so dg's own browser does not open it. This browser cannot ask the person here. Next: open a page that is not on the list, or use pw --ext.`;
 
@@ -27,7 +30,7 @@ const endLeft = (allowed: Set<string>, whole: readonly string[]): void => {
 	for (const entry of allowed) if (!whole.includes(entry)) allowed.delete(entry);
 };
 
-/** The list as the browser sees it: the configured list without the entries that the person allowed here. `all` stays the whole list. An allowed entry that the list no longer holds loses its allowance, so it is blocked if it comes back. */
+/** The list without the allowed entries; `all` stays whole, and an entry that left the list loses its allowance. */
 export function withAllowances(list: PhiList, allowed: Set<string>): PhiList {
 	const minus = (sites: readonly string[]): readonly string[] => {
 		endLeft(allowed, list.all?.() ?? sites);
@@ -68,6 +71,9 @@ const siteKeyOf = (address: string): string | undefined => {
 	}
 };
 
+const refusalText = (entry: string, reason: string): string =>
+	reason === DG_SITE_BUSY ? BUSY_ERROR(entry) : reason === NO_EXTENSION ? NO_EXTENSION_ERROR(entry) : DENIED_ERROR(entry, reason);
+
 export function createAllowFlow(deps: FlowDeps) {
 	const { list, logins, browserSession } = deps;
 	const newId = deps.newId ?? (() => crypto.randomUUID().replaceAll("-", ""));
@@ -77,14 +83,13 @@ export function createAllowFlow(deps: FlowDeps) {
 	const everything = (): readonly string[] => {
 		const whole = list.all?.() ?? list.get();
 		endLeft(allowed, whole);
-		settle();
-		return whole;
-	};
-	const settle = (): void => {
 		for (const key of [...owners.keys()]) {
 			const [kind, entry] = key.split("\n") as [string, string];
-			if (kind === "allow" && !allowed.has(entry)) owners.delete(key);
+			if (whole.includes(entry) && (kind === "login" || allowed.has(entry))) continue;
+			owners.delete(key);
+			if (kind === "login") logins.revoke(entry);
 		}
+		return whole;
 	};
 
 	const ask = (input: AskInput): Promise<Asked> => {
@@ -109,7 +114,7 @@ export function createAllowFlow(deps: FlowDeps) {
 			for (const entry of covering) {
 				if (!askable || agentSession === undefined) return { kind: "refused", text: NO_ASK_ERROR(entry) };
 				const answer = await ask({ mode: "ask", agentSession, browserSession, entry, instance });
-				if (!answer.yes) return { kind: "refused", text: answer.reason === DG_SITE_BUSY ? BUSY_ERROR(entry) : DENIED_ERROR(entry, answer.reason) };
+				if (!answer.yes) return { kind: "refused", text: refusalText(entry, answer.reason) };
 			}
 			const site = siteKeyOf(address);
 			const yes: string[] = [];
