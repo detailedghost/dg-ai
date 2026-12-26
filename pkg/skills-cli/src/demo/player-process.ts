@@ -32,6 +32,7 @@ import {
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { phiBlock, phiPlanRefusal, proveBlock } from "../utils/phi-block";
+import { forgetStoredPages } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
 import {
@@ -141,7 +142,8 @@ export async function launchLocal(
 	let current: BrowserContext | undefined;
 	return {
 		async open(record, state) {
-			const block = phiBlock(job.phiSites ?? []);
+			const block = phiBlock(job.phiSites);
+			if (block.sites.length > 0) forgetStoredPages(profile);
 			current = await chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
@@ -202,7 +204,7 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
-		launchSites = job.phiSites ?? [];
+		launchSites = job.phiSites;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
@@ -221,7 +223,7 @@ async function launchWindows(
 		return browser;
 	};
 	const open = async (record: boolean, state?: StorageState) => {
-		const sites = launchSites ?? [];
+		const sites = launchSites ?? job.phiSites;
 		const context = await (await connect(showsWindow(job, record, false))).newContext({
 			viewport: VIEWPORT,
 			...(state ? { storageState: withoutListed(state, sites) } : {}),
@@ -461,7 +463,7 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
-		const refused = phiPlanRefusal(job.script, job.phiSites ?? []);
+		const refused = phiPlanRefusal(job.script, job.phiSites);
 		if (refused) throw new Error(refused);
 		const launched = await (hooks.launch ?? openSession)(job);
 		if (cancelled) {
@@ -480,7 +482,7 @@ export async function runPlayer(
 				page,
 				{ startUrl: job.script.startUrl, steps: setup.steps },
 				{
-							env: process.env,
+					env: process.env,
 					overlays: false,
 					hold: () => 0,
 					pause,

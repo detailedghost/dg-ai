@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/skills-cli/src/pw/core/phi-guard.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/browser.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/skills-cli/src/pw/core/routes.ts","pkg/skills-cli/src/pw/core/windows.ts","pkg/skills-cli/src/pw/core/phi-block.ts","pkg/skills-cli/src/pw/core/client.ts","pkg/skills-cli/src/pw/core/events.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/commands/attach/run.ts","pkg/skills-cli/src/demo/verify-local.ts","pkg/skills-cli/src/demo/player-process.ts","pkg/skills-cli/src/verify/playwright-capturer.ts"]
+covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/skills-cli/src/pw/core/phi-guard.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/browser.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/skills-cli/src/pw/core/routes.ts","pkg/skills-cli/src/pw/core/windows.ts","pkg/skills-cli/src/utils/phi-block.ts","pkg/skills-cli/src/pw/core/client.ts","pkg/skills-cli/src/pw/core/events.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/commands/attach/run.ts","pkg/skills-cli/src/demo/verify-local.ts","pkg/skills-cli/src/demo/player-process.ts","pkg/skills-cli/src/demo/local.ts","pkg/skills-cli/src/utils/stored-pages.ts","pkg/skills-cli/src/commands/demo.ts","pkg/skills-cli/src/verify/playwright-capturer.ts"]
 ---
 
 [ADR 0078](../../docs/adr/0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.md)
@@ -16,3 +16,8 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - An agent route goes through `addRoute`, which sends a listed request on to the abort.
 - Add an allowance for a listed site in `phiOrigin`, the flag, `launchSites` and the probe together, and relaunch the browser through `openSession`, because the flag is read once at launch.
 - Cover each new path with a probe in `__tests__/pw/e2e/phi-local-browser-review.spec.ts` or `phi-local-browser-surfaces.spec.ts`. Count connections, datagrams and requests at the listed server, not page text. The probe must leak with no block.
+- Add a host spelling to `phiSpellings`, not to one caller: the skips in `no_proxy` and the probe read it. Check every start path of the table in ADR 0078 for the new spelling.
+- `phiSites` is a required member everywhere a browser starts or a verb runs. Do not add a default, `?? []` or an optional field: a missing list must be a type error.
+- `dispatch` reads the list again after the handler (`recheck`), so a new host never gets data from a verb that began before it. The new tab page that the person opened stays open and stays unread (`hiddenPage`); `goto` and `tab-new` refuse it.
+- A persistent profile that a block starts on loses its HTTP cache and service workers first (`forgetStoredPages`).
+- Change `GUARD_VERSION` for each check that an old daemon lacks (it is 2).

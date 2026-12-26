@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
+import { forgetStoredPages } from "../../../src/utils/stored-pages";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal, PROXY_BLOCK_ERROR } from "../../../src/utils/phi-block";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
@@ -181,5 +185,32 @@ describe("a demo plan check", () => {
 
 	test("passes every plan when the list is empty", () => {
 		expect(phiPlanRefusal({ startUrl: "https://ehr.test/", steps: [step("chrome://history")] }, [])).toBeUndefined();
+	});
+});
+
+describe("forgetStoredPages", () => {
+	test("deletes the HTTP cache and the service workers of every profile folder and keeps cookies and storage", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "fsp-"));
+		try {
+			for (const folder of ["Default", "Profile 2"]) {
+				for (const stored of ["Cache", "Code Cache", "Service Worker", "Local Storage"]) {
+					mkdirSync(path.join(dir, folder, stored), { recursive: true });
+					writeFileSync(path.join(dir, folder, stored, "f"), "x");
+				}
+				writeFileSync(path.join(dir, folder, "Cookies"), "x");
+			}
+			forgetStoredPages(dir);
+			for (const folder of ["Default", "Profile 2"]) {
+				for (const gone of ["Cache", "Code Cache", "Service Worker"]) expect(existsSync(path.join(dir, folder, gone))).toBe(false);
+				expect(existsSync(path.join(dir, folder, "Local Storage", "f"))).toBe(true);
+				expect(existsSync(path.join(dir, folder, "Cookies"))).toBe(true);
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("does nothing for a profile that does not exist", () => {
+		expect(() => forgetStoredPages(path.join(tmpdir(), "fsp-missing-profile"))).not.toThrow();
 	});
 });

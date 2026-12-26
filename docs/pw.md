@@ -361,10 +361,13 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   before the flag lets it through.
   A proxy can skip the flag, because the proxy looks up the name. A proxy from
   the environment (`http_proxy`, `https_proxy`, `all_proxy` in any case) is
-  told to skip every listed host and its subdomains through `no_proxy`. After
-  each start, dg asks the browser to load a name that does not exist below each
-  listed host, over http and https, and starts only when each answer is a name
-  error. A proxy that the browser takes from the system, a PAC file, or the
+  told to skip every listed host and its subdomains through `no_proxy`, also
+  with a trailing dot, and an IPv4 address also in its IPv4-mapped IPv6 form.
+  After each start, dg asks the browser to load a name that does not exist
+  below each listed host (also with a trailing dot, and the mapped IPv6 form of
+  an IPv4 entry), over http and https, and starts only when each answer is a
+  name error. A site with preloaded HSTS counts: the answer is read from the
+  first address of the redirect. A proxy that the browser takes from the system, a PAC file, or the
   Windows proxy of an `--windows` browser cannot be skipped, so the start fails
   with a text that says so. dg cannot detect a proxy that treats the exact host
   and its subdomains differently, because it never contacts the exact host. An
@@ -391,8 +394,15 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
   the held back console lines) stay as a second layer. In local mode a person
-  cannot sign in to a listed site; use `--ext`. The new tab page is not
-  closed, and `pw` does not read it while the list is not empty.
+  cannot sign in to a listed site; use `--ext`. The new tab page that the
+  person opened is not closed. While the list is not empty, `goto` and
+  `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
+  or page read of it. A verb that began before a host joined the list, and
+  that the browser has no block for, returns the stale-list error and no data;
+  a file that it already saved stays. The demo recorder deletes the HTTP cache
+  and the service workers of its profile at each start while the list is not
+  empty, and `dg demo --verify` also refuses a plan that opens a listed host or
+  a page of the browser.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.

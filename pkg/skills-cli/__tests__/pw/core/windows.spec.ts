@@ -22,7 +22,7 @@ const PROFILE = "C:\\Users\\me\\AppData\\Local\\playwright-cli\\profiles\\win";
 describe("buildStartArgs", () => {
 	test("builds the headed Chrome argument list", () => {
 		expect(
-			buildStartArgs({ port: 9333, profileDir: PROFILE, headless: false }),
+			buildStartArgs({ port: 9333, profileDir: PROFILE, headless: false, phiSites: [] }),
 		).toEqual([
 			"--remote-debugging-port=9333",
 			`--user-data-dir=${PROFILE}`,
@@ -35,6 +35,7 @@ describe("buildStartArgs", () => {
 		const args = buildStartArgs({
 			port: 9444,
 			profileDir: PROFILE,
+			phiSites: [],
 			headless: true,
 		});
 		expect(

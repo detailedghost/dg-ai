@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { launchLocal } from "../../../src/demo/player-process";
+import { savePlan } from "../../../src/demo/plan-file";
 import { proveBlock } from "../../../src/utils/phi-block";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
@@ -266,5 +268,120 @@ describe.skipIf(executablePath === undefined)("round 2 of the PHI block in dg's 
 				await r.close();
 			}
 		}, 60_000);
+	});
+
+	describe("C: the demo player command", () => {
+		const ENTRY = path.resolve(import.meta.dir, "../../../src/index.ts");
+		const listed = () => `http://ehr.localhost:${sites.listedPort}`;
+
+		const play = async (startUrl: string, field: "omitted" | "empty" | "set", config: string) => {
+			const home = path.join(root, `c-home${counter++}`);
+			mkdirSync(path.join(home, "config"), { recursive: true });
+			writeFileSync(path.join(home, "config", "config.toml"), config);
+			const dir = path.join(root, `c-dir${counter++}`);
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			const planPath = savePlan({ title: "x", startUrl, steps: [{ selector: "body", title: "a", body: "b" }] } as never, dir);
+			const job: Record<string, unknown> = {
+				slug: "x",
+				planPath,
+				dir,
+				startUrl,
+				profile: path.join(root, `c-prof${counter++}`),
+				plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
+				timeoutMin: 1,
+			};
+			if (field === "empty") job["phiSites"] = [];
+			if (field === "set") job["phiSites"] = [listed()];
+			const proc = Bun.spawn([process.execPath, "run", ENTRY, "demo", "player", JSON.stringify(job)], {
+				cwd: root,
+				env: { ...(process.env as Record<string, string>), DG_HOME: home, DG_BROWSER: executablePath as string, PLAYWRIGHT_BROWSERS_PATH: path.join(homedir(), ".cache", "ms-playwright"), AI_STATE_DIR: path.join(root, `c-state${counter}`), AI_SCRATCH_DIR: path.join(root, `c-scratch${counter}`) },
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+			const recorded = readdirSync(dir).filter((name) => /\.(webm|mp4)$/.test(name));
+			return { code, text: `${out}${err}`, recorded };
+		};
+
+		const config = () => `[pw]\nphi_sites = ["${listed()}"]\n`;
+
+		for (const field of ["omitted", "empty", "set"] as const) {
+			test(`a plan on a listed site is refused and never loaded when the job has phiSites ${field}`, async () => {
+				sites.reset();
+				const result = await play(`${listed()}/`, field, config());
+				expect(result.code).not.toBe(0);
+				expect(result.recorded).toEqual([]);
+				expect(sites.leaked()).toBe(false);
+			}, 90_000);
+
+			test(`a redirect from an open page to a listed site does not load when the job has phiSites ${field}`, async () => {
+				sites.reset();
+				const result = await play(`${ok()}/r/302?to=${encodeURIComponent(`${listed()}/file`)}`, field, config());
+				expect(result.recorded.length).toBeGreaterThanOrEqual(0);
+				expect(sites.leaked()).toBe(false);
+			}, 90_000);
+		}
+
+		test("a config that cannot be read stops the player before it opens a page", async () => {
+			sites.reset();
+			const result = await play(`${ok()}/r/302?to=${encodeURIComponent(`${listed()}/file`)}`, "omitted", "[pw\nphi_sites = ");
+			expect(result.code).not.toBe(0);
+			expect(sites.leaked()).toBe(false);
+		}, 90_000);
+	});
+
+	describe("E: the demo recorder and a profile that stored pages of a site before it was listed", () => {
+		let stored: ReturnType<typeof Bun.serve>;
+		let port = 0;
+		const listed = () => `http://ehr.localhost:${port}`;
+		const open = () => `http://ok.localhost:${port}`;
+		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{if(new URL(e.request.url).pathname==="/pg")e.respondWith(new Response("<title>PHI-T</title><h1>PHI-SW-PAGE</h1>",{headers:{"content-type":"text/html"}}))}`;
+
+		beforeAll(() => {
+			stored = Bun.serve({
+				port: 0,
+				hostname: "127.0.0.1",
+				fetch(request) {
+					const url = new URL(request.url);
+					const html = { "content-type": "text/html" };
+					if (url.pathname === "/r") return Response.redirect(`${listed()}${url.searchParams.get("p") ?? "/"}`, 302);
+					if (!(request.headers.get("host") ?? "").startsWith("ehr")) return new Response("ok", { headers: html });
+					if (url.pathname === "/sw.js") return new Response(SW, { headers: { "content-type": "text/javascript" } });
+					if (url.pathname === "/reg") return new Response(`<script>navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(()=>document.title="ready")</script>`, { headers: html });
+					return new Response("<title>PHI-C</title><h1>PHI-CACHED</h1>", { headers: { ...html, "cache-control": "max-age=9999" } });
+				},
+			});
+			port = stored.port as number;
+		});
+
+		afterAll(() => void stored.stop(true));
+
+		const recorder = (profile: string, phiSites: string[]) =>
+			launchLocal(
+				{ slug: "x", planPath: "x", dir: path.join(root, `e-dir${counter++}`), startUrl: `${open()}/x`, script: { title: "x", startUrl: `${open()}/x`, steps: [] } as never, profile, phiSites },
+				{ mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
+			);
+
+		for (const target of ["/cached", "/pg"]) {
+			test(`${target} that the profile stored is not served after the site is listed`, async () => {
+				const profile = path.join(root, `e-prof${counter++}`);
+				const before = await recorder(profile, []);
+				const warm = await (await before.open(false)).newPage();
+				await warm.goto(`${listed()}/cached`);
+				await warm.goto(`${listed()}/reg`);
+				await settle(1500);
+				await before.close();
+
+				const player = await recorder(profile, [listed()]);
+				try {
+					const page = await (await player.open(false)).newPage();
+					await page.goto(`${open()}/r?p=${target}`).catch(() => undefined);
+					await settle(500);
+					expect(await page.content().catch(() => "")).not.toContain("PHI-");
+				} finally {
+					await player.close();
+				}
+			}, 90_000);
+		}
 	});
 });

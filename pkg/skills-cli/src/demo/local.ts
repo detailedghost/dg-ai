@@ -25,7 +25,6 @@ import {
 	EnvRefusedError,
 	type BrowserPlan,
 	type PlayerArgv,
-	type PlayerJob,
 	SETUP_NEEDS_PERSON,
 	setupNeedsPerson,
 	unsetFillVariables,
@@ -42,7 +41,6 @@ export type LocalDeps = {
 };
 
 export type LocalOpts = {
-	phiSites?: readonly string[];
 	print?: boolean;
 	edit?: boolean;
 	out?: string;
@@ -243,7 +241,6 @@ export async function playLocal(
 		...(out ? { out } : {}),
 		...(opts.narration ? { narration: true } : {}),
 		timeoutMin: opts.timeout ?? DEFAULT_TIMEOUT_MIN,
-		phiSites: opts.phiSites ?? [],
 	};
 	const { pid } = deps.spawn(
 		selfCommand(["demo", "player", JSON.stringify(job)]),
@@ -259,9 +256,9 @@ export async function playLocal(
 	return 0;
 }
 
-export async function servePlayer(json: string): Promise<number> {
+/** Plays a job. The list comes from the caller, which read config.toml, and a list in the job is dropped. */
+export async function servePlayer(json: string, phiSites: readonly string[]): Promise<number> {
 	const { runPlayer } = await import("./player-process");
 	const argv = JSON.parse(json) as PlayerArgv;
-	const job: PlayerJob = { ...argv, script: await loadScript(argv.planPath) };
-	return runPlayer(job);
+	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites });
 }

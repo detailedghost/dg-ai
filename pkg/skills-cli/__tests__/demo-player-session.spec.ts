@@ -10,6 +10,7 @@ const session = (_name: string): PlayerSession => ({
 
 const job = (plan?: BrowserPlan): PlayerJob => ({
 	slug: "s",
+	phiSites: [],
 	planPath: "/tmp/none",
 	dir: "/tmp/none",
 	startUrl: "https://example.test/",

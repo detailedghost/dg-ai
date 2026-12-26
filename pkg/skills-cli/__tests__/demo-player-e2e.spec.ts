@@ -67,6 +67,7 @@ describe.skipIf(!executablePath)("runPlayer against a local login", () => {
 
 	const job = (script: TourScript): PlayerJob => ({
 		slug: "e2e-tour",
+		phiSites: [],
 		planPath: join(dir, "e2e-tour.demo.md"),
 		dir,
 		startUrl: script.startUrl,

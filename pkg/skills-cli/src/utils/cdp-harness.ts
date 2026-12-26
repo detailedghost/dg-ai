@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import { phiBlock } from "./phi-block";
+import { forgetStoredPages } from "./stored-pages";
 import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
@@ -577,6 +578,7 @@ export async function launchCdpBrowser(options: {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
 	const block = phiBlock(readPhiSites());
+	if (block.sites.length > 0) forgetStoredPages(options.profileDir);
 	const proc = Bun.spawn(
 		[
 			bin,

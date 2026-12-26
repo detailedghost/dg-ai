@@ -1,6 +1,6 @@
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
 import { phiOrigin } from "../pw/core/phi";
-import { phiBlock } from "../utils/phi-block";
+import { phiBlock, proveBlock } from "../utils/phi-block";
 import { readPhiSites } from "../utils/phi-config";
 import { load as loadState, type StorageState } from "../pw/core/states";
 import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";
@@ -75,6 +75,17 @@ export async function openPlaywrightCapturer(options?: {
 		],
 		env: block.env,
 	});
+	try {
+		const probe = await browser.newContext();
+		try {
+			await proveBlock(probe, block.sites);
+		} finally {
+			await probe.close().catch(() => undefined);
+		}
+	} catch (error) {
+		await browser.close().catch(() => undefined);
+		throw error;
+	}
 	return {
 		async shot(request: CaptureRequest): Promise<CaptureShot> {
 			const saved = request.stateName ? loadState(request.stateName) : undefined;

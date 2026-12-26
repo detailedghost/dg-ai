@@ -226,7 +226,7 @@ describe("run-code, and a browser that dg cannot guard", () => {
 	});
 
 	test("the Windows browser that dg starts gets the same flag", () => {
-		const base = { port: 9222, profileDir: "C:\\p", headless: false };
+		const base = { port: 9222, profileDir: "C:\\p", headless: false, phiSites: [] };
 		expect(buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
 		expect(buildStartArgs(base).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
 	});

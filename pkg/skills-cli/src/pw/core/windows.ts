@@ -11,7 +11,7 @@ export type StartArgsOptions = {
 	port: number;
 	profileDir: string;
 	headless: boolean;
-	phiSites?: readonly string[];
+	phiSites: readonly string[];
 };
 
 export type WindowsLaunch = {
@@ -88,7 +88,7 @@ export function buildStartArgs({
 	port,
 	profileDir,
 	headless,
-	phiSites = [],
+	phiSites,
 }: StartArgsOptions): string[] {
 	return [
 		`--remote-debugging-port=${port}`,
@@ -283,7 +283,7 @@ export async function startWindowsBrowser(options: {
 	browser?: WindowsBrowser | undefined;
 	profileDir: string;
 	headless: boolean;
-	phiSites?: readonly string[];
+	phiSites: readonly string[];
 	timeoutMs?: number;
 }): Promise<WindowsLaunch> {
 	assertSafeProfileDir(options.profileDir);
@@ -293,7 +293,7 @@ export async function startWindowsBrowser(options: {
 		port,
 		profileDir: options.profileDir,
 		headless: options.headless,
-		...(options.phiSites ? { phiSites: options.phiSites } : {}),
+		phiSites: options.phiSites,
 	});
 	const output = await runPowerShell(START_SCRIPT, {
 		PW_PROFILE: options.profileDir,

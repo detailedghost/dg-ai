@@ -71,7 +71,7 @@ export type ExtDeps = {
 	env?: Readonly<Record<string, string | undefined>>;
 	readStdin?: () => string;
 	/** The `[pw] phi_sites` list from config.toml. */
-	phiSites?: () => readonly string[];
+	phiSites: () => readonly string[];
 };
 
 const DEFAULT_DEPS: ExtDeps = {
@@ -816,7 +816,7 @@ export async function runExt(
 	}
 	let phiSites: readonly string[];
 	try {
-		phiSites = deps.phiSites?.() ?? [];
+		phiSites = deps.phiSites();
 	} catch (error) {
 		env.err(error instanceof Error ? error.message : String(error));
 		return 1;

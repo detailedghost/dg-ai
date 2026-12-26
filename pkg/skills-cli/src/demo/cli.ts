@@ -79,8 +79,7 @@ export async function dispatchPlay(
 		return play(script, opts);
 	}
 	const { playLocal } = await import("./local");
-	const { readPhiSites } = await import("../utils/phi-config");
-	const code = await playLocal(script, { ...opts, phiSites: readPhiSites() }, local);
+	const code = await playLocal(script, opts, local);
 	if (code !== 0) process.exitCode = code;
 }
 
@@ -115,6 +114,10 @@ export async function runVerify(
 	const { verify } = await resolveDeps(deps);
 	let result: VerifyResult;
 	try {
+		const { readPhiSites } = await import("../utils/phi-config");
+		const { phiPlanRefusal } = await import("../utils/phi-block");
+		const refused = phiPlanRefusal(script, readPhiSites());
+		if (refused) throw new Error(refused);
 		result = await verify(script, { ext: opts.ext === true });
 	} catch (err) {
 		result = {

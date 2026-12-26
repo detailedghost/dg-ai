@@ -16,11 +16,11 @@ export type PlayerJob = {
 	timeoutMin?: number;
 	profile?: string;
 	narration?: boolean;
-	phiSites?: readonly string[];
+	phiSites: readonly string[];
 };
 
 /** What travels in the player argv: the plan reloads from planPath, so argv stays small and the script stays out of ps. */
-export type PlayerArgv = Omit<PlayerJob, "script">;
+export type PlayerArgv = Omit<PlayerJob, "script" | "phiSites">;
 
 export const DEFAULT_TIMEOUT_MIN = 30;
 

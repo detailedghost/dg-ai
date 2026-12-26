@@ -196,7 +196,7 @@ export const blocksSites = (browser: BrowserName): boolean =>
 
 export async function start(
 	spec: LaunchSpec,
-	sites: readonly string[] = [],
+	sites: readonly string[],
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
 	if (sites.length > 0 && !blocksSites(spec.browser))

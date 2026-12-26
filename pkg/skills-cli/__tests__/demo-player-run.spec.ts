@@ -43,6 +43,7 @@ const script = (over: Partial<TourScript> = {}): TourScript => ({
 
 const job = (over: Partial<PlayerJob> = {}): PlayerJob => ({
 	slug: "run-tour",
+	phiSites: [],
 	planPath: join(dir, "run-tour.demo.md"),
 	dir,
 	startUrl: START,
