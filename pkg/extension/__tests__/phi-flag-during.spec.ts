@@ -200,6 +200,12 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 		expect(text).not.toContain(NAMED);
 	});
 
+	it("drops the snapshot when the flag arrives after the frame was read", async () => {
+		const h = await framed((func) => func === "pwExtWebMcp");
+
+		expect(textOf(await h.run({ verb: "snapshot" }))).toBe(FLAGGED);
+	});
+
 	it.each([
 		["click", { verb: "click", target: "f1e1" }],
 		["check", { verb: "check", target: "f1e1" }],

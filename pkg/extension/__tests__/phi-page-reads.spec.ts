@@ -137,6 +137,69 @@ describe("screenshot with a PHI frame", () => {
 		expect(result.ok === false && "image" in result).toBe(false);
 	});
 
+	it.each([
+		["before the capture", "nextFrame"],
+		["during the capture", undefined],
+	])("discards the image when a PHI frame came and went %s", async (_name, during) => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		const pass = () => h.fake.commitFrame({ tabId: TAB, frameId: 4, url: `${PHI}/chart` });
+		if (during === undefined) h.fake.state.duringCapture = pass;
+		else {
+			const script = h.fake.state.script;
+			h.fake.state.script = (details) => {
+				if ((details as { func: { name: string } }).func.name === during) pass();
+				return script(details);
+			};
+		}
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("phi_sites");
+		expect(h.fake.frameListeners()).toBe(0);
+	});
+
+	it("keeps the image when frames that are not PHI come and go", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		h.fake.state.duringCapture = () => {
+			h.fake.commitFrame({ tabId: TAB, frameId: 4, url: "https://other.test/x" });
+			h.fake.commitFrame({ tabId: TAB, frameId: 5, url: "about:blank" });
+			h.fake.commitFrame({ tabId: TAB + 1, frameId: 4, url: `${PHI}/chart` });
+		};
+
+		expect(errorOf(await h.run({ verb: "screenshot" }, [PHI]))).not.toMatch(/phi_sites|cannot be listed/);
+	});
+
+	it("drops the image when a frame's site is flagged after the last frame check", async () => {
+		const flagged: string[] = [];
+		const h = harness({ flagged, frames: frames(`${PHI}/chart`) });
+		await h.control.allow(SESSION, SITE);
+		let captured = false;
+		h.fake.state.duringCapture = () => {
+			captured = true;
+		};
+		const removeListener = h.fake.raw.webNavigation.onCommitted.removeListener;
+		h.fake.raw.webNavigation.onCommitted.removeListener = (fn) => {
+			flagged.push(PHI);
+			return removeListener(fn);
+		};
+
+		const result = await h.run({ verb: "screenshot" });
+
+		expect(captured).toBe(true);
+		expect(errorOf(result)).toContain("The person flagged this site as PHI while the request ran");
+	});
+
+	it("is refused when the browser cannot report frame changes", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		(h.fake.raw.webNavigation as { onCommitted?: unknown }).onCommitted = undefined;
+
+		expect(errorOf(await h.run({ verb: "screenshot" }, [PHI]))).toContain("cannot be listed");
+		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
 	it("is refused when a PHI frame is the 17th frame of the tab", async () => {
 		const many = Array.from({ length: 16 }, (_, n) => ({ frameId: n + 1, parentFrameId: 0, url: `${SITE}/f${n}` }));
 		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, ...many, { frameId: 40, parentFrameId: 0, url: `${PHI}/chart` }] });

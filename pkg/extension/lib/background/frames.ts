@@ -7,8 +7,13 @@ export type FrameInfo = { frameId: number; parentFrameId: number; url?: string; 
 /** A frame as validated at one moment; injections bind to this document, not to the frame id alone. */
 export type FrameBinding = { frameId: number; documentId?: string; url: string };
 
+type FrameCommitted = (details: { tabId: number; frameId: number; url?: string }) => void;
+
 export type FramesApi = {
-	webNavigation?: { getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined> };
+	webNavigation?: {
+		getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined>;
+		onCommitted?: { addListener(listener: FrameCommitted): void; removeListener(listener: FrameCommitted): void };
+	};
 };
 
 export type FramePlacement = { parentFrameId: number; index: number };
@@ -78,6 +83,18 @@ export async function listFrames(api: FramesApi, tabId: number): Promise<FrameIn
 export async function listEveryFrame(api: FramesApi, tabId: number): Promise<FrameInfo[] | undefined> {
 	const all = await api.webNavigation?.getAllFrames({ tabId }).catch(() => undefined);
 	return all?.some((frame) => frame.parentFrameId === -1) ? all : undefined;
+}
+
+/** Collects each address that a frame inside the tab loads, so a frame that comes and goes between two lists is seen; undefined when the browser cannot report it. */
+export function watchFrames(api: FramesApi, tabId: number): { loaded(): (string | undefined)[]; stop(): void } | undefined {
+	const committed = api.webNavigation?.onCommitted;
+	if (!committed) return undefined;
+	const urls = new Set<string | undefined>();
+	const listener: FrameCommitted = (details) => {
+		if (details.tabId === tabId && details.frameId !== 0 && !(details.url !== undefined && BLANK.has(details.url))) urls.add(details.url);
+	};
+	committed.addListener(listener);
+	return { loaded: () => [...urls], stop: () => committed.removeListener(listener) };
 }
 
 export type FrameTarget = { ok: true; frameId: number | undefined; target: string } | { ok: false; error: string };

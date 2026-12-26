@@ -87,6 +87,7 @@ import {
 	createFrameRegistry,
 	effectiveFrameUrl,
 	frameAddressUnknown,
+	watchFrames,
 	FRAME_REF,
 	type FrameBinding,
 	type FrameGate,
@@ -447,7 +448,7 @@ function jwtExpiry(value: string): string | undefined {
 const DIALOG_ANSWERS = ["accept", "dismiss"];
 
 type PhiQuestion = "read" | "record" | "lookup" | "hide";
-type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab } };
+type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab; frames?: string[] } };
 
 /** Per-request seams that need the session capability. */
 export type PwExtContext = {
@@ -1295,13 +1296,14 @@ export function createPwExtHandler({
 	}
 
 	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
-	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>): Promise<string | undefined> {
+	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>, passed: readonly (string | undefined)[] = []): Promise<string | undefined> {
 		const listed = await listEveryFrame(api, tab.id);
 		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
-		for (const frame of listed) {
-			if (frameAddressUnknown(frame, byId)) return FRAMES_UNKNOWN;
-			const url = effectiveFrameUrl(frame, byId, tab.url);
+		const addresses = [...passed, ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
+		const shown: string[] = [];
+		for (const url of addresses) {
+			if (url === undefined) return FRAMES_UNKNOWN;
 			let site: string;
 			try {
 				site = siteOf(url).key;
@@ -1310,7 +1312,9 @@ export function createPwExtHandler({
 			}
 			const refusal = await phiRefusal(context.sessionId, url, context.phiSites);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
+			shown.push(url);
 		}
+		context.acted.frames = shown;
 		return undefined;
 	}
 
@@ -1378,6 +1382,10 @@ export function createPwExtHandler({
 							),
 			),
 		);
+		context.acted.frames = frames.flatMap((frame, n) => {
+			const read = results[n];
+			return n > 0 && read && "tree" in read ? [effectiveFrameUrl(frame, byId, tab.url)] : [];
+		});
 		const top = results[0];
 		if (!top || !("tree" in top)) return top ?? { error: "The page returned an unexpected result." };
 		const probed = new Map<number, FrameProbe | undefined>(
@@ -2098,6 +2106,8 @@ export function createPwExtHandler({
 			hold?.done(!dropped);
 		}
 		if (!hiddenBefore && (await hides())) return { ok: false, error: PHI_FLAGGED_DURING };
+		for (const url of context.acted.frames ?? [])
+			if (await phiRefusal(context.sessionId, url, context.phiSites).then((refusal) => refusal !== undefined, () => true)) return { ok: false, error: PHI_FLAGGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2531,56 +2541,62 @@ export function createPwExtHandler({
 			case "screenshot": {
 				if (signal?.aborted) return CANCELED;
 				const windowId = tab.windowId as number;
-				const phiBefore = await phiFrameRefusal(tab, context);
-				if (phiBefore) return { ok: false, error: phiBefore };
-				await api.tabs.update(tab.id, { active: true });
-				const { state } = await api.windows.get(windowId);
-				if (signal?.aborted) return CANCELED;
-				await api.windows.update(windowId, {
-					focused: true,
-					...(state === "minimized" ? { state: "normal" as const } : {}),
-				});
-				if (signal?.aborted) return CANCELED;
-				const [front, frontWindow] = await Promise.all([api.tabs.get(tab.id), api.windows.get(windowId)]);
-				if (frontWindow.state === "minimized") return { ok: false, error: SHOT_MINIMIZED };
-				if (front.active === false) return { ok: false, error: SHOT_INACTIVE };
-				await beforeCaptureDeadline(
-					api.scripting.executeScript({
-						target: { tabId: tab.id },
-						func: nextFrame,
-						args: [],
-					}),
-					tab.id,
-					windowId,
-				);
-				if (signal?.aborted) return CANCELED;
-				const watch = watchTab(tab);
+				const frameWatch = watchFrames(api, tab.id);
+				if (!frameWatch) return { ok: false, error: FRAMES_UNKNOWN };
 				let captured: string;
 				try {
-					captured = await beforeCaptureDeadline(
-						api.tabs.captureVisibleTab(windowId, {
-							format: "jpeg",
-							quality: JPEG_QUALITY,
+					const phiBefore = await phiFrameRefusal(tab, context);
+					if (phiBefore) return { ok: false, error: phiBefore };
+					await api.tabs.update(tab.id, { active: true });
+					const { state } = await api.windows.get(windowId);
+					if (signal?.aborted) return CANCELED;
+					await api.windows.update(windowId, {
+						focused: true,
+						...(state === "minimized" ? { state: "normal" as const } : {}),
+					});
+					if (signal?.aborted) return CANCELED;
+					const [front, frontWindow] = await Promise.all([api.tabs.get(tab.id), api.windows.get(windowId)]);
+					if (frontWindow.state === "minimized") return { ok: false, error: SHOT_MINIMIZED };
+					if (front.active === false) return { ok: false, error: SHOT_INACTIVE };
+					await beforeCaptureDeadline(
+						api.scripting.executeScript({
+							target: { tabId: tab.id },
+							func: nextFrame,
+							args: [],
 						}),
 						tab.id,
 						windowId,
 					);
-					const after = await api.tabs.get(tab.id);
-					const [shown] = await api.tabs.query({ active: true, windowId });
-					if (
-						watch.changed() ||
-						after.url !== tab.url ||
-						after.active === false ||
-						shown?.id !== tab.id
-					)
-						return {
-							ok: false,
-							error: "The tab changed during the screenshot; it was discarded.",
-						};
-					const phiAfter = await phiFrameRefusal(tab, context);
-					if (phiAfter) return { ok: false, error: phiAfter };
+					if (signal?.aborted) return CANCELED;
+					const watch = watchTab(tab);
+					try {
+						captured = await beforeCaptureDeadline(
+							api.tabs.captureVisibleTab(windowId, {
+								format: "jpeg",
+								quality: JPEG_QUALITY,
+							}),
+							tab.id,
+							windowId,
+						);
+						const after = await api.tabs.get(tab.id);
+						const [shown] = await api.tabs.query({ active: true, windowId });
+						if (
+							watch.changed() ||
+							after.url !== tab.url ||
+							after.active === false ||
+							shown?.id !== tab.id
+						)
+							return {
+								ok: false,
+								error: "The tab changed during the screenshot; it was discarded.",
+							};
+						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						if (phiAfter) return { ok: false, error: phiAfter };
+					} finally {
+						watch.stop();
+					}
 				} finally {
-					watch.stop();
+					frameWatch.stop();
 				}
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
@@ -3215,7 +3231,7 @@ export function createPwExtHandler({
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
-		const acted: { tab?: LiveTab } = {};
+		const acted: { tab?: LiveTab; frames?: string[] } = {};
 		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
