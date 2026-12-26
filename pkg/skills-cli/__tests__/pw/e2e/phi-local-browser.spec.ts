@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
@@ -26,13 +26,14 @@ const executablePath = process.env["PW_E2E"] === "1" ? chromium() : undefined;
 
 type Variant = "block" | "flag-only" | "gate-only" | "none";
 
-type Handle = { context: BrowserContext; page: Page; close(): Promise<void> };
+type Handle = { context: BrowserContext; page: Page; events: ReturnType<typeof attach>; enforce(): Promise<void>; close(): Promise<void> };
 
 describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site list (real Chromium)", () => {
 	let root: string;
 	let port: number;
 	let server: ReturnType<typeof Bun.serve>;
 	let counter = 0;
+	let cachedHits = 0;
 	const listed = () => `http://ehr.localhost:${port}`;
 	const open = () => `http://ok.localhost:${port}`;
 	const sitesKey = () => [listed()];
@@ -58,6 +59,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				if (url.pathname === "/frame") return html(`<iframe id="f" src="${listed()}/"></iframe>`);
 				if (url.pathname === "/popup") return html(`<a id="p" href="${listed()}/" target="_blank">go</a>`);
 				if (url.pathname === "/download") return html(`<a id="d" href="${listed()}/file" download>get</a>`);
+				if (url.pathname === "/cached") cachedHits++;
 				const cors = { "access-control-allow-origin": "*", "cache-control": url.pathname === "/cached" ? "max-age=3600" : "no-store" };
 				if (host === "ehr.localhost" || host.endsWith(".ehr.localhost")) return html(SECRET, cors);
 				return html(`ok ${url.pathname}`, cors);
@@ -96,9 +98,10 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		const spec = specFor(profile ?? null);
 		const startList = variant === "block" || variant === "flag-only" ? list.get() : [];
 		const handle = await start(spec, startList);
-		if (variant === "block" || variant === "gate-only") await installPhiGuard(handle.context, attach(handle.context, spec.outputDir), list);
+		const events = attach(handle.context, spec.outputDir);
+		const guard = variant === "block" || variant === "gate-only" ? await installPhiGuard(handle.context, events, list) : undefined;
 		const page = handle.context.pages()[0] ?? (await handle.context.newPage());
-		return { context: handle.context, page, close: handle.close };
+		return { context: handle.context, page, events, enforce: async () => guard?.enforce(), close: handle.close };
 	}
 
 	const profileDir = (): string => {
@@ -197,7 +200,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		},
 		"a WebSocket": {
 			flag: true,
-			gate: false,
+			gate: true,
 			probe: async ({ page }) => {
 				await page.goto(`${open()}/x`);
 				const text = await page.evaluate((url) => new Promise<string>((resolve) => {
@@ -372,12 +375,55 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 			await handle.close();
 		}, 30_000);
 
+		test("a WebSocket to a host that joins the list later is closed", async () => {
+			const list = fixedList([]);
+			const handle = await launch("gate-only", list);
+			await handle.page.goto(`${open()}/x`);
+			list.set(sitesKey());
+			await handle.enforce();
+			const reply = await handle.page.evaluate((url) => new Promise<string>((resolve) => {
+				const socket = new WebSocket(url);
+				socket.onopen = () => socket.send("hi");
+				socket.onmessage = (event) => resolve(String(event.data));
+				socket.onerror = () => resolve("");
+				socket.onclose = () => resolve("");
+				setTimeout(() => resolve(""), 3_000);
+			}), `ws://ehr.localhost:${port}/ws`);
+			expect(reply).not.toContain(SECRET);
+			await handle.close();
+		}, 30_000);
+
+		test("the pages and notices of a cut page do not come out later", async () => {
+			const list = fixedList([]);
+			const handle = await launch("gate-only", list);
+			await handle.page.goto(`${listed()}/`);
+			handle.events.note(handle.page, "- Downloaded jane-doe.pdf to /x/y.pdf");
+			list.set(sitesKey());
+			await handle.enforce();
+			await settle(handle.page);
+			expect(handle.events.drainNotices(handle.page).join("\n")).not.toContain("jane-doe");
+			await handle.close();
+		}, 30_000);
+
+		test("a guard with an empty list leaves the HTTP cache on", async () => {
+			const profile = profileDir();
+			const warm = await launch("none", fixedList([]), profile);
+			await warm.page.goto(`${open()}/cached`);
+			await warm.close();
+			const before = cachedHits;
+			const handle = await launch("block", fixedList([]), profile);
+			await handle.page.goto(`${open()}/cached`);
+			expect(cachedHits).toBe(before);
+			await handle.close();
+		}, 30_000);
+
 		test("a new entry blocks the next navigation without a restart", async () => {
 			const list = fixedList([]);
 			const handle = await launch("gate-only", list);
 			await handle.page.goto(`${listed()}/`);
 			expect(await text(handle.page)).toContain(SECRET);
 			list.set(sitesKey());
+			await handle.enforce();
 			await handle.page.goto(`${listed()}/again`, { timeout: 5_000 }).catch(() => undefined);
 			expect(await text(handle.page)).not.toContain(SECRET);
 			await handle.close();
@@ -409,5 +455,50 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				await session.handle.close();
 			}
 		}, 60_000);
+	});
+
+	describe("through the CLI and the daemon", () => {
+		const ENTRY = path.resolve(import.meta.dir, "../../../src/index.ts");
+		const NAME = "phi-cli";
+
+		const run = async (env: Record<string, string>, command: string, ...args: string[]) => {
+			const proc = Bun.spawn([process.execPath, "run", ENTRY, command, ...args], { cwd: root, env, stdout: "pipe", stderr: "pipe" });
+			const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+			return { code, text: `${out}${err}` };
+		};
+
+		test("a listed address, a listed frame and run-code are refused, and an ordinary page opens", async () => {
+			const home = path.join(root, "dgh");
+			mkdirSync(path.join(home, "config"), { recursive: true });
+			writeFileSync(path.join(home, "config", "config.toml"), `[pw]\nphi_sites = ["${listed()}"]\n`);
+			const env = {
+				...(process.env as Record<string, string>),
+				DG_HOME: home,
+				DG_BROWSER: executablePath as string,
+				AI_STATE_DIR: path.join(root, "state"),
+				AI_SCRATCH_DIR: path.join(root, "scratch"),
+				XDG_CACHE_HOME: path.join(root, "cache"),
+			};
+			try {
+				const opened = await run(env, "pw", `-s=${NAME}`, "open", "--headless", "--scratch", `${open()}/frame`);
+				expect(opened.code).toBe(0);
+				expect(opened.text).not.toContain(SECRET);
+				const refused = await run(env, "pw", `-s=${NAME}`, "goto", `${listed()}/chart/42`);
+				expect(refused.code).toBe(1);
+				expect(refused.text).toContain("ehr.localhost");
+				expect(refused.text).toContain("The person can allow it");
+				expect(refused.text).not.toContain(SECRET);
+				const snap = await run(env, "pw", `-s=${NAME}`, "snapshot");
+				const file = /\[Snapshot\]\(([^)]+)\)/.exec(snap.text)?.[1];
+				expect(file).toBeDefined();
+				expect(readFileSync(file as string, "utf8")).not.toContain(SECRET);
+				const code = await run(env, "pw-code", `-s=${NAME}`, "async (page) => page.url()");
+				expect(code.text).toContain("run-code is refused");
+				const free = await run(env, "pw", `-s=${NAME}`, "goto", `${open()}/plain`);
+				expect(free.code).toBe(0);
+			} finally {
+				await run(env, "pw", "close-all");
+			}
+		}, 120_000);
 	});
 });

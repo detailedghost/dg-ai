@@ -28,7 +28,9 @@ export function configPhiList(
 }
 
 export const blockedNotice = (what: string): string =>
-	`- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it. The person can allow it]`;
+	what === BROWSER_PAGE_LABEL
+		? "- [Blocked: a page of the browser itself; it stays closed while [pw] phi_sites is not empty]"
+		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it. The person can allow it]`;
 
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
@@ -52,9 +54,12 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 		if (target) events.note(target, blockedNotice(what));
 	};
 
-	await context.route(
-		(url) => phiOrigin(url.href, list.get()) !== undefined,
-		async (route) => {
+	let routed = false;
+	const route = async (): Promise<void> => {
+		if (routed || list.get().length === 0) return;
+		routed = true;
+		const listed = (url: URL) => phiOrigin(url.href, list.get()) !== undefined;
+		await context.route(listed, async (route) => {
 			const request = route.request();
 			let page: Page | undefined;
 			try {
@@ -62,12 +67,16 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 			} catch {}
 			note(page, phiOrigin(request.url(), list.get()) ?? "an address");
 			await route.abort("blockedbyclient").catch(ignore);
-		},
-	);
+		});
+		await context.routeWebSocket(listed, (socket) => void socket.close().catch(ignore));
+	};
 
 	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
 		events.clearConsole(page);
 		events.clearRequests(page);
+		events.drainNotices(page);
+		events.takeDialog(page);
+		events.takeChooser(page);
 		if (frame !== page.mainFrame()) await frame.goto("about:blank").catch(ignore);
 		else if (context.pages().length > 1) await page.close().catch(ignore);
 		else await page.goto("about:blank").catch(ignore);
@@ -90,6 +99,7 @@ export async function installPhiGuard(context: BrowserContext, events: Events, l
 	});
 
 	const enforce = async (): Promise<void> => {
+		await route();
 		await Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame))));
 	};
 	await enforce();
