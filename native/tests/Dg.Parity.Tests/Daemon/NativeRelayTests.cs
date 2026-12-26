@@ -59,6 +59,9 @@ public sealed class NativeRelayTests
             await peer.SendAsync(new JsonObject { ["type"] = "connect", ["sessionId"] = daemon.SessionId, ["token"] = daemon.Token, ["protocolVersion"] = 1, ["extensionVersion"] = version });
             var list = await peer.NextAsync();
             Assert.Equal("session-list", list.GetProperty("type").GetString());
+            var phiSites = await peer.NextAsync();
+            Assert.Equal("phi-sites", phiSites.GetProperty("type").GetString());
+            Assert.True(phiSites.GetProperty("readable").GetBoolean());
             return peer;
         }
 
