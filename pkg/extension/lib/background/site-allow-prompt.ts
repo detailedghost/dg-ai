@@ -292,7 +292,7 @@ export function createSiteAllow({
 	}
 
 	const holds = new Map<string, number>();
-	const dgAsking = new Map<string, { browserSession: string; outcome: Promise<DgSiteOutcome> }>();
+	const dgAsking = new Map<string, { browserSession: string; site: string | undefined; outcome: Promise<DgSiteOutcome> }>();
 	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
 
 	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
@@ -326,17 +326,17 @@ export function createSiteAllow({
 	async function requestDgBrowser(request: DgSiteRequest): Promise<DgSiteOutcome> {
 		if (request.kind === "login" && (await alwaysOn())) return "allow";
 		if (await dgHeld(request.kind, request.siteKey)) return "held";
-		const key = `${request.kind}\n${request.siteKey}\n${request.site ?? ""}`;
+		const key = `${request.kind}\n${request.siteKey}`;
 		let held = dgAsking.get(key);
 		if (!held) {
-			const created = { browserSession: request.browserSession, outcome: askDg(request) };
+			const created = { browserSession: request.browserSession, site: request.site, outcome: askDg(request) };
 			held = created;
 			dgAsking.set(key, created);
 			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
 			void created.outcome.then(done, done);
 		}
 		const outcome = await held.outcome;
-		return outcome === "allow" && held.browserSession !== request.browserSession ? "busy" : outcome;
+		return outcome === "allow" && (held.browserSession !== request.browserSession || held.site !== request.site) ? "busy" : outcome;
 	}
 
 	return {

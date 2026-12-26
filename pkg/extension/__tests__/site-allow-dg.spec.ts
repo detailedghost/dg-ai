@@ -199,6 +199,18 @@ describe("a question for dg's own browser", () => {
 describe("a question about a shared login", () => {
 	const login = (over: Partial<DgSiteRequest> = {}) => ask({ kind: "login", site: "https://portal.example.org", ...over });
 
+	it("shows one popup for an entry however many sites of the shared domain ask, and counts the Yes only for the site that the popup names", async () => {
+		const { allow, opened } = setup();
+		const first = allow.requestDgBrowser(login());
+		const second = allow.requestDgBrowser(login({ site: "https://lab.example.org" }));
+		const third = allow.requestDgBrowser(login({ site: "https://other.example.org", browserSession: "other" }));
+		await tick();
+		expect(opened).toHaveLength(1);
+		expect(allow.show("id1")).toMatchObject({ site: "https://portal.example.org" });
+		allow.answer("id1", ALLOW);
+		expect(await Promise.all([first, second, third])).toEqual(["allow", "busy", "busy"]);
+	});
+
 	it("asks in the popup and holds a No separately from the question about the entry", async () => {
 		const { allow, opened } = setup();
 		const pending = allow.requestDgBrowser(login());

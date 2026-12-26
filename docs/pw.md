@@ -553,10 +553,16 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   nothing for this browser. It says that every agent that uses this browser can
   read the pages of the site, that a sign-in stays in the browser profile, and
   that Allow opens the browser again and closes the tabs of every agent that
-  uses it. Only a click in that popup window counts. The answer must carry the
+  uses it. Only a click in that popup window counts. The answer repeats the
   entry, the browser session and the one-time id that the pw daemon made, and
-  the browser must still be the same launch (the pw daemon counts launches); any
-  other answer is dropped.
+  the pw daemon compares all three with what it asked (a shared login question
+  also repeats the site); any other answer is dropped. The browser must still
+  be the same launch (the pw daemon counts launches) when the answer arrives.
+  - The popup names the asking agent and the browser session. When several dg
+    browsers ask about one entry at the same time, the person sees one popup.
+    An Allow counts only for the browser session that the popup names. The
+    others get a fixed refusal and can ask again at once, with no 10 minute
+    hold, because nobody said No.
   - Allow relaunches Chromium on the same profile with the entry left out of
     `--host-resolver-rules`, the proxy skips and the probe. The flag, the guard,
     the route, the stale-list check and the page hides all follow the list
@@ -566,12 +572,15 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     agents and never shows a login value. `tracing-start` stays refused while
     the list is not empty.
   - The allowance is in the memory of the pw daemon. It is not in the session
-    record and it ends when the browser closes. A real-browser Allow, a PHI
+    record and it ends when the browser closes, or when its entry leaves
+    `pw.phi_sites` (the pw daemon reads the list every second and before each
+    verb, so a removal and a return inside one second can go unseen). A real-browser Allow, a PHI
     mark, a 30-day grant or an all-agents grant cannot admit this browser, and
     an answer here never writes any of them.
   - A No, a closed popup or a timeout holds the entry for 10 minutes: the
     extension keeps one time for each entry (`storage.local`), whatever the
-    agent session or the browser session name. No agent can reset it. Stop does
+    agent session or the browser session name. The question about a shared
+    login has its own 10 minute hold. No agent can reset it. Stop does
     not clear it.
   - Stop ends the allowance. While one exists the pw daemon asks the dg daemon
     whether the asking agent session is still alive, before a verb when the last

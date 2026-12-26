@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
-import { CHANGED_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { BUSY_ERROR, CHANGED_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { askExtension, type AskLink } from "../../../src/pw/core/phi-ask";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
 import type { PhiList } from "../../../src/utils/phi-config";
@@ -63,6 +63,13 @@ describe("one entry at a time", () => {
 		expect(asked).toHaveLength(2);
 		expect(plan).toEqual({ kind: "refused", text: DENIED_ERROR("https://clinic.example", "no") });
 		expect(flow.allowed.size).toBe(0);
+	});
+
+	test("a busy refusal does not say that the person said no", async () => {
+		const { flow } = rig({ answers: () => ({ yes: false, reason: DG_SITE_BUSY }) });
+		const plan = await flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		expect(plan).toEqual({ kind: "refused", text: BUSY_ERROR(EHR) });
+		expect(BUSY_ERROR(EHR)).not.toContain("did not allow");
 	});
 
 	test("does not ask about an address that no entry covers", async () => {
@@ -348,6 +355,13 @@ describe("shared logins", () => {
 		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
 		expect(plan).toMatchObject({ kind: "go", yes: [] });
 		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([]);
+	});
+
+	test("a busy refusal keeps the copy, so the next address can ask again", async () => {
+		const r = rig({ entries: [EHR], answers: (input) => (input.mode === "login" ? { yes: false, reason: DG_SITE_BUSY } : { yes: true }) });
+		await clearSharedLogins(fakeContext([shared()]).context, [EHR], r.logins);
+		expect(await r.flow.plan("https://portal.clinic.example/", "agent-1", true)).toMatchObject({ kind: "go", yes: [] });
+		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
 	});
 
 	test("an agent without a session id gets no login question", async () => {

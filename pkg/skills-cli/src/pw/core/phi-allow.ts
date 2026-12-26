@@ -1,3 +1,4 @@
+import { DG_SITE_BUSY } from "@dg/common";
 import type { BrowserContext } from "playwright-core";
 import type { PhiList } from "../../utils/phi-config";
 import type { SharedLogins } from "./cookies";
@@ -12,6 +13,8 @@ export const LIST_CHANGED_ERROR = "The site list changed while the question was 
 
 export const DENIED_ERROR = (site: string, reason: string): string =>
 	`${site} is on the PHI site list, so dg's own browser does not open it. The person was asked and did not allow it (${reason}). Next: open a page that is not on the list, or use pw --ext.`;
+
+export const BUSY_ERROR = (site: string): string => `${site} is on the PHI site list, so dg's own browser does not open it. ${DG_SITE_BUSY}`;
 
 export const NO_ASK_ERROR = (site: string): string =>
 	`${site} is on the PHI site list, so dg's own browser does not open it. This browser cannot ask the person here. Next: open a page that is not on the list, or use pw --ext.`;
@@ -106,7 +109,7 @@ export function createAllowFlow(deps: FlowDeps) {
 			for (const entry of covering) {
 				if (!askable || agentSession === undefined) return { kind: "refused", text: NO_ASK_ERROR(entry) };
 				const answer = await ask({ mode: "ask", agentSession, browserSession, entry, instance });
-				if (!answer.yes) return { kind: "refused", text: DENIED_ERROR(entry, answer.reason) };
+				if (!answer.yes) return { kind: "refused", text: answer.reason === DG_SITE_BUSY ? BUSY_ERROR(entry) : DENIED_ERROR(entry, answer.reason) };
 			}
 			const site = siteKeyOf(address);
 			const yes: string[] = [];
@@ -114,7 +117,7 @@ export function createAllowFlow(deps: FlowDeps) {
 				for (const entry of logins.pending(everything(), new URL(address).hostname)) {
 					const answer = await ask({ mode: "login", agentSession, browserSession, entry, site, instance });
 					if (answer.yes) yes.push(entry);
-					else logins.drop(entry);
+					else if (answer.reason !== DG_SITE_BUSY) logins.drop(entry);
 				}
 			}
 			return { kind: "go", instance, allow: covering, yes, owner: agentSession };
