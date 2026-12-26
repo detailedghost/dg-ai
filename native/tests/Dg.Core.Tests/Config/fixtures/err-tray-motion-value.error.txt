@@ -1,0 +1,1 @@
+dg config: config.toml:2: tray.motion must be full or still, got "slow". Next: run dg config edit, or dg config set tray.motion <value>.

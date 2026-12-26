@@ -14,6 +14,7 @@ internal static partial class DgTomlValidator
     private static readonly string[] Sections =
     [
         "pw",
+        "tray",
         "front",
         "phone",
         "daemon",
@@ -46,6 +47,8 @@ internal static partial class DgTomlValidator
         }
         var pw = Table(where, "pw", Get(root, "pw"));
         OnlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+        var tray = Table(where, "tray", Get(root, "tray"));
+        OnlyKeys(where, "tray", tray, ["style", "motion"]);
         var front = Table(where, "front", Get(root, "front"));
         OnlyKeys(where, "front", front, ["enabled"]);
         var phone = Table(where, "phone", Get(root, "phone"));
@@ -79,6 +82,8 @@ internal static partial class DgTomlValidator
         return new DgToml(
             ParsePwMode(where, "pw.mode", Get(pw, "mode")),
             SiteKeys(where, "pw.phi_sites", Get(pw, "phi_sites")),
+            ParseTrayStyle(where, "tray.style", Get(tray, "style")),
+            ParseTrayMotion(where, "tray.motion", Get(tray, "motion")),
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),
             OptionalBoolean(where, "phone.native", Get(phone, "native"), true),
             OptionalBoolean(where, "daemon.native", Get(daemon, "native"), true),
@@ -234,6 +239,24 @@ internal static partial class DgTomlValidator
                 throw MustBe(where, key, "ext, local or auto", value);
         }
     }
+
+    private static TrayStyle ParseTrayStyle(Where where, string key, object? value) =>
+        value switch
+        {
+            null => TrayStyle.Dg,
+            "dg" => TrayStyle.Dg,
+            "system" => TrayStyle.System,
+            _ => throw MustBe(where, key, "dg or system", value),
+        };
+
+    private static TrayMotion ParseTrayMotion(Where where, string key, object? value) =>
+        value switch
+        {
+            null => TrayMotion.Full,
+            "full" => TrayMotion.Full,
+            "still" => TrayMotion.Still,
+            _ => throw MustBe(where, key, "full or still", value),
+        };
 
     private static List<string> SiteKeys(Where where, string key, object? value)
     {

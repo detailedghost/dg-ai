@@ -13,6 +13,8 @@ internal enum KeyKind
 
 internal static class ConfigKeys
 {
+    private static readonly string[] HeldKeys = ["tray.style", "tray.motion"];
+
     private static readonly string[] SendSwitches = ["ssms.allow_send", "ssms.google.send_enabled"];
 
     public static object? DefaultOf(string key) => ConfigRules.Defaults.GetValueOrDefault(key);
@@ -46,6 +48,8 @@ internal static class ConfigKeys
             return Known(false, null, out known);
         return KeyKind.Unknown;
     }
+
+    public static bool IsHeld(string key) => Array.IndexOf(HeldKeys, key) >= 0;
 
     public static bool TurnsSendingOn(string key)
     {
