@@ -96,6 +96,7 @@ describe("a local recording that reaches a PHI site", () => {
 		planPath: join(dir, "phi-tour.demo.md"),
 		dir,
 		startUrl: START,
+		phiSites: SITES,
 		script: script({ steps: [{ title: "Open", body: "x", selector: "#go", action: { do: "click" as const }, advance: 0 }, { title: "Look", body: "y", advance: 0 }] }),
 		...over,
 	});

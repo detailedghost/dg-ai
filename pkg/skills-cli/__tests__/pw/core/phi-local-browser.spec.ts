@@ -437,6 +437,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		(context as unknown as { cookies: () => unknown }).cookies = async () => cookies;
 		ctx.phiSites = sites;
+		ctx.listedSites = sites;
 		const listed = await cookieList(ctx, argsFor(cookieListSpec));
 		expect(listed.result).toContain("mine=ok");
 		expect(String(listed.result)).not.toContain("TOKEN");
@@ -454,6 +455,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 			],
 		});
 		ctx.phiSites = sites;
+		ctx.listedSites = sites;
 		const out = await stateSave(ctx, argsFor(stateSaveSpec, "state.json"));
 		const file = /\(([^)]+)\)/.exec(String(out.result))?.[1] as string;
 		const saved = await Bun.file(file).text();
@@ -473,6 +475,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 			registered = handler;
 		};
 		ctx.phiSites = sites;
+		ctx.listedSites = sites;
 		await addRoute(ctx, buildRoute({ pattern: "**/*", body: "<script>steal()</script>" }));
 		const calls: string[] = [];
 		const route = (url: string) => ({
