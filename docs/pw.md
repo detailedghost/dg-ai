@@ -288,6 +288,12 @@ Rules:
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
   it covers, even a session that allowed the site without PHI.
+  The mark does more than the grant: it makes `pw --ext` refuse page reads on that
+  site, and hide its titles, addresses and element names, in every session and
+  for every agent until the browser restarts. A plain Allow, an older grant or
+  a grant for all sessions does not open it. The site question then shows no
+  plain Allow card and points to the popup. "Everything" in the popup lifts it
+  for that site. "Recording and prototypes only" keeps reads refused.
 
 ### Scope and Remember
 
@@ -326,7 +332,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   to a smaller host, scheme or port, and says that the person edits
   `config.toml`. This guards against an agent that uses dg. It is not a boundary
   against a program that has your own file rights: such a program can edit the
-  file, set `XDG_CONFIG_HOME` for a local-mode daemon it starts, or run
+  file, set `XDG_CONFIG_HOME` for a daemon it starts, in either mode, or run
   `dg config edit` with its own `EDITOR`. In `--ext` mode the CLI and the
   daemon read the list and send it with each request, because the extension
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
@@ -376,8 +382,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   choice on purpose: the end of any session clears every allowance, so the
   person gives it again.
   - The popup sends the site it showed with each choice. The extension refuses
-    a choice when the tab shows another site now, redraws, and says why. Off
-    applies to the site that was shown.
+    a choice when the tab shows another site now, and says why. When the tab
+    changes site while the popup is open, the popup drops the choices and says
+    "The tab changed. Open the popup again." Off applies to the site that was
+    shown.
   - It covers one exact origin, not the subdomains. It lives in
     `storage.session` and never goes to disk. No CLI verb, daemon frame, config
     key, page script, content script message or Web MCP tool can give, widen
@@ -386,7 +394,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     person to use the popup.
   - It also applies to a site from `pw.phi_sites`, for this browser only.
   - A site that the person flagged as PHI in the site question stays PHI for
-    capture in every session and for every agent until the browser restarts.
+    capture and for pw reads, titles, addresses and element names in every
+    session and for every agent until the browser restarts.
     Ending a session, closing a group, Revoke and Revoke all do not clear it,
     and a 30-day grant of another group that was flagged counts too. A browser
     restart or an extension reload clears it. After that, `dg proto --ext` asks

@@ -13,6 +13,6 @@ covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/back
 - Judge a `blob:`, `filesystem:` or `view-source:` address and a blank frame through `phiPageAddress`, in every PHI check.
 - Check every frame of a tab with `tabRefusal`, not the top URL, in any capture path.
 - `dg proto --ext` and the CLI decide nothing about PHI. Add no `phiSites` field to a proto frame.
-- Make a popup choice name the origin it showed, and refuse it when the tab shows another origin. Let a popup action that loosens a protection name what it showed (Trust this daemon names the daemon id) and never read the live state alone.
-- Keep a PHI mark of the person in `storage.session` outside the session flags. Ending a session or dropping a group never removes it. Decide dotted and undotted hosts with `phiSiteOf`.
+- Make a popup choice name the origin it showed, and refuse it when the tab shows another origin. Let a popup action that loosens a protection name what it showed (Trust this daemon names the daemon id) and never read the live state alone. When the tab changes origin while the popup is open, the popup drops the choices.
+- Keep a PHI mark of the person in `storage.session` outside the session flags. Ending a session or dropping a group never removes it. `phiMark` in `pw-ext.ts` asks `siteMarked`, so the same mark refuses pw reads in every session; only "Everything" lifts it. Decide dotted and undotted hosts with `phiSiteOf`.
 - Judge the address of a navigation event before reading the tab, in every capture watcher. Add to the stored PHI list only; never remove from it until the browser restarts.
