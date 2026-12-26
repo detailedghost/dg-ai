@@ -1,6 +1,8 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
+import { PHI_HIDDEN } from "../phi-hidden";
+import type { NameGate } from "./input";
 import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
 import type { SessionControl } from "../session-control";
@@ -31,7 +33,7 @@ type PointerBrowserApi = {
 
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtPointerAction(action: PointerAction, expectUrl?: string | null): PointerResult {
+export function pwExtPointerAction(action: PointerAction, expectUrl?: string | null, hide?: string): PointerResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as Window & Record<symbol, unknown>;
 	const g = win as unknown as typeof globalThis;
@@ -41,11 +43,13 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 	const MASKS = { left: 1, middle: 4, right: 2 } as const;
 	type Point = { x: number; y: number };
 
+	const lost = (text: string): string => (hide === undefined ? text : `The target did not match exactly one element (details ${hide}).`);
+
 	const resolve = (target: string): Element | string => {
 		let matches: Element[];
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
-			if (!found || !found.isConnected) return `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+			if (!found || !found.isConnected) return lost(`Ref ${target} not found. Run dg pw --ext snapshot again.`);
 			matches = [found];
 		} else {
 			try {
@@ -54,9 +58,9 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 				return `${target} is not a valid CSS selector or ref.`;
 			}
 		}
-		if (matches.length === 0) return `No element matches ${target}.`;
+		if (matches.length === 0) return lost(`No element matches ${target}.`);
 		if (matches.length > 1)
-			return `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`;
+			return lost(`${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`);
 		return matches[0] as Element;
 	};
 
@@ -205,8 +209,10 @@ export function createPointerHandler({
 	agentTabs,
 	frames,
 	frameGate,
+	hidesNames,
 	control,
 }: {
+	hidesNames?: NameGate;
 	control: Pick<SessionControl, "allowed">;
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
@@ -230,6 +236,7 @@ export function createPointerHandler({
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
+		const hide = hidesNames ? await hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }).catch(() => true) : false;
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
@@ -247,7 +254,7 @@ export function createPointerHandler({
 					api.scripting.executeScript({
 						target: inFrame(tabId, gated),
 						func: pwExtPointerAction,
-						args: [sent, gated === undefined ? tab.url : gated.url || null],
+						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),
 			);
 		} catch (error) {

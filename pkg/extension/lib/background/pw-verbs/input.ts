@@ -152,10 +152,12 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		return name ? `${role(el)} "${name}"` : role(el);
 	};
 
+	const lost = (text: string): string => (hide === undefined ? text : `The target did not match exactly one element (details ${hide}).`);
+
 	const candidates = (target: string): Element[] | string => {
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
-			if (!found || !found.isConnected) return `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+			if (!found || !found.isConnected) return lost(`Ref ${target} not found. Run dg pw --ext snapshot again.`);
 			return [found];
 		}
 		try {
@@ -168,9 +170,9 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 	const resolve = (target: string): Element | string => {
 		const matches = candidates(target);
 		if (typeof matches === "string") return matches;
-		if (matches.length === 0) return `No element matches ${target}.`;
+		if (matches.length === 0) return lost(`No element matches ${target}.`);
 		if (matches.length > 1)
-			return `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`;
+			return lost(`${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`);
 		return matches[0] as Element;
 	};
 
@@ -210,7 +212,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		const input = el as HTMLInputElement;
 		if (input.disabled) return { error: `${describe(el)} is disabled.` };
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
-		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };
+		if (input.checked === wanted) return { detail: hide === undefined ? `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` : `${wanted ? "checked" : "unchecked"} ${describe(el)}` };
 		pointerClick(input);
 		if (input.checked !== wanted) return { error: `${describe(el)} did not change state; the page blocked it.` };
 		return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}` };

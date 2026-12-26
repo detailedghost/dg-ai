@@ -509,6 +509,8 @@ export function pwExtPageAction(
 		return narrowed;
 	};
 
+	const lost = (text: string): string => (hide === undefined ? text : `The target did not match exactly one element (details ${hide}).`);
+
 	const candidates = (target: string): Element[] | string => {
 		if (target.startsWith("getBy")) {
 			const found = byLocator(target);
@@ -517,7 +519,7 @@ export function pwExtPageAction(
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
 			if (!found || !found.isConnected)
-				return `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+				return lost(`Ref ${target} not found. Run dg pw --ext snapshot again.`);
 			return [found];
 		}
 		try {
@@ -532,9 +534,9 @@ export function pwExtPageAction(
 	const resolve = (target: string): Element | string => {
 		const matches = candidates(target);
 		if (typeof matches === "string") return matches;
-		if (matches.length === 0) return `No element matches ${target}.`;
+		if (matches.length === 0) return lost(`No element matches ${target}.`);
 		if (matches.length > 1)
-			return `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`;
+			return lost(`${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`);
 		return matches[0] as Element;
 	};
 
@@ -626,6 +628,7 @@ export function pwExtPageAction(
 	};
 
 	const pick = (select: HTMLSelectElement, value: string): PwExtPageResult => {
+		if (hide !== undefined) return { error: `A select on a PHI page (${hide}) is not filled by option text. Nothing was changed.` };
 		if (select.multiple) return { error: `${describe(select)} allows multiple choices; pw --ext picks one option only.` };
 		const options = [...select.options];
 		const label = (option: HTMLOptionElement) => (option.getAttribute("label") || option.text).replace(/\s+/g, " ").trim();
@@ -638,16 +641,15 @@ export function pwExtPageAction(
 		if (index === undefined) {
 			const names = options.slice(0, 10).map((option) => `"${squash(label(option), 40)}"`);
 			const more = options.length > 10 ? `, … ${options.length - 10} more` : "";
-			const listed = hide === undefined ? `${names.join(", ")}${more}` : `(${hide})`;
-			return { error: `${describe(select)} has no option "${squash(value, 40)}". Options: ${listed}.` };
+			return { error: `${describe(select)} has no option "${squash(value, 40)}". Options: ${names.join(", ")}${more}.` };
 		}
 		const option = options[index] as HTMLOptionElement;
 		const group = option.parentElement as HTMLOptGroupElement | null;
 		if (option.disabled || (group?.tagName === "OPTGROUP" && group.disabled))
-			return { error: `The option ${hide === undefined ? `"${squash(label(option), 40)}"` : `(${hide})`} in ${describe(select)} is disabled.` };
+			return { error: `The option "${squash(label(option), 40)}" in ${describe(select)} is disabled.` };
 		select.selectedIndex = index;
 		fire(select);
-		return { detail: `selected ${hide === undefined ? `"${squash(label(options[index] as HTMLOptionElement), 40)}"` : `(option ${hide})`} in ${describe(select)}` };
+		return { detail: `selected "${squash(label(options[index] as HTMLOptionElement), 40)}" in ${describe(select)}` };
 	};
 
 	const fillDate = (input: HTMLInputElement, value: string): PwExtPageResult => {
@@ -713,6 +715,7 @@ export function pwExtPageAction(
 		const stopped = (): boolean =>
 			cancel !== undefined && ((win as unknown as Record<symbol, Set<string> | undefined>)[Symbol.for("dg.pwExt.canceled")]?.has(cancel) ?? false);
 		const CANCELED = { error: "The request was canceled; nothing more was changed." };
+		if (hide !== undefined) return { error: `A combobox on a PHI page (${hide}) is not filled by option text. Nothing was changed.` };
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
 		if (el.tagName === "SELECT") {
@@ -799,7 +802,7 @@ export function pwExtPageAction(
 			const all = (unfiltered.length ? unfiltered : options).map(optionName);
 			put(before);
 			const shown = all.slice(0, 20).map((name) => squash(name, 40));
-			const listed = hide === undefined ? `${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}` : `(${hide})`;
+			const listed = `${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}`;
 			return { error: `no option ${squash(wanted, 60)}; options: ${listed}` };
 		}
 		if (stopped()) return CANCELED;
@@ -813,7 +816,7 @@ export function pwExtPageAction(
 			return { pickRef: ref };
 		}
 		pointerClick(option);
-		return { detail: `picked ${hide === undefined ? squash(names[index] as string, 60) : `(option ${hide})`} in ${describe(el)}` };
+		return { detail: `picked ${squash(names[index] as string, 60)} in ${describe(el)}` };
 	};
 
 	const upload = (

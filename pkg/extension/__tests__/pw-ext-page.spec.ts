@@ -1774,35 +1774,6 @@ describe("page actions on a PHI site", () => {
 		});
 	});
 
-	it("hides the option a native select picked and the options it lists when none matches", async () => {
-		page('<select id="s" aria-label="Test Patient Alpha"><option value="a">Alpha One</option><option value="b">Beta Two</option></select>');
-
-		expect(await act({ kind: "pick", target: "#s", option: "Beta Two" })).toEqual({
-			detail: `selected (option ${HIDDEN}) in combobox (name ${HIDDEN})`,
-		});
-		expect(await act({ kind: "pick", target: "#s", option: "Missing" })).toEqual({
-			error: `combobox (name ${HIDDEN}) has no option "Missing". Options: (${HIDDEN}).`,
-		});
-	});
-
-	it("hides the options of an ARIA combobox that matches none, and the one it picked", async () => {
-		page(`
-			<input id="folder" role="combobox" aria-label="Test Patient Alpha" aria-controls="lb">
-			<button id="toggle" aria-label="Toggle suggestions">v</button>
-			<ul id="lb" role="listbox" hidden></ul>
-		`);
-		el<HTMLElement>("#toggle").addEventListener("click", () => {
-			const lb = el<HTMLElement>("#lb");
-			lb.innerHTML = '<li role="option">Alpha One</li><li role="option">Beta Two</li>';
-			lb.hidden = false;
-		});
-
-		expect(await act({ kind: "pick", target: "#folder", option: "Missing" })).toEqual({ error: `no option Missing; options: (${HIDDEN})` });
-		expect(await act({ kind: "pick", target: "#folder", option: "Beta Two" })).toEqual({
-			detail: `picked (option ${HIDDEN}) in combobox (name ${HIDDEN})`,
-		});
-	});
-
 	it("still names elements as before when the page is not told to hide", () => {
 		page('<button id="go">Go</button>');
 

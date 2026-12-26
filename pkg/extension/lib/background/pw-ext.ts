@@ -26,6 +26,8 @@ import {
 	maskJsonStrings,
 	redactLiterals,
 	redactSecrets,
+	PHI_CREDENTIAL_REFUSED,
+	phiLookupRefusal,
 	redactText,
 	validateNetworkEntries,
 	validatePwExtRequest,
@@ -827,10 +829,10 @@ export function createPwExtHandler({
 }) {
 	const frameRegistry = createFrameRegistry();
 	const navigation = createNavigationHandler({ browserApi: api as never, agentTabs, control, hides: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
-	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input) });
+	const pointer = createPointerHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const input = createInputHandler({ browserApi: api as never, agentTabs, control, frames: frameRegistry, frameGate: (input) => frameGate(input), hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	const pageVerbs = createPageVerbHandler({ browserApi: api as never, agentTabs, control, phiRefusal: ({ sessionId, url, phiSites }) => phiRefusal(sessionId, url, phiSites) });
-	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control });
+	const storageVerbs = createStorageVerbHandler({ browserApi: api as never, agentTabs, control, hidesNames: ({ sessionId, url, phiSites }) => hidesPage(url, sessionId, phiSites ?? []) });
 	type Running = { controller: AbortController; stopped(): void };
 	const live = new Map<string, Set<Running>>();
 	const halted = new Map<string, { at: number; by: EndedBy }>();
@@ -2069,6 +2071,7 @@ export function createPwExtHandler({
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
 		const hiddenBefore = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		if (hiddenBefore) refuseLookup(request);
 		const filling = request.verb === "fill" && request.secret ? (request.value as string) : undefined;
 		const hold = filling === undefined ? undefined : holdFill(context.sessionId, filling);
 		let dropped = false;
@@ -2431,6 +2434,7 @@ export function createPwExtHandler({
 				return shown([...page(), "### Fetch", ...lines].join("\n"));
 			}
 			case "credential": {
+				if (phi && (request.source === "local" || request.source === "session")) return failed(PHI_CREDENTIAL_REFUSED);
 				const refused = await allowValues(tab, context, signal);
 				if (refused) return refused;
 				if (new URL(tab.url as string).protocol !== "https:")
@@ -3005,6 +3009,12 @@ export function createPwExtHandler({
 		}
 	}
 
+	/** On a PHI page, the one rule for every verb that names a target: nothing may search by text, label, name or value. */
+	function refuseLookup(request: PwExtRequest): void {
+		const refusal = phiLookupRefusal([request.target, request.to], { byValue: request.verb === "pick" });
+		if (refusal) throw new Refusal(refusal);
+	}
+
 	/** True when the tab the request targets is a PHI page, or when that cannot be told. */
 	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[]): Promise<boolean> {
 		try {
@@ -3069,6 +3079,7 @@ export function createPwExtHandler({
 		if (checked && request.tabId === undefined) request = { ...request, tabId: checked.id };
 		if (signal.aborted) return CANCELED;
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
+		if (hiddenBefore) refuseLookup(request);
 		const result = await runModule(request, context.sessionId, signal, context.phiSites);
 		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
