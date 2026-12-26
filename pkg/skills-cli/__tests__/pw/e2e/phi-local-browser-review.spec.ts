@@ -296,7 +296,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 		const v4 = () => `http://127.0.0.1:${sites.listedPort}`;
 		const reach = async (r: Rig, address: string, wait = 400): Promise<boolean> => {
 			sites.reset();
-			await bounded(r.run("goto", address));
+			await bounded(r.run("goto", `${ok()}/r/302?to=${encodeURIComponent(address)}`));
 			await settle(wait);
 			const reached = sites.leaked();
 			await bounded(r.run("goto", "about:blank"));
@@ -319,7 +319,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			const v6 = Bun.serve({ port: 0, hostname: "::1", fetch: (request) => (hits.push(request.url), new Response(SECRET)) });
 			const r = await rig([`http://[::1]:${v6.port}`]);
 			try {
-				await bounded(r.run("goto", `http://[::1]:${v6.port}/`));
+				await bounded(r.run("goto", `${ok()}/r/302?to=${encodeURIComponent(`http://[::1]:${v6.port}/`)}`));
 				await settle(400);
 				expect(hits).toEqual([]);
 			} finally {
