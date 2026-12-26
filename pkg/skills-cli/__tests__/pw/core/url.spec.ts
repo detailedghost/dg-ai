@@ -38,6 +38,9 @@ describe("normalizeUrl", () => {
 		["example.com/path", "https://example.com/path"],
 		["localhost:3000/app", "http://localhost:3000/app"],
 		["127.0.0.1:8080", "http://127.0.0.1:8080"],
+		["https://a.test/x#:~:text=Ali", "https://a.test/x"],
+		["a.test/x#top:~:text=Ali&text=Bo", "https://a.test/x#top"],
+		["localhost:3000/#:~:text=Ali", "http://localhost:3000/"],
 	])("%s -> %s", (input, expected) => {
 		expect(normalizeUrl(input)).toBe(expected);
 	});

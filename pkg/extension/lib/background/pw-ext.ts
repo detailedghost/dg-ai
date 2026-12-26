@@ -8,6 +8,8 @@ import {
 	PW_EXT_CREDENTIAL_SITE,
 	parsePwExtCredentialRef,
 	isPhiSite,
+	phiPageAddress,
+	withoutTextDirective,
 	isPwExtModuleVerb,
 	isPwExtWebUrl,
 	mailboxToolAllowed,
@@ -2038,11 +2040,12 @@ export function createPwExtHandler({
 	}
 
 	async function openInGroup(
-		url: string,
+		address: string,
 		context: PwExtContext,
 		signal: AbortSignal,
 	): Promise<PwExtResult> {
 		const { sessionId, agentIdentity } = context;
+		const url = withoutTextDirective(address);
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 		const { tabId, recoveredTabIds } = await agentTabs
 			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted })
@@ -2171,8 +2174,9 @@ export function createPwExtHandler({
 			}
 			case "open": {
 				if (signal?.aborted) return CANCELED;
-				await api.tabs.update(tab.id, { url: request.url as string });
-				return ok(`### Result\nOpened ${request.url} in tab ${tab.id}`);
+				const address = withoutTextDirective(request.url as string);
+				await api.tabs.update(tab.id, { url: address });
+				return ok(`### Result\nOpened ${address} in tab ${tab.id}`);
 			}
 			case "select": {
 				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => signal?.aborted === true });
@@ -2978,9 +2982,10 @@ export function createPwExtHandler({
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
 	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
-		if (isPhiSite(url, phiSites)) return new PhiCaptureRefusedError(siteOf(url).key, "config").message;
+		const address = phiPageAddress(url);
+		if (isPhiSite(address, phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
 		try {
-			await siteAllow?.assertCaptureAllowed(sessionId, url);
+			await siteAllow?.assertCaptureAllowed(sessionId, address);
 		} catch (error) {
 			if (error instanceof PhiCaptureRefusedError) return error.message;
 			throw error;
