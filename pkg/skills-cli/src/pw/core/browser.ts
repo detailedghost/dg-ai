@@ -222,7 +222,7 @@ export async function start(
 		try {
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
-				...(chromiumBased ? { args: [...launchOptions.args, ...cache.args] } : {}),
+				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
 				...viewport,
 			});
 		} catch (error) {

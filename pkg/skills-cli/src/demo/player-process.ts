@@ -8,7 +8,7 @@ import {
 	unlinkSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
-import { holdFor, phiCookieDomainListed, phiHostListed } from "@dg/common";
+import { holdFor, phiCookieDomainListed, phiHostListed, phiHostsMissing } from "@dg/common";
 import {
 	ensurePrivateDir,
 	wslChromiumArgs,
@@ -32,6 +32,7 @@ import {
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { phiBlock, phiPlanRefusal, proveBlock } from "../utils/phi-block";
+import { LIST_CHANGED_ERROR, type PhiList } from "../pw/core/phi-guard";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
@@ -68,6 +69,8 @@ export type PlayerHooks = {
 	fetch?: typeof fetch;
 	synthesize?: typeof synthesize;
 	encode?: EncodeDeps;
+	list?: Pick<PhiList, "refresh" | "failure">;
+	listPollMs?: number;
 };
 
 const OFFLINE_LINE =
@@ -436,6 +439,20 @@ export async function runPlayer(
 			pending.add(wait);
 		});
 	const timer = setTimeout(stop, timeoutMs);
+	let listError: string | undefined;
+	const watchList = hooks.list
+		? setInterval(() => {
+				const list = hooks.list as NonNullable<PlayerHooks["list"]>;
+				const live = list.refresh();
+				const failure = list.failure();
+				if (failure !== undefined) listError = failure;
+				else if (phiHostsMissing(job.phiSites, live)) listError = LIST_CHANGED_ERROR;
+				if (listError !== undefined) {
+					clearInterval(watchList);
+					stop();
+				}
+			}, hooks.listPollMs ?? 1_000)
+		: undefined;
 	let session: PlayerSession | undefined;
 	let finished: Finished = { encoded: false, audio: "none" };
 	let startOffsetMs: number | undefined;
@@ -547,7 +564,9 @@ export async function runPlayer(
 	);
 	const winner = await Promise.race([attempt, stopped]);
 	clearTimeout(timer);
-	if (winner === "stopped") end = { outcome: "stopped" };
+	clearInterval(watchList);
+	if (listError !== undefined) end = { outcome: "error", error: listError };
+	else if (winner === "stopped") end = { outcome: "stopped" };
 	else if (winner !== undefined) {
 		const error = winner;
 		end = { outcome: "error", error: messageOf(error) };

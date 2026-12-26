@@ -512,3 +512,46 @@ describe("runPlayer narration", () => {
 		expect(fetched).toBe(0);
 	});
 });
+
+
+describe("runPlayer and a list that changes during the recording", () => {
+	const listed = ["https://ehr.example.org"];
+	const changing = (after: () => { sites: string[]; failure?: string }) => {
+		let polls = 0;
+		return {
+			refresh: () => (++polls > 1 ? after().sites : []),
+			failure: () => (polls > 1 ? after().failure : undefined),
+		};
+	};
+
+	test("stops the recording and keeps no video when a host joins the list", async () => {
+		const code = await runPlayer(job({ timeoutMin: 1 }), {
+			launch: fakeBrowser({ dir, hang: true }).launch,
+			encode: fakeEncode().deps,
+			list: changing(() => ({ sites: listed })),
+			listPollMs: 20,
+		});
+		expect(code).not.toBe(0);
+		expect(result()).toMatchObject({ outcome: "error", encoded: false });
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
+	test("stops the recording when the list cannot be read", async () => {
+		await runPlayer(job({ timeoutMin: 1 }), {
+			launch: fakeBrowser({ dir, hang: true }).launch,
+			encode: fakeEncode().deps,
+			list: changing(() => ({ sites: [], failure: "config.toml cannot be read: bad toml" })),
+			listPollMs: 20,
+		});
+		expect(result().outcome).toBe("error");
+		expect(result().error).toContain("bad toml");
+	});
+
+	test("keeps recording when the list does not change", async () => {
+		const code = await runPlayer(job(), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps, list: { refresh: () => [], failure: () => undefined }, listPollMs: 20 });
+		expect(code).toBe(0);
+		expect(result().outcome).toBe("done");
+	});
+});

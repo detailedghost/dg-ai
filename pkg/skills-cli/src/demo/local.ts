@@ -1,3 +1,4 @@
+import { configPhiList } from "../pw/core/phi-guard";
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -260,5 +261,5 @@ export async function playLocal(
 export async function servePlayer(json: string, phiSites: readonly string[]): Promise<number> {
 	const { runPlayer } = await import("./player-process");
 	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
-	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites });
+	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites }, { list: configPhiList() });
 }
