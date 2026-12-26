@@ -318,7 +318,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				if (variant === "block") await installPhiGuard(handle.context, events, list);
 				const page = handle.context.pages()[0] ?? (await handle.context.newPage());
 				const entry = buildRoute({ pattern: "**/*", body: "<!doctype html><title>x</title>agent", contentType: "text/html" });
-				const ctx = { context: handle.context, phiSites: wrap ? list.get() : undefined, state: { routes: [] } } as never;
+				const ctx = { context: handle.context, phiSites: wrap ? list.get() : [], state: { routes: [] } } as never;
 				await addRoute(ctx, entry);
 				await page.goto(`${listed()}/anything`, { timeout: 5_000 }).catch(() => undefined);
 				const token = await page.evaluate(() => localStorage.getItem("tok")).catch(() => null);
