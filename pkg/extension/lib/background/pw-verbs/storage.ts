@@ -73,14 +73,14 @@ export function createStorageVerbHandler({
 }) {
 	const refuse = (error: string): StorageResult => ({ ok: false, error });
 
-	return async function handle(input: unknown, { sessionId, signal, phiSites }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<StorageResult> {
+	return async function handle(input: unknown, { sessionId, signal, phiSites, pageUrl }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string }): Promise<StorageResult> {
 		let request: StorageRequest;
 		try {
 			request = validate(input);
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId }, pageUrl === undefined ? {} : { pageUrl });
 		if (!found.ok) return refuse(found.error);
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);

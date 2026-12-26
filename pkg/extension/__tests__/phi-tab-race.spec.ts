@@ -160,4 +160,41 @@ describe("input, pointer and navigation verbs act on the tab that was asked", ()
 
 		expect(reached(h)).not.toContain(PHI_TAB);
 	});
+
+	it.each([
+		["check", { verb: "check", target: "input[value^='A12']" }],
+		["hover", { verb: "hover", target: "input[value^='A12']" }],
+		["drag", { verb: "drag", target: "input[value^='A12']", to: "#b" }],
+		["type", { verb: "type", text: "a" }],
+		["localstorage-delete", { verb: "localstorage-delete", key: "patient-42" }],
+	])("%s runs nothing when the tab moves onto an allowed PHI page after the check", async (_name, request) => {
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => {
+				const tab = h.fake.tabs.get(OPEN_TAB);
+				if (call === 1 && tab) tab.url = `${PHI}/records/12345`;
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, "https://phi.test");
+
+		const result = await h.run(request, [PHI]);
+
+		expect(errorOf(result)).toBe("The tab left the agent's group or changed while the request ran; nothing was done. Retry.");
+		expect(h.ran).toEqual([]);
+	});
+
+	it("eval runs nothing when the tab moves to another allowed page after the check", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => {
+				const tab = h.fake.tabs.get(OPEN_TAB);
+				if (call === 1 && tab) tab.url = `${SITE}/other`;
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "eval", expression: "1" });
+
+		expect(result.ok).toBe(false);
+		expect(evaluated(h.ran)).toEqual([]);
+	});
 });

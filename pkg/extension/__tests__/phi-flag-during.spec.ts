@@ -14,7 +14,7 @@ const FLAGGED = "The person flagged this site as PHI while the request ran, so t
 
 type Call = { func: string; args: unknown[] };
 
-function harness({ flagged = [] as string[], onScript }: { flagged?: string[]; onScript?: (call: Call) => unknown } = {}) {
+function harness({ flagged = [] as string[], onScript, afterCheck, frames }: { flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -26,6 +26,8 @@ function harness({ flagged = [] as string[], onScript }: { flagged?: string[]; o
 		const raw = details as { func: { name: string }; args: unknown[] };
 		return onScript?.({ func: raw.func.name, args: raw.args });
 	};
+	if (frames) fake.state.frames = frames;
+	let checks = 0;
 	const lock = createLock();
 	const control = createSessionControl({ storage: fake.api.storage });
 	const handler = createPwExtHandler({
@@ -36,10 +38,12 @@ function harness({ flagged = [] as string[], onScript }: { flagged?: string[]; o
 		runningThirdParty: async () => [],
 		lock,
 		control,
+		approvals: { ask: async () => ({ answer: "allow", remember: false }) },
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
 			assertCaptureAllowed: async (_session, url) => {
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
+				afterCheck?.(++checks);
 			},
 		},
 	});
@@ -51,7 +55,7 @@ function harness({ flagged = [] as string[], onScript }: { flagged?: string[]; o
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { flagged, control, run };
+	return { fake, flagged, control, run };
 }
 
 const textOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? result.data.text : result.error);
@@ -114,6 +118,36 @@ describe("a PHI flag that arrives while a request runs", () => {
 		expect(textOf(await h.run({ verb: "eval", expression: "document.title" }))).toBe(FLAGGED);
 	});
 
+	it("refuses a page read when the flag arrives after the first check and before the read", async () => {
+		const ran: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => void (call === 1 && h.flagged.push(SITE)),
+			onScript: (call) => {
+				ran.push(call.func);
+				return { tree: '- button "Discharge Test Patient Alpha"', text: "Test Patient Alpha" };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ verb: "snapshot" });
+
+		expect(textOf(result)).toBe(FLAGGED);
+		expect(ran).not.toContain("pwExtPageAction");
+	});
+
+	it("drops the key count of a storage write when the flag arrived while it ran", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			onScript: (call) => {
+				if (call.func !== "writeStorage") return undefined;
+				h.flagged.push(SITE);
+				return { ok: true, removed: 1 };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "localstorage-delete", key: "patient-42" }))).toBe(FLAGGED);
+	});
+
 	it("keeps the reply of a request when no flag arrives", async () => {
 		const h = harness({ onScript: (call) => (call.func === "pwExtPageAction" ? { detail: 'clicked button "Go"' } : undefined) });
 		await h.control.allow(SESSION, SITE);
@@ -129,5 +163,67 @@ describe("a PHI flag that arrives while a request runs", () => {
 		await h.control.allow(SESSION, SITE);
 
 		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toContain("clicked button (name hidden: PHI site)");
+	});
+});
+
+describe("a PHI flag that arrives for a frame while a request runs in it", () => {
+	const CHILD = "https://panel.test";
+	const NAMED = "Test Patient Alpha";
+	const frames = [
+		{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "D0" },
+		{ frameId: 5, parentFrameId: 0, url: `${CHILD}/records`, documentId: "D5" },
+	];
+
+	const framed = async (flagOn: (func: string, kind: string, prefix?: string) => boolean) => {
+		const h: ReturnType<typeof harness> = harness({
+			frames,
+			onScript: ({ func, args }) => {
+				const action = (args[0] ?? {}) as { kind?: string; refPrefix?: string };
+				if (flagOn(func, action.kind ?? "", action.refPrefix)) h.flagged.push(CHILD);
+				if (func === "pwExtInputAction" || func === "pwExtPointerAction") return { detail: `did "${NAMED}"` };
+				if (func !== "pwExtPageAction") return undefined;
+				if (action.kind !== "snapshot") return { detail: `did "${NAMED}"` };
+				return action.refPrefix ? { tree: `- button "${NAMED}" [ref=f1e1]`, text: NAMED } : { tree: "- iframe [frame=0]", text: "top text" };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, CHILD);
+		return h;
+	};
+
+	it("leaves the frame out of a snapshot", async () => {
+		const h = await framed((_func, kind, prefix) => kind === "snapshot" && prefix !== undefined);
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("top text");
+		expect(text).not.toContain(NAMED);
+	});
+
+	it.each([
+		["click", { verb: "click", target: "f1e1" }],
+		["check", { verb: "check", target: "f1e1" }],
+		["hover", { verb: "hover", target: "f1e1" }],
+	])("drops the reply of %s", async (_name, request) => {
+		const h = await framed((func, kind) => kind === "click" || func === "pwExtInputAction" || func === "pwExtPointerAction");
+		expect(textOf(await h.run({ verb: "snapshot" }))).toContain(NAMED);
+
+		expect(textOf(await h.run(request))).toBe(FLAGGED);
+	});
+});
+
+describe("a PHI flag that arrives while real input is sent", () => {
+	it("drops the reply that names the element", async () => {
+		const h = harness({ onScript: ({ func }) => (func === "pwExtPointInfo" ? { vw: 800, vh: 600, desc: "div#test-patient-alpha", overFrame: false } : undefined) });
+		await h.control.allow(SESSION, SITE);
+		const debug = h.fake.api.debugger;
+		if (!debug) throw new Error("the fake browser has no debugger");
+		const detach = debug.detach.bind(debug);
+		debug.detach = async (target) => {
+			h.flagged.push(SITE);
+			return detach(target);
+		};
+
+		expect(textOf(await h.run({ verb: "click", at: [10, 10], trusted: true }))).toBe(FLAGGED);
 	});
 });

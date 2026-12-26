@@ -1,7 +1,7 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
-import { PHI_HIDDEN } from "../phi-hidden";
+import { PHI_FLAGGED_DURING, PHI_HIDDEN } from "../phi-hidden";
 import type { NameGate } from "./input";
 import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
@@ -220,9 +220,9 @@ export function createPointerHandler({
 	frames?: FrameRegistry;
 	frameGate?: FrameGate;
 }) {
-	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<Result> {
+	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string }): Promise<Result> {
 		const { sessionId } = context;
-		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, context.pageUrl === undefined ? {} : { pageUrl: context.pageUrl });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
@@ -263,6 +263,7 @@ export function createPointerHandler({
 			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
+		if (frameId !== undefined && gated && hidesNames && (await hidesNames({ sessionId, url: gated.url || tab.url }).catch(() => true))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const [frame] = injected.value;
 		const result = frame?.result as PointerResult | undefined;
 		if (!result) return { ok: false, error: "The page returned an unexpected result." };

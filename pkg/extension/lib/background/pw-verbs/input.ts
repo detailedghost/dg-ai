@@ -2,7 +2,7 @@ import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext
 import type { BrowserTab } from "@/lib/background/agent-tabs";
 import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
-import { PHI_HIDDEN } from "@/lib/background/phi-hidden";
+import { PHI_FLAGGED_DURING, PHI_HIDDEN } from "@/lib/background/phi-hidden";
 import type { SessionControl } from "@/lib/background/session-control";
 import { siteOf } from "@/lib/background/site-key";
 import { guardedTab } from "@/lib/background/tab-guards";
@@ -56,7 +56,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
 export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames, control }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
-	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
@@ -64,7 +64,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
 		const { sessionId } = context;
-		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId }, context.pageUrl === undefined ? {} : { pageUrl: context.pageUrl });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
@@ -103,6 +103,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
+		if (frameId !== undefined && gated && (await hidesNames({ sessionId, url: gated.url || tab.url }).catch(() => true))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const [frame] = injected.value;
 		const result = frame?.result;
 		if (!isPageResult(result)) return { ok: false, error: "The page returned an unexpected result." };

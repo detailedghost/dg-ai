@@ -3,7 +3,7 @@ import { type PageRequest, type PageResult, validate } from "@dg/common/pw-ext-v
 import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
-import { guardedInject } from "../inject-guard";
+import { guardedInject, TAB_CHANGED } from "../inject-guard";
 import { PHI_BROWSER_FAILED } from "../phi-hidden";
 import { siteOf } from "../site-key";
 import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-guards";
@@ -67,6 +67,7 @@ export function createPageVerbHandler({
 		sessionId: string,
 		phiSites: readonly string[],
 		signal?: AbortSignal,
+		pageUrl?: string,
 	): Promise<PageResult> {
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
@@ -85,6 +86,7 @@ export function createPageVerbHandler({
 				...(signal ? { signal } : {}),
 				holds: async () => {
 					refusal = await phiRefusal({ sessionId, url: tab.url, phiSites }).catch(() => PHI_UNKNOWN);
+					if (refusal === undefined && pageUrl !== undefined && tab.url !== pageUrl) refusal = TAB_CHANGED;
 					return refusal === undefined && (await control.allowed(sessionId, site.key));
 				},
 				heldError: () => refusal ?? `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
@@ -142,7 +144,7 @@ export function createPageVerbHandler({
 
 	return async function handle(
 		input: unknown,
-		{ sessionId, signal, phiSites = [] }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] },
+		{ sessionId, signal, phiSites = [], pageUrl }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string },
 	): Promise<PageResult> {
 		let request: PageRequest;
 		try {
@@ -150,7 +152,7 @@ export function createPageVerbHandler({
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		if (request.verb === "eval") return run(request, sessionId, phiSites, signal);
+		if (request.verb === "eval") return run(request, sessionId, phiSites, signal, pageUrl);
 		if (request.verb === "tab-select") return select(request.tabId, sessionId, phiSites);
 		return resize(request, sessionId, phiSites);
 	};

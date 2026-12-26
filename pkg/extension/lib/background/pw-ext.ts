@@ -41,6 +41,7 @@ import { VERBS as INPUT_VERBS } from "@dg/common/pw-ext-verbs/input";
 import { VERBS as NAVIGATION_VERBS } from "@dg/common/pw-ext-verbs/navigation";
 import { VERBS as PAGE_MODULE_VERBS } from "@dg/common/pw-ext-verbs/page";
 import { VERBS as POINTER_VERBS } from "@dg/common/pw-ext-verbs/pointer";
+import { VERBS as STORAGE_VERBS } from "@dg/common/pw-ext-verbs/storage";
 import {
 	type PwExtDialogAction,
 	type PwExtDialogRecord,
@@ -1172,7 +1173,7 @@ export function createPwExtHandler({
 	}
 
 	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
-	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string }; phi: boolean };
+	type InjectGuard = { sessionId: string; grant?: { frameUrl?: string }; phi: boolean; frameAddress?: string };
 
 	/** The one place a page injection of the isolated-world page actions happens; see guardedInject for the ordering guarantee. */
 	async function runIn(
@@ -1229,6 +1230,7 @@ export function createPwExtHandler({
 			if (injected.canceled) throw new Refusal(STOPPED_WORK);
 			return { error: injected.error };
 		}
+		if (guard.frameAddress !== undefined && (await hidesPage(guard.frameAddress, guard.sessionId, []))) return { error: PHI_FLAGGED_DURING };
 		return pageResult(injected.value[0]?.result);
 	}
 
@@ -1365,7 +1367,7 @@ export function createPwExtHandler({
 					? runIn(tab, { kind: "snapshot" }, undefined, unmasked, secrets, { sessionId: context.sessionId, phi: false })
 					: reasons[n]
 						? undefined
-						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId, phi: false }).catch(
+						: runIn(tab, { kind: "snapshot", refPrefix: `f${n}` }, bound(n), frameGrants[n] !== undefined, secrets, { sessionId: context.sessionId, phi: false, frameAddress: effectiveFrameUrl(frames[n] as FrameInfo, byId, tab.url) }).catch(
 								(error: unknown) => {
 									if (error instanceof Refusal) throw error;
 									return undefined;
@@ -1881,6 +1883,7 @@ export function createPwExtHandler({
 			},
 			press: () => `pressed ${request.key}`,
 		};
+		for (const url of [tab.url, where.url]) if (await hidesPage(url, context.sessionId, context.phiSites)) return { ok: false, error: PHI_FLAGGED_DURING };
 		return ok(`### Result\n${done[kind]()} with real input`);
 	}
 
@@ -1923,6 +1926,7 @@ export function createPwExtHandler({
 			const result = await runIn(tab, sent, where.frame, grant !== undefined, secrets, {
 				sessionId: context.sessionId,
 				phi,
+				frameAddress: where.url,
 				...(action.kind === "fill" && action.secret ? { grant: { frameUrl: where.url } } : {}),
 			});
 			const stillGranted = await grants.activeFrame(context.sessionId, { url: where.url, groupId: tab.groupId });
@@ -2067,7 +2071,13 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
-		const hiddenBefore = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		const readsPage = PAGE_DATA_VERBS.has(request.verb);
+		const hides = () =>
+			readsPage
+				? phiRefusal(context.sessionId, tab.url as string, context.phiSites).then((refusal) => refusal !== undefined, () => true)
+				: hidesPage(tab.url, context.sessionId, context.phiSites);
+		const hiddenBefore = await hides();
+		if (hiddenBefore && readsPage) throw new Refusal(PHI_FLAGGED_DURING);
 		if (hiddenBefore) refuseLookup(request);
 		const filling = request.verb === "fill" && request.secret ? (request.value as string) : undefined;
 		const hold = filling === undefined ? undefined : holdFill(context.sessionId, filling);
@@ -2084,7 +2094,7 @@ export function createPwExtHandler({
 		} finally {
 			hold?.done(!dropped);
 		}
-		if (!hiddenBefore && (await hidesPage(tab.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (!hiddenBefore && (await hides())) return { ok: false, error: PHI_FLAGGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2658,7 +2668,7 @@ export function createPwExtHandler({
 								where.frame,
 								true,
 								masks,
-								{ sessionId: context.sessionId, phi, ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
+								{ sessionId: context.sessionId, phi, ...(where.frame === undefined ? {} : { frameAddress: where.url }), ...(extra ? {} : { grant: where.frame === undefined ? {} : { frameUrl: where.url } }) },
 							);
 						} catch (error) {
 							kept = true;
@@ -3033,8 +3043,9 @@ export function createPwExtHandler({
 		sessionId: string,
 		signal?: AbortSignal,
 		phiSites?: readonly string[],
+		pageUrl?: string,
 	): Promise<PwExtResult> {
-		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}) };
+		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}), ...(pageUrl === undefined ? {} : { pageUrl }) };
 		if ((NAVIGATION_VERBS as readonly string[]).includes(request.verb)) return navigation(request as never, at);
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
@@ -3079,11 +3090,12 @@ export function createPwExtHandler({
 			if (tab?.url) await assertPageDataAllowed(context.sessionId, tab.url, context.phiSites);
 			checked = tab;
 		}
+		if ((STORAGE_VERBS as readonly string[]).includes(request.verb)) checked = await resolveTab(request, context.sessionId);
 		if (checked && request.tabId === undefined) request = { ...request, tabId: checked.id };
 		if (signal.aborted) return CANCELED;
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
 		if (hiddenBefore) refuseLookup(request);
-		const result = await runModule(request, context.sessionId, signal, context.phiSites);
+		const result = await runModule(request, context.sessionId, signal, context.phiSites, checked?.url);
 		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok
