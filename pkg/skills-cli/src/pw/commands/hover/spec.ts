@@ -8,4 +8,5 @@ export default defineCommand({
 	flags: [],
 	help: "Hover over an element on the page",
 	changesPage: true,
+	targets: [0],
 });

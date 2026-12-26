@@ -11,4 +11,5 @@ export default defineCommand({
 	flags: [],
 	help: "Perform drag and drop between two elements",
 	changesPage: true,
+	targets: [0, 1],
 });

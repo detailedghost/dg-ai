@@ -1,0 +1,285 @@
+import { describe, expect, test } from "bun:test";
+import { PHI_PICK_REFUSED, PHI_TARGET_REFUSED } from "@dg/common";
+import { CODE_COMMAND } from "../../../src/pw/code/index";
+import click from "../../../src/pw/commands/click/spec";
+import drag from "../../../src/pw/commands/drag/spec";
+import fill from "../../../src/pw/commands/fill/spec";
+import goto from "../../../src/pw/commands/goto/spec";
+import select from "../../../src/pw/commands/select/spec";
+import { COMMANDS } from "../../../src/pw/commands/index";
+import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
+import type { CommandSpec, DaemonHandler, HandlerResult } from "../../../src/pw/core/spec";
+import tabClose from "../../../src/pw/commands/tab-close/run";
+import tabCloseSpec from "../../../src/pw/commands/tab-close/spec";
+import tabList from "../../../src/pw/commands/tab-list/run";
+import tabListSpec from "../../../src/pw/commands/tab-list/spec";
+import tabSelect from "../../../src/pw/commands/tab-select/run";
+import tabSelectSpec from "../../../src/pw/commands/tab-select/spec";
+import { pingText } from "../../../src/pw/core/phi";
+import { listTabs } from "../../../src/pw/core/tabs";
+import { argsFor, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
+
+const scratch = useTempScratch();
+const phiSites = ["https://example.test"];
+const HIDDEN = "hidden: PHI site";
+
+const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => ({ raw: false, codegen: false, state: {}, ...overrides });
+const returning =
+	(outcome: HandlerResult): DaemonHandler =>
+	async () =>
+		outcome;
+
+const daemonSpecs = (): CommandSpec[] => [...COMMANDS, CODE_COMMAND].filter((entry) => entry.spec.side === "daemon").map((entry) => entry.spec);
+
+describe("a target of a local verb on a listed site", () => {
+	const UNSAFE = ["getByText('Jane')", "getByLabel('Name')", "getByRole('button', { name: 'Jane' })", "text=Jane", "button:has-text('Jane')", "input[value^='A12']", "input:checked", "xpath=//td", "a >> text=Jane", "role=button[name='Jane']"];
+	const CASES: [string, CommandSpec, string[]][] = [
+		["click", click, []],
+		["fill", fill, ["x"]],
+		["drag", drag, []],
+	];
+
+	test.each(UNSAFE)("click refuses %s with no handler run", async (target) => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		const handler: DaemonHandler = async () => {
+			ran = true;
+			return {};
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, target), ctx, options({ phiSites }));
+
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(PHI_TARGET_REFUSED);
+	});
+
+	test.each(CASES)("%s refuses a text target and gives the same text for a text that is not on the page", async (_name, spec, rest) => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const ask = (text: string) => dispatch(returning({}), spec, argsFor(spec, ...(spec === drag ? [text, "#b"] : [text, ...rest])), ctx, options({ phiSites }));
+
+		const here = await ask("getByText('Example')");
+		const gone = await ask("getByText('zzzz')");
+
+		expect(here.text).toBe(gone.text);
+		expect(here.text).toContain(PHI_TARGET_REFUSED);
+	});
+
+	test("drag refuses a text target in the end element too", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+
+		const out = await dispatch(returning({}), drag, argsFor(drag, "#a", "getByText('Jane')"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain(PHI_TARGET_REFUSED);
+	});
+
+	test("select refuses every call, because it looks an option up by its text", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+
+		const out = await dispatch(returning({}), select, argsFor(select, "#s", "Jane"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(PHI_PICK_REFUSED);
+	});
+
+	test.each(["#go", "e12", "f1e3", "button.primary", "getByTestId('save')", "getByRole('button').first()", "ul li:nth-child(2)", "[name=mrn]"])("click still runs %s", async (target) => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		const handler: DaemonHandler = async () => {
+			ran = true;
+			return {};
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, target), ctx, options({ phiSites }));
+
+		expect(ran).toBe(true);
+		expect(out.exitCode).toBe(0);
+	});
+
+	test("a verb on a page that is not listed runs any target as before", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = 0;
+		const handler: DaemonHandler = async () => {
+			ran++;
+			return {};
+		};
+
+		await dispatch(handler, click, argsFor(click, "getByText('Jane')"), ctx, options({ phiSites: ["https://other.org"] }));
+		await dispatch(handler, select, argsFor(select, "#s", "Jane"), ctx, options({ phiSites: [] }));
+
+		expect(ran).toBe(2);
+	});
+
+	test("every verb with a target positional names it, so a new verb cannot skip the rule", () => {
+		const TARGET_NAMES = /^(target|startElement|endElement)$/;
+		const missing = daemonSpecs().filter((spec) => !spec.readsPage).flatMap((spec) => spec.positionals.flatMap((positional, index) => (TARGET_NAMES.test(positional.name) && !spec.targets?.includes(index) ? [`${spec.name}:${positional.name}`] : [])));
+
+		expect(missing).toEqual([]);
+	});
+
+	test("the verbs that name targets are the ones that act on an element", () => {
+		const named = daemonSpecs().filter((spec) => spec.targets !== undefined).map((spec) => spec.name).sort();
+
+		expect(named).toEqual(["check", "click", "dblclick", "drag", "fill", "hover", "select", "uncheck"]);
+	});
+});
+
+describe("an error on a listed site", () => {
+	const strict = 'locator.click: Error: strict mode violation: getByRole("button") resolved to 2 elements:\n  1) <button>Jane Doe</button> aka getByText("Jane Doe")';
+
+	test("a driver error that quotes the page is replaced by one fixed text", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const handler: DaemonHandler = async () => {
+			throw new Error(strict);
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
+		expect(out.text).not.toContain("Jane");
+	});
+
+	test("an error that a handler returns is replaced too", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+
+		const out = await dispatch(returning({ error: "Jane Doe is not here" }), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toContain("Jane");
+		expect(out.text).toContain(HIDDEN);
+	});
+
+	test("an error is replaced when the action left a listed page", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://example.test/patients/jane-doe";
+		const handler: DaemonHandler = async () => {
+			page.url = () => "https://other.org/";
+			throw new Error("net::ERR_FAILED at https://example.test/patients/jane-doe");
+		};
+
+		const out = await dispatch(handler, goto, argsFor(goto, "https://other.org"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toContain("jane-doe");
+	});
+
+	test("an error is replaced when the action reached a listed page", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		const handler: DaemonHandler = async () => {
+			page.url = () => "https://example.test/patients/jane-doe";
+			throw new Error('waiting for getByText("Jane Doe")');
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toContain("Jane");
+	});
+
+	test("the driver text is kept on a page that is not listed", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const handler: DaemonHandler = async () => {
+			throw new Error(strict);
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, "#go"), ctx, options({ phiSites: ["https://other.org"] }));
+
+		expect(out.text).toContain("Jane Doe");
+	});
+});
+
+describe("console, notices and dialogs of a page that was listed before the action", () => {
+	const lines = [{ type: "log", text: "patient 42", timestamp: 0 }] as never;
+
+	test("lines logged on a listed page do not come out after a goto to another site", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { drain: () => lines, drainNotices: () => ["- Downloaded jane-doe.pdf to /tmp/x.pdf"], modal: () => ['- ["alert" dialog with message "Jane Doe"]: x'] });
+		page.url = () => "https://example.test/patients/jane-doe";
+		const handler: DaemonHandler = async () => {
+			page.url = () => "https://other.org/";
+			return {};
+		};
+
+		const out = await dispatch(handler, goto, argsFor(goto, "https://other.org"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toContain("patient 42");
+		expect(out.text).not.toContain("jane-doe");
+		expect(out.text).not.toContain("Jane Doe");
+		expect(out.text).toContain("https://other.org/");
+	});
+
+	test("lines of a page that is not listed come out as before", async () => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
+
+		const out = await dispatch(returning({}), goto, argsFor(goto, "https://other.org"), ctx, options({ phiSites: ["https://other.org"] }));
+
+		expect(out.text).toContain("patient 42");
+	});
+});
+
+describe("the tab list on a listed site", () => {
+	const tabsOf = (...urls: [string, string][]) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const pages = urls.map(([url, title]) => {
+			const page = new FakePage();
+			page.url = () => url;
+			page.title = async () => title;
+			return page;
+		});
+		(context as unknown as { pages: () => unknown[] }).pages = () => pages;
+		ctx.selectTab(0);
+		return ctx;
+	};
+
+	test("shows the tab number and the origin, and hides the title and the address", async () => {
+		const ctx = tabsOf(["https://example.test/patients/jane-doe?x=1#top", "Jane Doe chart"], ["https://other.org/home", "Home"]);
+		ctx.phiSites = phiSites;
+
+		const text = await listTabs(ctx);
+
+		expect(text).toBe(`- 0: (current) [(${HIDDEN})](https://example.test)\n- 1: [Home](https://other.org/home)`);
+	});
+
+	test("lists every tab as before when the list is empty or does not match", async () => {
+		const ctx = tabsOf(["https://example.test/patients/jane-doe", "Jane Doe chart"]);
+
+		expect(await listTabs(ctx)).toBe("- 0: (current) [Jane Doe chart](https://example.test/patients/jane-doe)");
+		ctx.phiSites = ["https://other.org"];
+		expect(await listTabs(ctx)).toBe("- 0: (current) [Jane Doe chart](https://example.test/patients/jane-doe)");
+	});
+
+	test.each([
+		["tab-list", tabList, tabListSpec, []],
+		["tab-select", tabSelect, tabSelectSpec, ["0"]],
+		["tab-close", tabClose, tabCloseSpec, ["1"]],
+	] as const)("%s is not refused and gives the hidden rows", async (_name, handler, spec, args) => {
+		expect(spec.readsPage).toBeUndefined();
+		const ctx = tabsOf(["https://example.test/patients/jane-doe", "Jane Doe chart"], ["https://example.test/patients/john-roe", "John Roe chart"]);
+
+		const out = await dispatch(handler, spec, argsFor(spec, ...args), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(0);
+		expect(out.text).toContain(`- 0: (current) [(${HIDDEN})](https://example.test)`);
+		expect(out.text).not.toMatch(/jane|john|Jane|John/);
+	});
+});
+
+describe("the reply of open and the session ping on a listed site", () => {
+	const page = (url: string, title: string) => {
+		const fake = new FakePage();
+		fake.url = () => url;
+		fake.title = async () => title;
+		return fake as never;
+	};
+	const totals = { errors: 0, warnings: 0 };
+
+	test("gives the origin only for a restored page on a listed site", async () => {
+		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites);
+
+		expect(text).toBe("### Page\n- Page URL: https://example.test");
+	});
+
+	test("gives the address and the title for a page that is not listed", async () => {
+		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites);
+
+		expect(text).toBe("### Page\n- Page URL: https://other.org/home\n- Page Title: Home");
+	});
+});

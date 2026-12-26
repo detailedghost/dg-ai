@@ -21,7 +21,7 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { pageHeader, render } from "./core/response";
+import { pingText } from "./core/phi";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { Ctx, DaemonHandler } from "./core/spec";
 import {
@@ -141,10 +141,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
 				const tab = page();
-				return render(
-					{ page: await pageHeader(tab, events.totals(tab)) },
-					{ raw: false, codegen: false },
-				);
+				return pingText(tab, events.totals(tab), readDgToml(process.env).pw.phi_sites);
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}

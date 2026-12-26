@@ -29,6 +29,10 @@ export type CommandSpec = {
 	help: string;
 	changesPage: boolean;
 	readsPage?: true;
+	/** Indexes of the positionals that name an element; a listed site accepts only a target that cannot search by text or value. */
+	targets?: readonly number[];
+	/** The verb picks an option by its text, so a listed site refuses it whatever its targets. */
+	looksUpValue?: true;
 };
 
 export type ParsedArgs = {
@@ -65,6 +69,7 @@ export type Ctx = {
 	events: Events;
 	state: DaemonState;
 	restricted?: boolean;
+	phiSites?: readonly string[];
 };
 
 export type SnapshotRequest = {

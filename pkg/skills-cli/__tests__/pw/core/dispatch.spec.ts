@@ -390,7 +390,7 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
-	test.each(["tab-list", "cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
+	test.each(["cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		const listed = new FakePage();
 		listed.url = () => "https://example.test/patients/jane-doe";
@@ -440,12 +440,6 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).toContain("https://example.test/patients/jane-doe");
 	});
 
-	test("refuses tab-list on a listed site", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(returning({ result: "Jane Doe chart" }), { ...evalSpec, name: "tab-list", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
-		expect(out.exitCode).toBe(1);
-	});
-
 	test("flags every daemon verb that returns page content, and each other verb is named as checked", () => {
 		const CHECKED_NOT_READING = new Set([
 			"attach", "check", "click", "close", "close-all", "cookie-clear", "cookie-delete", "cookie-set", "dblclick",
@@ -454,11 +448,11 @@ describe("dispatch phi_sites", () => {
 			"localstorage-set", "mousedown", "mousemove", "mouseup", "mousewheel", "network-state-set", "open", "press",
 			"reload", "resize", "route", "route-list", "select", "sessionstorage-clear", "sessionstorage-delete",
 			"sessionstorage-set", "state-load", "state-save", "tab-close", "tab-new", "tab-select", "tracing-start",
-			"tracing-stop", "type", "uncheck", "unroute", "upload", "video-start", "video-stop", "video-chapter",
+			"tab-list", "tracing-stop", "type", "uncheck", "unroute", "upload", "video-start", "video-stop", "video-chapter",
 		]);
 		const daemon = [...COMMANDS, CODE_COMMAND].filter((entry) => entry.spec.side === "daemon").map((entry) => entry.spec);
 		const reading = daemon.filter((spec) => spec.readsPage).map((spec) => spec.name).sort();
-		expect(reading).toEqual([...DATA_VERBS, "tab-list"].sort());
+		expect(reading).toEqual([...DATA_VERBS].sort());
 		const unclassified = daemon.filter((spec) => !spec.readsPage && !CHECKED_NOT_READING.has(spec.name)).map((spec) => spec.name);
 		expect(unclassified).toEqual([]);
 	});

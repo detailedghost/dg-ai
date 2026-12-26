@@ -1,8 +1,8 @@
 import { stripVTControlCharacters } from "node:util";
-import { isPhiSite } from "@dg/common";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
+import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type PageHeader,
@@ -64,10 +64,9 @@ function currentPage(ctx: Ctx): Page | undefined {
 async function headerOf(
 	ctx: Ctx,
 	page: Page,
-	phiOrigin: string | undefined,
+	sites: readonly string[] | undefined,
 ): Promise<PageHeader> {
-	const header = await pageHeader(page, ctx.events.totals(page));
-	return phiOrigin ? { ...header, url: phiOrigin, title: "" } : header;
+	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
 }
 
 async function attachSnapshot(
@@ -120,20 +119,18 @@ async function runHandler(
 }
 
 function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
-	if (!options.phiSites?.length) return undefined;
-	const url = currentPage(ctx)?.url();
-	return url && isPhiSite(url, options.phiSites) ? new URL(url).origin : undefined;
+	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
 }
 
-const ACROSS_TABS = new Set(["tab-list", "cookie-list"]);
+const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
 	const sites = options.phiSites;
 	if (!sites?.length) return undefined;
 	if (!ACROSS_TABS.has(spec.name)) return onPhiSite(ctx, options);
 	for (const page of ctx.context.pages()) {
-		const url = page.url();
-		if (isPhiSite(url, sites)) return new URL(url).origin;
+		const origin = phiOrigin(page.url(), sites);
+		if (origin) return origin;
 	}
 	return undefined;
 }
@@ -160,8 +157,12 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	ctx.phiSites = options.phiSites;
 	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
+	const listedBefore = onPhiSite(ctx, options);
+	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
+	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -170,8 +171,9 @@ export async function dispatch(
 		outcome = { error: describeError(error) };
 	}
 
+	const listed = listedBefore ?? onPhiSite(ctx, options);
 	const parts: Parts = { code: outcome.code };
-	if (outcome.error) parts.error = outcome.error;
+	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
 	else if (outcome.result !== undefined) {
 		parts.result =
 			typeof outcome.result === "string"
@@ -186,7 +188,7 @@ export async function dispatch(
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
 		if (ctx.events.hasDialog(page)) {
-			parts.modal = modalOf(onPhiSite(ctx, options));
+			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 		}
 		if (!outcome.error && spec.changesPage) {
@@ -194,25 +196,25 @@ export async function dispatch(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const phiOrigin = onPhiSite(ctx, options);
-		if (phiOrigin && spec.readsPage) return refusal(phiOrigin, spec, options);
+		const listedAfter = onPhiSite(ctx, options);
+		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !phiOrigin)
+			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
 			parts.error = describeError(error);
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, phiOrigin);
+		const header = await headerOf(ctx, page, options.phiSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
 		const events = ctx.events.drain(page);
-		parts.events = phiOrigin ? undefined : events;
+		parts.events = listed ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = phiOrigin && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(phiOrigin);
+		parts.notices = listed && notices.length ? [WITHHELD_NOTICE] : notices;
+		parts.modal = modalOf(listed);
 	}
 
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
