@@ -63,6 +63,8 @@ export async function startSites(): Promise<Sites> {
 			if (url.pathname === "/unload") return html(`${SECRET}<script>addEventListener("beforeunload",(e)=>{e.preventDefault();e.returnValue=""})</script>`);
 			if (url.pathname === "/frame-alert") return html(`<script>alert("frame alert")</script>${SECRET}`);
 			if (url.pathname === "/js") return script(`self.leak="${SECRET}"`);
+			if (url.pathname === "/cache") return new Response(`${SECRET}-CACHED`, { headers: { ...cors, "content-type": "text/plain", "cache-control": "public, max-age=9999" } });
+			if (url.pathname === "/cache.js") return new Response(`self.cachedLeak="${SECRET}-SCRIPT"`, { headers: { ...cors, "content-type": "text/javascript", "cache-control": "public, max-age=9999" } });
 			if (url.pathname === "/cookie-page") return html(`${SECRET}`, { "set-cookie": "sso=SIBLING-HTTPONLY; HttpOnly; Path=/; Domain=.localhost" });
 			return html(`<h1>${SECRET}</h1>`, cors);
 		},

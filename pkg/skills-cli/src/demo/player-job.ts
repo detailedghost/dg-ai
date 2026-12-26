@@ -20,7 +20,7 @@ export type PlayerJob = {
 };
 
 /** What travels in the player argv: the plan reloads from planPath, so argv stays small and the script stays out of ps. */
-export type PlayerArgv = Omit<PlayerJob, "script" | "phiSites">;
+export type PlayerArgv = Omit<PlayerJob, "script" | "phiSites" | "profile">;
 
 export const DEFAULT_TIMEOUT_MIN = 30;
 

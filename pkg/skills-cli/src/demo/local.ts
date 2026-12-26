@@ -256,9 +256,9 @@ export async function playLocal(
 	return 0;
 }
 
-/** Plays a job. The list comes from the caller, which read config.toml, and a list in the job is dropped. */
+/** Plays a job. The list comes from the caller, which read config.toml, and a list or a profile in the job is dropped. */
 export async function servePlayer(json: string, phiSites: readonly string[]): Promise<number> {
 	const { runPlayer } = await import("./player-process");
-	const argv = JSON.parse(json) as PlayerArgv;
+	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
 	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites });
 }

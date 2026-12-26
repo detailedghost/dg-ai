@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { chromium } from "playwright-core";
+import { savePlan } from "../../../src/demo/plan-file";
 import { phiLaunchArgs, proveBlock } from "../../../src/utils/phi-block";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
 
@@ -207,5 +208,182 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			const page = await launch({});
 			await page.close();
 		}, 90_000);
+	});
+
+	describe("N2 and N3: a profile that stored a listed response before the site was listed", () => {
+		const sharedWorkerRead = (url: string) =>
+			`new Promise((resolve) => {
+				const source = ${JSON.stringify(`onconnect=(e)=>{const p=e.ports[0];fetch(${JSON.stringify(url)},{cache:"force-cache"}).then((r)=>r.text()).then((t)=>p.postMessage(t),()=>p.postMessage("blocked"))}`)};
+				const w = new SharedWorker(URL.createObjectURL(new Blob([source])));
+				w.port.onmessage = (e) => resolve(e.data);
+				setTimeout(() => resolve("timeout"), 3000);
+			})`;
+
+		const warm = async (profile: string, path: string) => {
+			const before = await rig([], { profile });
+			try {
+				await before.run("goto", `${ok()}/x`);
+				await before.run("eval", `fetch(${JSON.stringify(`${listedUrl()}${path}`)}).then((r) => r.text())`);
+			} finally {
+				await before.close();
+			}
+		};
+
+		test("a SharedWorker does not read the HTTP cache of the profile after the site is listed", async () => {
+			const profile = path.join(root, `cache-prof${counter++}`);
+			await warm(profile, "/cache");
+			sites.reset();
+			const r = await rig([listedUrl()], { profile });
+			try {
+				await r.run("goto", `${ok()}/x`);
+				const reply = await r.run("eval", sharedWorkerRead(`${listedUrl()}/cache`));
+				expect(reply).not.toContain(SECRET);
+				expect(sites.leaked()).toBe(false);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("a script of the listed host that the profile cached does not run after the site is listed", async () => {
+			const profile = path.join(root, `cache-prof${counter++}`);
+			const load = `new Promise((resolve) => { const s = document.createElement("script"); s.src = ${JSON.stringify(`${listedUrl()}/cache.js`)}; s.onload = () => resolve(String(self.cachedLeak)); s.onerror = () => resolve("blocked"); document.head.append(s); })`;
+			const before = await rig([], { profile });
+			try {
+				await before.run("goto", `${ok()}/x`);
+				expect(await before.run("eval", load)).toContain(SECRET);
+				await before.run("goto", `${ok()}/y`);
+				expect(await before.run("eval", load)).toContain(SECRET);
+			} finally {
+				await before.close();
+			}
+			sites.reset();
+			const r = await rig([listedUrl()], { profile });
+			try {
+				await r.run("goto", `${ok()}/x`);
+				expect(await r.run("eval", load)).not.toContain(SECRET);
+				expect(sites.leaked()).toBe(false);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("the cache directory of a start is gone after the browser closes", async () => {
+			const before = readdirSync(tmpdir()).filter((name) => name.startsWith("dg-phi-cache-"));
+			const r = await rig([listedUrl()], { profile: path.join(root, `cache-prof${counter++}`) });
+			const during = readdirSync(tmpdir()).filter((name) => name.startsWith("dg-phi-cache-"));
+			expect(during.length).toBe(before.length + 1);
+			await r.close();
+			expect(readdirSync(tmpdir()).filter((name) => name.startsWith("dg-phi-cache-"))).toEqual(before);
+		}, 90_000);
+
+		test("an empty list starts the browser with the cache of the profile", async () => {
+			const before = readdirSync(tmpdir()).filter((name) => name.startsWith("dg-phi-cache-"));
+			const r = await rig([], { profile: path.join(root, `cache-prof${counter++}`) });
+			try {
+				expect(readdirSync(tmpdir()).filter((name) => name.startsWith("dg-phi-cache-"))).toEqual(before);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("without the list the same SharedWorker does read it, so the test sees the cache", async () => {
+			const profile = path.join(root, `cache-prof${counter++}`);
+			await warm(profile, "/cache");
+			sites.reset();
+			const r = await rig([], { profile });
+			try {
+				await r.run("goto", `${ok()}/x`);
+				expect(await r.run("eval", sharedWorkerRead(`${listedUrl()}/cache`))).toContain(SECRET);
+				expect(sites.leaked()).toBe(false);
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+	});
+
+	describe("N2 and N3: a service worker that the profile stored for the listed origin", () => {
+		let stored: ReturnType<typeof Bun.serve>;
+		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{if(new URL(e.request.url).pathname==="/pg")e.respondWith(new Response("<title>PHI-T</title><h1>PHI-SW-PAGE</h1>",{headers:{"content-type":"text/html"}}))}`;
+		const listed = () => `http://ehr.localhost:${stored.port}`;
+		const open = () => `http://ok.localhost:${stored.port}`;
+
+		beforeAll(() => {
+			stored = Bun.serve({
+				port: 0,
+				hostname: "127.0.0.1",
+				fetch(request) {
+					const url = new URL(request.url);
+					const html = { "content-type": "text/html" };
+					if (!(request.headers.get("host") ?? "").startsWith("ehr")) return new Response("ok", { headers: html });
+					if (url.pathname === "/sw.js") return new Response(SW, { headers: { "content-type": "text/javascript" } });
+					return new Response(`<script>navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(()=>document.title="ready")</script>`, { headers: html });
+				},
+			});
+		});
+
+		afterAll(() => void stored.stop(true));
+
+		test("control: with an empty list the stored worker answers the page, so the test sees the worker", async () => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const before = await rig([], { profile });
+			try {
+				await before.run("goto", `${listed()}/reg`);
+				await settle(1500);
+				await before.run("goto", `${listed()}/pg`);
+				expect(await before.run("snapshot")).toContain("PHI-SW-PAGE");
+			} finally {
+				await before.close();
+			}
+		}, 90_000);
+
+		test("no verb shows the page that the worker answers for a popup or a frame after the site is listed", async () => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const before = await rig([], { profile });
+			try {
+				await before.run("goto", `${listed()}/reg`);
+				await settle(1500);
+			} finally {
+				await before.close();
+			}
+			const r = await rig([listed()], { profile });
+			try {
+				await r.run("goto", `${open()}/x`);
+				await r.run("eval", `(() => { const f = document.createElement("iframe"); f.src = ${JSON.stringify(`${listed()}/pg`)}; document.body.append(f); window.open(${JSON.stringify(`${listed()}/pg`)}); return 1; })()`);
+				await settle(1000);
+				for (const verb of [["snapshot"], ["tab-list"], ["eval", "document.documentElement.innerHTML"]]) expect(await r.run(...verb)).not.toContain("PHI-");
+				expect(savedBytes(r)).not.toContain("PHI-");
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+	});
+
+	describe("N8: the demo player command and the profile it deletes data in", () => {
+		const ENTRY = path.resolve(import.meta.dir, "../../../src/index.ts");
+
+		test("a profile in the job argv is ignored and none of its data is deleted", async () => {
+			const home = path.join(root, `n8-home${counter++}`);
+			mkdirSync(path.join(home, "config"), { recursive: true });
+			writeFileSync(path.join(home, "config", "config.toml"), `[pw]\nphi_sites = ["${listedUrl()}"]\n`);
+			const victim = path.join(root, `n8-victim${counter++}`);
+			const stores = ["Cache", "Code Cache", "Service Worker", "Shared Dictionary"];
+			for (const name of stores) {
+				mkdirSync(path.join(victim, "Default", name), { recursive: true });
+				writeFileSync(path.join(victim, "Default", name, "keep.txt"), "mine");
+			}
+			const dir = path.join(root, `n8-dir${counter++}`);
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			const startUrl = `${ok()}/x`;
+			const planPath = savePlan({ title: "x", startUrl, steps: [{ selector: "body", title: "a", body: "b" }] } as never, dir);
+			const job = { slug: "x", planPath, dir, startUrl, profile: victim, plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" }, timeoutMin: 1 };
+			const proc = Bun.spawn([process.execPath, "run", ENTRY, "demo", "player", JSON.stringify(job)], {
+				cwd: root,
+				env: { ...(process.env as Record<string, string>), DG_HOME: home, DG_BROWSER: executablePath as string, PLAYWRIGHT_BROWSERS_PATH: path.join(homedir(), ".cache", "ms-playwright"), AI_STATE_DIR: path.join(root, `n8-state${counter}`), AI_SCRATCH_DIR: path.join(root, `n8-scratch${counter}`) },
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+			for (const name of stores) expect(readdirSync(path.join(victim, "Default", name))).toEqual(["keep.txt"]);
+		}, 120_000);
 	});
 });

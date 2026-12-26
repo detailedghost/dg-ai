@@ -32,7 +32,7 @@ import {
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { phiBlock, phiPlanRefusal, proveBlock } from "../utils/phi-block";
-import { forgetStoredPages } from "../utils/stored-pages";
+import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
 import {
@@ -140,31 +140,39 @@ export async function launchLocal(
 	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
 	ensurePrivateDir(profile);
 	let current: BrowserContext | undefined;
+	const caches: FreshCache[] = [];
 	return {
 		async open(record, state) {
 			const block = phiBlock(job.phiSites);
 			if (block.sites.length > 0) forgetStoredPages(profile);
+			const cache = freshCache(block.sites);
+			caches.push(cache);
 			current = await chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
 					: { executablePath: plan.pick.executablePath }),
-				args: [...wslChromiumArgs(), ...block.args],
+				args: [...wslChromiumArgs(), ...block.args, ...cache.args],
 				env: block.env,
 				viewport: VIEWPORT,
 				...contextOptions(job, record),
+			}).catch((error) => {
+				cache.remove();
+				throw error;
 			});
 			try {
 				await proveBlock(current, block.sites);
 				if (state) await restoreState(current, state, block.sites);
 			} catch (error) {
 				await current.close().catch(() => undefined);
+				cache.remove();
 				throw error;
 			}
 			return current;
 		},
 		close: async () => {
 			await current?.close().catch(() => undefined);
+			for (const cache of caches.splice(0)) cache.remove();
 		},
 	};
 }

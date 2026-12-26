@@ -4,6 +4,7 @@ import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock } from "../../utils/phi-block";
+import { freshCache } from "../../utils/stored-pages";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -217,11 +218,18 @@ export async function start(
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
 	if (spec.profileDir) {
-		context = await type.launchPersistentContext(spec.profileDir, {
-			...launchOptions,
-			...viewport,
-		});
-		closeBrowser = () => context.close();
+		const cache = chromiumBased ? freshCache(sites) : freshCache([]);
+		try {
+			context = await type.launchPersistentContext(spec.profileDir, {
+				...launchOptions,
+				...(chromiumBased ? { args: [...launchOptions.args, ...cache.args] } : {}),
+				...viewport,
+			});
+		} catch (error) {
+			cache.remove();
+			throw error;
+		}
+		closeBrowser = () => context.close().finally(cache.remove);
 	} else {
 		const browser = await type.launch(launchOptions);
 		try {
