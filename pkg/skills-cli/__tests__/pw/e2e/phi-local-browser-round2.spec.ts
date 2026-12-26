@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { launchLocal } from "../../../src/demo/player-process";
 import { savePlan } from "../../../src/demo/plan-file";
-import { proveBlock } from "../../../src/utils/phi-block";
+import { phiLaunchArgs, proveBlock } from "../../../src/utils/phi-block";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
 
@@ -106,7 +106,7 @@ describe.skipIf(executablePath === undefined)("round 2 of the PHI block in dg's 
 		const probeBrowser = async (noProxy: string, proxy: Proxy) =>
 			chromium.launch({
 				executablePath: executablePath as string,
-				args: ["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP ehr.test. ~NOTFOUND,MAP *.ehr.test ~NOTFOUND,MAP *.ehr.test. ~NOTFOUND,MAP 10.9.8.7 ~NOTFOUND,MAP ::ffff:a09:807 ~NOTFOUND"],
+				args: phiLaunchArgs(["http://ehr.test", "http://10.9.8.7"]),
 				env: { ...(process.env as Record<string, string>), http_proxy: `http://127.0.0.1:${proxy.port}`, no_proxy: noProxy, NO_PROXY: noProxy },
 			});
 

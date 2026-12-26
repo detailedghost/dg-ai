@@ -76,7 +76,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 
 	const fixedList = (initial: readonly string[]): PhiList & { set(next: readonly string[]): void } => {
 		let sites = initial;
-		return { get: () => sites, refresh: () => sites, set: (next) => { sites = next; } };
+		return { get: () => sites, refresh: () => sites, failure: () => undefined, set: (next) => { sites = next; } };
 	};
 
 	const specFor = (profile: string | null): LaunchSpec => ({

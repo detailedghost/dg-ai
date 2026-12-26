@@ -212,7 +212,7 @@ describe("run-code, and a browser that dg cannot guard", () => {
 	});
 
 	test("a session does not attach to a browser while the list is not empty", async () => {
-		const list = { get: () => sites, refresh: () => sites };
+		const list = { get: () => sites, refresh: () => sites, failure: () => undefined };
 		await expect(openSession(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }), list)).rejects.toThrow(UNGUARDED_ERROR);
 	});
 
@@ -221,7 +221,7 @@ describe("run-code, and a browser that dg cannot guard", () => {
 	});
 
 	test("the launch flag maps every listed host and its subdomains to NOTFOUND", () => {
-		expect(phiLaunchArgs(["https://ehr.test", "http://ehr.test:8080"])).toEqual(["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP ehr.test. ~NOTFOUND,MAP *.ehr.test ~NOTFOUND,MAP *.ehr.test. ~NOTFOUND"]);
+		expect(phiLaunchArgs(["https://ehr.test", "http://ehr.test:8080"])).toEqual(["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP ehr.test. ~NOTFOUND,MAP *.ehr.test ~NOTFOUND,MAP *.ehr.test. ~NOTFOUND,MAP dg-flag-canary.invalid 127.0.0.1:1"]);
 		expect(phiLaunchArgs([])).toEqual([]);
 	});
 

@@ -26,7 +26,7 @@ function startProxy(): Proxy {
 		hostname: "127.0.0.1",
 		fetch(request) {
 			const url = new URL(request.url);
-			seen.push(url.hostname);
+			seen.push(url.host);
 			if (url.hostname === "ok.test") {
 				if (url.pathname === "/r") return Response.redirect(`http://ehr.test${url.searchParams.get("p") ?? "/"}`, 302);
 				if (url.pathname === "/shared.js") return new Response(`onconnect=(e)=>{const p=e.ports[0];fetch("http://ehr.test/").then((r)=>r.text()).then((t)=>p.postMessage(t),()=>p.postMessage("blocked"))}`, { headers: { "content-type": "text/javascript" } });
@@ -74,7 +74,7 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 
 	async function session(initial: string[], env: Record<string, string>) {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current };
+		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {
@@ -188,6 +188,7 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			try {
 				await expect(session(["http://ehr.test"], gnome(proxy.port))).rejects.toThrow(/proxy/i);
 				expect(proxy.seen).not.toContain("ehr.test");
+				expect(proxy.seen.filter((host) => host.includes("ehr.test") && !host.includes("dg-probe-") && !host.endsWith(":5"))).toEqual([]);
 			} finally {
 				proxy.stop();
 			}
@@ -208,9 +209,9 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 		test("a PAC file that dg cannot bypass is found by the probe", async () => {
 			const proxy = startProxy();
 			const { chromium } = await import("playwright-core");
-			const { proveBlock } = await import("../../../src/utils/phi-block");
+			const { phiLaunchArgs, proveBlock } = await import("../../../src/utils/phi-block");
 			const pac = `data:application/x-ns-proxy-autoconfig,function FindProxyForURL(u,h){return "PROXY 127.0.0.1:${proxy.port}"}`;
-			const browser = await chromium.launch({ executablePath: executablePath as string, args: ["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND", `--proxy-pac-url=${pac}`] });
+			const browser = await chromium.launch({ executablePath: executablePath as string, args: [...phiLaunchArgs(["http://ehr.test"]), `--proxy-pac-url=${pac}`] });
 			try {
 				const context = await browser.newContext();
 				await expect(proveBlock(context, ["http://ehr.test"])).rejects.toThrow(/proxy/i);
@@ -222,8 +223,8 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 
 		test("a browser with no proxy passes the probe", async () => {
 			const { chromium } = await import("playwright-core");
-			const { proveBlock } = await import("../../../src/utils/phi-block");
-			const browser = await chromium.launch({ executablePath: executablePath as string, args: ["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND"] });
+			const { phiLaunchArgs, proveBlock } = await import("../../../src/utils/phi-block");
+			const browser = await chromium.launch({ executablePath: executablePath as string, args: phiLaunchArgs(["http://ehr.test"]) });
 			try {
 				await proveBlock(await browser.newContext(), ["http://ehr.test"]);
 			} finally {

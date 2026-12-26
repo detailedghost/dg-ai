@@ -41,7 +41,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 
 	async function rig(initial: string[], options: { profile?: string; executable?: string } = {}): Promise<Rig> {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current };
+		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {

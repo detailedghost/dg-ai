@@ -17,7 +17,7 @@ const sites = ["https://ehr.test", "http://10.0.0.5:8080", "http://[::1]:3000"];
 describe("the environment of a browser that dg starts", () => {
 	test("skips every listed host and its subdomains for a proxy from the environment", () => {
 		const env = phiLaunchEnv(sites, { http_proxy: "http://127.0.0.1:3128" });
-		expect(env["no_proxy"]).toBe("ehr.test,.ehr.test,ehr.test.,.ehr.test.,10.0.0.5,[::ffff:a00:5],[::1]");
+		expect(env["no_proxy"]).toBe("ehr.test,.ehr.test,ehr.test.,.ehr.test.,10.0.0.5,[::ffff:a00:5],[::1],dg-flag-canary.invalid");
 		expect(env["NO_PROXY"]).toBe(env["no_proxy"]);
 		expect(env["http_proxy"]).toBe("http://127.0.0.1:3128");
 	});
@@ -32,7 +32,7 @@ describe("the environment of a browser that dg starts", () => {
 
 	test("keeps the skips that the person already set", () => {
 		const env = phiLaunchEnv(["https://ehr.test"], { http_proxy: "http://p:1", no_proxy: "intranet.test", NO_PROXY: "other.test" });
-		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test,ehr.test.,.ehr.test.");
+		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test,ehr.test.,.ehr.test.,dg-flag-canary.invalid");
 	});
 
 	test("leaves the environment as it is for an empty list and for no proxy", () => {
@@ -93,7 +93,7 @@ describe("the guard routes", () => {
 	test("a failed route is tried again at the next enforce, and a working one is not added twice", async () => {
 		const { context, calls } = fakeContext({ http: 1, socket: 0 });
 		let current: string[] = [];
-		const list = { get: () => current, refresh: () => current };
+		const list = { get: () => current, refresh: () => current, failure: () => undefined };
 		const guard = await installPhiGuard(context, fakeEvents(), list);
 		expect(calls).toEqual({ http: 0, socket: 0 });
 		current = ["https://ehr.test"];
@@ -106,7 +106,7 @@ describe("the guard routes", () => {
 	test("a failed socket route does not add the HTTP route a second time", async () => {
 		const { context, calls } = fakeContext({ http: 0, socket: 1 });
 		let current: string[] = [];
-		const list = { get: () => current, refresh: () => current };
+		const list = { get: () => current, refresh: () => current, failure: () => undefined };
 		const guard = await installPhiGuard(context, fakeEvents(), list);
 		current = ["https://ehr.test"];
 		await expect(guard.enforce()).rejects.toThrow("no socket route");
