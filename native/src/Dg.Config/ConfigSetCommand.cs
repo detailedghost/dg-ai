@@ -65,7 +65,14 @@ public sealed class ConfigSetCommand(
                 return Fail(checkedText.Error!);
             if ((File.Exists(file) ? File.ReadAllText(file) : "") == text)
             {
-                ConfigFileWriter.Write(file, next);
+                try
+                {
+                    ConfigFileWriter.Write(file, next);
+                }
+                catch (ConfigRefusedException refused)
+                {
+                    return Fail(refused.Message);
+                }
                 return 0;
             }
             if (attempt >= Tries)

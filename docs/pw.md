@@ -256,7 +256,10 @@ Rules:
   Allow, but their replies hide page text on a PHI site: `tabs` and `current`
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
-  its role only. A dialog read hides the message. A browser error on such a page reads
+  its role only. `press`, `keydown`, `keyup` and `type` name no role, `press Tab`
+  does not say where the focus moved, and `mousemove`, `mousedown`, `mouseup`
+  and `mousewheel` name no tag, because all of these depend on page content. A
+  dialog read hides the message. A browser error on such a page reads
   "details hidden: PHI site".
   On such a page a verb may not search by text, label, name or value, because a
   yes or no answer would read the page one letter at a time. `click`, `fill`,
@@ -315,28 +318,41 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its
-  subdomains refuse the same verbs, in `--ext` mode and in local mode. Set it
-  with `dg config set pw.phi_sites '["https://ehr.example.org"]'`. In `--ext`
-  mode the CLI reads the list and sends it with each request, because the
-  extension cannot read `config.toml`. In local mode the refusal checks the
-  current page URL before the verb runs, and a listed page gets no automatic
-  snapshot and no console lines, and the page header shows the origin only,
-  with no path and no title. Local mode refuses `snapshot`, `screenshot`,
-  `eval`, `run-code`, `console`, `network`, `pdf`, and the
-  `localstorage-`, `sessionstorage-` and `cookie-` get and list verbs. The same
-  target rule as in `--ext` applies to `click`, `dblclick`, `hover`, `fill`,
-  `check`, `uncheck` and `drag`, and `select` is refused. `tab-list`,
-  `tab-new`, `tab-select` and `tab-close` list the tab number and the origin,
-  with `(hidden: PHI site)` in place of the title. A driver error on a listed
-  page, which can quote element text, reads "details hidden: PHI site", and
-  console lines, download notices and dialog text of a listed page never come
-  out after a move to another site. The page that `open` prints shows the
-  origin only. `tracing-*`, `video-*` and `state-save` still write page
-  content to files, and `dg verify` still takes screenshots of any page. Each
-  verb spec that returns page content carries a `readsPage` flag, and a test
-  names every verb that was checked and left out. An extension that does not
+  subdomains refuse the same verbs. Add a site with
+  `dg config set pw.phi_sites '["https://ehr.example.org"]'`. Every write that
+  dg makes to `config.toml` refuses a change that removes a site or narrows one
+  to a smaller host, scheme or port, and says that the person edits
+  `config.toml`. This guards against an agent that uses dg. It is not a boundary
+  against a program that has your own file rights: such a program can edit the
+  file, set `XDG_CONFIG_HOME` for a local-mode daemon it starts, or run
+  `dg config edit` with its own `EDITOR`. In `--ext` mode the CLI and the
+  daemon read the list and send it with each request, because the extension
+  cannot read `config.toml`. An address that an agent gives to `open`, `new`,
+  `goto` or `tab-new` loses its `#:~:` text directive, so the browser does not
+  scroll to a text. A `blob:` or `filesystem:` frame counts by its inner origin
+  and `view-source:` by its target in `--ext` mode. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
+- Local mode is weaker than `--ext` mode, and the review of this change found
+  gaps that are not closed yet. The refusal checks the address of the current
+  page before the verb runs. It does not look at frames, `blob:` pages or a
+  popup that a listed page filled in. `route` can serve a script to a listed
+  origin, and `run-code` and a download can reach page content. A listed page
+  gets no automatic snapshot, and the page header shows the origin only. Local
+  mode refuses `snapshot`, `screenshot`, `eval`, `run-code`, `console`,
+  `network`, `pdf`, and the `localstorage-`, `sessionstorage-` and `cookie-`
+  get and list verbs. The same target rule as in `--ext` applies to `click`,
+  `dblclick`, `hover`, `fill`, `check`, `uncheck` and `drag`, and `select` is
+  refused. `tab-list`, `tab-new`, `tab-select` and `tab-close` list the tab
+  number and the origin with `(hidden: PHI site)` in place of the title. While a
+  page moves, the title that the browser reports can still hold the address that
+  is loading. A driver error on a listed page reads "details hidden: PHI site".
+  Console lines, download notices and dialog text of a listed page are held
+  back when the next reply sees the move. Lines that wait for the next reply, a
+  download that ends after the move and a page that turns listed during the load
+  wait can still come out. `tracing-*`, `video-*` and `state-save` still write
+  page content to files. Each verb spec that returns page content carries a
+  `readsPage` flag, and a test names every verb that was checked and left out.
 - A PHI site refuses capture by default. `dg proto --ext` and the tour recorder
   of the extension (`Alt+Shift+D` or Record demo in the popup) refuse a page on
   a PHI site: no tab opens, no stream starts, and no preview picture is taken.

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
 import { CREDENTIAL_NAME_PATTERN } from "../credentials-format";
 import { DgCliError } from "../errors";
-import { isSiteKey, PHI_SITES_MAX } from "../phi-sites";
+import { isSiteKey, PHI_SITES_MAX, phiSitesDropped } from "../phi-sites";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
 import { withinRoot, writeFilePreserving } from "./fs";
 
@@ -556,9 +556,22 @@ export function setDgTomlValue(raw: Table, key: string, value: unknown): void {
 export function writeDgTomlDoc(raw: Table, file: string): DgToml {
 	const text = stringifyDgToml(raw);
 	const doc = parseDgToml(text, file);
+	const dropped = phiSitesDropped(listedPhiSites(file), doc.pw.phi_sites);
+	if (dropped.length)
+		throw new DgCliError(
+			`dg config: this change removes or narrows the PHI site ${dropped[0]}, and dg does not do that for an agent. Next: the person edits config.toml.`,
+		);
 	mkdirSync(dirname(file), { recursive: true });
 	writeFilePreserving(file, text, 0o600);
 	return doc;
+}
+
+function listedPhiSites(file: string): string[] {
+	try {
+		return parseDgToml(readText(file), file).pw.phi_sites;
+	} catch {
+		return [];
+	}
 }
 
 function assertMigrated(file: string, env: Env): void {

@@ -143,6 +143,24 @@ describe("dg config set", () => {
 		expect(existsSync(file)).toBe(false);
 	});
 
+	test("refuses to empty the PHI site list and leaves the file as it was", async () => {
+		const text = '[pw]\nphi_sites = [ "https://a.test" ]\n';
+		seed(text);
+
+		expect(await main(["config", "set", "pw.phi_sites", "[]"])).toBe(1);
+
+		expect(stderr()).toContain("the person edits config.toml");
+		expect(readFileSync(file, "utf8")).toBe(text);
+	});
+
+	test("refuses to narrow a PHI site and still adds or widens one", async () => {
+		seed('[pw]\nphi_sites = [ "https://x.a.test" ]\n');
+
+		expect(await main(["config", "set", "pw.phi_sites", '["https://x.a.test:8443"]'])).toBe(1);
+		expect(await main(["config", "set", "pw.phi_sites", '["https://a.test", "https://b.test"]'])).toBe(0);
+		expect(readFileSync(file, "utf8")).toContain("https://b.test");
+	});
+
 	test("refuses an inherited object name as a key", async () => {
 		expect(await main(["config", "get", "constructor"])).toBe(1);
 	});

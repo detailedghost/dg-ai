@@ -20,6 +20,15 @@ describe("tab-new", () => {
 		expect(result.snapshot).toBe(true);
 	});
 
+	test("cuts a text fragment directive from the address of the new tab", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir);
+		const created = new (page.constructor as new () => typeof page)();
+		context.returns["newPage"] = created;
+		const result = await handler(ctx, argsFor(spec, "https://a.test/chart#:~:text=Ali"));
+		expect(created.calls).toEqual(['goto https://a.test/chart {"waitUntil":"load"}']);
+		expect(result.code).toContain('page.goto("https://a.test/chart")');
+	});
+
 	test("navigates the new tab to the normalized url", async () => {
 		const { ctx, page, context } = fakeCtx(scratch.dir);
 		const created = new (page.constructor as new () => typeof page)();

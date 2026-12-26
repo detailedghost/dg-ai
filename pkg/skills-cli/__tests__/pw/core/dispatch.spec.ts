@@ -376,6 +376,16 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
+	test("tells the person to edit config.toml and does not tell the agent to remove the site", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const handler: DaemonHandler = async () => ({ result: "x" });
+
+		const out = await dispatch(handler, { ...evalSpec, name: "snapshot", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("the person edits config.toml");
+		expect(out.text).not.toMatch(/remove the site/i);
+	});
+
 	test("refuses a data verb on a listed site reached through a trailing-dot host", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://example.test./patients/jane-doe";

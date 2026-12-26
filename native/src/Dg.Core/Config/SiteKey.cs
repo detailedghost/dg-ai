@@ -35,6 +35,22 @@ internal static class SiteKey
         return hostOk && (tail.IsEmpty || (tail[0] == ':' && IsPort(tail[1..], defaultPort)));
     }
 
+    public static bool Covers(string site, string address)
+    {
+        var (siteScheme, siteHost, sitePort) = Split(site);
+        var (scheme, host, port) = Split(address);
+        return siteScheme == scheme
+            && sitePort == port
+            && (host == siteHost || host.EndsWith("." + siteHost, StringComparison.Ordinal));
+    }
+
+    private static (string Scheme, string Host, string Port) Split(string key)
+    {
+        var rest = key.AsSpan(key.IndexOf("://", StringComparison.Ordinal) + 3);
+        var hostEnd = HostEnd(rest);
+        return (key[..key.IndexOf(':')], rest[..hostEnd].ToString(), rest[hostEnd..].ToString());
+    }
+
     private static int HostEnd(ReadOnlySpan<char> rest)
     {
         if (rest[0] == '[')

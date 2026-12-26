@@ -8,6 +8,8 @@ import {
 	PW_EXT_CREDENTIAL_SITE,
 	parsePwExtCredentialRef,
 	isPhiSite,
+	phiPageAddress,
+	withoutTextDirective,
 	isPwExtModuleVerb,
 	isPwExtWebUrl,
 	mailboxToolAllowed,
@@ -2044,11 +2046,12 @@ export function createPwExtHandler({
 	}
 
 	async function openInGroup(
-		url: string,
+		address: string,
 		context: PwExtContext,
 		signal: AbortSignal,
 	): Promise<PwExtResult> {
 		const { sessionId, agentIdentity } = context;
+		const url = withoutTextDirective(address);
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 		const { tabId, recoveredTabIds } = await agentTabs
 			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted })
@@ -2119,7 +2122,7 @@ export function createPwExtHandler({
 			return CANCELED;
 		}
 		const phi = await hidesPage(tab.url, context.sessionId, context.phiSites);
-		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(tab.url) : undefined;
+		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(phiPageAddress(tab.url as string)) : undefined;
 		const page = () => [
 			...pageLines(tab, unmasked, secrets, phi),
 			...(allowance ? [`- PHI allowance: ${PHI_ALLOWANCE_LABELS[allowance].toLowerCase()} (set by the person)`] : []),
@@ -2181,8 +2184,9 @@ export function createPwExtHandler({
 			}
 			case "open": {
 				if (signal?.aborted) return CANCELED;
-				await api.tabs.update(tab.id, { url: request.url as string });
-				return ok(`### Result\nOpened ${request.url} in tab ${tab.id}`);
+				const address = withoutTextDirective(request.url as string);
+				await api.tabs.update(tab.id, { url: address });
+				return ok(`### Result\nOpened ${address} in tab ${tab.id}`);
 			}
 			case "select": {
 				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => signal?.aborted === true });
@@ -2987,20 +2991,21 @@ export function createPwExtHandler({
 	}
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
-	async function phiDecision(question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
-		const refusal = await phiMark(sessionId, url, phiSites);
+	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+		const address = phiPageAddress(url);
+		const refusal = await phiMark(sessionId, address, phiSites);
 		if (!refusal) return undefined;
-		const level = await allowances?.levelOf(url);
+		const level = await allowances?.levelOf(address);
 		if (level === "all") return undefined;
 		return level === "capture"
-			? `${refusal} The person allowed recording and prototypes only on ${siteOf(url).key}; reads, titles and lookups stay refused.`
+			? `${refusal} The person allowed recording and prototypes only on ${siteOf(address).key}; reads, titles and lookups stay refused.`
 			: `${refusal} ${PHI_ASK_PERSON}`;
 	}
 
-	async function phiMark(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
-		if (isPhiSite(url, phiSites)) return new PhiCaptureRefusedError(siteOf(url).key, "config").message;
+	async function phiMark(sessionId: string, address: string, phiSites: readonly string[]): Promise<string | undefined> {
+		if (isPhiSite(address, phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
 		try {
-			await siteAllow?.assertCaptureAllowed(sessionId, url);
+			await siteAllow?.assertCaptureAllowed(sessionId, address);
 		} catch (error) {
 			if (error instanceof PhiCaptureRefusedError) return error.message;
 			throw error;

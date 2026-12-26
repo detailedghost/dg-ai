@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
 import { resolveDgPaths } from "../src/node/dg-paths";
-import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, readDgToml, setting, writeDgToml } from "../src/node/dg-toml";
+import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, mergeDgToml, readDgToml, setting, writeDgToml, writeDgTomlDoc } from "../src/node/dg-toml";
 
 const FAKE_TOKEN = `ghp_${"Fake0".repeat(7)}x`;
 
@@ -253,6 +253,43 @@ describe("writeDgToml", () => {
 
 		expect(() => writeDgToml("install.cli_only", "yes", env)).toThrow(DgCliError);
 		expect(readFileSync(file, "utf8")).toBe(before);
+	});
+
+	describe("PHI site list", () => {
+		beforeEach(() => writeFileSync(file, '[pw]\nphi_sites = [ "https://a.test", "https://b.test" ]\n'));
+
+		test("writeDgToml refuses a list that drops a site", () => {
+			const error = caught(() => writeDgToml("pw.phi_sites", ["https://a.test"], env));
+
+			expect(error.message).toContain("the person edits config.toml");
+			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test", "https://b.test"]);
+		});
+
+		test("writeDgToml refuses a site that moves to a narrower host", () => {
+			caught(() => writeDgToml("pw.phi_sites", ["https://a.test", "https://x.b.test"], env));
+		});
+
+		test("mergeDgToml refuses an empty list", () => {
+			caught(() => mergeDgToml({ pw: { phi_sites: [] } }, env));
+		});
+
+		test("writeDgTomlDoc refuses a document with no list", () => {
+			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
+		});
+
+		test("writeDgToml adds a site and widens one", () => {
+			writeDgToml("pw.phi_sites", ["https://a.test", "https://b.test", "https://c.test"], env);
+			writeDgToml("pw.phi_sites", ["https://test.a.test", "https://b.test", "https://a.test", "https://c.test"], env);
+
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(4);
+		});
+
+		test("an unrelated write keeps the list", () => {
+			writeDgToml("install.cli_only", true, env);
+
+			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test", "https://b.test"]);
+		});
 	});
 
 	test("never writes a secret value", () => {

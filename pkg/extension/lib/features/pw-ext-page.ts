@@ -999,7 +999,7 @@ export function pwExtPageAction(
 		const scope = win as unknown as typeof globalThis;
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : describe(target);
+		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
 		const mac = /Mac|iPhone|iPad/.test(scope.navigator?.platform ?? "");
 		const held = new Set(modifiers.map((m) => (m === "ControlOrMeta" ? (mac ? "Meta" : "Control") : m)));
 		const command = held.has("Control") || held.has("Alt") || held.has("Meta");
@@ -1018,7 +1018,7 @@ export function pwExtPageAction(
 			}
 		};
 		if (typing && textField && caretless())
-			return { error: `pw --ext press cannot edit ${describe(target)}: the browser hides its caret. Use pw --ext fill to set its value.` };
+			return { error: `pw --ext press cannot edit ${label}: the browser hides its caret. Use pw --ext fill to set its value.` };
 		if (typing && (isSecret(target) || insideSecret(target)))
 			return { error: "pw --ext press does not type into a password or secret field. Use pw --ext fill <target> --value-env NAME." };
 		const send = (type: string, to: Element = target): boolean =>
@@ -1060,7 +1060,7 @@ export function pwExtPageAction(
 						: order[(at + 1) % order.length];
 				if (next) {
 					next.focus();
-					effect = `; focus moved to ${describe(next)}`;
+					if (hide === undefined) effect = `; focus moved to ${describe(next)}`;
 				}
 			} else if (name === "Enter" && target.tagName === "TEXTAREA") {
 				if (editable) change("\n", "insertLineBreak");

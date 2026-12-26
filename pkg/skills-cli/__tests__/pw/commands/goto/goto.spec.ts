@@ -32,6 +32,13 @@ describe("goto handler", () => {
 		});
 	});
 
+	test("cuts a text fragment directive from the address before it navigates", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const result = await handler(ctx, argsFor(spec, "https://a.test/chart#:~:text=Ali"));
+		expect(page.calls).toEqual(['goto https://a.test/chart {"waitUntil":"load"}']);
+		expect(result.code).toBe('await page.goto("https://a.test/chart");');
+	});
+
 	test("opens a tab first when the context has no open tabs", async () => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		context.pages().length = 0;

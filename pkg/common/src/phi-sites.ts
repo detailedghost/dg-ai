@@ -52,3 +52,37 @@ export function isPhiSite(url: string, sites: readonly string[]): boolean {
 		);
 	});
 }
+
+/** The listed sites that `after` no longer covers, because they are gone or narrowed to a smaller host, scheme or port. */
+export function phiSitesDropped(before: readonly string[], after: readonly string[]): string[] {
+	return before.filter((site) => !isPhiSite(site, after));
+}
+
+/** The address with its text fragment directive (`:~:` and all after it) cut off; the browser scrolls to a matching text and that tells the agent the text is on the page. */
+export function withoutTextDirective(url: string): string {
+	const hash = url.indexOf("#");
+	if (hash < 0) return url;
+	const directive = url.indexOf(":~:", hash);
+	if (directive < 0) return url;
+	return directive === hash + 1 ? url.slice(0, hash) : url.slice(0, directive);
+}
+
+const BLANK_PAGES = new Set(["", "about:blank", "about:srcdoc"]);
+const INNER_ORIGIN = /^(?:blob|filesystem):/i;
+const VIEW_SOURCE = /^view-source:/i;
+
+function innerAddress(url: string): string {
+	let address = url;
+	for (let depth = 0; depth < 4; depth++) {
+		const next = address.replace(VIEW_SOURCE, "").replace(INNER_ORIGIN, "");
+		if (next === address) return address;
+		address = next;
+	}
+	return address;
+}
+
+/** The address to test against the listed sites: the inner origin of a blob: or filesystem: page, the target of view-source:, and for a blank page the opener's address when it is known. */
+export function phiPageAddress(url: string, opener?: string): string {
+	if (!BLANK_PAGES.has(url)) return innerAddress(url);
+	return opener !== undefined && !BLANK_PAGES.has(opener) ? innerAddress(opener) : url;
+}
