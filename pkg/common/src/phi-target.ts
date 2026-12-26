@@ -14,7 +14,7 @@ const SELECTOR = new RegExp(`^\\s*${COMPLEX}(?:\\s*,\\s*${COMPLEX})*\\s*$`);
 const LOCATOR = /^getBy(?:Role|TestId)\(\s*(['"])[A-Za-z0-9_-]+\1\s*\)(?:\.(?:first|last)\(\)|\.nth\(\d+\))?$/;
 const MAX_CHARS = 512;
 
-/** True when a target cannot answer a question about the text or the values of a page. The one rule that every PHI page applies to every verb target. */
+/** True when a target cannot search a page by text or value. */
 export function isPhiSafeTarget(target: string): boolean {
 	if (target.length === 0 || target.length > MAX_CHARS) return false;
 	return REF.test(target) || LOCATOR.test(target) || SELECTOR.test(target);
@@ -22,7 +22,7 @@ export function isPhiSafeTarget(target: string): boolean {
 
 export const PHI_PICK_REFUSED = `pw --ext pick finds an option by its text, so a PHI site (${PHI_HIDDEN}) refuses it. Nothing ran.`;
 
-/** The refusal for a verb that names these targets on a PHI page, or undefined. A verb that picks an option by its text is refused whatever its targets. */
+/** The refusal for a verb with these targets on a PHI page, or undefined. */
 export function phiLookupRefusal(targets: readonly (string | undefined)[], { byValue = false }: { byValue?: boolean } = {}): string | undefined {
 	if (byValue) return PHI_PICK_REFUSED;
 	return targets.every((target) => target === undefined || isPhiSafeTarget(target)) ? undefined : PHI_TARGET_REFUSED;

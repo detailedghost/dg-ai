@@ -3009,7 +3009,7 @@ export function createPwExtHandler({
 		}
 	}
 
-	/** On a PHI page, the one rule for every verb that names a target: nothing may search by text, label, name or value. */
+	/** Refuses a target that could search a PHI page by text or value. */
 	function refuseLookup(request: PwExtRequest): void {
 		const refusal = phiLookupRefusal([request.target, request.to], { byValue: request.verb === "pick" });
 		if (refusal) throw new Refusal(refusal);

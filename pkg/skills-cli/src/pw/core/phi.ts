@@ -5,12 +5,12 @@ import type { CommandSpec, ParsedArgs } from "./spec";
 
 export const PHI_BROWSER_FAILED = `pw failed in the browser (details ${PHI_HIDDEN}).`;
 
-/** The origin of a page on a site listed in `[pw] phi_sites`, or undefined. The one place that decides if a local page is PHI. */
+/** The origin of a page on a listed site, or undefined. */
 export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
 	return url && sites?.length && isPhiSite(url, sites) ? phiAddress(url) : undefined;
 }
 
-/** The refusal text for a verb whose targets could search a listed page by text or value, or undefined. */
+/** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */
 export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | undefined {
 	const targets = (spec.targets ?? []).map((index) => args.positionals[index]);
 	return phiLookupRefusal(targets, { byValue: spec.looksUpValue === true });
