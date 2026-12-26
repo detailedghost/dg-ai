@@ -372,6 +372,10 @@
 				"mark": "constant",
 				"value": 256
 			},
+			"isBrowserPage": {
+				"mark": "not-ported",
+				"reason": "only the Bun skills and the local demo check refuse a page of the browser itself; the daemon has no caller"
+			},
 			"isPhiSite": {
 				"mark": "not-ported",
 				"reason": "the extension matches pages against the site keys; the daemon has no caller"
@@ -410,6 +414,10 @@
 			"phiSitesDropped": {
 				"mark": "not-ported",
 				"reason": "the config writers refuse a narrowed list on the Bun side, and the C# config writer has its own rule"
+			},
+			"phiSpellings": {
+				"mark": "not-ported",
+				"reason": "only the Bun skills list the host strings a local browser sends for a listed host; the daemon has no caller"
 			},
 			"withoutTextDirective": {
 				"mark": "not-ported",

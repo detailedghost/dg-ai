@@ -1672,6 +1672,8 @@ const PW_REGISTRY: Record<string, Registered> = {
 			phiHostRules: notPorted("only the Bun skills start a local browser, and the flag is theirs; the daemon has no caller"),
 			phiHostsMissing: notPorted("only the Bun skills compare the live list with the list a local browser started with; the daemon has no caller"),
 			phiListedHosts: notPorted("only the Bun skills turn the list into host names for a local browser; the daemon has no caller"),
+			phiSpellings: notPorted("only the Bun skills list the host strings a local browser sends for a listed host; the daemon has no caller"),
+			isBrowserPage: notPorted("only the Bun skills and the local demo check refuse a page of the browser itself; the daemon has no caller"),
 			phiSitesDropped: notPorted("the config writers refuse a narrowed list on the Bun side, and the C# config writer has its own rule"),
 		},
 	},
