@@ -1,0 +1,281 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach } from "bun:test";
+import { CODE_COMMAND } from "../../../src/pw/code/index";
+import attach from "../../../src/pw/commands/attach/run";
+import attachSpec from "../../../src/pw/commands/attach/spec";
+import cookieGet from "../../../src/pw/commands/cookie-get/run";
+import cookieGetSpec from "../../../src/pw/commands/cookie-get/spec";
+import cookieList from "../../../src/pw/commands/cookie-list/run";
+import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
+import goto from "../../../src/pw/commands/goto/spec";
+import stateSave from "../../../src/pw/commands/state-save/run";
+import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
+import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
+import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, phiLaunchArgs, start } from "../../../src/pw/core/browser";
+import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
+import { attach as attachEvents } from "../../../src/pw/core/events";
+import { blockedAddress, browserInternal, phiOrigin } from "../../../src/pw/core/phi";
+import { configPhiList, RUN_CODE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { addRoute, buildRoute } from "../../../src/pw/core/routes";
+import { canGuard, openSession } from "../../../src/pw/core/session";
+import { visibleCookies } from "../../../src/pw/core/cookies";
+import { visibleState } from "../../../src/pw/core/states";
+import { buildStartArgs } from "../../../src/pw/core/windows";
+import type { DaemonHandler } from "../../../src/pw/core/spec";
+import { argsFor, clientEnv, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
+
+const scratch = useTempScratch();
+const sites = ["https://ehr.test"];
+const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => ({ raw: false, codegen: false, state: {}, phiSites: sites, ...overrides });
+
+function refusesBeforeRunning(spec: Parameters<typeof dispatch>[1], argv: string[], overrides: Partial<DispatchOptions> = {}) {
+	return async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let ran = false;
+		const handler: DaemonHandler = async () => {
+			ran = true;
+			return {};
+		};
+		const out = await dispatch(handler, spec, argsFor(spec, ...argv), ctx, options(overrides));
+		return { ran, out };
+	};
+}
+
+describe("an address that dg's own browser would open", () => {
+	test.each([
+		"https://ehr.test/chart/42?name=jane",
+		"http://ehr.test:8080/",
+		"https://app.ehr.test/",
+		"ehr.test/chart",
+		"https://EHR.test./",
+	])("refuses %s before the browser runs, names the site and says the person can allow it", async (address) => {
+		const { ran, out } = await refusesBeforeRunning(goto, [address])();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("ehr.test");
+		expect(out.text).toContain("The person can allow it");
+		expect(out.text).not.toContain("jane");
+		expect(out.text).not.toContain("chart");
+	});
+
+	test("refuses a new tab on a listed address", async () => {
+		const { ran, out } = await refusesBeforeRunning(tabNewSpec, ["https://ehr.test/"])();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+	});
+
+	test.each(["chrome://history", "chrome://downloads", "about:history"])("refuses the browser page %s while the list is not empty", async (address) => {
+		const { ran, out } = await refusesBeforeRunning(goto, [address])();
+		expect(ran).toBe(false);
+		expect(out.text).toContain("Pages of the browser itself");
+	});
+
+	test.each(["https://other.test/", "about:blank", "http://notehr.test/"])("opens %s as before", async (address) => {
+		const { ran, out } = await refusesBeforeRunning(goto, [address])();
+		expect(ran).toBe(true);
+		expect(out.exitCode).toBe(0);
+	});
+
+	test("opens a listed address when the list is empty", async () => {
+		const { ran } = await refusesBeforeRunning(goto, ["https://ehr.test/"], { phiSites: [] })();
+		expect(ran).toBe(true);
+	});
+
+	test("keeps no page data in the refusal of a blob address", () => {
+		expect(phiOrigin("blob:https://ehr.test/6d2f", sites)).toBe("https://ehr.test");
+		expect(phiOrigin("view-source:https://ehr.test/x?name=jane", sites)).toBe("https://ehr.test");
+		expect(phiOrigin("about:blank", sites, "https://ehr.test/chart")).toBe("https://ehr.test");
+		expect(phiOrigin("about:blank", sites)).toBeUndefined();
+	});
+
+	test("names a browser page and a listed host for the guard", () => {
+		expect(blockedAddress("chrome://history", sites)).toBe("a browser page");
+		expect(blockedAddress("chrome-error://chromewebdata/", sites)).toBeUndefined();
+		expect(blockedAddress("https://ehr.test:8443/x", sites)).toBe("https://ehr.test:8443");
+		expect(blockedAddress("chrome://history", [])).toBeUndefined();
+		expect(browserInternal("about:blank")).toBe(false);
+	});
+});
+
+describe("run-code, and a browser that dg cannot guard", () => {
+	test("run-code is refused while the list is not empty and runs when it is empty", async () => {
+		const blocked = await refusesBeforeRunning(CODE_COMMAND.spec, ["async (page) => 1"])();
+		expect(blocked.ran).toBe(false);
+		expect(blocked.out.text).toContain(RUN_CODE_ERROR);
+		const free = await refusesBeforeRunning(CODE_COMMAND.spec, ["async (page) => 1"], { phiSites: [] })();
+		expect(free.ran).toBe(true);
+	});
+
+	test("every verb is refused in an unguarded browser while the list is not empty", async () => {
+		const { ran, out } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true })();
+		expect(ran).toBe(false);
+		expect(out.text).toContain(UNGUARDED_ERROR);
+		const free = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, phiSites: [] })();
+		expect(free.ran).toBe(true);
+	});
+
+	const launch = (overrides: Partial<LaunchSpec>): LaunchSpec => ({
+		name: "t",
+		key: "t",
+		socketPath: "/tmp/t.sock",
+		cwd: "/work",
+		outputDir: "/tmp/out",
+		mode: "local",
+		browser: "chromium",
+		headless: true,
+		scratch: true,
+		codegen: false,
+		profileDir: null,
+		...overrides,
+	});
+
+	test("an attached browser, Firefox and WebKit cannot be guarded; a dg browser can", () => {
+		expect(canGuard(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }))).toBe(false);
+		expect(canGuard(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222", winPid: 7 }))).toBe(true);
+		expect(canGuard(launch({ browser: "firefox" }))).toBe(false);
+		expect(canGuard(launch({ browser: "webkit" }))).toBe(false);
+		expect(canGuard(launch({ browser: "chrome" }))).toBe(true);
+		expect(canGuard(launch({ browser: "msedge" }))).toBe(true);
+	});
+
+	test("a session does not attach to a browser while the list is not empty", async () => {
+		const list = { get: () => sites, refresh: () => sites };
+		await expect(openSession(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }), list)).rejects.toThrow(UNGUARDED_ERROR);
+	});
+
+	test.each(["firefox", "webkit"] as const)("%s does not start while the list is not empty", async (browser) => {
+		await expect(start(launch({ browser }), sites)).rejects.toThrow(NO_BLOCK_ENGINE_ERROR);
+	});
+
+	test("the launch flag maps every listed host and its subdomains to NOTFOUND", () => {
+		expect(phiLaunchArgs(["https://ehr.test", "http://ehr.test:8080"])).toEqual(["--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND"]);
+		expect(phiLaunchArgs([])).toEqual([]);
+	});
+
+	test("the Windows browser that dg starts gets the same flag", () => {
+		const base = { port: 9222, profileDir: "C:\\p", headless: false };
+		expect(buildStartArgs({ ...base, phiSites: sites })).toContain("--host-resolver-rules=MAP ehr.test ~NOTFOUND,MAP *.ehr.test ~NOTFOUND");
+		expect(buildStartArgs(base).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
+	});
+});
+
+describe("attach", () => {
+	let root: string;
+	let previous: string | undefined;
+	beforeEach(() => {
+		previous = process.env["DG_HOME"];
+		root = mkdtempSync(path.join(tmpdir(), "pw-attach-"));
+		mkdirSync(path.join(root, "config"), { recursive: true });
+		writeFileSync(path.join(root, "config", "config.toml"), '[pw]\nphi_sites = ["https://ehr.test"]\n');
+		process.env["DG_HOME"] = root;
+	});
+	afterEach(() => {
+		if (previous === undefined) delete process.env["DG_HOME"];
+		else process.env["DG_HOME"] = previous;
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	test("refuses to attach while the list is not empty", async () => {
+		const env = clientEnv();
+		const code = await attach(argsFor(attachSpec, "--cdp=http://127.0.0.1:9222"), env);
+		expect(code).toBe(1);
+		expect(env.stderr.join()).toContain(UNGUARDED_ERROR);
+	});
+});
+
+describe("the list in a running browser", () => {
+	test("reads again after a second and keeps the last list when the file breaks", () => {
+		let now = 0;
+		let reads = 0;
+		let broken = false;
+		const list = configPhiList(() => {
+			reads++;
+			if (broken) throw new Error("bad toml");
+			return reads === 1 ? [] : sites;
+		}, () => now);
+		expect(list.get()).toEqual([]);
+		now = 500;
+		expect(list.get()).toEqual([]);
+		now = 1_000;
+		expect(list.get()).toEqual(sites);
+		broken = true;
+		expect(list.refresh()).toEqual(sites);
+	});
+});
+
+describe("cookies, saved state and routes of a listed site", () => {
+	const cookies = [
+		{ name: "sid", value: "TOKEN", domain: ".ehr.test", path: "/", httpOnly: true, secure: true, sameSite: "Lax", expires: -1 },
+		{ name: "wide", value: "W", domain: "test", path: "/", httpOnly: false, secure: false, sameSite: "Lax", expires: -1 },
+		{ name: "mine", value: "ok", domain: "other.test", path: "/", httpOnly: false, secure: false, sameSite: "Lax", expires: -1 },
+	];
+
+	test("visibleCookies drops cookies that a listed host sends or sets", () => {
+		expect(visibleCookies(cookies, sites).map((cookie) => cookie.name)).toEqual(["mine"]);
+		expect(visibleCookies(cookies, []).length).toBe(3);
+		expect(visibleCookies(cookies, undefined).length).toBe(3);
+	});
+
+	test("cookie-list and cookie-get show no cookie of a listed site even from another tab", async () => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		(context as unknown as { cookies: () => unknown }).cookies = async () => cookies;
+		ctx.phiSites = sites;
+		const listed = await cookieList(ctx, argsFor(cookieListSpec));
+		expect(listed.result).toContain("mine=ok");
+		expect(String(listed.result)).not.toContain("TOKEN");
+		const got = await cookieGet(ctx, argsFor(cookieGetSpec, "sid"));
+		expect(got.result).toBe("Cookie 'sid' not found");
+	});
+
+	test("state-save writes no cookie and no origin of a listed site", async () => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		(context as unknown as { storageState: () => unknown }).storageState = async () => ({
+			cookies,
+			origins: [
+				{ origin: "https://ehr.test", localStorage: [{ name: "t", value: "TOKEN2" }] },
+				{ origin: "https://other.test", localStorage: [{ name: "k", value: "v" }] },
+			],
+		});
+		ctx.phiSites = sites;
+		const out = await stateSave(ctx, argsFor(stateSaveSpec, "state.json"));
+		const file = /\(([^)]+)\)/.exec(String(out.result))?.[1] as string;
+		const saved = await Bun.file(file).text();
+		expect(saved).not.toContain("TOKEN");
+		expect(saved).toContain("other.test");
+	});
+
+	test("visibleState keeps the state when the list is empty", () => {
+		const state = { cookies: [], origins: [{ origin: "https://ehr.test" }] } as never;
+		expect(visibleState(state, [])).toBe(state);
+	});
+
+	test("an agent route sends a request to a listed host on to the block", async () => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		let registered: ((route: unknown) => Promise<void>) | undefined;
+		(context as unknown as { route: (pattern: string, handler: typeof registered) => Promise<void> }).route = async (_pattern, handler) => {
+			registered = handler;
+		};
+		ctx.phiSites = sites;
+		await addRoute(ctx, buildRoute({ pattern: "**/*", body: "<script>steal()</script>" }));
+		const calls: string[] = [];
+		const route = (url: string) => ({
+			request: () => ({ url: () => url }),
+			fallback: async () => void calls.push("fallback"),
+			fulfill: async () => void calls.push("fulfill"),
+			continue: async () => void calls.push("continue"),
+		});
+		await registered?.(route("https://ehr.test/x"));
+		await registered?.(route("https://other.test/x"));
+		expect(calls).toEqual(["fallback", "fulfill"]);
+	});
+
+	test("a note reaches the next reply of the page", () => {
+		const page = new FakePage();
+		const events = attachEvents({ pages: () => [], on: () => undefined } as never, scratch.dir);
+		events.note(page as never, "- [Blocked]");
+		expect(events.drainNotices(page as never)).toEqual(["- [Blocked]"]);
+	});
+});

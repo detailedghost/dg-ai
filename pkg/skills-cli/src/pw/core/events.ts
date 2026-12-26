@@ -31,6 +31,7 @@ export type Events = {
 	requests(page: Page): Request[];
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
+	note(page: Page, text: string): void;
 	modal(page: Page): string[];
 	hasDialog(page: Page): boolean;
 	hasChooser(page: Page): boolean;
@@ -194,6 +195,9 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const notices = tab.notices;
 			tab.notices = [];
 			return notices;
+		},
+		note(page, text) {
+			push(tabFor(page).notices, text);
 		},
 		modal(page) {
 			const { dialog, chooser } = tabFor(page);

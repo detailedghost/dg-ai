@@ -2,7 +2,9 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
+import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, blockedAddress, phiOrigin } from "./phi";
+import { BLOCKED_ERROR, RUN_CODE_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
 	type PageHeader,
@@ -30,6 +32,7 @@ export type DispatchOptions = {
 	sessionDepth?: number;
 	envDepth?: number;
 	phiSites?: readonly string[];
+	unguarded?: boolean;
 };
 
 export type Dispatched = { text: string; exitCode: number };
@@ -122,19 +125,6 @@ function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
 	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
 }
 
-const ACROSS_TABS = new Set(["cookie-list"]);
-
-function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
-	const sites = options.phiSites;
-	if (!sites?.length) return undefined;
-	if (!ACROSS_TABS.has(spec.name)) return onPhiSite(ctx, options);
-	for (const page of ctx.context.pages()) {
-		const origin = phiOrigin(page.url(), sites);
-		if (origin) return origin;
-	}
-	return undefined;
-}
-
 const WITHHELD_MODAL = '- [A dialog or file chooser is open; its text is withheld on a site listed in [pw] phi_sites]: handle it with "dialog-accept", "dialog-dismiss" or "upload"';
 const WITHHELD_NOTICE = "- [Download details are withheld on a site listed in [pw] phi_sites]";
 
@@ -142,12 +132,22 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	return {
 		text: render(
 			{
-				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: the person edits config.toml to change the list.`,
+				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. The person can allow it. Next: ask the person to allow this site.`,
 			},
 			options,
 		),
 		exitCode: 1,
 	};
+}
+
+function earlyRefusal(spec: CommandSpec, args: ParsedArgs, options: DispatchOptions): string | undefined {
+	const sites = options.phiSites;
+	if (!sites?.length) return undefined;
+	if (options.unguarded) return UNGUARDED_ERROR;
+	if (spec.runsCode) return RUN_CODE_ERROR;
+	const address = spec.opensAddress ? args.positionals[0] : undefined;
+	const blocked = address === undefined ? undefined : blockedAddress(normalizeUrl(address), sites);
+	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
 export async function dispatch(
@@ -158,7 +158,9 @@ export async function dispatch(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	ctx.phiSites = options.phiSites;
-	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
+	const early = earlyRefusal(spec, args, options);
+	if (early) return { text: render({ error: early }, options), exitCode: 1 };
+	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
 	const listedBefore = onPhiSite(ctx, options);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;

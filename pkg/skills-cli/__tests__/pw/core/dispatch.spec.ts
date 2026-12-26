@@ -376,13 +376,13 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
-	test("tells the person to edit config.toml and does not tell the agent to remove the site", async () => {
+	test("says that the person can allow the site and does not tell the agent to remove it", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const handler: DaemonHandler = async () => ({ result: "x" });
 
 		const out = await dispatch(handler, { ...evalSpec, name: "snapshot", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
 
-		expect(out.text).toContain("the person edits config.toml");
+		expect(out.text).toContain("The person can allow it");
 		expect(out.text).not.toMatch(/remove the site/i);
 	});
 
@@ -398,25 +398,6 @@ describe("dispatch phi_sites", () => {
 		expect(ran).toBe(false);
 		expect(out.exitCode).toBe(1);
 		expect(out.text).not.toContain("chart row 42");
-	});
-
-	test.each(["cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
-		const { ctx, context } = fakeCtx(scratch.dir);
-		const listed = new FakePage();
-		listed.url = () => "https://example.test/patients/jane-doe";
-		const other = new FakePage();
-		other.url = () => "https://other.org/";
-		context.pages().splice(0, 1, other as never, listed as never);
-		ctx.selectTab(0);
-		let ran = false;
-		const handler: DaemonHandler = async () => {
-			ran = true;
-			return { result: "https://example.test/patients/jane-doe" };
-		};
-		const out = await dispatch(handler, { ...evalSpec, name: verb, readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
-		expect(ran).toBe(false);
-		expect(out.exitCode).toBe(1);
-		expect(out.text).not.toContain("jane-doe");
 	});
 
 	test("replaces the result when a read handler navigates onto a listed site", async () => {

@@ -224,6 +224,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		requests: () => [],
 		clearRequests: () => undefined,
 		drainNotices: () => [],
+		note: () => undefined,
 		modal: () => [],
 		hasDialog: () => false,
 		hasChooser: () => false,

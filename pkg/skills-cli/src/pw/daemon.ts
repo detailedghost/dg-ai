@@ -1,5 +1,4 @@
 import path from "node:path";
-import type { Page } from "playwright-core";
 import { CODE_COMMAND } from "./code/index";
 import { COMMANDS } from "./commands/index";
 import {
@@ -9,10 +8,10 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { chromiumExecutable, type LaunchSpec, start } from "./core/browser";
-import { type DispatchState, describeError, dispatch } from "./core/dispatch";
-import { attach } from "./core/events";
-import { NO_OPEN_TABS_ERROR, startupPage } from "./core/tabs";
+import { chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { describeError, dispatch } from "./core/dispatch";
+import { configPhiList } from "./core/phi-guard";
+import { openSession } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -23,7 +22,7 @@ import {
 } from "./core/registry";
 import { pingText } from "./core/phi";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
-import type { Ctx, DaemonHandler } from "./core/spec";
+import type { DaemonHandler } from "./core/spec";
 import {
 	isProtectedProfile,
 	isProtectedSession,
@@ -37,38 +36,16 @@ import {
 	WINDOWS_BROWSERS,
 } from "./core/windows";
 import { exitAfterDrain } from "@dg/common/exit";
-import { readDgToml } from "@dg/common/node";
 
 async function serveSession(spec: LaunchSpec): Promise<void> {
-	const handle = await start(spec);
-	const events = attach(handle.context, spec.outputDir);
-	const state: DispatchState = {};
-
-	let current: Page | undefined = await startupPage(spec, handle.context);
-	handle.context.on("page", (page) => {
-		current = page;
-	});
-	const page = (): Page => {
-		if (current && !current.isClosed()) return current;
-		const open = handle.context.pages();
-		current = open[open.length - 1];
-		if (!current) throw new Error(NO_OPEN_TABS_ERROR);
-		return current;
-	};
-	const ctx: Ctx = {
-		context: handle.context,
-		page,
-		selectTab(index) {
-			const target = handle.context.pages()[index];
-			if (!target) throw new Error(`Tab ${index} does not exist`);
-			current = target;
-		},
-		outputDir: spec.outputDir,
-		clientCwd: spec.cwd,
-		events,
-		state: { routes: [], tracing: false },
-		restricted: isProtectedSession(spec.name),
-	};
+	const list = configPhiList();
+	const { handle, ctx, events, state, guard, unguarded } = await openSession(spec, list);
+	const page = ctx.page;
+	const watchList = setInterval(() => {
+		ctx.phiSites = list.refresh();
+		void guard?.enforce();
+	}, 1_000);
+	watchList.unref();
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
@@ -115,13 +92,17 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			const args = parse(argv, entry.spec);
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
+			const sites = list.refresh();
+			ctx.phiSites = sites;
+			await guard?.enforce();
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				phiSites: readDgToml(process.env).pw.phi_sites,
+				phiSites: sites,
+				unguarded,
 			});
 			return { id: request.id, result };
 		} catch (error) {
@@ -141,7 +122,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
 				const tab = page();
-				return pingText(tab, events.totals(tab), readDgToml(process.env).pw.phi_sites);
+				return pingText(tab, events.totals(tab), list.refresh());
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}

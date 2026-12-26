@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { phiCookieDomainListed, phiHostListed } from "@dg/common";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
@@ -79,6 +80,23 @@ export function parseStorageState(text: string, file: string): StorageState {
 		(candidate.cookies !== undefined || candidate.origins !== undefined);
 	if (!valid) throw new Error(`Not a storage state file: ${file}`);
 	return candidate;
+}
+
+/** The state minus the cookies and stored origins of a listed site. */
+export function visibleState<T extends StorageState>(state: T, sites: readonly string[] | undefined): T {
+	if (!sites?.length) return state;
+	const listedOrigin = (origin: string): boolean => {
+		try {
+			return phiHostListed(new URL(origin).hostname, sites);
+		} catch {
+			return true;
+		}
+	};
+	return {
+		...state,
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieDomainListed((cookie as { domain?: string }).domain ?? "", sites)) } : {}),
+		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
+	};
 }
 
 export function validateName(name: string): string {

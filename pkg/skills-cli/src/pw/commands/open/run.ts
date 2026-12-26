@@ -1,5 +1,5 @@
 import path from "node:path";
-import { isWSL } from "@dg/common/node";
+import { isWSL, readDgToml } from "@dg/common/node";
 import { stringFlag, UsageError } from "../../core/args";
 import {
 	BrowserMissingError,
@@ -206,6 +206,7 @@ async function openWindows(
 			browser,
 			profileDir,
 			headless: args.flags["headless"] === true,
+			phiSites: readDgToml(process.env).pw.phi_sites,
 		});
 	} catch (error) {
 		env.err(

@@ -1,6 +1,6 @@
 import { readInput } from "../../core/files";
 import type { Ctx, DaemonHandler } from "../../core/spec";
-import { parseStorageState, type StoredOrigin } from "../../core/states";
+import { parseStorageState, type StoredOrigin, visibleState } from "../../core/states";
 
 async function restoreOrigin(ctx: Ctx, stored: StoredOrigin): Promise<void> {
 	const page = await ctx.context.newPage();
@@ -48,7 +48,7 @@ export function stateLoadCode(file: string, origins: StoredOrigin[]): string {
 
 const stateLoad: DaemonHandler = async (ctx, args) => {
 	const file = args.positionals[0] as string;
-	const state = parseStorageState(await readInput(ctx.clientCwd, file), file);
+	const state = visibleState(parseStorageState(await readInput(ctx.clientCwd, file), file), ctx.phiSites);
 	const cookies = state.cookies ?? [];
 	const origins = (state.origins ?? []).filter(
 		(stored) => (stored.localStorage?.length ?? 0) > 0,

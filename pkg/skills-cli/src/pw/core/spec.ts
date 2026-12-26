@@ -33,6 +33,10 @@ export type CommandSpec = {
 	targets?: readonly number[];
 	/** The verb picks an option by its text. */
 	looksUpValue?: true;
+	/** The first positional is an address the browser will load. */
+	opensAddress?: true;
+	/** The verb runs agent code with the real Playwright page. */
+	runsCode?: true;
 };
 
 export type ParsedArgs = {

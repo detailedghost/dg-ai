@@ -86,3 +86,34 @@ export function phiPageAddress(url: string, opener?: string): string {
 	if (!BLANK_PAGES.has(url)) return innerAddress(url);
 	return opener !== undefined && !BLANK_PAGES.has(opener) ? innerAddress(opener) : url;
 }
+
+function listedHostnames(sites: readonly string[]): string[] {
+	return sites.flatMap((site) => {
+		const key = parseKey(site);
+		return key ? [key.hostname] : [];
+	});
+}
+
+const withoutDots = (host: string): string => host.replace(/^\.+/, "").replace(/\.+$/, "");
+
+/** True when `host` is a listed host or a subdomain of one, on any scheme and port. */
+export function phiHostListed(host: string, sites: readonly string[]): boolean {
+	const name = withoutDots(host).toLowerCase();
+	return name !== "" && listedHostnames(sites).some((listed) => name === listed || name.endsWith(`.${listed}`));
+}
+
+/** True when a cookie of `domain` is sent to a listed host or was set by one, so it can carry a listed session. */
+export function phiCookieDomainListed(domain: string, sites: readonly string[]): boolean {
+	const name = withoutDots(domain).toLowerCase();
+	return name !== "" && listedHostnames(sites).some((listed) => listed === name || listed.endsWith(`.${name}`) || name.endsWith(`.${listed}`));
+}
+
+/** Chromium `--host-resolver-rules` values that make each listed host and its subdomains unresolvable; the flag ignores scheme and port. */
+export function phiHostRules(sites: readonly string[]): string[] {
+	const hosts = [...new Set(listedHostnames(sites))];
+	return hosts.flatMap((host) => {
+		const rules = [`MAP ${host} ~NOTFOUND`];
+		if (!host.startsWith("[") && !/^\d+(?:\.\d+){3}$/.test(host)) rules.push(`MAP *.${host} ~NOTFOUND`);
+		return rules;
+	});
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isPhiSite, isSiteKey, phiAddress, phiPageAddress, phiSitesDropped, withoutTextDirective } from "../src/phi-sites";
+import { isPhiSite, isSiteKey, phiAddress, phiCookieDomainListed, phiHostListed, phiHostRules, phiPageAddress, phiSitesDropped, withoutTextDirective } from "../src/phi-sites";
 
 describe("isSiteKey", () => {
 	it.each(["https://example.org", "http://localhost:8080", "https://a.b.example.org", "http://[::1]:3000"])("accepts %s", (key) => {
@@ -132,5 +132,60 @@ describe("phiSitesDropped", () => {
 		[["https://a.test", "https://b.test"], ["https://a.test"]],
 	])("names what %p loses in %p", (before, after) => {
 		expect(phiSitesDropped(before, after).length).toBeGreaterThan(0);
+	});
+});
+
+describe("phiHostListed", () => {
+	const sites = ["https://ehr.example.org", "http://localhost:8080"];
+
+	it("matches the host and its subdomains on any scheme and port", () => {
+		expect(phiHostListed("ehr.example.org", sites)).toBe(true);
+		expect(phiHostListed("app.ehr.example.org", sites)).toBe(true);
+		expect(phiHostListed("localhost", sites)).toBe(true);
+		expect(phiHostListed("EHR.example.org.", sites)).toBe(true);
+	});
+
+	it("keeps other hosts and look-alikes out", () => {
+		expect(phiHostListed("example.org", sites)).toBe(false);
+		expect(phiHostListed("notehr.example.org", sites)).toBe(false);
+		expect(phiHostListed("ehr.example.org.evil.test", sites)).toBe(false);
+		expect(phiHostListed("", sites)).toBe(false);
+		expect(phiHostListed("ehr.example.org", [])).toBe(false);
+	});
+});
+
+describe("phiCookieDomainListed", () => {
+	const sites = ["https://ehr.example.org"];
+
+	it("matches a cookie that reaches the listed host or comes from it", () => {
+		expect(phiCookieDomainListed("ehr.example.org", sites)).toBe(true);
+		expect(phiCookieDomainListed(".ehr.example.org", sites)).toBe(true);
+		expect(phiCookieDomainListed("example.org", sites)).toBe(true);
+		expect(phiCookieDomainListed("app.ehr.example.org", sites)).toBe(true);
+	});
+
+	it("keeps unrelated cookies out", () => {
+		expect(phiCookieDomainListed("other.org", sites)).toBe(false);
+		expect(phiCookieDomainListed("notehr.example.org", sites)).toBe(false);
+		expect(phiCookieDomainListed("", sites)).toBe(false);
+	});
+});
+
+describe("phiHostRules", () => {
+	it("maps each listed host and its subdomains to NOTFOUND once", () => {
+		expect(phiHostRules(["https://ehr.example.org", "http://ehr.example.org:8080", "http://localhost:3000"])).toEqual([
+			"MAP ehr.example.org ~NOTFOUND",
+			"MAP *.ehr.example.org ~NOTFOUND",
+			"MAP localhost ~NOTFOUND",
+			"MAP *.localhost ~NOTFOUND",
+		]);
+	});
+
+	it("leaves out the wildcard for an IP literal and skips a bad key", () => {
+		expect(phiHostRules(["http://10.0.0.5:8080", "http://[::1]:3000", "not a key"])).toEqual([
+			"MAP 10.0.0.5 ~NOTFOUND",
+			"MAP [::1] ~NOTFOUND",
+		]);
+		expect(phiHostRules([])).toEqual([]);
 	});
 });
