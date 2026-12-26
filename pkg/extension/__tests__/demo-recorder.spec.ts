@@ -1021,6 +1021,7 @@ describe("demo-recorder", () => {
 			expect(storageData.demo_active_recording).toEqual({
 				tabId: TAB_ID,
 				hideBody: false,
+				takeId: expect.any(String),
 			});
 		});
 	});

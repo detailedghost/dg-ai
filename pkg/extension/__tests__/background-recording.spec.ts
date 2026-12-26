@@ -161,7 +161,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingReady).toHaveBeenCalledWith([1, 2]);
+		expect(handleRecordingReady).toHaveBeenCalledWith([1, 2], undefined);
 	});
 
 	it("defaults recordingReady durations to [] when absent", () => {
@@ -170,7 +170,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingReady).toHaveBeenCalledWith([]);
+		expect(handleRecordingReady).toHaveBeenCalledWith([], undefined);
 	});
 
 	it("routes narration progress targeting background", () => {

@@ -98,7 +98,7 @@ export type RecordingDeps = {
 	stopVideoRecording: typeof stopVideoRecording;
 	relayPlayStep: typeof relayPlayStep;
 	handleClearForCapture: typeof handleClearForCapture;
-	handleRecordingReady: typeof handleRecordingReady;
+	handleRecordingReady: (durations: number[], gate?: RecorderGate) => Promise<void>;
 	handleNarrationComplete: typeof handleNarrationComplete;
 	handleNarrationProgress: typeof handleNarrationProgress;
 	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate) => Promise<void>;
@@ -141,7 +141,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 		},
 		[MSG.recordingReady]: (msg) => {
 			if (msg.target === "background")
-				void deps.handleRecordingReady(msg.durations ?? []);
+				void deps.handleRecordingReady(msg.durations ?? [], deps.gate);
 		},
 		[MSG.narrationProgress]: (msg) => {
 			if (

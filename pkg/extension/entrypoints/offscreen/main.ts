@@ -36,6 +36,9 @@ let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
 let discarding: string | undefined;
+let currentTake: string | undefined;
+const abortedTakes = new Map<string, string>();
+const ABORTED_TAKES_KEPT = 32;
 let audioCtx: AudioContext | null = null;
 let narrationDest: MediaStreamAudioDestinationNode | null = null;
 let stepBuffers: (AudioBuffer | null)[] = [];
@@ -65,6 +68,7 @@ chrome.runtime.onMessage.addListener(
 			planMarkdown?: string;
 			url?: string;
 			quality?: string;
+			takeId?: string;
 		},
 		_sender,
 		sendResponse,
@@ -83,6 +87,7 @@ chrome.runtime.onMessage.addListener(
 					planMarkdown: msg.planMarkdown ?? "",
 				},
 				msg.quality,
+				typeof msg.takeId === "string" ? msg.takeId : undefined,
 			);
 		} else if (msg.type === MSG.mintBlobUrl && typeof msg.tabId === "number") {
 			// The one handler whose answer *is* the payload, so it cannot ack up front
@@ -97,7 +102,13 @@ chrome.runtime.onMessage.addListener(
 			stop();
 		} else if (msg.type === MSG.abortRecording) {
 			sendResponse({ ok: true });
-			discarding = typeof msg.reason === "string" ? msg.reason : "The recording was stopped.";
+			const reason = typeof msg.reason === "string" ? msg.reason : "The recording was stopped.";
+			if (typeof msg.takeId === "string") {
+				abortedTakes.set(msg.takeId, reason);
+				if (abortedTakes.size > ABORTED_TAKES_KEPT) abortedTakes.delete(abortedTakes.keys().next().value as string);
+				if (currentTake !== msg.takeId) return;
+			}
+			discarding = reason;
 			chunks = [];
 			stop();
 		} else if (msg.type === MSG.playStep && typeof msg.index === "number") {
@@ -118,9 +129,16 @@ async function start(
 	narrate: boolean,
 	target: RecordingTarget,
 	quality: QualityName,
+	takeId?: string,
 ): Promise<void> {
 	// Double-start guard: ignore a second start while one is in flight or active.
 	if (starting || recorder) return;
+	if (takeId !== undefined && abortedTakes.has(takeId)) {
+		discarding = abortedTakes.get(takeId);
+		abort();
+		return;
+	}
+	currentTake = takeId;
 	starting = true;
 	const preset = presetFor(quality);
 	stopRequested = false;
@@ -195,6 +213,7 @@ async function start(
 				abort();
 				return;
 			}
+			currentTake = undefined;
 			void persist(new Blob(chunks, { type: "video/webm" }), target);
 		};
 		recorder.start();
@@ -409,6 +428,7 @@ function reportNarrationProgress(progress: number, label: string): void {
 function abort(): void {
 	const reason = discarding ?? "recording did not start";
 	discarding = undefined;
+	currentTake = undefined;
 	chunks = [];
 	void audioCtx?.close();
 	audioCtx = null;

@@ -39,7 +39,7 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
 	let listener!: Listener;
 	const created: string[] = [];
-	const committed: ((details: { tabId: number }) => void)[] = [];
+	const committed: ((details: { tabId: number; frameId?: number; url?: string }) => void)[] = [];
 	const api = {
 		tabs: {
 			create: mock(async ({ url }: { url: string }) => {
@@ -55,7 +55,7 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 			remove: mock(async () => {}),
 			onRemoved: { addListener: () => {} },
 		},
-		webNavigation: { onCommitted: { addListener: (fn: (details: { tabId: number }) => void) => void committed.push(fn) } },
+		webNavigation: { onCommitted: { addListener: (fn: (details: { tabId: number; frameId?: number; url?: string }) => void) => void committed.push(fn) } },
 		runtime: { onMessage: { addListener: (fn: Listener) => (listener = fn) } },
 	} as unknown as ProtoBrowserApi;
 	registerProto({ browserApi: api, gate });
@@ -312,5 +312,80 @@ describe("dg proto --ext on a PHI site", () => {
 
 		expect(reply.saved).toBe(false);
 		expect(h.api.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("dg proto --ext judges the address of the navigation event", () => {
+	it("drops a waiting request when the tab commits to a PHI page and moves on before the check reads the tab", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 0, url: `${PHI}/patient/42` });
+		h.state.url = `${OTHER}/next`;
+		const result = refused(await pending);
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("PHI");
+	});
+
+	it("drops a waiting request when a frame commits to a PHI page and is gone before the frames are listed", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 4, url: `${PHI}/embed` });
+		const result = refused(await pending);
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain("PHI");
+	});
+
+	it("keeps a waiting request when the event names a page that is not PHI", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 0, url: `${OTHER}/next` });
+		await flush();
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${OTHER}/login` } }, `${OTHER}/login`);
+
+		expect(refused(await pending).error ?? "").not.toContain("PHI");
+	});
+
+	it("keeps a waiting request when the PHI event is for another tab", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB + 1, frameId: 0, url: `${PHI}/patient/42` });
+		await flush();
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${OTHER}/login` } }, `${OTHER}/login`);
+
+		expect(refused(await pending).error ?? "").not.toContain("PHI");
+	});
+
+	it("keeps a waiting request when the PHI event has an allowance", async () => {
+		const h = harness({ tabUrl: `${PHI}/chart` });
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start("scrape", `${PHI}/chart`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 0, url: `${PHI}/patient/42` });
+		await flush();
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${PHI}/login` } }, `${PHI}/login`);
+
+		expect(refused(await pending).error ?? "").not.toContain("popup");
+	});
+
+	it("still checks the tab when the event carries no address", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+		h.state.url = `${PHI}/chart`;
+
+		for (const listener of h.committed) listener({ tabId: h.TAB });
+
+		expect(refused(await pending).ok).toBe(false);
 	});
 });

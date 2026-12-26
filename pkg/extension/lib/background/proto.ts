@@ -61,7 +61,7 @@ export type ProtoBrowserApi = {
 		};
 	};
 	webNavigation?: {
-		onCommitted: { addListener(callback: (details: { tabId: number }) => void): void };
+		onCommitted: { addListener(callback: (details: { tabId: number; url?: string }) => void): void };
 	};
 	runtime: {
 		lastError?: { message?: string };
@@ -461,10 +461,12 @@ export function registerProto({
 			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
 		}
 	});
-	api.webNavigation?.onCommitted.addListener(({ tabId }) => {
+	api.webNavigation?.onCommitted.addListener(({ tabId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
 		void (async () => {
+			const seen = url === undefined ? undefined : await gate.captureRefusal(url);
+			if (seen) return dropForPhi(pending, seen);
 			const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
 			const refusal = await gate.tabRefusal(tab);
 			if (refusal) dropForPhi(pending, refusal);

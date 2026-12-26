@@ -39,12 +39,14 @@ const REVIEW_TAB_KEY = "demo_review_tab";
 type ActiveRecording = {
 	tabId: number;
 	hideBody: boolean;
+	takeId?: string;
 };
 
 /** Which review tab is showing which recording, so an abandoned review can be spotted. */
 type ReviewTab = { reviewTabId: number; tabId: number };
 
 export type RecorderGate = {
+	captureRefusal(url: string | undefined): Promise<string | undefined>;
 	tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined>;
 	onChange(listener: () => void): void;
 };
@@ -196,10 +198,12 @@ export async function startVideoRecording(
 	await ensureOffscreen();
 	const tour = script.title || "demo";
 	const { voice, narration, videoQuality } = await readConfig();
+	const takeId = crypto.randomUUID();
 	await chrome.storage.local.set({
 		[ACTIVE_KEY]: {
 			tabId,
 			hideBody: narration === "voice",
+			takeId,
 		} satisfies ActiveRecording,
 	});
 	const narrate = narration !== "captions";
@@ -209,6 +213,7 @@ export async function startVideoRecording(
 	try {
 		await sendToOffscreen({
 			type: MSG.startRecording,
+			takeId,
 			streamId,
 			steps: partitionTourSteps(script).tutorial,
 			voice,
@@ -233,38 +238,47 @@ export async function discardLiveRecording(tabId: number, reason: string): Promi
 	const active = await getActive();
 	if (active?.tabId !== tabId) return;
 	try {
-		await sendToOffscreen({ type: MSG.abortRecording, reason });
+		await sendToOffscreen({ type: MSG.abortRecording, reason, takeId: active.takeId });
 	} catch {
 		notifyTab(tabId, { type: MSG.videoError, error: reason });
 		await cleanup();
 	}
 }
 
-/** Drops the active recording as soon as its tab shows a PHI page without an allowance, or the PHI state changes under it. */
+/** Drops the active recording as soon as its tab shows a PHI page without an allowance, or the PHI state changes under it. The address in the event is judged first, because the tab may have moved on by the time it is read. */
 export function watchRecordingForPhi(gate: RecorderGate): void {
-	const check = async (only?: number): Promise<void> => {
+	const check = async (only?: number, eventUrl?: string): Promise<void> => {
 		const active = await getActive();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
-		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		const seen = eventUrl === undefined ? undefined : await gate.captureRefusal(eventUrl).catch(() => GATE_UNREADABLE);
+		const tab = seen ? undefined : await chrome.tabs.get(active.tabId).catch(() => undefined);
+		const refusal = seen ?? (await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE));
 		if (refusal) await discardLiveRecording(active.tabId, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
-		if (change.url !== undefined || change.status !== undefined) void check(tabId).catch(() => {});
+		if (change.url !== undefined || change.status !== undefined) void check(tabId, change.url).catch(() => {});
 	});
-	chrome.webNavigation?.onCommitted.addListener(({ tabId }) => void check(tabId).catch(() => {}));
+	chrome.webNavigation?.onCommitted.addListener(({ tabId, url }) => void check(tabId, url).catch(() => {}));
 	gate.onChange(() => void check().catch(() => {}));
 }
 
-/** Offscreen reports capture is live: cue the tour tab to auto-play with these holds. */
-export async function handleRecordingReady(durations: number[]): Promise<void> {
+/** Offscreen reports capture is live: cue the tour tab to auto-play with these holds, unless the page is PHI without an allowance. */
+export async function handleRecordingReady(durations: number[], gate?: RecorderGate): Promise<void> {
 	const active = await getActive();
-	if (active?.tabId != null)
-		notifyTab(active.tabId, {
-			type: MSG.videoStart,
-			durations,
-			hideBody: active.hideBody,
-		});
+	if (active?.tabId == null) return;
+	if (gate) {
+		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
+		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		if (refusal) {
+			await discardLiveRecording(active.tabId, refusal);
+			return;
+		}
+	}
+	notifyTab(active.tabId, {
+		type: MSG.videoStart,
+		durations,
+		hideBody: active.hideBody,
+	});
 }
 
 /** Relay local model/synthesis progress to the tab showing the preparation modal. */
