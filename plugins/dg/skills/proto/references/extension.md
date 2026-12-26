@@ -14,6 +14,11 @@ Read [contracts.md](contracts.md) before authoring a plan.
 - Treat authenticated, private, admin, and customer pages as sensitive. Warn
   that scraping inspects rendered DOM and computed styles, then obtain explicit
   confirmation before opening the scrape URL.
+- A PHI site refuses scrape and plant until the person allows it in the extension
+  popup ("Recording and prototypes only" or "Everything"). You cannot give that
+  allowance. On a refusal, tell the person to use the popup, then retry. A site
+  in `pw.phi_sites` is refused by the CLI and the allowance does not reach it.
+  On an allowed PHI site, the not-ready report shows the origin only.
 - Keep the prototype throwaway. Do not edit application source unless the user
   separately asks to implement the approved result.
 

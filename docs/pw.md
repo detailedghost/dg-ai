@@ -332,11 +332,44 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   console lines, download notices and dialog text of a listed page never come
   out after a move to another site. The page that `open` prints shows the
   origin only. `tracing-*`, `video-*` and `state-save` still write page
-  content to files. Each
+  content to files, and `dg verify` still takes screenshots of any page. Each
   verb spec that returns page content carries a `readsPage` flag, and a test
   names every verb that was checked and left out. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
+- A PHI site refuses capture by default. `dg proto --ext` and the tour recorder
+  of the extension (`Alt+Shift+D` or Record demo in the popup) refuse a page on
+  a PHI site: no tab opens, no stream starts, and no preview picture is taken.
+  A recording that is running is dropped, with no frame kept, as soon as its
+  tab moves to a PHI site, a site becomes PHI, or an allowance ends. The text
+  tells the person why.
+- The person can allow PHI use for one site, in the extension popup only. The
+  popup shows "PHI is okay here" on a PHI page with three choices. Off is the
+  default. "Recording and prototypes only" lets the capture paths above work;
+  agents still cannot read the page, its titles or its values. "Everything"
+  makes the site act like a site that is not PHI. The site stays marked as PHI
+  in both cases. The popup and a small note in the page say which allowance is
+  on. One line in the popup says when it ends: when the person turns it off,
+  when the browser restarts, and when the extension reloads. Stop, Revoke and
+  Revoke all also end it, and so does the end of a session.
+  - It covers one exact origin, not the subdomains. It lives in
+    `storage.session` and never goes to disk. No CLI verb, daemon frame, config
+    key, page script, content script message or Web MCP tool can give, widen
+    or extend it, or open a prompt for it. The extension takes it only from its
+    own popup page. An agent that needs it gets a refusal that says to ask the
+    person to use the popup.
+  - It also applies to a site from `pw.phi_sites`, for this browser only.
+  - Agents can see that a site is PHI and which allowance is on: the refusal
+    text and the `### Page` block say so. This tells an agent that the person
+    judged the site, and that the person was at the browser. It does not tell
+    the agent what the page holds.
+  - Each frame is checked by its own origin. An allowance for the page does not
+    cover a PHI frame of another origin.
+  - A reply that began under an allowance and ends after it ended is dropped.
+  - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
+    start, steps or setup touch a site in `pw.phi_sites`, and drops a run that
+    reaches one. `dg proto --ext` refuses a site in `pw.phi_sites` in the CLI,
+    because the extension does not receive that list for a prototype request.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.
