@@ -20,6 +20,16 @@ export type Session = {
 	unguarded: boolean;
 };
 
+export type VerbGate = { phiSites: readonly string[]; unguarded: boolean };
+
+/** Reads the live list, cuts what it now lists, and returns what dispatch needs; the daemon and the tests both run each verb through it. */
+export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
+	const phiSites = list.refresh();
+	session.ctx.phiSites = phiSites;
+	await session.guard?.enforce();
+	return { phiSites, unguarded: session.unguarded };
+}
+
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)

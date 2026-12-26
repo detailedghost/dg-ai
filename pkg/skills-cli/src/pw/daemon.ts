@@ -11,7 +11,7 @@ import {
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList } from "./core/phi-guard";
-import { openSession } from "./core/session";
+import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -39,7 +39,8 @@ import { exitAfterDrain } from "@dg/common/exit";
 
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const list = configPhiList();
-	const { handle, ctx, events, state, guard, unguarded } = await openSession(spec, list);
+	const session = await openSession(spec, list);
+	const { handle, ctx, events, state, guard } = session;
 	const page = ctx.page;
 	const watchList = setInterval(() => {
 		ctx.phiSites = list.refresh();
@@ -92,17 +93,14 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			const args = parse(argv, entry.spec);
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
-			const sites = list.refresh();
-			ctx.phiSites = sites;
-			await guard?.enforce();
+			const gate = await prepareVerb(session, list);
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				phiSites: sites,
-				unguarded,
+				...gate,
 			});
 			return { id: request.id, result };
 		} catch (error) {
