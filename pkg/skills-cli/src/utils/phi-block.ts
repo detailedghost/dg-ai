@@ -2,7 +2,7 @@ import { isBrowserPage, phiHostListed, phiHostRules, phiListedHosts, phiPageAddr
 import type { TourScript } from "@dg/common";
 import type { BrowserContext, Request } from "playwright-core";
 
-const PROXY_VARIABLES = ["http_proxy", "https_proxy", "all_proxy", "ftp_proxy"];
+const PROXY_VARIABLES = new Set(["http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "socks_server", "auto_proxy"]);
 const PROBE_TIMEOUT_MS = 8_000;
 const PROBE_BATCH = 32;
 const NAME_BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
@@ -18,7 +18,7 @@ export function phiLaunchArgs(sites: readonly string[]): string[] {
 }
 
 const hasProxy = (env: NodeJS.ProcessEnv): boolean =>
-	PROXY_VARIABLES.some((name) => Boolean(env[name] ?? env[name.toUpperCase()]));
+	Object.entries(env).some(([name, value]) => Boolean(value) && PROXY_VARIABLES.has(name.toLowerCase()));
 
 /** The environment for a browser that dg starts: a proxy from the environment skips every listed host, so the name block sees it. */
 export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

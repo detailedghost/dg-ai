@@ -26,6 +26,10 @@ describe("the environment of a browser that dg starts", () => {
 		expect(phiLaunchEnv(["https://ehr.test"], { [name]: "http://p:1" })["no_proxy"]).toContain("ehr.test");
 	});
 
+	test.each(["SOCKS_SERVER", "socks_server", "Socks_Server", "auto_proxy", "AUTO_PROXY", "Http_Proxy", "FTP_PROXY"])("treats %s as a proxy in any case", (name) => {
+		expect(phiLaunchEnv(["https://ehr.test"], { [name]: "socks5://127.0.0.1:1" })["no_proxy"]).toContain("ehr.test");
+	});
+
 	test("keeps the skips that the person already set", () => {
 		const env = phiLaunchEnv(["https://ehr.test"], { http_proxy: "http://p:1", no_proxy: "intranet.test", NO_PROXY: "other.test" });
 		expect(env["no_proxy"]).toBe("intranet.test,other.test,ehr.test,.ehr.test,ehr.test.,.ehr.test.");
