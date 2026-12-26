@@ -16,7 +16,7 @@ await serveSession(spec, {
 					const mode = request.mode as "ask" | "login" | "alive";
 					appendFileSync(callsFile, `${JSON.stringify({ agentSession, verb: request.verb, mode, url: request.url, site: request.site, session: request.session, instance: request.instance, id: request.id })}\n`);
 					const answer = answers[mode] ?? "deny";
-					const delayMs = Number(answers["delayMs"] ?? 0);
+					const delayMs = Number(answers[`delay:${request.url}`] ?? answers["delayMs"] ?? 0);
 					if (delayMs > 0 && mode !== "alive") await new Promise((resolve) => setTimeout(resolve, delayMs));
 					return answer === "yes" ? { ok: true, data: { text: dgSiteAnswer({ mode, id: request.id, url: request.url, session: request.session, site: request.site }) } } : { ok: false, error: "The person did not allow this site in the browser that dg opens." };
 				},

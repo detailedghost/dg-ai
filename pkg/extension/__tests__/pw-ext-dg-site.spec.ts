@@ -8,6 +8,7 @@ import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./util
 
 const SESSION = "session-1";
 const ENTRY = "https://ehr.example.org";
+const ID = "0123456789abcdef";
 
 function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", identity = "claude") {
 	const fake = createFakeBrowser({
@@ -41,13 +42,13 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", iden
 	return { run, asked, realAsks: () => realAsks, control, handler };
 }
 
-const ask: PwExtRequest = { verb: "dg-site", url: ENTRY, session: "default", id: "0123456789abcdef", instance: 1, mode: "ask", phiSites: [ENTRY] };
+const ask: PwExtRequest = { verb: "dg-site", url: ENTRY, session: "default", id: ID, instance: 1, mode: "ask", phiSites: [ENTRY] };
 
 describe("pw --ext dg-site", () => {
 	it("asks for the entry and answers allow", async () => {
 		const h = harness();
-		expect(await h.run(ask)).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "ask", id: ask.id, url: ENTRY, session: "default" }) } });
-		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, agent: "claude (session-)", id: ask.id, siteKey: ENTRY, browserSession: "default" }]);
+		expect(await h.run(ask)).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "ask", id: ID, url: ENTRY, session: "default" }) } });
+		expect(h.asked).toEqual([{ browser: "dg", kind: "allow", sessionId: SESSION, agent: "claude (session-)", id: ID, siteKey: ENTRY, browserSession: "default" }]);
 		expect(h.realAsks()).toBe(0);
 	});
 
@@ -62,7 +63,7 @@ describe("pw --ext dg-site", () => {
 	it("asks the shared login question with the site that the login would reach", async () => {
 		const h = harness();
 		const site = "https://portal.example.org";
-		expect(await h.run({ ...ask, mode: "login", site })).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "login", id: ask.id, url: ENTRY, session: "default", site }) } });
+		expect(await h.run({ ...ask, mode: "login", site })).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "login", id: ID, url: ENTRY, session: "default", site }) } });
 		expect(h.asked[0]).toMatchObject({ kind: "login", site: "https://portal.example.org" });
 	});
 

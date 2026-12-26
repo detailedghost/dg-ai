@@ -7,7 +7,7 @@ import { headlessShell, SECRET } from "./phi-sites-fixture";
 
 export type Call = { mode: string; url?: string; site?: string; agentSession?: string; session?: string };
 
-export type RigOptions = { cdp?: boolean; sites: "listed" | "none" };
+export type RigOptions = { cdp?: boolean; sites: "listed" | "none" | "two" };
 
 export async function startRig(options: RigOptions, executablePath: string) {
 	const root = mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "phi-allow-rig-"));
@@ -18,18 +18,19 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		fetch(request) {
 			const url = new URL(request.url);
 			hits.push(url.hostname);
-			return new Response(`<!doctype html><title>t</title><p>${url.hostname === "ehr.clinic.localhost" ? SECRET : "open"}</p>`, { headers: { "content-type": "text/html" } });
+			return new Response(`<!doctype html><title>t</title><p>${url.hostname.endsWith(".clinic.localhost") ? SECRET : "open"}</p>`, { headers: { "content-type": "text/html" } });
 		},
 	});
 	const port = server.port as number;
 	const listed = `http://ehr.clinic.localhost:${port}`;
+	const second = `http://lab.clinic.localhost:${port}`;
 	const home = path.join(root, "home");
 	mkdirSync(home, { recursive: true });
 	const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), DG_HOME: path.join(root, "dg") } as Record<string, string>;
 	const configToml = resolveDgPaths({ env }).configTomlPath;
 	mkdirSync(path.dirname(configToml), { recursive: true });
 	const setConfig = (text: string) => writeFileSync(configToml, text);
-	setConfig(options.sites === "listed" ? `[pw]\nphi_sites = ["${listed}"]\n` : "");
+	setConfig(options.sites === "none" ? "" : `[pw]\nphi_sites = [${(options.sites === "two" ? [listed, second] : [listed]).map((site) => `"${site}"`).join(", ")}]\n`);
 	const files = { answers: path.join(root, "answers.json"), calls: path.join(root, "calls.jsonl"), socket: path.join(root, "s.sock") };
 	writeFileSync(files.answers, "{}");
 
@@ -73,6 +74,7 @@ export async function startRig(options: RigOptions, executablePath: string) {
 
 	return {
 		listed,
+		second,
 		hits,
 		setConfig,
 		configSites: (sites: string[]) => setConfig(`[pw]\nphi_sites = [${sites.map((site) => `"${site}"`).join(", ")}]\n`),

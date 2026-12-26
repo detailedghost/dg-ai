@@ -67,4 +67,15 @@ describe.skipIf(executablePath === undefined)("where dg's own browser never asks
 		expect(await rig.pw("snapshot")).not.toContain(SECRET);
 		expect(await rig.pw("tab-list")).not.toContain(SECRET);
 	}, 90_000);
+
+	test("an answer that arrives after the browser was opened again for another entry is dropped", async () => {
+		rig = await startRig({ sites: "two" }, executablePath as string);
+		rig.answer({ ask: "yes", alive: "yes", [`delay:${rig.listed}`]: "3000" });
+		const slow = rig.pw("goto", `${rig.listed}/`);
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		expect(await rig.pw("goto", `${rig.second}/`)).toContain(SECRET);
+		const text = await slow;
+		expect(text).toContain("The browser changed while the question was open");
+		expect(text).not.toContain(SECRET);
+	}, 90_000);
 });
