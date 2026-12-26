@@ -395,6 +395,14 @@
 				"mark": "not-ported",
 				"reason": "only the Bun skills start a local browser, and the flag is theirs; the daemon has no caller"
 			},
+			"phiHostsMissing": {
+				"mark": "not-ported",
+				"reason": "only the Bun skills compare the live list with the list a local browser started with; the daemon has no caller"
+			},
+			"phiListedHosts": {
+				"mark": "not-ported",
+				"reason": "only the Bun skills turn the list into host names for a local browser; the daemon has no caller"
+			},
 			"phiPageAddress": {
 				"mark": "not-ported",
 				"reason": "only the extension and the Bun skills decide which address a page counts as; the daemon has no caller"

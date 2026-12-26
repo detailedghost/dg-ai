@@ -2,6 +2,21 @@ const SITE_KEY = /^https?:\/\/[a-z0-9.:[\]-]+$/;
 
 export const PHI_SITES_MAX = 256;
 
+const withoutDots = (host: string): string => host.replace(/^\.+/, "").replace(/\.+$/, "");
+
+const MAPPED_V4 = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/;
+
+function canonicalHost(host: string): string {
+	const name = withoutDots(host).toLowerCase();
+	const mapped = MAPPED_V4.exec(name);
+	if (!mapped) return name;
+	const high = Number.parseInt(mapped[1] as string, 16);
+	const low = Number.parseInt(mapped[2] as string, 16);
+	return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+}
+
+const isIpv4 = (host: string): boolean => /^\d+(?:\.\d+){3}$/.test(host);
+
 /** The fixed text that stands in for a title, a dialog message or an element name that a PHI site hides from the agent. */
 export const PHI_HIDDEN = "hidden: PHI site";
 
@@ -41,7 +56,7 @@ export function isPhiSite(url: string, sites: readonly string[]): boolean {
 	} catch {
 		return false;
 	}
-	const host = page.hostname.endsWith(".") ? page.hostname.slice(0, -1) : page.hostname;
+	const host = withoutDots(page.hostname);
 	return sites.some((site) => {
 		const key = parseKey(site);
 		return (
@@ -94,11 +109,9 @@ function listedHostnames(sites: readonly string[]): string[] {
 	});
 }
 
-const withoutDots = (host: string): string => host.replace(/^\.+/, "").replace(/\.+$/, "");
-
 /** True when `host` is a listed host or a subdomain of one, on any scheme and port. */
 export function phiHostListed(host: string, sites: readonly string[]): boolean {
-	const name = withoutDots(host).toLowerCase();
+	const name = canonicalHost(host);
 	return name !== "" && listedHostnames(sites).some((listed) => name === listed || name.endsWith(`.${listed}`));
 }
 
@@ -108,12 +121,26 @@ export function phiCookieDomainListed(domain: string, sites: readonly string[]):
 	return name !== "" && listedHostnames(sites).some((listed) => listed === name || listed.endsWith(`.${name}`) || name.endsWith(`.${listed}`));
 }
 
-/** Chromium `--host-resolver-rules` values that make each listed host and its subdomains unresolvable; the flag ignores scheme and port. */
+/** The listed host names, each once, without dots and in lower case. */
+export function phiListedHosts(sites: readonly string[]): string[] {
+	return [...new Set(listedHostnames(sites))];
+}
+
+/** True when `live` lists a host that `launch` does not cover, so a browser that started with `launch` was not given a block for it. */
+export function phiHostsMissing(launch: readonly string[], live: readonly string[]): boolean {
+	return phiListedHosts(live).some((host) => !phiHostListed(host, launch));
+}
+
+function mappedV6(host: string): string {
+	const [a, b, c, d] = host.split(".").map(Number) as [number, number, number, number];
+	return `::ffff:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+}
+
+/** Chromium `--host-resolver-rules` values that make each listed host and its subdomains unresolvable, also with a trailing dot; the flag ignores scheme and port. */
 export function phiHostRules(sites: readonly string[]): string[] {
-	const hosts = [...new Set(listedHostnames(sites))];
-	return hosts.flatMap((host) => {
-		const rules = [`MAP ${host} ~NOTFOUND`];
-		if (!host.startsWith("[") && !/^\d+(?:\.\d+){3}$/.test(host)) rules.push(`MAP *.${host} ~NOTFOUND`);
-		return rules;
+	return phiListedHosts(sites).flatMap((host) => {
+		if (host.startsWith("[")) return [`MAP ${host.slice(1, -1)} ~NOTFOUND`];
+		if (isIpv4(host)) return [`MAP ${host} ~NOTFOUND`, `MAP ${host}. ~NOTFOUND`, `MAP ${mappedV6(host)} ~NOTFOUND`];
+		return [`MAP ${host} ~NOTFOUND`, `MAP ${host}. ~NOTFOUND`, `MAP *.${host} ~NOTFOUND`, `MAP *.${host}. ~NOTFOUND`];
 	});
 }
