@@ -17,8 +17,11 @@ Read [contracts.md](contracts.md) before authoring a plan.
 - A PHI site refuses scrape and plant until the person allows it in the extension
   popup ("Recording and prototypes only" or "Everything"). You cannot give that
   allowance. On a refusal, tell the person to use the popup, then retry. A site
-  in `pw.phi_sites` is refused by the CLI and the allowance does not reach it.
-  On an allowed PHI site, the not-ready report shows the origin only.
+  in `pw.phi_sites` works the same way. A PHI frame in the page is refused too,
+  and the person allows it on a tab of that frame's site. Before the daemon has
+  sent the PHI list to the extension, every page is refused; wait for the
+  connection and retry. On an allowed PHI site, the not-ready report shows the
+  origin only.
 - Keep the prototype throwaway. Do not edit application source unless the user
   separately asks to implement the approved result.
 

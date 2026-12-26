@@ -28,7 +28,8 @@ synthesis fails, the video still records without voice.
 
 A PHI site refuses the recorder until the person allows it in the extension popup.
 A recording that is running is dropped, with no frame kept, when its tab moves to a PHI
-site or an allowance ends. Local mode has no allowance: `dg demo` refuses a plan that
+site, a PHI frame appears in it, or an allowance ends. The recorder also refuses every
+page until the daemon has sent the PHI list to the extension. Local mode has no allowance: `dg demo` refuses a plan that
 touches a site in `pw.phi_sites`. Use `--ext` and let the person allow it.
 
 ## Verify with the extension

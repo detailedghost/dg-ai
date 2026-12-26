@@ -381,12 +381,24 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     judged the site, and that the person was at the browser. It does not tell
     the agent what the page holds.
   - Each frame is checked by its own origin. An allowance for the page does not
-    cover a PHI frame of another origin.
-  - A reply that began under an allowance and ends after it ended is dropped.
+    cover a PHI frame of another origin. The recorder and `dg proto --ext` check
+    every frame of the tab, visible or not, when a take or a request starts,
+    when a frame commits while it runs, around the preview picture and at save.
+    The person allows a PHI frame in the popup on a tab of that frame's site.
+    Frames that cannot be listed refuse the capture.
+  - A reply that began under an allowance and ends after it ended, or after the
+    tab moved to a PHI site, is dropped. The text names both causes.
+  - The daemon sends the extension the list of `pw.phi_sites` when the
+    extension connects and after a keepalive that sees the list change, so a
+    change reaches the extension within 20 seconds. The extension keeps the last
+    list in `storage.session`. Until it has a list, or when the daemon could
+    not read `config.toml`, it refuses every capture and says why; it does not
+    call the page a PHI site. After a browser restart it needs the daemon
+    again before it can record or prototype.
   - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
     start, steps or setup touch a site in `pw.phi_sites`, and drops a run that
-    reaches one. `dg proto --ext` refuses a site in `pw.phi_sites` in the CLI,
-    because the extension does not receive that list for a prototype request.
+    reaches one. `dg proto --ext` has no check of its own: the extension
+    decides, and an allowance from the popup reaches a site from the list.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.
