@@ -1,38 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { assertProtoSiteNotListed, scrapePrototype } from "../src/proto/cli";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { scrapePrototype } from "../src/proto/cli";
 
-const LISTED = "https://chart.phi.test/record";
-const SITES = () => ["https://phi.test"];
+const message = (caught: Error) => caught.message;
 
-describe("dg proto --ext on a site in pw.phi_sites", () => {
-	test("refuses a scrape before any request leaves", async () => {
-		const error = await scrapePrototype(LISTED, { phiSites: SITES }).then(
-			() => "",
-			(caught: Error) => caught.message,
-		);
-
-		expect(error).toContain("phi_sites");
-		expect(error).not.toContain("requires a dg daemon session");
-	});
-
-	test("lets a site that is not listed go on to the request", async () => {
-		const error = await scrapePrototype("https://plain.test/page", { phiSites: SITES, session: "no-such-session" }).then(
-			() => "",
-			(caught: Error) => caught.message,
-		);
+describe("dg proto --ext leaves the PHI decision to the extension", () => {
+	test("sends a scrape for any address on to the request, with no check of its own", async () => {
+		const error = await scrapePrototype("https://chart.phi.test/record", { session: "no-such-session" }).then(() => "", message);
 
 		expect(error).not.toContain("phi_sites");
+		expect(error).not.toContain("PHI");
 	});
 
-	test("refuses when the config cannot be read", () => {
-		expect(() =>
-			assertProtoSiteNotListed(LISTED, () => {
-				throw new Error("bad toml");
-			}),
-		).toThrow("cannot tell which sites are PHI");
-	});
+	test("never reads the PHI list of config.toml in the prototype code", () => {
+		const dir = join(import.meta.dir, "..", "src", "proto");
+		const files = readdirSync(dir).filter((name) => name.endsWith(".ts"));
 
-	test("refuses a listed address in the plant phase too", () => {
-		expect(() => assertProtoSiteNotListed(LISTED, SITES)).toThrow("is listed in [pw] phi_sites");
+		expect(files.length).toBeGreaterThan(0);
+		for (const name of files) expect(readFileSync(join(dir, name), "utf8")).not.toMatch(/phi_sites|isPhiSite|phiSites|readDgToml/);
 	});
 });
