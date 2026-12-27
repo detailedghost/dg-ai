@@ -135,7 +135,7 @@ public sealed class LocalSocketTests
     {
         var pool = new FakePool();
         var (wrap, to) = Wrap();
-        var handler = new PublishHandler(pool, () => [], 30_000, TimeProvider.System);
+        var handler = new PublishHandler(pool, () => [], () => 30_000, TimeProvider.System);
 
         var reply = await handler.HandleAsync(
             new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = ["wss://relay.example"], Mode = LocalProtocol.Full },

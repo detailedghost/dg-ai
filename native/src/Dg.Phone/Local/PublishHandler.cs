@@ -4,7 +4,7 @@ using Dg.Phone.Relay;
 
 namespace Dg.Phone.Local;
 
-internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, long confirmMs, TimeProvider time)
+internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, Func<long> confirmMs, TimeProvider time)
 {
     private const string Unconfirmed = "unconfirmed";
     private static readonly string LongestReason = new('\uffff', RelayPublisher.ReasonLimit);
@@ -15,7 +15,7 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         {
             if (Refusal(request, out var relays) is { } refusal)
                 return Refuse(refusal);
-            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, new PublishOptions { ConfirmMs = confirmMs }, time, ct).ConfigureAwait(false);
+            var report = await RelayPublisher.PublishAsync(pool, relays, request.Event!, new PublishOptions { ConfirmMs = confirmMs() }, time, ct).ConfigureAwait(false);
             List<RelayOutcome> results = new(report.Results.Count);
             foreach (var result in report.Results)
                 results.Add(new RelayOutcome(result.Relay, Status(result.Status), result.Reason.Length == 0 ? null : result.Reason));

@@ -17,7 +17,7 @@ internal sealed record LocalServerOptions
 
     public required TimeProvider Time { get; init; }
 
-    public long ConfirmMs { get; init; } = RelayPublisher.DefaultConfirmMs;
+    public Func<long> ConfirmMs { get; init; } = static () => RelayPublisher.DefaultConfirmMs;
 
     public required Action<string> Log { get; init; }
 }

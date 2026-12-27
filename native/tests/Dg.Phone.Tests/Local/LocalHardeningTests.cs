@@ -168,7 +168,7 @@ public sealed class LocalHardeningTests
         var pool = new FakePool { Ack = (_, _) => ValueTask.FromResult(new PublishAck(false, new string('\u00e9', 300))) };
         var to = TestKeys.New("to");
         var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
-        var handler = new PublishHandler(pool, () => [], 1_000, TimeProvider.System);
+        var handler = new PublishHandler(pool, () => [], () => 1_000, TimeProvider.System);
 
         var reply = await handler.HandleAsync(
             new LocalRequest

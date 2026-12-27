@@ -2,8 +2,10 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Dg.Phone.Listener;
 using Dg.Phone.Local;
+using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Listener;
+using Dg.Phone.Tests.Relay;
 
 namespace Dg.Phone.Tests.Local;
 
@@ -121,6 +123,23 @@ public sealed class ListenerLocalSocketTests : IDisposable
 
         Assert.True(await rows.MoveNextAsync());
         Assert.NotNull(_rig.Db.GetMessage(rows.Current.Id));
+    }
+
+    [Fact]
+    public async Task RunAsync_ConfirmSettingChangedWhileRunning_IsUsedForTheNextPublish()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var ct = TestContext.Current.CancellationToken;
+        await StartedAsync();
+        await _rig.WaitUntilAsync(() => File.Exists(SocketPath));
+        await using var client = await LocalClient.ConnectAsync(_rig.Paths.PhoneRoot, ct);
+        var to = TestKeys.New("to");
+        _rig.Db.SetJson(PhoneStore.PublishConfirmSetting, "42000");
+
+        var reply = await client!.PublishAsync(TestKeys.Wrap(to, "hi", ListenerRig.Start), NpubCodec.FromHex(to.Pub), ["wss://relay.example"], LocalProtocol.Full, ct);
+
+        Assert.True(reply!.Ok);
+        Assert.Contains(TimeSpan.FromSeconds(42), _rig.Pool.Confirms);
     }
 
     [Fact]
