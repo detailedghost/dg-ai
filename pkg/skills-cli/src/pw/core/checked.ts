@@ -9,11 +9,14 @@ const pageGone = (page: Page, error: unknown): boolean => page.isClosed() || (er
 
 type Focusable = { focus?(): void; blur?(): void };
 
-/** Runs in the page. Puts the focus on the box, clicked or not, so later keys do not tell if it was clicked. */
-const settleFocus = (boxes: unknown[]): void => {
+/** Runs in the page. Puts the focus on the box, clicked or not, so later keys do not tell if it was clicked. The browser refuses the call when the handle in the last argument is from another document. */
+const settleFocus = (boxes: unknown[], _sameDocument: unknown): void => {
 	(globalThis as unknown as { document: { activeElement: Focusable | null } }).document.activeElement?.blur?.();
 	(boxes[0] as Focusable | undefined)?.focus?.();
 };
+
+/** Runs in the page. Ends after the tasks that the click started, so a box that the page redraws at once gets the focus too. */
+const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The handler of check and uncheck. On a listed site it gives one reply, so a box that cannot change does not tell its state. Playwright acts only on a box in the other state, so a failure after the wait would tell it too. */
 export const setChecked =
@@ -24,12 +27,19 @@ export const setChecked =
 		const target = args.positionals[0] as string;
 		const locator = await resolveTarget(page, target);
 		if (before) await locator.click({ trial: true });
+		const found = locator.elementHandle().catch(() => undefined);
 		await locator[verb]().catch(async (error: unknown) => {
 			const noBox = error instanceof Error && error.message.includes("Not a checkbox or radio button");
 			if (noBox || pageGone(page, error) || (!before && !(listedNow(ctx) && mayLookAgain(ctx, target) && (await isOne(locator))))) throw error;
 		});
 		const listed = before || listedNow(ctx) !== undefined;
-		if (listed && mayLookAgain(ctx, target)) await locator.evaluateAll(settleFocus).catch(() => undefined);
+		const box = await found;
+		if (box && listed && mayLookAgain(ctx, target))
+			await box
+				.evaluate(nextTask)
+				.then(() => locator.evaluateAll(settleFocus, box))
+				.catch(() => undefined);
+		await box?.dispose().catch(() => undefined);
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,

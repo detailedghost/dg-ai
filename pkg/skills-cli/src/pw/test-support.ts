@@ -106,6 +106,10 @@ export class FakeLocator {
 		return this.evaluated;
 	}
 
+	async elementHandle() {
+		return { evaluate: async (): Promise<unknown> => undefined, dispose: async (): Promise<void> => undefined };
+	}
+
 	async screenshot(options: { path: string; type: string }): Promise<void> {
 		this.calls.push(`screenshot ${options.type}`);
 		writeFileSync(options.path, "image");

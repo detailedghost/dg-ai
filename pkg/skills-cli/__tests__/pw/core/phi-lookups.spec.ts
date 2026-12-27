@@ -773,6 +773,30 @@ describe("check and uncheck on a listed site", () => {
 		},
 	);
 
+	test.each(VERBS)("%s moves the focus only in the document that held the box", async (name, handler, spec) => {
+		const focused = async (moves: boolean) => {
+			const { ctx, page } = fakeCtx(scratch.dir);
+			const box = {
+				evaluate: async () => {
+					if (moves) throw new Error("Execution context was destroyed, most likely because of a navigation");
+				},
+				dispose: async () => undefined,
+			};
+			const calls: unknown[][] = [];
+			Object.assign(page.locator("#box"), {
+				[name]: async () => undefined,
+				elementHandle: async () => box,
+				evaluateAll: async (_run: unknown, ...rest: unknown[]) => void calls.push(rest),
+			});
+			await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+			return { calls, box };
+		};
+
+		const stayed = await focused(false);
+		expect(stayed.calls).toEqual([[stayed.box]]);
+		expect((await focused(true)).calls).toEqual([]);
+	});
+
 	test.each([["input[value='A12']", 0], ["#box", 1]])("fill --submit of %s presses Enter %d times on the listed page that it moved to", async (target, presses) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://other.org/home";
