@@ -72,6 +72,21 @@ public sealed class CliParserVariadicTests
         Assert.Equal(["a", "b"], Assert.IsAssignableFrom<IReadOnlyList<string>>(parsed.Options["onMessage"].Value));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parse_ManyValues_AllocatesInStepWithTheirCount(bool repeated)
+    {
+        string[] values = [.. Enumerable.Repeat("v", 20_000)];
+        string[] argv = ["open", .. repeated ? values.Select(value => $"--on-message={value}") : ["--on-message", .. values]];
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var parsed = Matched(argv);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 16 * 1024 * 1024);
+        Assert.Equal(values, Assert.IsAssignableFrom<IReadOnlyList<string>>(parsed.Options["onMessage"].Value));
+    }
+
     [Fact]
     public void Parse_VariadicOptionWithNoValue_IsAUsageError()
     {

@@ -150,10 +150,10 @@ public static class CliParser
             values[key] = new OptionValue(value, OptionValue.Cli);
             return;
         }
-        IReadOnlyList<string> collected = values.TryGetValue(key, out var old) && old.Value is IReadOnlyList<string> list
-            ? [.. list, value]
-            : [value];
-        values[key] = new OptionValue(collected, OptionValue.Cli);
+        if (values.TryGetValue(key, out var old) && old.Value is List<string> collected)
+            collected.Add(value);
+        else
+            values[key] = new OptionValue(new List<string> { value }, OptionValue.Cli);
     }
 
     private static CliResult ProcessArguments(
