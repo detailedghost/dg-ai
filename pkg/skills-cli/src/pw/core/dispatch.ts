@@ -29,7 +29,7 @@ import type {
 import type { DaemonResult } from "./socket";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -70,10 +70,11 @@ function bloodVerdict(
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
-	if (reason === undefined) {
-		if (verb === "goto") state.address = args.positionals[0];
-		return {};
+	if (verb === "goto" && handlerError === undefined) {
+		state.limited = status === 429;
+		if (snapshotError === undefined) state.address = args.positionals[0];
 	}
+	if (reason === undefined || (state.limited && verb !== "goto")) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};

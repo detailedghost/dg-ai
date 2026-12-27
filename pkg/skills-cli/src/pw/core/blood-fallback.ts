@@ -1,7 +1,7 @@
 import { commandName, normalize } from "./args";
-import { BrowserMissingError, type LaunchPick, type LaunchSpec, pickLaunch } from "./browser";
+import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget, pickLaunch } from "./browser";
 import { releaseKey, startDaemon, startDetail } from "./launch";
-import type { SessionRecord } from "./registry";
+import { read, type SessionRecord } from "./registry";
 import { call, type DaemonRequest, type DaemonResult } from "./socket";
 import type { ClientEnv } from "./spec";
 
@@ -23,29 +23,34 @@ export const CLEAN_VERBS = [
 
 const READ_VERBS = ["snapshot", "screenshot", "pdf"];
 const TIMEOUT = /Timeout \d+ms exceeded/;
-const NET_ERROR = /net::ERR_[A-Z0-9_]+/;
+const NET_ERROR = /^(?:page\.)?goto: (net::ERR_[A-Z0-9_]+)/;
 
 export const STATE_LOAD_REASON = "state-load does not run in Blood Browser";
 
-/** Why a verb failed in a way that a switch to Chromium can fix, read from the two errors and the status only. */
+const firstLine = (text: string | undefined): string | undefined => text?.split("\n", 1)[0];
+
+/** Why a verb failed in a way that a switch to Chromium can fix, read from the first line of the two errors and the status only. */
 export function failureOf(
 	verb: string,
-	error: string | undefined,
-	snapshotError: string | undefined,
+	rawError: string | undefined,
+	rawSnapshotError: string | undefined,
 	status: number | undefined,
 ): string | undefined {
 	if (verb === "state-load") return STATE_LOAD_REASON;
-	if (error?.includes("has been closed")) return undefined;
+	const error = firstLine(rawError);
+	const snapshotError = firstLine(rawSnapshotError);
 	const errors = [error, snapshotError];
+	if (errors.some((text) => text?.includes("has been closed"))) return undefined;
 	if (verb === "goto" && error !== undefined) {
-		const code = NET_ERROR.exec(error)?.[0];
+		const code = NET_ERROR.exec(error)?.[1];
 		if (code) return `the page did not load: ${code}`;
 		if (TIMEOUT.test(error)) return "the page did not load: timeout";
 	}
+	if (verb === "goto" && error === undefined && status === 429) return undefined;
 	if (errors.some((text) => text?.includes("Page memory limit exceeded"))) return "the page script failed";
 	if (snapshotError !== undefined && TIMEOUT.test(snapshotError)) return "the page script failed";
 	if (error !== undefined && READ_VERBS.includes(verb) && TIMEOUT.test(error)) return "the page script failed";
-	if (error?.includes("Target crashed") || error?.includes("Page crashed")) return "the page crashed";
+	if (errors.some((text) => text?.includes("Target crashed") || text?.includes("Page crashed"))) return "the page crashed";
 	if (verb === "goto" && error === undefined && status === 403) return "the site answered 403";
 	return undefined;
 }
@@ -61,14 +66,11 @@ export type Leave = (target: LeaveTarget, request: RunRequest, reply: DaemonResu
 
 export type LeaveSeams = {
 	pickLaunch(): LaunchPick;
+	readRecord(key: string): SessionRecord | null;
 	releaseKey: typeof releaseKey;
 	startDaemon(spec: LaunchSpec): Promise<number>;
 	call: typeof call;
 };
-
-export function chromiumTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
-	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
-}
 
 export function chromiumSpec(target: LeaveTarget, pick: LaunchPick): LaunchSpec {
 	return {
@@ -83,7 +85,7 @@ export function chromiumSpec(target: LeaveTarget, pick: LaunchPick): LaunchSpec 
 		headless: true,
 		scratch: true,
 		profileDir: null,
-		...chromiumTarget(pick),
+		...launchTarget(pick),
 	};
 }
 
@@ -99,7 +101,7 @@ const noChromiumLine = (reason: string): string =>
 const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${reason}), but Chromium did not start. No session is open.`;
 
 function realSeams(): LeaveSeams {
-	return { pickLaunch: () => pickLaunch(), releaseKey, startDaemon, call };
+	return { pickLaunch: () => pickLaunch(), readRecord: read, releaseKey, startDaemon, call };
 }
 
 async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest): Promise<DaemonResult> {
@@ -130,6 +132,8 @@ export async function leaveBlood(
 		env.err(noChromiumLine(reason));
 		return blood;
 	}
+	const held = seams.readRecord(target.key);
+	if (held && held.browser !== "blood") return send(seams, held, request);
 	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) return { text: reply.text, exitCode: 1 };
 	try {
 		await seams.startDaemon(chromiumSpec(target, pick));

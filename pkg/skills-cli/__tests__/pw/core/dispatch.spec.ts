@@ -5,6 +5,7 @@ import evalSpec from "../../../src/pw/commands/eval/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import clickSpec from "../../../src/pw/commands/click/spec";
 import fillSpec from "../../../src/pw/commands/fill/spec";
+import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
 import { UsageError } from "../../../src/pw/core/args";
@@ -580,6 +581,51 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("ariaSnapshot: Timeout 5000ms exceeded.");
 		expect(out.fallback?.reason).toBe("the page script failed");
+	});
+
+	test("a snapshot verb on a crashed page gives the crash reason and the loaded address", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.ariaSnapshot = async () => {
+			throw new Error("page.ariaSnapshot: Target crashed");
+		};
+		const out = await run(snapshotRun, snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.exitCode).toBe(1);
+		expect(out.fallback).toEqual({ reason: "the page crashed", address: "http://127.0.0.1:1/a" });
+	});
+
+	test("a snapshot verb on a crashed page in a dirty session adds the dirty line", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
+		page.ariaSnapshot = async () => {
+			throw new Error("page.ariaSnapshot: Target crashed");
+		};
+		const out = await run(snapshotRun, snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toBeUndefined();
+		expect(lastErrorLine(out.text)).toBe(DIRTY("the page crashed", "click", "snapshot"));
+	});
+
+	test("a 429 goto whose automatic snapshot fails gives no fallback, and a later read verb gives none either", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		page.ariaSnapshot = async () => {
+			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
+		};
+		const first = await run(returning({ status: 429, snapshot: true }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(first.fallback).toBeUndefined();
+		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(later.fallback).toBeUndefined();
+	});
+
+	test("a goto that fails with an unknown error does not become the address", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(failing("goto: Protocol error (Page.navigate): Cannot navigate to invalid URL"), goto, argsFor(goto, "bad"), ctx, blood(state));
+		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(later.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
 	});
 
 	test("a console line that holds a net error does not start a switch", async () => {

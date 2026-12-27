@@ -20,6 +20,20 @@ setDefaultTimeout(60_000);
 
 const browser = process.env.PW_E2E === "1" && verifyBrowserAvailable();
 
+describe("resolveVerifyBrowser with a DG_BROWSER that is not a path", () => {
+	test("stops with the mode-word error", () => {
+		const saved = process.env["DG_BROWSER"];
+		process.env["DG_BROWSER"] = "local";
+		try {
+			expect(() => resolveVerifyBrowser()).toThrow("DG_BROWSER is the browser executable path, not a pw mode. Next: set DG_PW_MODE=local.");
+			expect(verifyBrowserAvailable()).toBe(false);
+		} finally {
+			if (saved === undefined) delete process.env["DG_BROWSER"];
+			else process.env["DG_BROWSER"] = saved;
+		}
+	});
+});
+
 describe("playwright capture", () => {
 	test.skipIf(!browser)("screenshots the fixture at mobile width when a CDP Chromium is present", async () => {
 		const server = Bun.serve({

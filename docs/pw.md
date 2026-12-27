@@ -45,7 +45,7 @@ When a session that dg picked fails in one of these ways, dg opens the same addr
 | `Target crashed` or `Page crashed` | `the page crashed` |
 | A `goto` whose main document has status 403 | `the site answered 403` |
 
-Status 429 and each other status start nothing. dg sets no user agent, removes no automation mark, waits before no retry and never retries a 429 answer. The end of the Blood Browser process is not a reason: its daemon closes the session.
+dg reads only the first line of each error and the status. Status 429 and each other status start nothing, even when the page script then fails. dg sets no user agent, removes no automation mark, waits before no retry and never retries a 429 answer. The end of the Blood Browser process is not a reason: its daemon closes the session.
 
 A session is clean while it ran only `goto` and the read verbs of `CLEAN_VERBS` (`pkg/skills-cli/src/pw/core/blood-fallback.ts`): `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. A verb outside the list is never run a second time by dg, and a new verb is not clean until a person adds it with a reason. In a session that is not clean, dg stays in Blood Browser and the error ends with the dirty line. A session opened with `--browser=blood` never switches.
 
@@ -63,7 +63,7 @@ Blood Browser 0.1.1 reads its trusted authorities from /etc/ssl/certs/ca-certifi
 
 pw attach is not changed: dg treats a Blood Browser server that a person starts as each other attached browser. dg refuses the attach while [pw] phi_sites is not empty. With an empty list, pw state-load works in that browser, because dg did not start it.
 
-`DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser is refused by each command that reads it for a launch, with exit code 1. dg knows the program by the file name `blood-browser` after symbolic links are resolved, and starts no program for this check. It misses: a copy or a hard link with another name, a wrapper script, and a link on PATH that has the name of a Chromium browser. `pw list` and `pw close` do not read the variable for a launch and run as before.
+`DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser is refused by each command that reads it for a launch, with exit code 1. dg knows the program by the file name `blood-browser` after a bare name is looked up on PATH and symbolic links are resolved, and starts no program for this check. It misses: a copy or a hard link with another name, a wrapper script, and a link on PATH that has the name of a Chromium browser. `pw list` and `pw close` do not read the variable for a launch and run as before.
 
 Texts, limits and the next step for each notice: [the pw skill reference](../plugins/dg/skills/pw/references/blood-browser.md) and the [runbook](runbooks/pw-blood-browser.md).
 

@@ -1,3 +1,4 @@
+import { DgCliError } from "@dg/common";
 import { scratchRoot, stateRoot } from "@dg/common/node";
 import {
 	allowRuleCheck,
@@ -46,7 +47,13 @@ export function createBrowserCheck(
 		run(ctx) {
 			const channel = SYSTEM_CHANNELS.find((candidate) => system(candidate));
 			if (channel) return ok(`browser: ${channel} (system)`);
-			const binary = installed();
+			let binary: string | null;
+			try {
+				binary = installed();
+			} catch (error) {
+				if (error instanceof DgCliError) return warn(error.message);
+				throw error;
+			}
 			if (binary) return ok(`browser: ${binary} (installed)`);
 			const downloaded = downloadedChromium(
 				ctx.paths.browsersDir,

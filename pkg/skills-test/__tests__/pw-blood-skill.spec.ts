@@ -1,10 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import {
-	BLOOD_NO_WINDOW_NOTICE,
-	BLOOD_RUNNING_ERROR,
-	BLOOD_START_ERROR,
-	BLOOD_STATE_LOAD_ERROR,
-} from "../../skills-cli/src/pw/core/blood";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readRepoFile, REPO_ROOT } from "./test-support";
@@ -24,6 +18,11 @@ const TLS = [
 ];
 const ATTACH =
 	"pw attach is not changed: dg treats a Blood Browser server that a person starts as each other attached browser. dg refuses the attach while [pw] phi_sites is not empty. With an empty list, pw state-load works in that browser, because dg did not start it.";
+const FRONT_MATTER = `---
+name: pw
+description: 'Drive a browser with pw: open sites, click, fill forms, snapshot, screenshot, scrape, mock requests, record video, save logins as named states.'
+---
+`;
 const ADDRESS = "https://bloodbrowser.context.dev/";
 
 const NOT_FOUND = [
@@ -42,10 +41,10 @@ const FIXED_TEXTS = [
 	"--browser=blood does not take --profile: dg puts no profile into Blood Browser.",
 	"--browser=blood does not take --from: dg puts no saved login into Blood Browser.",
 	"--browser=blood does not take --wsl-headed: Blood Browser has no window.",
-	BLOOD_NO_WINDOW_NOTICE,
-	BLOOD_STATE_LOAD_ERROR,
-	BLOOD_START_ERROR,
-	BLOOD_RUNNING_ERROR,
+	"Blood Browser has no window: this session runs headless.",
+	"pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.",
+	"Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.",
+	"pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.",
 	"- Browser: blood",
 	"- Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.",
 	"- Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.",
@@ -75,7 +74,7 @@ describe("the pw skill and Blood Browser", () => {
 	});
 
 	test("SKILL.md keeps its front matter", () => {
-		expect(SKILL.startsWith("---\n")).toBe(true);
+		expect(SKILL.startsWith(FRONT_MATTER)).toBe(true);
 	});
 
 	test("blood-browser.md holds each fixed sentence and the address unchanged", () => {

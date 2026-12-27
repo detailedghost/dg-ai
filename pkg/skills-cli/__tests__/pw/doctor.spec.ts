@@ -1,3 +1,4 @@
+import { DgCliError } from "@dg/common";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,6 +90,15 @@ describe("pwChecks browser check", () => {
 		).run(context());
 		expect(result.status).toBe("ok");
 		expect(result.detail).toBe("browser: /usr/bin/brave-browser-beta (installed)");
+	});
+
+	test("reports a refused DG_BROWSER as a warning with the refusal text", async () => {
+		const refusal = "dg: DG_BROWSER points at Blood Browser. Next: unset DG_BROWSER.";
+		const result = await createBrowserCheck(systemOnly(), () => {
+			throw new DgCliError(refusal);
+		}).run(context());
+		expect(result.status).toBe("warn");
+		expect(result.detail).toBe(refusal);
 	});
 
 	test("reports a downloaded chromium as ok with its version", async () => {

@@ -103,6 +103,10 @@ export function chromiumExecutable(
 	return seams.override?.() ?? seams.installed?.() ?? seams.downloaded();
 }
 
+export function launchTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
+	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
+}
+
 export function pickLaunch(seams: LaunchSeams = DEFAULT_SEAMS): LaunchPick {
 	const override = seams.override?.();
 	if (override) return { executablePath: override };

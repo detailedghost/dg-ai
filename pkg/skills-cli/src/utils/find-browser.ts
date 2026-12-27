@@ -77,7 +77,8 @@ export function browserOverride(
 	const value = env[variable];
 	if (!value) return null;
 	try {
-		if (path.basename(realpathSync(value)) !== "blood-browser") return value;
+		const resolved = Bun.which(value, { PATH: env["PATH"] ?? "" }) ?? value;
+		if (path.basename(realpathSync(resolved)) !== "blood-browser") return value;
 	} catch {
 		return value;
 	}

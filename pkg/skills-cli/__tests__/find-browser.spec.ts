@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -205,6 +205,17 @@ describe("a variable that points at Blood Browser", () => {
 	test("does not take a path with no file", () => {
 		const missing = path.join(root, "none", "blood-browser");
 		expect(browserOverride({ DG_BROWSER: missing })).toBe(missing);
+	});
+
+	test("recognizes the bare program name when it is on PATH", () => {
+		const blood = file("bin", "blood-browser");
+		chmodSync(blood, 0o755);
+		const env = { DG_VERIFY_BROWSER: "blood-browser", PATH: path.dirname(blood) };
+		expect(() => browserOverride(env)).toThrow(text("DG_VERIFY_BROWSER"));
+	});
+
+	test("does not take a bare name that is not on PATH", () => {
+		expect(browserOverride({ DG_BROWSER: "blood-browser", PATH: path.join(root, "empty") })).toBe("blood-browser");
 	});
 
 	test("findInstalledChromium and pickLaunch refuse it too", () => {

@@ -5,6 +5,7 @@ import { CLEAN_VERBS, dirtyLine, failureOf, leaveBlood, type LeaveSeams, type Le
 import { BrowserMissingError, type LaunchSpec } from "../../../src/pw/core/browser";
 import type { DaemonRequest, DaemonResponse, DaemonResult } from "../../../src/pw/core/socket";
 import { clientEnv } from "../../../src/pw/test-support";
+import type { SessionRecord } from "../../../src/pw/core/registry";
 
 const DAEMON_VERBS = COMMANDS.filter((entry) => entry.spec.side === "daemon").map((entry) => entry.spec.name);
 
@@ -72,6 +73,26 @@ describe("failureOf", () => {
 		expect(failureOf("snapshot", "Page crashed", undefined, undefined)).toBe("the page crashed");
 	});
 
+	test("gives the page crashed reason when the automatic snapshot of a verb crashed", () => {
+		for (const verb of ["snapshot", "click", "goto"])
+			expect(failureOf(verb, undefined, "ariaSnapshot: Target crashed", undefined)).toBe("the page crashed");
+	});
+
+	test("gives nothing for a 429 goto, whatever the automatic snapshot says", () => {
+		expect(failureOf("goto", undefined, "ariaSnapshot: Timeout 5000ms exceeded.", 429)).toBeUndefined();
+		expect(failureOf("goto", undefined, "ariaSnapshot: RangeError: Page memory limit exceeded", 429)).toBeUndefined();
+	});
+
+	test("reads only the first line of an error", () => {
+		const strict = "click: Error: strict mode violation: getByRole('button') resolved to 2 elements:\n  1) <button>Page memory limit exceeded</button>";
+		expect(failureOf("click", strict, undefined, undefined)).toBeUndefined();
+		expect(failureOf("goto", 'goto: interrupted by another navigation to "http://a.test/net::ERR_FOO"', undefined, undefined)).toBeUndefined();
+	});
+
+	test("gives nothing when the snapshot error says the browser process ended", () => {
+		expect(failureOf("goto", undefined, "Target page, context or browser has been closed", 403)).toBeUndefined();
+	});
+
 	test("gives the 403 reason for a goto with no error", () => {
 		expect(failureOf("goto", undefined, undefined, 403)).toBe("the site answered 403");
 	});
@@ -119,9 +140,11 @@ function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = 
 	const calls: string[] = [];
 	const specs: LaunchSpec[] = [];
 	const sent: DaemonRequest[] = [];
+	const released: unknown[] = [];
 	const seams: LeaveSeams = {
 		pickLaunch: () => (calls.push("pickLaunch"), { executablePath: "/dl/chromium/chrome" }),
-		releaseKey: async () => (calls.push("releaseKey"), null),
+		readRecord: () => null,
+		releaseKey: async (target) => (calls.push("releaseKey"), released.push(target), null),
 		startDaemon: async (spec) => (calls.push("startDaemon"), specs.push(spec), 4242),
 		call: async (_record, message): Promise<DaemonResponse> => {
 			calls.push("call");
@@ -130,7 +153,7 @@ function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = 
 		},
 		...overrides,
 	};
-	return { seams, calls, specs, sent, env: clientEnv() };
+	return { seams, calls, specs, sent, released, env: clientEnv() };
 }
 
 describe("leaveBlood", () => {
@@ -139,6 +162,7 @@ describe("leaveBlood", () => {
 		const out = await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/"), BLOOD_REPLY(), h.env, h.seams);
 		expect(h.calls).toEqual(["pickLaunch", "releaseKey", "startDaemon", "call"]);
 		expect(h.sent).toEqual([request("goto", "http://127.0.0.1:1/")]);
+		expect(h.released).toEqual([{ key: "main@0123abcd", scratch: true }]);
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw goto one time in Chromium. Element refs from before are stale.",
 		]);
@@ -164,6 +188,15 @@ describe("leaveBlood", () => {
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw goto one time in Chromium. Element refs from before are stale.",
 		]);
+	});
+
+	test("a key that already holds a Chromium session is not closed and gets the request", async () => {
+		const chrome = { ...TARGET, browser: "chromium", pid: 1 } as unknown as SessionRecord;
+		const h = harness({ readRecord: () => chrome }, [{ text: "from chromium", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.calls).toEqual(["pickLaunch", "call"]);
+		expect(h.sent).toEqual([request("snapshot")]);
+		expect(out).toEqual({ text: "from chromium", exitCode: 0 });
 	});
 
 	test("a goto request loads no address first even when the reply holds one", async () => {

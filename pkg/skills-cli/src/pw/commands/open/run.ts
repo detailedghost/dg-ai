@@ -13,6 +13,7 @@ import {
 	chromiumExecutable,
 	type LaunchPick,
 	type LaunchSpec,
+	launchTarget,
 	pickLaunch,
 	type SystemChannel,
 	systemBrowserPresent,
@@ -293,25 +294,17 @@ async function openBlood(
 	return deps.startDaemon(spec, args.positionals[0], env);
 }
 
-function pickTarget(
-	pick: LaunchPick,
-): Pick<LaunchSpec, "browser" | "executablePath"> {
-	return "channel" in pick
-		? { browser: pick.channel }
-		: { browser: "chromium", executablePath: pick.executablePath };
-}
-
 function localTarget(
 	args: ParsedArgs,
 	env: ClientEnv,
 	deps: OpenDeps,
 ): Pick<LaunchSpec, "browser" | "executablePath"> {
 	if (stringFlag(args, "browser") === undefined)
-		return pickTarget(deps.pickLaunch());
+		return launchTarget(deps.pickLaunch());
 	const browser = parseBrowser(args);
 	if (browser === "chrome" || browser === "msedge") {
 		if (deps.channelPresent(browser)) return { browser };
-		const target = pickTarget(deps.pickLaunch());
+		const target = launchTarget(deps.pickLaunch());
 		env.err(
 			`${browser} not found, using ${target.executablePath ?? target.browser}`,
 		);
