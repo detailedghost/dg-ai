@@ -130,7 +130,7 @@ dg refuses a `DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser, b
 
     dg: <variable> points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset <variable>.
 
-dg knows the program by the file name `blood-browser` after it resolves symbolic links. It starts no program for this check.
+dg knows the program by the file name `blood-browser` of the path, of each symbolic link on the way, or of the file at the end. It starts no program for this check.
 
 ## PHI rule
 

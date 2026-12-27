@@ -106,13 +106,15 @@ export function describeError(error: unknown): string {
 		.trim();
 }
 
-function currentPage(ctx: Ctx): Page | undefined {
+function attempt<T>(work: () => T): T | undefined {
 	try {
-		return ctx.page();
+		return work();
 	} catch {
 		return undefined;
 	}
 }
+
+const currentPage = (ctx: Ctx): Page | undefined => attempt(() => ctx.page());
 
 async function headerOf(
 	ctx: Ctx,
@@ -218,20 +220,13 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 }
 
 function modified(file: string): number | undefined {
-	try {
-		const stat = statSync(file);
-		return stat.isFile() ? stat.mtimeMs : undefined;
-	} catch {
-		return undefined;
-	}
+	const stat = attempt(() => statSync(file));
+	return stat?.isFile() ? stat.mtimeMs : undefined;
 }
 
 /** The time of each file in the output folder and of each file in `named`, which can be in another folder. */
 function outputFiles(dir: string, named: Iterable<string>): SavedBefore {
-	let names: string[] = [];
-	try {
-		names = readdirSync(dir);
-	} catch {}
+	const names = attempt(() => readdirSync(dir)) ?? [];
 	return new Map([...named, ...names].map((name) => path.resolve(dir, name)).map((file) => [file, modified(file)]));
 }
 

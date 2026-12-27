@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { DgCliError } from "@dg/common";
 import { PW_MODES } from "@dg/common/node";
@@ -70,8 +70,10 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 }
 
 function isBloodBrowser(file: string): boolean {
+	if (!existsSync(file)) return false;
+	if (path.basename(file) === "blood-browser") return true;
 	try {
-		return path.basename(realpathSync(file)) === "blood-browser";
+		return isBloodBrowser(path.resolve(realpathSync(path.dirname(file)), readlinkSync(file)));
 	} catch {
 		return false;
 	}

@@ -68,6 +68,14 @@ describe("document", () => {
 		expect(status()).toBe(200);
 	});
 
+	test("is nothing after another tab opened, also when that tab closed again", () => {
+		const { context, existing, events, asPage } = setup();
+		existing.request(true, "a");
+		existing.answer(403);
+		context.emit("page", new FakeTab());
+		expect(events.document(asPage(existing))).toBeUndefined();
+	});
+
 	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {
 		const response = (status: number, frame: () => unknown, navigation = true) => ({ status: () => status, request: () => ({ isNavigationRequest: () => navigation, frame }) });
 		const main = () => ({ parentFrame: () => null });

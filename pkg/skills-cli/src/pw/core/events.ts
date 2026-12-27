@@ -31,7 +31,7 @@ export type Events = {
 	console(page: Page): ConsoleEntry[];
 	clearConsole(page: Page): void;
 	requests(page: Page): Request[];
-	/** The answer of the last main document, or nothing when it has none or did not answer yet. */
+	/** The answer of the last main document, or nothing when it has none, did not answer yet, or another tab opened since. */
 	document(page: Page): Response | undefined;
 	/** True from the first main document of this browser that answered 429. */
 	rateLimited(): boolean;
@@ -208,7 +208,10 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 	};
 
 	for (const page of context.pages()) track(page);
-	context.on("page", track);
+	context.on("page", (page) => {
+		for (const open of context.pages()) tabFor(open).document = undefined;
+		track(page);
+	});
 	context.on("response", (response) => {
 		if (response.status() === 429 && isMainDocument(response.request())) rateLimited = true;
 	});

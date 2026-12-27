@@ -192,6 +192,20 @@ describe("a variable that points at Blood Browser", () => {
 		expect(() => browserOverride({ DG_BROWSER: link })).toThrow(text("DG_BROWSER"));
 	});
 
+	test("recognizes the link blood-browser when its program has a version in its name, also through a second link", () => {
+		const link = path.join(root, "versioned", "blood-browser");
+		symlinkSync(file("versioned", "blood-browser-0.1.1"), link);
+		const second = path.join(root, "versioned", "chromium");
+		symlinkSync("blood-browser", second);
+		for (const value of [link, second]) expect(() => browserOverride({ DG_BROWSER: value })).toThrow(text("DG_BROWSER"));
+	});
+
+	test("does not take a link that points at itself", () => {
+		const loop = path.join(root, "loop");
+		symlinkSync("loop", loop);
+		expect(browserOverride({ DG_BROWSER: loop })).toBe(loop);
+	});
+
 	test("does not take a regular file named chromium", () => {
 		const chromium = file("z", "chromium");
 		expect(browserOverride({ DG_BROWSER: chromium })).toBe(chromium);
