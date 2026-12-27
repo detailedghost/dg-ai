@@ -170,6 +170,20 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task Run_OneSideCannotListen_ReachesLiveFromItsOwnDialAndIsNeverDialed(bool blocksA)
+    {
+        var (blocked, other) = blocksA ? (_a, _b) : (_b, _a);
+        blocked.Network.RefusesListens = true;
+
+        await LinkedAsync();
+
+        Assert.Empty(other.Network.DialLog);
+        Assert.NotEmpty(blocked.Network.DialLog);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task Run_OneSideDialFaultsWithAnIoError_ReachesLiveFromTheOtherSideAndFreesTheSlot(bool blocksA)
     {
         (blocksA ? _a : _b).Network.FaultsDials = true;

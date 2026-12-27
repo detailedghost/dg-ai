@@ -72,6 +72,8 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
     public bool RefusesDials { get; set; }
 
+    public bool RefusesListens { get; set; }
+
     public bool FaultsDials { get; set; }
 
     public void FaultNextDials(int count) => Interlocked.Exchange(ref _faultDials, count);
@@ -91,6 +93,8 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
     public ILinkPort Listen(IPAddress address)
     {
         Interlocked.Increment(ref _listens);
+        if (RefusesListens)
+            throw new SocketException((int)SocketError.AccessDenied);
         Interlocked.Increment(ref _open);
         return new CountedPort(this, SocketPort.Bind(IPAddress.Loopback, address));
     }

@@ -27,6 +27,9 @@ internal sealed class LinkAttempt : IAsyncDisposable
     public const int DialsPerTarget = 3;
     public const int MinPort = 1024;
 
+    /// <summary>RFC 6544 port of an address that cannot listen. The peer accepts its dials and never dials it.</summary>
+    public const int DialOnlyPort = 9;
+
     private readonly LinkAttemptOptions _o;
     private readonly List<ILinkPort> _ports = [];
     private readonly CancellationTokenSource _stop = new();
@@ -41,22 +44,20 @@ internal sealed class LinkAttempt : IAsyncDisposable
     public LinkAttempt(LinkAttemptOptions options)
     {
         _o = options;
+        List<DirectCandidate> candidates = [];
         foreach (var address in AddressesOf(options.Network))
         {
+            var endpoint = new IPEndPoint(address, DialOnlyPort);
             try
             {
-                _ports.Add(options.Network.Listen(address));
+                var port = options.Network.Listen(address);
+                _ports.Add(port);
+                endpoint = port.Endpoint;
             }
             catch (Exception e) when (e is not OutOfMemoryException) { }
+            candidates.Add(new DirectCandidate(DirectTransport.Tcp, DirectKind.Lan, endpoint));
         }
-        Candidates =
-        [
-            .. _ports.Select(static port => new DirectCandidate(
-                DirectTransport.Tcp,
-                DirectKind.Lan,
-                port.Endpoint
-            )),
-        ];
+        Candidates = candidates;
         _expiry = Time.CreateTimer(
             _ => _o.Report(new OfferExpired(_o.Sid)),
             null,
