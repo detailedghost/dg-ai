@@ -321,6 +321,31 @@ describe("sealed sign-in headers, agent fetch and storage", () => {
 		expect(sealedGet("authorization")).toEqual({ missing: true });
 	});
 
+	it("keeps no sign-in header after an unseal, and shows none of the old ones after a new approval", async () => {
+		pwExtNetwork({ kind: "install", seal: true });
+		await signIn();
+		await page().fetch(`/echo?code=${MARKER}`);
+		await settle();
+
+		pwExtNetwork({ kind: "unseal" });
+		await signIn();
+		await settle();
+		pwExtNetwork({ kind: "seal" });
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+	});
+
+	it("keeps the captured requests on an unseal of a page that was never sealed", async () => {
+		pwExtNetwork({ kind: "install" });
+		await page().fetch("/x");
+		await settle();
+
+		pwExtNetwork({ kind: "unseal" });
+
+		expect(slotEntries()).toHaveLength(1);
+	});
+
 	it("attaches sealed headers to the agent's own fetch and returns no sign-in value", async () => {
 		pwExtNetwork({ kind: "install", seal: true });
 		await signIn();

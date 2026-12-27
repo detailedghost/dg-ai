@@ -34,6 +34,7 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
 };
 

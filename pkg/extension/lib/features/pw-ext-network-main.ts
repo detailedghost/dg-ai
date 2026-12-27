@@ -18,6 +18,7 @@ export type PwExtNetworkAction =
 	| { kind: "read"; values: boolean; since?: number }
 	| { kind: "clear" }
 	| { kind: "seal" }
+	| { kind: "unseal" }
 	| { kind: "sealed-get"; name: string }
 	| ({ kind: "fetch" } & PwExtAgentFetch)
 	| { kind: "storage"; area: "local" | "session"; key?: string; keysOnly?: boolean; values: boolean }
@@ -67,6 +68,7 @@ export function pwExtNetwork(
 			wrap(): void;
 			unwrap(): void;
 			seal(on: boolean): void;
+			unseal(): void;
 			hidden(): string[];
 			sealedGet(name: string): string | undefined;
 			agentFetch(request: PwExtAgentFetch): Promise<PwExtNetworkResult>;
@@ -493,6 +495,10 @@ export function pwExtNetwork(
 						sealed.anchor = undefined;
 					}
 				},
+				unseal() {
+					if (sealed.on) fresh.entries.length = 0;
+					fresh.seal(false);
+				},
 				hidden() {
 					return [...new Set([...sealed.values.values(), ...sealed.seen].flatMap(formsOf))]
 						.filter((form) => form.length >= 4)
@@ -599,6 +605,7 @@ export function pwExtNetwork(
 		}
 		if (!slot.active) slot.wrap();
 		if ((action.kind === "install" && action.seal) || action.kind === "seal") slot.seal(true);
+		if (action.kind === "unseal") slot.unseal();
 		if (action.kind === "sealed-get") {
 			const value = slot.sealedGet(action.name);
 			return value === undefined ? { missing: true } : { value };

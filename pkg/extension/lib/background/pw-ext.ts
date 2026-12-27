@@ -78,7 +78,7 @@ import {
 import { defaultIsChromium } from "@/lib/browser-call";
 import { type ApprovalAnswer, type ApprovalChoice, type Approvals, browserApprovals } from "./approval";
 import { readCloseGroupOnStop } from "@/lib/config";
-import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim } from "./dialog-shim";
+import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim, unsealTabs } from "./dialog-shim";
 import { createSessionControl, ENDED_MESSAGE, stopExpired, type EndedBy, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
@@ -969,6 +969,8 @@ export function createPwExtHandler({
 		const sessionId = await agentSessionOfGroup({ storage: api.storage, groupId: tab.groupId });
 		return sessionId ? control.valuesAllowed(sessionId, valuesSiteOf(tab.url)) : false;
 	}
+
+	control.onRevoked(() => unsealTabs({ browserApi: api, storage: api.storage, seal: sealFor }));
 
 	/** Drops what pw --ext remembers about a session that has ended. */
 	function forget(sessionId: string): void {

@@ -63,6 +63,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 	const enqueue = queueOf(storage);
 	const marks = createRevokeMarks();
 	const unmaskGrants = createUnmaskGrants({ storage });
+	let afterRevoke: () => Promise<void> = async () => undefined;
 	const subjectOf = (site: string, groupKey?: string) => (groupKey === undefined ? [site] : [site, groupKey]);
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -126,13 +127,16 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 	/** Drops the sites at once and again after the grants are gone, all as one revoke. It rejects when the last removal failed. */
 	function revoke(subject: readonly string[] | undefined, drop: () => Promise<void>, forgetGrants?: () => Promise<unknown>): Promise<void> {
 		return marks.during(subject, async () => {
-			if (!forgetGrants) return exclusive(drop);
-			const first = exclusive(drop).catch(() => undefined);
+			const first = exclusive(drop);
+			void first.catch(() => undefined);
 			try {
-				await forgetGrants();
+				await forgetGrants?.();
 			} finally {
-				await first;
-				await exclusive(drop);
+				try {
+					await (forgetGrants ? first.then(() => exclusive(drop), () => exclusive(drop)) : first);
+				} finally {
+					await afterRevoke();
+				}
 			}
 		});
 	}
@@ -184,6 +188,11 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 
 		/** The group key whose PHI flags bind the session. It outlives an extension reload and only restricts, so it gives no site or grant back. */
 		phiGroupKey,
+
+		/** Sets what runs at the end of each revoke, after the approvals are gone. */
+		onRevoked(run: () => Promise<void>): void {
+			afterRevoke = run;
+		},
 
 		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
 		revokeMark(): (site: string, groupKey?: string) => boolean {

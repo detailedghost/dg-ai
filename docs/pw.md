@@ -539,13 +539,15 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   than GET or HEAD, `fetch --auth page`, and `credential save`. The popup says
   that values can hold personal or health data, that the agent can change data
   with the person's sign-in, and that saved values go to the credential store
-  unseen. It never asks again in that session. It ends at the session end or
-  on Stop.
+  unseen. It never asks again in that session. It ends at the session end, on
+  Stop or when you revoke the site.
 - After that Allow, the network hook keeps the newest value of each sign-in
   header (`Authorization`, `X-OWA-CANARY` and similar) that the page sends to
   its own origin. It keeps them in a sealed closure that `network` cannot read.
   They are used only for `fetch --auth page` and `credential save --from
   header:`. A change of an account header such as `X-AnchorMailbox` drops them.
+  A revoke of the site drops them too, and clears the captured requests of the
+  open page.
   `fetch` does not follow redirects, so a sign-in header never goes to another
   origin.
 - `credential save` reads a cookie through the browser's cookie API (so

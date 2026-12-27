@@ -85,6 +85,32 @@ function inject(
 	]);
 }
 
+function unseal(api: DialogShimApi, tabId: number): Promise<unknown> {
+	return api.scripting
+		.executeScript({ target: { tabId }, world: "MAIN", injectImmediately: true, func: pwExtNetwork as never, args: [{ kind: "unseal" }] })
+		.catch(() => undefined);
+}
+
+function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		work,
+		new Promise((resolve) => {
+			timer = setTimeout(resolve, ms);
+		}),
+	]).finally(() => clearTimeout(timer));
+}
+
+/** Makes each open agent tab whose site is no longer approved forget its sign-in headers; a page that does not answer runs it later. */
+export async function unsealTabs({ browserApi: api, storage, seal }: { browserApi: DialogShimApi; storage: AgentTabsStorage; seal: (tab: BrowserTab) => Promise<boolean> }): Promise<void> {
+	await Promise.all(
+		(await shimmedTabs(storage)).map(async (tabId) => {
+			const tab = await api.tabs.get(tabId).catch(() => undefined);
+			if (tab && allowedPage(tab.url) && !mailbox(tab.url) && !(await seal(tab).catch(() => false))) await atMost(RELEASE_DEADLINE_MS, unseal(api, tabId));
+		}),
+	);
+}
+
 /** Installs or removes the dialog shim, network hook and agent ghost on an agent tab. */
 export async function syncDialogShim({
 	browserApi: api,
@@ -122,6 +148,7 @@ export async function syncDialogShim({
 			color: live ?? record.color,
 			step: ghostStep(step?.(record.sessionId)),
 		});
+		if (sealed && seal && !(await seal(tab).catch(() => false))) await unseal(api, tabId);
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
 	await inject(api, tabId, [{ kind: "remove" }]);
@@ -149,16 +176,11 @@ export async function forgetAgentTabsAndShims({
 	await agentTabs.forget({ sessionId, keep });
 	const tabIds = new Set([...rows.map((row) => row.tabId), ...(await shimmedTabs(storage))]);
 	await Promise.all(
-		[...tabIds].map(async (tabId) => {
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			await Promise.race([
-				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, ...(lock ? { lock } : {}) }).catch(
-					() => undefined,
-				),
-				new Promise((resolve) => {
-					timer = setTimeout(resolve, deadlineMs);
-				}),
-			]).finally(() => clearTimeout(timer));
-		}),
+		[...tabIds].map((tabId) =>
+			atMost(
+				deadlineMs,
+				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, ...(lock ? { lock } : {}) }).catch(() => undefined),
+			),
+		),
 	);
 }

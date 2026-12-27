@@ -36,6 +36,7 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
 };
 import {
@@ -4326,6 +4327,53 @@ describe("pw --ext storage, fetch and credential save", () => {
 		h.fake.fireUpdated(7, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		expect(mainCalls(h)).toContainEqual({ kind: "install", seal: true });
+	});
+
+	it.each([
+		["the site", "https://live.com", true],
+		["all sites", undefined, true],
+		["another site", "https://other.test", false],
+	])("turns the seal off in the open tab when the person revokes %s", async (_name, site, off) => {
+		const h = harness({ sites: "ask", approval: "allow", tabs: [MAIL_TAB], mainResult: hook(() => ({ entries: [] })) });
+		await h.run({ verb: "network", values: true });
+
+		await (site === undefined ? h.control.dropAllSites() : h.control.dropSite(site));
+
+		expect(mainCalls(h).filter(({ kind }) => kind === "unseal")).toHaveLength(off ? 1 : 0);
+	});
+
+	it("ends a revoke when the page does not answer the unseal", async () => {
+		const h = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => (action.kind === "unseal" ? new Promise(() => undefined) : { entries: [] })),
+		});
+		await h.run({ verb: "network", values: true });
+
+		await h.control.dropSite("https://live.com");
+
+		expect(await h.control.valuesAllowed(SESSION, "https://live.com")).toBe(false);
+	});
+
+	it("turns the seal off again when a revoke comes while the tab load installs it", async () => {
+		let revoked: Promise<void> | undefined;
+		const h: ReturnType<typeof harness> = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => {
+				if (action.kind === "install" && "seal" in action) revoked ??= h.control.dropSite("https://live.com");
+				return { entries: [] };
+			}),
+		});
+		await h.run({ verb: "network", values: true });
+		h.fake.fireUpdated(7, { status: "loading" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await revoked;
+
+		expect(revoked).toBeDefined();
+		expect(mainCalls(h).filter((action) => action.kind === "unseal" || "seal" in action).at(-1)).toEqual({ kind: "unseal" });
 	});
 });
 
