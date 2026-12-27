@@ -86,8 +86,8 @@ internal sealed class LocalClient : IAsyncDisposable
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), ct).ConfigureAwait(false);
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
             {
-                if (frame.Header.RequestId == id && (frame.Header.Flags & FrameFlags.Response) != 0)
-                    return LocalJson.ReadReply(frame.Payload) is { Ok: true } ? Rows(ct) : null;
+                if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
+                    return LocalJson.ReadReply(frame.Payload) is { Ok: true } ? Rows(id, ct) : null;
             }
             return null;
         }
@@ -99,14 +99,18 @@ internal sealed class LocalClient : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
 
-    private async IAsyncEnumerable<MessageInserted> Rows([EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<MessageInserted> Rows(uint id, [EnumeratorCancellation] CancellationToken ct)
     {
         while (true)
         {
-            LocalReply? row;
+            LocalReply? row = null;
             try
             {
-                row = await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame ? LocalJson.ReadReply(frame.Payload) : null;
+                while (row is null && await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
+                {
+                    if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Event))
+                        row = LocalJson.ReadReply(frame.Payload);
+                }
             }
             catch (Exception e) when (IsUnavailable(e, ct))
             {
@@ -142,7 +146,7 @@ internal sealed class LocalClient : IAsyncDisposable
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), ct).ConfigureAwait(false);
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
             {
-                if (frame.Header.RequestId == id && (frame.Header.Flags & FrameFlags.Response) != 0)
+                if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
                     return LocalJson.ReadReply(frame.Payload);
             }
             return null;

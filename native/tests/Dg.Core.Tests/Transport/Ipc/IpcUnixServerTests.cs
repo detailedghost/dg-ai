@@ -170,7 +170,7 @@ public sealed class IpcUnixServerTests : IDisposable
 
         Assert.Equal(IpcBindStatus.Failed, result.Status);
         Assert.Null(result.Server);
-        Assert.False(File.Exists(path));
+        Assert.Equal(["s.sock.lock"], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!).Select(Path.GetFileName));
     }
 
     [Fact]
@@ -417,6 +417,75 @@ public sealed class IpcUnixServerTests : IDisposable
         await disposing;
 
         Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Dispose_LockHeldPastTheLimit_NeverTouchesTheReplacement()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "folder events are proven on Linux");
+        var path = SocketIn("late");
+        var server = IpcUnixServer.Bind(path).Server!;
+        using var held = new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        File.Delete(path);
+        File.WriteAllText(path, "keep");
+        List<string> touched = [];
+        void Note(object _, FileSystemEventArgs e)
+        {
+            lock (touched)
+                touched.Add($"{e.ChangeType} {e.Name}");
+        }
+        using var watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!);
+        watcher.Renamed += Note;
+        watcher.Deleted += Note;
+        watcher.EnableRaisingEvents = true;
+
+        await server.DisposeAsync();
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        lock (touched)
+            Assert.Empty(touched);
+        Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Dispose_LockHeldPastTheLimit_LeavesADeadSocketThatTheNextBindReplaces()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("left");
+        var server = IpcUnixServer.Bind(path).Server!;
+        using (new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            await server.DisposeAsync();
+
+        Assert.True(UnixFileType.IsSocket(path));
+        var next = IpcUnixServer.Bind(path);
+        await using var replacement = next.Server;
+        Assert.Equal(IpcBindStatus.Bound, next.Status);
+    }
+
+    [Fact]
+    public async Task Bind_FreshPath_LeavesOnlyTheSocketAndItsLockInTheFolder()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("tidy");
+
+        await using var server = IpcUnixServer.Bind(path).Server;
+
+        Assert.Equal(["s.sock", "s.sock.lock"], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Bind_PathOfExactlyTheLimit_IsServed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var folder = Path.Combine(_root, "max");
+        var path = Path.Combine(folder, new string('n', IpcUnixServer.MaxPathBytes - 2 - folder.Length));
+
+        var result = IpcUnixServer.Bind(path);
+        await using var server = result.Server;
+
+        Assert.Equal(IpcBindStatus.Bound, result.Status);
+        using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await client.ConnectAsync(new UnixDomainSocketEndPoint(path), TestContext.Current.CancellationToken);
     }
 
     [Fact]

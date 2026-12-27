@@ -131,7 +131,7 @@ internal sealed class LocalServer : IAsyncDisposable
             var inFlight = 0;
             while (await connection.ReadAsync(client.Token).ConfigureAwait(false) is { } frame)
             {
-                var request = Parse(frame.Payload);
+                var request = frame.IsJson(FrameFlags.None) ? Parse(frame.Payload) : null;
                 if (request is null)
                 {
                     await ReplyAsync(connection, frame.Header.RequestId, Failure("?", "bad-request"), client.Token).ConfigureAwait(false);
@@ -216,7 +216,7 @@ internal sealed class LocalServer : IAsyncDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(LocalProtocol.HelloTimeout);
         var frame = await connection.ReadAsync(limit.Token).ConfigureAwait(false);
-        if (frame is not { } first)
+        if (frame is not { } first || !first.IsJson(FrameFlags.None))
             return false;
         var request = LocalJson.ReadRequest(first.Payload);
         var ok = request is { Op: LocalProtocol.HelloOp, Protocol: LocalProtocol.Version };

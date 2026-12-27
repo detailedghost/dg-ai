@@ -423,6 +423,78 @@ public sealed class LocalSocketTests
         Assert.Empty(pool.Published);
     }
 
+    [Theory]
+    [InlineData(FrameEncoding.Json, FrameFlags.Response)]
+    [InlineData(FrameEncoding.Json, FrameFlags.Error)]
+    [InlineData(FrameEncoding.Json, FrameFlags.Event)]
+    [InlineData(FrameEncoding.MessagePack, FrameFlags.None)]
+    public async Task Request_FrameThatIsNotAJsonRequest_IsRefusedAndNothingIsSent(FrameEncoding encoding, FrameFlags flags)
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool, ["wss://relay.example"]);
+        await using var stream = await LocalEndpoint.ConnectAsync(rig.Root, Ct);
+        await using var raw = new LocalConnection(stream);
+        await LocalRig.SendAsync(raw, 1, new LocalRequest { Op = LocalProtocol.HelloOp, Protocol = 1 });
+        await raw.ReadAsync(Ct);
+        var publish = new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = [], Mode = LocalProtocol.Full };
+
+        using (var frame = Dg.Core.Transport.Framing.FrameWriter.Encode(encoding, flags, 7, LocalJson.Write(publish)))
+            await stream.WriteAsync(frame.Memory, Ct);
+        var reply = await raw.ReadAsync(Ct);
+
+        Assert.Equal("bad-request", LocalJson.ReadReply(reply!.Value.Payload)!.Error);
+        Assert.Null(await raw.ReadAsync(Ct));
+        Assert.Empty(pool.Published);
+    }
+
+    [Theory]
+    [InlineData(FrameEncoding.Json, FrameFlags.Response)]
+    [InlineData(FrameEncoding.MessagePack, FrameFlags.None)]
+    public async Task Hello_FrameThatIsNotAJsonRequest_ClosesTheClient(FrameEncoding encoding, FrameFlags flags)
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var stream = await LocalEndpoint.ConnectAsync(rig.Root, Ct);
+        await using var raw = new LocalConnection(stream);
+
+        using (var frame = Dg.Core.Transport.Framing.FrameWriter.Encode(encoding, flags, 1, LocalJson.Write(new LocalRequest { Op = LocalProtocol.HelloOp, Protocol = 1 })))
+            await stream.WriteAsync(frame.Memory, Ct);
+
+        Assert.Null(await raw.ReadAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Subscribe_RowFrameWithoutTheEventFlagOrWithAnotherId_IsSkippedByTheClient()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgr").FullName;
+        try
+        {
+            await using var server = Dg.Core.Transport.Ipc.IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var connecting = LocalClient.ConnectAsync(root, Ct).AsTask();
+            await using var served = new LocalConnection(await server.AcceptAsync(Ct));
+            var hello = (await served.ReadAsync(Ct))!.Value;
+            await served.WriteAsync(FrameFlags.Response, hello.Header.RequestId, LocalJson.Write(new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version }), Ct);
+            await using var client = await connecting;
+            var subscribing = client!.SubscribeAsync(Ct).AsTask();
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(SubscribeHandler.Ack()), Ct);
+            var rows = await subscribing;
+            await served.WriteAsync(FrameFlags.Response, id, SubscribeHandler.Row(new MessageInserted("no-flag", null, null)), Ct);
+            await served.WriteAsync(FrameFlags.Event, id + 1, SubscribeHandler.Row(new MessageInserted("other-id", null, null)), Ct);
+            await served.WriteAsync(FrameFlags.Event, id, SubscribeHandler.Row(new MessageInserted("mine", null, null)), Ct);
+
+            await using var reader = rows!.GetAsyncEnumerator(Ct);
+
+            Assert.True(await reader.MoveNextAsync());
+            Assert.Equal("mine", reader.Current.Id);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Fact]
     public async Task Request_MalformedJson_ClosesThatClientOnly()
     {

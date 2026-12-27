@@ -58,7 +58,8 @@ public sealed class IpcUnixServer : IAsyncDisposable
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (Encoding.UTF8.GetByteCount(path) + 1 > MaxPathBytes)
+        var fresh = FreshPath(path);
+        if (Math.Max(Encoding.UTF8.GetByteCount(path), Encoding.UTF8.GetByteCount(fresh)) + 1 > MaxPathBytes)
             return new(IpcBindStatus.PathTooLong, null, $"the limit is {MaxPathBytes - 1} bytes");
         if (OperatingSystem.IsWindows())
             return new(IpcBindStatus.Failed, null, "unix sockets are not served on this OS");
@@ -88,21 +89,18 @@ public sealed class IpcUnixServer : IAsyncDisposable
             }
 
             var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            var created = false;
             UnixFileType.SocketIdentity identity;
             try
             {
-                socket.Bind(new UnixDomainSocketEndPoint(path));
-                created = true;
-                File.SetUnixFileMode(path, SocketMode);
-                identity = identify(path) ?? throw new IOException("socket identity is unavailable");
+                socket.Bind(new UnixDomainSocketEndPoint(fresh));
+                File.SetUnixFileMode(fresh, SocketMode);
+                identity = identify(fresh) ?? throw new IOException("socket identity is unavailable");
                 socket.Listen(Backlog);
+                File.Move(fresh, path);
             }
             catch
             {
                 socket.Dispose();
-                if (created)
-                    TryDelete(path);
                 throw;
             }
             return new(IpcBindStatus.Bound, new IpcUnixServer(socket, path, identity, authorizePeer ?? PeerCredentials.IsCurrentUser));
@@ -143,16 +141,20 @@ public sealed class IpcUnixServer : IAsyncDisposable
             return;
         await _stop.CancelAsync().ConfigureAwait(false);
         using var gate = await WaitForLockAsync(Path).ConfigureAwait(false);
-        var aside = SetForeignAside();
-        _listener.Dispose();
-        if (aside is not null)
-            TryRestore(aside);
-        else if (OwnsPath())
+        if (gate is not null && OwnsPath())
             TryDelete(Path);
+        _listener.Dispose();
         _stop.Dispose();
     }
 
     private bool OwnsPath() => UnixFileType.TryIdentity(Path, out var now) && now == _identity;
+
+    /// <summary>A name for the bind, because .NET unlinks the bound name on dispose, whoever owns it then.</summary>
+    private static string FreshPath(string path)
+    {
+        var length = Math.Clamp(System.IO.Path.GetFileName(path).Length - 1, 5, 12);
+        return System.IO.Path.Join(System.IO.Path.GetDirectoryName(path), $".{Guid.NewGuid():N}"[..(length + 1)]);
+    }
 
     private static FileStream? WaitForLock(string path)
     {
@@ -208,39 +210,6 @@ public sealed class IpcUnixServer : IAsyncDisposable
     }
 
     private static bool IsHeld(IOException ex) => ex.HResult == (OperatingSystem.IsLinux() ? LinuxWouldBlock : BsdWouldBlock);
-
-    private string? SetForeignAside()
-    {
-        if (OwnsPath())
-            return null;
-        if (!File.Exists(Path) && !Directory.Exists(Path) && new FileInfo(Path).LinkTarget is null)
-            return null;
-        var aside = $"{Path}.keep.{Guid.NewGuid():N}";
-        try
-        {
-            if (Directory.Exists(Path))
-                Directory.Move(Path, aside);
-            else
-                File.Move(Path, aside);
-            return aside;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    private void TryRestore(string aside)
-    {
-        try
-        {
-            if (Directory.Exists(aside))
-                Directory.Move(aside, Path);
-            else
-                File.Move(aside, Path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-    }
 
     private bool Authorized(Socket client)
     {

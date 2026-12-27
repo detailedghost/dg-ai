@@ -64,6 +64,9 @@ internal sealed class LocalConnection : IAsyncDisposable
     }
 }
 
-internal readonly record struct LocalFrame(FrameHeader Header, byte[] Payload);
+internal readonly record struct LocalFrame(FrameHeader Header, byte[] Payload)
+{
+    public bool IsJson(FrameFlags flags) => Header.Encoding == FrameEncoding.Json && Header.Flags == flags;
+}
 
 internal sealed class LocalFrameException(string message) : Exception(message);
