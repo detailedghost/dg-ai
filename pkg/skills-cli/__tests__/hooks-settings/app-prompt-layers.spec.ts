@@ -176,7 +176,7 @@ describe("deny rules", () => {
 		"Bash(dg *)",
 		"Bash(* --ext *)",
 	];
-	const LEAVES = ["Bash(git push *)", "Bash(dgx *)", "Read(./.env)", "WebFetch", "Bash(run_in_background:true)"];
+	const LEAVES = ["Bash(dg p:*)", "Bash(git push *)", "Bash(dgx *)", "Read(./.env)", "WebFetch", "Bash(run_in_background:true)"];
 
 	test.each(BLOCKS_ALL)("claude with %s denied in a project layer gives missing", async (rule) => {
 		await adapter("claude").add(world.launcher);
@@ -212,10 +212,23 @@ describe("deny rules", () => {
 	});
 
 	test.each([
+		["claude", join(".claude", "settings.json")],
+		["qwen", join(".qwen", "settings.json")],
+	])("%s applies a rule for one site to that site only", async (app, rel) => {
+		await adapter(app).add(world.launcher);
+		put(join(project, rel), deny("Bash(dg pw --ext remote-approve https://example.org *)"));
+		const code = "ABCD-EFGH";
+		expect(kindOf(app)).toBe("ready");
+		expect(adapter(app).state({ site: "https://example.org", code }).kind).toBe("missing");
+		expect(adapter(app).state({ site: "https://other.example", code }).kind).toBe("ready");
+	});
+
+	test.each([
 		["exclude", ["ShellTool"], "missing"],
 		["disabled", ["run_shell_command"], "missing"],
 		["core", ["read_file"], "missing"],
 		["core", ["read_file", "run_shell_command"], "ready"],
+		["core", ["ShellTool(git)"], "ready"],
 		["core", [], "ready"],
 	])("qwen with tools.%s of %p is %s", async (key, tools, kind) => {
 		await adapter("qwen").add(world.launcher);
@@ -405,6 +418,11 @@ describe("qwen layers", () => {
 		const alt = join(world.home, "alt-system.json");
 		put(alt, { disableAllHooks: true });
 		expect(kindOf("qwen", { QWEN_CODE_SYSTEM_SETTINGS_PATH: alt })).toBe("missing");
+	});
+
+	test("an empty QWEN_CODE_SYSTEM_SETTINGS_PATH keeps the default system layer", () => {
+		put(join(root, "etc", "qwen-code", "settings.json"), { disableAllHooks: true });
+		expect(kindOf("qwen", { QWEN_CODE_SYSTEM_SETTINGS_PATH: "" })).toBe("missing");
 	});
 
 	test("a layer that is not valid JSON gives missing", () => {

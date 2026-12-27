@@ -23,7 +23,7 @@ import {
 	readJsonObject,
 	updateJsonFile,
 } from "./settings/json-file";
-import { type ShellRuleDialect, shellRuleCovers } from "./settings/shell-rule";
+import { namesShellTool, type ShellRuleDialect, shellRuleCovers } from "./settings/shell-rule";
 import type { HookDefinition, HookEnv, SettingsWriter } from "./types";
 
 export type AppPromptState =
@@ -36,9 +36,17 @@ export interface AppPromptAdapter {
 	app: string;
 	hookId: string;
 	add(launcher: string): Promise<void>;
+	/** Throws when remove cannot read the settings. */
+	check(): void;
 	/** True when the adapter was installed. */
 	remove(): Promise<boolean>;
-	state(): AppPromptState;
+	/** With a request, a permission rule for that one command counts too. */
+	state(request?: ApprovalRequest): AppPromptState;
+}
+
+export interface ApprovalRequest {
+	site: string;
+	code: string;
 }
 
 export interface AppPromptIo {
@@ -69,11 +77,15 @@ export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-
 
 const PRIVATE_MODE = 0o600;
 const OWNED_BLOCK = { onFailure: "block" } as const;
-const SAMPLE_COMMAND = "dg pw --ext remote-approve https://example.org ABCD-EFGH";
-const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], bareIsPrefix: false };
+const SAMPLE_REQUESTS: readonly ApprovalRequest[] = [
+	{ site: "https://one.invalid", code: "AAAA-2222" },
+	{ site: "https://two.example:8443", code: "BBBB-3333" },
+	{ site: "http://three.test", code: "CCCC-4444" },
+];
+const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], prefixStyle: false };
 const QWEN_SHELL: ShellRuleDialect = {
 	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
-	bareIsPrefix: true,
+	prefixStyle: true,
 };
 const INERT_FIELDS = new Set([
 	"type",
@@ -265,10 +277,18 @@ function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
 
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-const covers = (rules: readonly unknown[], dialect: ShellRuleDialect): boolean =>
-	rules.some((rule) => shellRuleCovers(rule, SAMPLE_COMMAND, dialect));
+const covers = (
+	rules: readonly unknown[],
+	dialect: ShellRuleDialect,
+	request: ApprovalRequest | undefined,
+): boolean =>
+	(request ? [request] : SAMPLE_REQUESTS).every(({ site, code }) =>
+		rules.some((rule) =>
+			shellRuleCovers(rule, `dg pw --ext remote-approve ${site} ${code}`, dialect),
+		),
+	);
 
-function claudeTurnsOff(layer: Layer): boolean {
+function claudeTurnsOff(layer: Layer, request?: ApprovalRequest): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
 	const permissions = asObject(layer.permissions);
@@ -278,7 +298,7 @@ function claudeTurnsOff(layer: Layer): boolean {
 		layer.allowManagedPermissionRulesOnly === true ||
 		permissions?.denyInsteadOfPrompting === true ||
 		permissions?.defaultMode === "dontAsk" ||
-		covers(listOf(permissions?.deny), CLAUDE_SHELL)
+		covers(listOf(permissions?.deny), CLAUDE_SHELL, request)
 	);
 }
 
@@ -297,6 +317,10 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 			await updateJsonFile(file, (doc) => withAskRule(file, doc));
 			await installEntry(writer, def, launcher);
 		},
+		check() {
+			writer.check();
+			if (existsSync(file)) askList(file, readJsonObject(file));
+		},
 		async remove() {
 			if (!existsSync(file)) return false;
 			let removed = (await writer.disable([def.id])).length > 0;
@@ -307,7 +331,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 			});
 			return removed;
 		},
-		state() {
+		state(request) {
 			try {
 				const user = jsonLayer(file);
 				if (user === "unreadable") return { kind: "missing" };
@@ -316,7 +340,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				if (
 					switchedOn(io.env["CLAUDE_CODE_SAFE_MODE"]) ||
 					switchedOn(io.env["CLAUDE_CODE_SIMPLE"]) ||
-					layers.some(claudeTurnsOff) ||
+					layers.some((layer) => claudeTurnsOff(layer, request)) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
 					!hasEntry(file, def)
 				)
@@ -440,6 +464,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
 			await installEntry(writer, def, launcher);
 		},
+		check: () => writer.check(),
 		async remove() {
 			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
 			rmSync(rules, { force: true });
@@ -464,12 +489,12 @@ function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"]).map((at) =>
 			jsonLayer(join(at, ".qwen", "settings.json")),
 		),
-		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] ?? join(system, "settings.json")),
-		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] ?? join(system, "system-defaults.json")),
+		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] || join(system, "settings.json")),
+		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] || join(system, "system-defaults.json")),
 	];
 }
 
-function qwenTurnsOff(layer: Layer): boolean {
+function qwenTurnsOff(layer: Layer, request?: ApprovalRequest): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
 	const tools = asObject(layer.tools);
@@ -484,8 +509,8 @@ function qwenTurnsOff(layer: Layer): boolean {
 		listOf(asObject(layer.hooks)?.disabled).some(
 			(key) => typeof key === "string" && key.startsWith("v1:PreToolUse:"),
 		) ||
-		covers(denied, QWEN_SHELL) ||
-		(core.length > 0 && !covers(core, QWEN_SHELL))
+		covers(denied, QWEN_SHELL, request) ||
+		(core.length > 0 && !core.some((rule) => namesShellTool(rule, QWEN_SHELL)))
 	);
 }
 
@@ -501,16 +526,17 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 			requireFolder("qwen", dir);
 			await installEntry(writer, def, launcher);
 		},
+		check: () => writer.check(),
 		async remove() {
 			return (await writer.disable([def.id])).length > 0;
 		},
-		state() {
+		state(request) {
 			try {
 				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
 				if (
 					switchedOn(io.env["QWEN_CODE_SAFE_MODE"]) ||
 					switchedOn(io.env["QWEN_CODE_SIMPLE"]) ||
-					layers.some(qwenTurnsOff) ||
+					layers.some((layer) => qwenTurnsOff(layer, request)) ||
 					!hasEntry(file, def, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
@@ -535,9 +561,9 @@ export function appPromptAdapters(io: AppPromptIo): AppPromptAdapter[] {
 	];
 }
 
-function stateOf(adapter: AppPromptAdapter): AppPromptState {
+function stateOf(adapter: AppPromptAdapter, request?: ApprovalRequest): AppPromptState {
 	try {
-		return adapter.state();
+		return adapter.state(request);
 	} catch {
 		return { kind: "missing" };
 	}
@@ -574,7 +600,7 @@ function takeMarker(file: string): Marker | undefined {
 
 export function appPromptReady(
 	io: AppPromptIo,
-	request: { site: string; code: string },
+	request: ApprovalRequest,
 ): AppPromptReady {
 	const refuse = { ok: false, text: NO_PROMPT_TEXT } as const;
 	try {
@@ -583,7 +609,7 @@ export function appPromptReady(
 		);
 		if (marker?.site !== request.site || marker.code !== request.code) return refuse;
 		const adapter = appPromptAdapters(io).find((a) => a.app === marker.app);
-		const state: AppPromptState = adapter ? stateOf(adapter) : { kind: "missing" };
+		const state: AppPromptState = adapter ? stateOf(adapter, request) : { kind: "missing" };
 		if (state.kind === "ready") return { ok: true, app: marker.app };
 		if (state.kind === "unverified")
 			return { ok: true, app: marker.app, warning: state.warning };

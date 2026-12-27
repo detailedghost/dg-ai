@@ -48,6 +48,7 @@ function fake(
 		app,
 		hookId: `pw-remote-approve-${app}`,
 		add: async () => {},
+		check: () => {},
 		remove: async () => false,
 		state: () => state,
 	};

@@ -89,6 +89,16 @@ describe("enable", () => {
 		expect(result.stderr).toContain("claude config folder");
 	});
 
+	test("app settings that cannot be read stop the command before any change", async () => {
+		seedAll();
+		world.seed(qwenFile, "{nope");
+		const before = world.text(world.paths.claude);
+		const result = await world.cli(["enable", "pr-confirm", "pw-remote-approve-claude", "pw-remote-approve-qwen"]);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain(qwenFile);
+		expect(world.text(world.paths.claude)).toBe(before);
+	});
+
 	test("claude with all hooks disabled reports settings that are not active", async () => {
 		world.seed(world.paths.claude, { disableAllHooks: true });
 		const result = await world.cli(["enable", "pw-remote-approve-claude"]);
@@ -189,6 +199,21 @@ describe("disable", () => {
 		const result = await world.cli(["disable", target]);
 		expect(result.stdout).toContain("app prompt claude: disabled pw-remote-approve-claude");
 		expect(JSON.stringify(world.readJson(world.paths.claude))).not.toContain("remote-approve");
+	});
+
+	test.each([
+		["qwen settings that are not JSON", () => world.seed(qwenFile, "{nope"), ["--all"]],
+		["a claude ask list that is not an array", () => world.seed(world.paths.claude, { ...(world.readJson(world.paths.claude) as object), permissions: { ask: "x" } }), ["--all"]],
+		["qwen settings that are not JSON, by id", () => world.seed(qwenFile, "{nope"), ["pw-remote-approve-codex", "pw-remote-approve-qwen"]],
+	])("%s stop the command before any change", async (_name, spoil, args) => {
+		seedAll();
+		await world.cli(["enable", ...IDS, "pr-confirm"]);
+		spoil();
+		const files = [world.paths.claude, world.paths.codex, rules];
+		const before = files.map((file) => world.text(file));
+		const result = await world.cli(["disable", ...args]);
+		expect(result.code).toBe(1);
+		expect(files.map((file) => existsSync(file) && world.text(file))).toEqual(before);
 	});
 
 	test("an id with no config folder is a no-op", async () => {

@@ -283,6 +283,8 @@ async function enable(
 		return 1;
 	}
 	for (const runtime of runtimes) all[runtime].check();
+	const appIds = appDefs.map((d) => d.id);
+	for (const adapter of await chosenAppPrompts(io, appIds, [])) adapter.check();
 	const gitHook = gitDefs.length > 0 ? await commitMsgHook(io) : undefined;
 	if (gitHook?.hooksPathSet)
 		throw new Error(
@@ -372,22 +374,19 @@ async function enableAppPrompts(
 	return true;
 }
 
-async function disableAppPrompts(
+async function chosenAppPrompts(
 	io: HooksIo,
 	ids: readonly string[] | undefined,
 	runtimes: readonly HookRuntime[],
-): Promise<void> {
+): Promise<AppPromptAdapter[]> {
+	if (ids?.length === 0) return [];
 	const { appPromptAdapters } = await import("./app-prompt");
-	const chosen = appPromptAdapters(io).filter((adapter) =>
+	return appPromptAdapters(io).filter((adapter) =>
 		ids
 			? ids.includes(adapter.hookId)
 			: runtimes.length === 0 ||
 				(runtimes as readonly string[]).includes(adapter.app),
 	);
-	for (const adapter of chosen) {
-		if (await adapter.remove())
-			io.seams.stdout(`app prompt ${adapter.app}: disabled ${adapter.hookId} ${NOTICE}\n`);
-	}
 }
 
 async function disable(
@@ -409,14 +408,17 @@ async function disable(
 		(ids === undefined && parsed.runtimes.length === 0) ||
 		ids?.includes(STRIP_ID) === true;
 	const runtimes = touchesAgents ? selectRuntimes(parsed.runtimes, all) : [];
+	const appPrompts = await chosenAppPrompts(io, appIds, parsed.runtimes);
 	for (const runtime of runtimes) all[runtime].check();
+	for (const adapter of appPrompts) adapter.check();
 	for (const runtime of runtimes)
 		for (const id of await all[runtime].disable(
 			agentIds ?? all[runtime].enabled().filter((id) => !appPromptIds.has(id)),
 		))
 			io.seams.stdout(`${runtime}: disabled ${id} ${NOTICE}\n`);
-	if (appIds === undefined || appIds.length > 0)
-		await disableAppPrompts(io, appIds, parsed.runtimes);
+	for (const adapter of appPrompts)
+		if (await adapter.remove())
+			io.seams.stdout(`app prompt ${adapter.app}: disabled ${adapter.hookId} ${NOTICE}\n`);
 	if (!touchesGit) return 0;
 	let located: Awaited<ReturnType<typeof commitMsgHook>> | undefined;
 	try {

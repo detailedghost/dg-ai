@@ -2,25 +2,40 @@ const RULE = /^([^()]+?)\s*(?:\((.*)\))?$/s;
 
 export interface ShellRuleDialect {
 	tools: readonly string[];
-	/** A pattern with no wildcard also matches the command with more arguments. */
-	bareIsPrefix: boolean;
+	/** Qwen Code reading: a bare pattern is a prefix, `:*` works anywhere, and each ` *` can match nothing. */
+	prefixStyle: boolean;
 }
 
-const globMatches = (glob: string, text: string): boolean =>
-	new RegExp(`^${glob.split("*").map(RegExp.escape).join(".*")}$`, "s").test(text);
+function wildcard(pattern: string, spacedStarIsOptional: boolean): RegExp {
+	const source = pattern
+		.split(spacedStarIsOptional ? /( ?\*)/ : /(\*)/)
+		.map((part) =>
+			part === " *" ? "(?: .*)?" : part === "*" ? ".*" : RegExp.escape(part),
+		)
+		.join("");
+	return new RegExp(`^${source}$`, "s");
+}
+
+/** True when a permission rule of an agent app names the shell tool, with or without a pattern. */
+export function namesShellTool(rule: unknown, { tools }: ShellRuleDialect): boolean {
+	const tool = typeof rule === "string" ? RULE.exec(rule.trim())?.[1] : undefined;
+	return tool !== undefined && tools.some((name) => wildcard(tool, false).test(name));
+}
 
 /** True when a permission rule of an agent app covers a shell command. */
 export function shellRuleCovers(
 	rule: unknown,
 	command: string,
-	{ tools, bareIsPrefix }: ShellRuleDialect,
+	dialect: ShellRuleDialect,
 ): boolean {
-	const match = typeof rule === "string" ? RULE.exec(rule.trim()) : null;
-	const tool = match?.[1];
-	if (tool === undefined || !tools.some((name) => globMatches(tool, name))) return false;
-	const pattern = match?.[2]?.trim();
+	if (typeof rule !== "string" || !namesShellTool(rule, dialect)) return false;
+	const { prefixStyle } = dialect;
+	const pattern = RULE.exec(rule.trim())?.[2]
+		?.trim()
+		.replace(prefixStyle ? /:\*/g : /:\*$/, " *");
 	if (!pattern) return true;
-	if (pattern.endsWith(":*")) return command.startsWith(pattern.slice(0, -2));
-	if (pattern.includes("*")) return globMatches(pattern, command);
-	return command === pattern || (bareIsPrefix && command.startsWith(`${pattern} `));
+	const star = pattern.indexOf("*");
+	if (star >= 0)
+		return wildcard(pattern, prefixStyle || star === pattern.length - 1).test(command);
+	return command === pattern || (prefixStyle && command.startsWith(`${pattern} `));
 }
