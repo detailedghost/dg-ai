@@ -611,10 +611,8 @@ export function registerDaemonLink(
 			}
 			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
 			if (kind === "remembered") await webmcpGrants.revoking({ site, tool }, () => rememberedWebMcpGrants.revoke({ site, tool }));
-			else if (kind === "session" && typeof sessionId === "string") {
-				await webmcpGrants.revoke(sessionId, { site, tool });
-				if (await sharedGrants.remove({ kind: "tool", site, tool }, sessionId)) webmcpGrants.noteRevoke({ site, tool });
-			}
+			else if (kind === "session" && typeof sessionId === "string")
+				await webmcpGrants.revoke(sessionId, { site, tool }, () => sharedGrants.remove({ kind: "tool", site, tool }, sessionId));
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}

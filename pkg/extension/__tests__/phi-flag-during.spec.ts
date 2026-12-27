@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
+import { createSharedGrants } from "@/lib/background/grant-store";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createWebMcpGrants } from "@/lib/background/webmcp-approval";
@@ -60,11 +61,11 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 		},
 	});
 	const saved: string[] = [];
-	const run = (request: Record<string, unknown>) =>
+	const run = (request: Record<string, unknown>, signal = new AbortController().signal) =>
 		handler({
 			request,
 			timeoutMs: 60_000,
-			signal: new AbortController().signal,
+			signal,
 			progress: () => undefined,
 			context: {
 				sessionId: SESSION,
@@ -654,7 +655,7 @@ describe("a revoke while a request runs", () => {
 				if (func === "pwExtDocumentStart") return 1;
 				if (func !== "pwExtWebMcp") return undefined;
 				kinds.push((args[0] as { kind: string }).kind);
-				h.webmcpGrants.noteRevoke(TOOL);
+				void h.webmcpGrants.revoking(TOOL, async () => undefined);
 				return TOOLS;
 			},
 		});
@@ -663,6 +664,35 @@ describe("a revoke while a request runs", () => {
 
 		expect(textOf(await h.run({ verb: "webmcp-call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
 		expect(kinds).toEqual(["tools"]);
+	});
+
+	it.each([
+		["shares", ["other"], REVOKED, false],
+		["does not share", [], undefined, true],
+	] as const)("of the grant that another session %s stops only a call that uses it", async (_name, owners, reply, runs) => {
+		const TOOL = { site: "https://live.com", tool: "area:mail" };
+		const kinds: string[] = [];
+		let revoke = () => undefined as void;
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: () => revoke(),
+			onScript: ({ func, args }) => {
+				if (func === "pwExtDocumentStart") return 1;
+				if (func !== "pwExtWebMcp") return undefined;
+				kinds.push((args[0] as { kind: string }).kind);
+				revoke = () => void h.webmcpGrants.revoke("other", TOOL, () => new Promise(() => undefined));
+				return kinds.at(-1) === "call" ? { api: "modelContext", output: "done" } : TOOLS;
+			},
+		});
+		mailTab(h);
+		await h.webmcpGrants.add("other", TOOL);
+		if (owners.length === 0) await h.webmcpGrants.add(SESSION, TOOL);
+		for (const owner of owners) await createSharedGrants({ storage: h.fake.api.storage }).add(owner, { kind: "tool", ...TOOL });
+
+		const text = textOf(await h.run({ verb: "webmcp-call", tool: "dg_outlook_search", args: { query: "x" } }));
+
+		if (reply === undefined) expect(text).toContain("done");
+		else expect(text).toBe(reply);
+		expect(kinds.includes("call")).toBe(runs);
 	});
 
 	it("of a hidden row drops the tab list", async () => {
@@ -828,5 +858,51 @@ describe("a revoke while the values approval is open", () => {
 		await h.run({ verb: "network", values: true });
 
 		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(true);
+	});
+});
+
+describe("a cancel while a request waits", () => {
+	it("in the first frame check of a screenshot does not bring the tab to the front", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "top" }] });
+		await h.control.allow(SESSION, SITE);
+		const list = h.fake.api.webNavigation?.getAllFrames;
+		const armed = new AbortController();
+		Object.assign(h.fake.api.webNavigation ?? {}, {
+			getAllFrames: async (...at: Parameters<NonNullable<typeof list>>) => {
+				armed.abort();
+				return list?.(...at);
+			},
+		});
+
+		expect((await h.run({ verb: "screenshot" }, armed.signal)).ok).toBe(false);
+		expect(h.fake.api.tabs.update).not.toHaveBeenCalled();
+		expect(h.fake.api.windows.update).not.toHaveBeenCalled();
+	});
+
+	it("of resize changes no window", async () => {
+		const controller = new AbortController();
+		const h = harness();
+		const query = h.fake.api.tabs.query;
+		h.fake.api.tabs.query = (async (...at: Parameters<typeof query>) => {
+			controller.abort();
+			return query(...at);
+		}) as typeof query;
+
+		expect((await h.run({ verb: "resize", width: 800, height: 600 }, controller.signal)).ok).toBe(false);
+		expect(h.fake.api.windows.update).not.toHaveBeenCalled();
+	});
+
+	it("of tab-select does not change the selected tab", async () => {
+		const controller = new AbortController();
+		const h = harness();
+		h.fake.tabs.set(8, tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: `${SITE}/second` }));
+		const get = h.fake.api.tabs.get;
+		h.fake.api.tabs.get = (async (...at: Parameters<typeof get>) => {
+			controller.abort();
+			return get(...at);
+		}) as typeof get;
+
+		await h.run({ verb: "tab-select", tabId: 8 }, controller.signal);
+		expect(JSON.stringify(await h.fake.api.storage.session.get(null))).toContain(`"selectedTabId":${TAB}`);
 	});
 });

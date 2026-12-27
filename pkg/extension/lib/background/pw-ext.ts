@@ -461,7 +461,7 @@ const DIALOG_ANSWERS = ["accept", "dismiss"];
 
 type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab }; gate: PhiGate; revokes: Revokes };
 /** The revokes since the request began, by address and by Web MCP tool. */
-type Revokes = { site(url: string): boolean; tool(grant: WebMcpGrant): boolean };
+type Revokes = { site(url: string): boolean; tool(grant: WebMcpGrant, grantedBy?: string): boolean };
 
 /** Per-request seams that need the session capability. */
 export type PwExtContext = {
@@ -1681,6 +1681,7 @@ export function createPwExtHandler({
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (choice.answer !== "allow") return refuse(withReason(trustedRefused, choice));
 			await assertTargetUnchanged(tab, where.frame, origin);
+			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 			await grants.grant(context.sessionId, {
 				origin,
@@ -2159,10 +2160,12 @@ export function createPwExtHandler({
 			await release();
 			return CANCELED;
 		}
-		const closedMeanwhile = async (): Promise<PwExtResult | undefined> => {
-			if (!(await context.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
+		const ended = (): PwExtResult | undefined => {
+			if (signal?.aborted) return CANCELED;
 			return context.gate.revoked() ? { ok: false, error: REVOKED_DURING } : undefined;
 		};
+		const closedMeanwhile = async (): Promise<PwExtResult | undefined> =>
+			(await context.gate.open()) ? ended() : { ok: false, error: PHI_FLAGGED_DURING };
 		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await closedMeanwhile());
 		const page = () => pageLines(tab, unmasked, secrets, phi);
 		const pageError = (error: string): PwExtResult =>
@@ -2194,8 +2197,8 @@ export function createPwExtHandler({
 			case "unmask": {
 				const origin = new URL(tab.url as string).origin;
 				if (request.off) {
-					const ended = await grants.revokeGroup(context.sessionId, tab.groupId ?? -1);
-					return ok(`### Result\n${ended ? "Ended the unmask" : "No unmask was active"} on ${origin}, including any iframe grants of this tab group.`);
+					const dropped = await grants.revokeGroup(context.sessionId, tab.groupId ?? -1);
+					return ok(`### Result\n${dropped ? "Ended the unmask" : "No unmask was active"} on ${origin}, including any iframe grants of this tab group.`);
 				}
 				const minutes = request.minutes ?? PW_EXT_UNMASK_DEFAULT_MINUTES;
 				const choice = await (approvals ?? browserApprovals()).ask({
@@ -2218,18 +2221,18 @@ export function createPwExtHandler({
 				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
 			}
 			case "trusted": {
-				const ended = await grants.revokeTrusted(context.sessionId, tab.groupId ?? -1);
-				return ok(`### Result\n${ended ? "Ended the trusted-input approvals" : "No trusted-input approval was active"} of this tab group.`);
+				const dropped = await grants.revokeTrusted(context.sessionId, tab.groupId ?? -1);
+				return ok(`### Result\n${dropped ? "Ended the trusted-input approvals" : "No trusted-input approval was active"} of this tab group.`);
 			}
 			case "open": {
-				if (signal?.aborted) return CANCELED;
 				const address = withoutTextDirective(request.url as string);
-				if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+				const over = ended();
+				if (over) return over;
 				await api.tabs.update(tab.id, { url: address });
 				return ok(`### Result\nOpened ${address} in tab ${tab.id}`);
 			}
 			case "select": {
-				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => signal?.aborted === true || context.gate.revoked() });
+				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => ended() !== undefined });
 				void syncShim(tab.id, false);
 				return ok(`### Result\nSelected tab ${tab.id}`);
 			}
@@ -2237,7 +2240,7 @@ export function createPwExtHandler({
 				const { selectedTabId } = await agentTabs.close({
 					sessionId: context.sessionId,
 					tabId: tab.id,
-					canceled: () => signal?.aborted === true || context.gate.revoked(),
+					canceled: () => ended() !== undefined,
 				});
 				return ok(
 					[
@@ -2577,11 +2580,12 @@ export function createPwExtHandler({
 				try {
 					const phiBefore = await phiFrameRefusal(tab, context);
 					if (phiBefore) return { ok: false, error: phiBefore };
-					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+					const before = ended();
+					if (before) return before;
 					await api.tabs.update(tab.id, { active: true });
 					const { state } = await api.windows.get(windowId);
-					if (signal?.aborted) return CANCELED;
-					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+					const active = ended();
+					if (active) return active;
 					await api.windows.update(windowId, {
 						focused: true,
 						...(state === "minimized" ? { state: "normal" as const } : {}),
@@ -2604,8 +2608,8 @@ export function createPwExtHandler({
 						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded());
 						if (phiNow) return { ok: false, error: phiNow };
 						if (watch.changed()) return { ok: false, error: SHOT_CHANGED };
-						if (signal?.aborted) return CANCELED;
-						if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+						const over = ended();
+						if (over) return over;
 						captured = await beforeCaptureDeadline(
 							api.tabs.captureVisibleTab(windowId, {
 								format: "jpeg",
@@ -2668,9 +2672,9 @@ export function createPwExtHandler({
 							held = asked.granted;
 						}
 					}
-					if (signal?.aborted) return CANCELED;
 					if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
-					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+					const over = ended();
+					if (over) return over;
 					let value: string;
 					try {
 						value = await context.readCredential({ name: request.credential, site: targetSite });
@@ -2881,7 +2885,7 @@ export function createPwExtHandler({
 		const { grant } = webMcpGrantOf({ tool, origin, class: approvalClass });
 		if (grant) context.gate.rely(() => context.revokes.tool(grant));
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
-		const { answer, reason: denyReason } = await requestWebMcpApproval({
+		const { answer, reason: denyReason, sharedBy = [] } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
 			grants: webmcpGrants,
 			shared: sharedGrants,
@@ -2895,6 +2899,7 @@ export function createPwExtHandler({
 			class: approvalClass,
 			...(tabTitle === undefined ? {} : { tabTitle }),
 		});
+		if (grant) for (const grantedBy of sharedBy) context.gate.rely(() => context.revokes.tool(grant, grantedBy));
 		if (answer === "allow") return undefined;
 		const reason =
 			answer === "timeout"
@@ -3281,7 +3286,7 @@ export function createPwExtHandler({
 				const site = siteKeyOf(url);
 				return site !== undefined && siteRevoked(site, groupKey);
 			},
-			tool: (grant) => toolRevoked(grant, sessionId),
+			tool: (grant, grantedBy = sessionId) => toolRevoked(grant, grantedBy),
 		};
 		const gate = gateFor(sessionId, phiSites, revokes.site);
 		void agentTabs.touch({ sessionId }).catch(() => undefined);

@@ -3,7 +3,7 @@ import { PHI_FLAGGED_DURING, REVOKED_DURING } from "./phi-hidden";
 
 export const TAB_CHANGED =
 	"The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
-const CANCELED_BEFORE_RUN = "The request was canceled before it ran.";
+export const CANCELED_BEFORE_RUN = "The request was canceled before it ran.";
 
 type GuardDeps = {
 	tabs: { get(tabId: number): Promise<{ groupId?: number; url?: string }> };

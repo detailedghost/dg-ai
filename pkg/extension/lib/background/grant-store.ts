@@ -316,21 +316,17 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 		/** Every shared grant with the session that made it. */
 		list: listAll,
 
-		/** Removes the matching grant from every session that holds it, or from one session when given, and tells if there was one. */
-		async remove(query: SharedQuery, onlySessionId?: string): Promise<boolean> {
-			let removed = false;
-			await enqueue(async () => {
+		/** Removes the matching grant from every session that holds it, or from one session when given. */
+		remove(query: SharedQuery, onlySessionId?: string): Promise<void> {
+			return enqueue(async () => {
 				for (const { sessionId } of (await listAll()).filter((entry) => onlySessionId === undefined || entry.sessionId === onlySessionId)) {
 					const held = await heldBy(sessionId);
 					const kept = held.filter(
 						(grant) => !(grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool),
 					);
-					if (kept.length === held.length) continue;
-					await storage.session.set({ [keyOf(sessionId)]: kept });
-					removed = true;
+					if (kept.length !== held.length) await storage.session.set({ [keyOf(sessionId)]: kept });
 				}
 			});
-			return removed;
 		},
 
 		/** Removes every shared grant. */

@@ -3,7 +3,7 @@ import { type PageRequest, type PageResult, validate } from "@dg/common/pw-ext-v
 import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
-import { guardedInject, TAB_CHANGED } from "../inject-guard";
+import { CANCELED_BEFORE_RUN, guardedInject, TAB_CHANGED } from "../inject-guard";
 import { hiddenAround, type PhiGate } from "../phi-gate";
 import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, REVOKED_DURING } from "../phi-hidden";
 import { siteOf } from "../site-key";
@@ -102,12 +102,12 @@ export function createPageVerbHandler({
 
 	const errorHidden = (gate: PhiGate, tabId: number, before: string | undefined): Promise<boolean> => hiddenAround(gate, before, () => browserApi.tabs.get(tabId), "read");
 
-	async function select(tabId: number, sessionId: string, gate: PhiGate): Promise<PageResult> {
+	async function select(tabId: number, sessionId: string, gate: PhiGate, signal?: AbortSignal): Promise<PageResult> {
 		if (!(await agentTabs.owns({ sessionId, tabId }))) return refuse(notInGroup(tabId));
 		const before = (await browserApi.tabs.get(tabId).catch(() => undefined))?.url;
 		if (before !== undefined) gate.watch(before);
 		try {
-			await agentTabs.select({ sessionId, tabId, canceled: gate.revoked });
+			await agentTabs.select({ sessionId, tabId, canceled: () => signal?.aborted === true || gate.revoked() });
 		} catch (error) {
 			if (await errorHidden(gate, tabId, before)) return refuse(PHI_BROWSER_FAILED);
 			return refuse(`pw --ext tab-select failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
@@ -115,7 +115,7 @@ export function createPageVerbHandler({
 		return { ok: true, data: { text: `### Result\nSelected tab ${tabId}` } };
 	}
 
-	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string, gate: PhiGate): Promise<PageResult> {
+	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string, gate: PhiGate, signal?: AbortSignal): Promise<PageResult> {
 		const found = await ownedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
 		if (found.tab.url !== undefined) gate.watch(found.tab.url);
@@ -124,6 +124,7 @@ export function createPageVerbHandler({
 		if ((await browserApi.windows.get(windowId).catch(() => undefined))?.incognito !== false) return refuse(PW_EXT_PRIVATE_ERROR);
 		const windowTabs = await browserApi.tabs.query({ windowId }).catch(() => undefined);
 		if (!windowTabs || windowTabs.some((tab) => tab.groupId !== found.tab.groupId)) return refuse(SHARED_WINDOW);
+		if (signal?.aborted) return refuse(CANCELED_BEFORE_RUN);
 		if (gate.revoked()) return refuse(REVOKED_DURING);
 		try {
 			await browserApi.windows.update(windowId, { width: request.width, height: request.height, state: "normal" });
@@ -145,7 +146,7 @@ export function createPageVerbHandler({
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
 		if (request.verb === "eval") return run(request, sessionId, gate, signal, pageUrl);
-		if (request.verb === "tab-select") return select(request.tabId, sessionId, gate);
-		return resize(request, sessionId, gate);
+		if (request.verb === "tab-select") return select(request.tabId, sessionId, gate, signal);
+		return resize(request, sessionId, gate, signal);
 	};
 }
