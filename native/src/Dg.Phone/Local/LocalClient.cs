@@ -83,7 +83,9 @@ internal sealed class LocalClient : IAsyncDisposable
         var id = Interlocked.Increment(ref _next);
         try
         {
-            await _call.WaitAsync(ct).ConfigureAwait(false);
+            using var late = new CancellationTokenSource(LocalProtocol.AnswerLimit, _time);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+            await _call.WaitAsync(bounded.Token).ConfigureAwait(false);
             try
             {
                 if (_subscribed)
@@ -94,8 +96,6 @@ internal sealed class LocalClient : IAsyncDisposable
             {
                 _call.Release();
             }
-            using var late = new CancellationTokenSource(LocalProtocol.AnswerLimit, _time);
-            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), bounded.Token).ConfigureAwait(false);
             while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
             {
@@ -150,14 +150,16 @@ internal sealed class LocalClient : IAsyncDisposable
 
     private async ValueTask<LocalReply?> CallAsync(LocalRequest request, TimeSpan limit, CancellationToken ct)
     {
-        await _call.WaitAsync(ct).ConfigureAwait(false);
+        using var late = new CancellationTokenSource(limit, _time);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+        await _call.WaitAsync(bounded.Token).ConfigureAwait(false);
         try
         {
             if (_subscribed)
                 return null;
             var id = Interlocked.Increment(ref _next);
-            using var late = new CancellationTokenSource(limit, _time);
-            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+            if (request.Op == LocalProtocol.PublishOp)
+                late.CancelAfter(limit);
             await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), bounded.Token).ConfigureAwait(false);
             while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
             {

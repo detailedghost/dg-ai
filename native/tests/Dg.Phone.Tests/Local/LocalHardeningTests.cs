@@ -206,7 +206,7 @@ public sealed class LocalHardeningTests
     }
 
     [Theory]
-    [InlineData(LocalProtocol.PublishOp, 70)]
+    [InlineData(LocalProtocol.PublishOp, 85)]
     [InlineData(LocalProtocol.LinksOp, 5)]
     [InlineData(LocalProtocol.SubscribeOp, 5)]
     public async Task Client_ListenerThatNeverAnswersTheRequest_GivesUpAtTheLimit(string op, int seconds)
@@ -231,6 +231,69 @@ public sealed class LocalHardeningTests
             time.Advance(TimeSpan.FromTicks(1));
 
             Assert.False(await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(LocalProtocol.LinksOp)]
+    [InlineData(LocalProtocol.SubscribeOp)]
+    public async Task Client_RequestBehindAStalledPublish_GivesUpAtItsOwnLimit(string op)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var time = new ManualTime();
+            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+            var publishing = AskAsync(client, LocalProtocol.PublishOp);
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+
+            var queued = AskAsync(client, op);
+            time.Advance(LocalProtocol.AnswerLimit);
+
+            Assert.False(await queued.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            Assert.False(publishing.IsCompleted);
+            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(new LocalReply { Op = LocalProtocol.PublishOp, Ok = true }), Ct);
+            Assert.True(await publishing.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Client_PublishThatWaitedInTheQueue_HasItsFullLimitAfterTheSend()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var time = new ManualTime();
+            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+            var first = AskAsync(client, LocalProtocol.LinksOp);
+            var firstId = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            var publishing = AskAsync(client, LocalProtocol.PublishOp);
+            time.Advance(TimeSpan.FromSeconds(4));
+            await served.WriteAsync(FrameFlags.Response, firstId, LocalJson.Write(LinksHandler.Handle()), Ct);
+            Assert.True(await first.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await time.WaitForTimerAsync(LocalProtocol.PublishLimit);
+            time.Advance(LocalProtocol.PublishLimit - TimeSpan.FromTicks(1));
+            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(new LocalReply { Op = LocalProtocol.PublishOp, Ok = true }), Ct);
+
+            Assert.True(await publishing.WaitAsync(TimeSpan.FromSeconds(5), Ct));
         }
         finally
         {

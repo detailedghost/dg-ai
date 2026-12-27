@@ -26,7 +26,8 @@ internal static class LocalProtocol
 
     /// <summary>The longest publish that the listener can serve, plus one answer.</summary>
     public static readonly TimeSpan PublishLimit =
-        RelayTimings.Connect
+        RelayTimings.ReconnectDial
+        + RelayTimings.Connect
         + TimeSpan.FromMilliseconds(PublishConfirm.MaxMs + RelayPublisher.DefaultReqMs)
         + AnswerLimit;
 }
