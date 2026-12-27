@@ -1,7 +1,7 @@
 import { isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal } from "@dg/common";
-import type { Page } from "playwright-core";
+import type { Frame, Page } from "playwright-core";
 import { type PageHeader, render } from "./response";
-import type { CommandSpec, ParsedArgs } from "./spec";
+import type { CommandSpec, Ctx, ParsedArgs } from "./spec";
 
 export const PHI_BROWSER_FAILED = `pw failed in the browser (details ${PHI_HIDDEN}).`;
 
@@ -13,6 +13,41 @@ export const PHI_MOVED_LOOKUP = `The page moved to a PHI site while the command 
 /** The origin of a page on a listed site, or undefined. */
 export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
 	return url && sites?.length && isPhiSite(url, sites) ? phiAddress(url) : undefined;
+}
+
+/** Records a listed address that the page loads, so a page that comes and goes during one command is seen. */
+export function watchListed(page: Page | undefined, sites: readonly string[] | undefined): { origin(): string | undefined; stop(): void } {
+	let seen: string | undefined;
+	if (!page || !sites?.length) return { origin: () => undefined, stop: () => undefined };
+	const listener = (frame: Frame) => {
+		if (frame === page.mainFrame()) seen ??= phiOrigin(frame.url(), sites);
+	};
+	page.on("framenavigated", listener);
+	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
+}
+
+function currentUrl(ctx: Ctx): string | undefined {
+	try {
+		return ctx.page().url();
+	} catch {
+		return undefined;
+	}
+}
+
+/** The listed origin of the current page, or of a page it was on since the command began, or undefined. */
+export function listedNow(ctx: Ctx): string | undefined {
+	return phiOrigin(currentUrl(ctx), ctx.phiSites) ?? ctx.listedSince?.();
+}
+
+export class PageTurnedListedError extends Error {
+	constructor() {
+		super(PHI_BROWSER_FAILED);
+	}
+}
+
+/** Throws when the page is or was on a listed site, so what was read from it is not written to a file. */
+export function assertUnlisted(ctx: Ctx): void {
+	if (listedNow(ctx)) throw new PageTurnedListedError();
 }
 
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */

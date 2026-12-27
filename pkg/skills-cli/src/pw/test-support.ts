@@ -177,6 +177,26 @@ export class FakePage {
 
 	async waitForLoadState(): Promise<void> {}
 
+	readonly listeners = new Set<(frame: unknown) => void>();
+	readonly frame = { url: () => this.url() };
+
+	mainFrame(): unknown {
+		return this.frame;
+	}
+
+	on(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.add(listener);
+	}
+
+	off(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.delete(listener);
+	}
+
+	navigated(url: string): void {
+		this.url = () => url;
+		for (const listener of this.listeners) listener(this.frame);
+	}
+
 	url(): string {
 		return "https://example.test/";
 	}

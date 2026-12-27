@@ -1,4 +1,4 @@
-import { phiOrigin } from "./phi";
+import { listedNow } from "./phi";
 import type { DaemonHandler } from "./spec";
 import { locatorCode, resolveTarget } from "./targets";
 
@@ -7,13 +7,12 @@ export const setChecked =
 	(verb: "check" | "uncheck"): DaemonHandler =>
 	async (ctx, args) => {
 		const page = ctx.page();
-		const onListed = () => phiOrigin(page.url(), ctx.phiSites) !== undefined;
-		const before = onListed();
+		const before = listedNow(ctx) !== undefined;
 		const locator = await resolveTarget(page, args.positionals[0] as string);
 		await locator[verb]().catch((error: unknown) => {
-			if (!before && !onListed()) throw error;
+			if (!before && !listedNow(ctx)) throw error;
 		});
-		const listed = before || onListed();
+		const listed = before || listedNow(ctx) !== undefined;
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,

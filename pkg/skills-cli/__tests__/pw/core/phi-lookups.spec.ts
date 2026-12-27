@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PHI_TARGET_REFUSED } from "@dg/common";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import click from "../../../src/pw/commands/click/spec";
@@ -10,6 +11,13 @@ import uncheckSpec from "../../../src/pw/commands/uncheck/spec";
 import drag from "../../../src/pw/commands/drag/spec";
 import fill from "../../../src/pw/commands/fill/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import evaluate from "../../../src/pw/commands/eval/run";
+import evaluateSpec from "../../../src/pw/commands/eval/spec";
+import pdf from "../../../src/pw/commands/pdf/run";
+import pdfSpec from "../../../src/pw/commands/pdf/spec";
+import screenshot from "../../../src/pw/commands/screenshot/run";
+import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
+import takeSnapshot from "../../../src/pw/commands/snapshot/run";
 import snapshot from "../../../src/pw/commands/snapshot/spec";
 import select from "../../../src/pw/commands/select/spec";
 import { COMMANDS } from "../../../src/pw/commands/index";
@@ -196,6 +204,55 @@ describe("a page that turns listed while a local verb waits for its target", () 
 
 		expect(out.exitCode).toBe(1);
 		expect(out.text).not.toContain("Jane");
+	});
+});
+
+describe("a file that a page read writes while the page turns listed", () => {
+	const CASES: [string, DaemonHandler, CommandSpec, string[], (page: FakePage, turn: () => void) => void][] = [
+		["screenshot", screenshot, screenshotSpec, ["--filename=out.png"], (page, turn) => {
+			page.screenshot = async ({ path }) => (writeFileSync(path, "Jane Doe"), turn());
+		}],
+		["screenshot of an element", screenshot, screenshotSpec, ["#a", "--filename=out.png"], (page, turn) => {
+			Object.assign(page.locator("#a"), { screenshot: async ({ path }: { path: string }) => (writeFileSync(path, "Jane Doe"), turn()) });
+		}],
+		["pdf", pdf, pdfSpec, ["--filename=out.pdf"], (page, turn) => {
+			Object.assign(page, { pdf: async ({ path }: { path: string }) => (writeFileSync(path, "Jane Doe"), turn()) });
+		}],
+		["eval", evaluate, evaluateSpec, ["document.title", "--filename=out.json"], (page, turn) => {
+			page.evaluate = async () => (turn(), "Jane Doe");
+		}],
+		["snapshot", takeSnapshot, snapshot, ["--filename=out.yml"], (page, turn) => {
+			page.ariaSnapshot = async () => (turn(), "- text: Jane Doe");
+		}],
+	];
+	const TURNS: [string, (page: FakePage) => void][] = [
+		["stays on the listed site", (page) => page.navigated("https://example.test/patients/jane-doe")],
+		["leaves the listed site again", (page) => (page.navigated("https://example.test/patients/jane-doe"), page.navigated("https://other.org/after"))],
+	];
+
+	test.each(CASES.flatMap((row) => TURNS.map((turn) => [`${row[0]}, page ${turn[0]}`, row, turn[1]] as const)))("%s: the file is not written and the old file stays", async (_name, [, handler, spec, argv, arrange], turn) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.navigated("https://other.org/");
+		arrange(page, () => turn(page));
+		const file = join(ctx.outputDir, (argv.at(-1) as string).replace("--filename=", ""));
+		writeFileSync(file, "old");
+		const before = readdirSync(ctx.outputDir).sort();
+
+		const out = await dispatch(handler, spec, argsFor(spec, ...argv), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("is refused there");
+		expect(readFileSync(file, "utf8")).toBe("old");
+		expect(readdirSync(ctx.outputDir).sort()).toEqual(before);
+	});
+
+	test("the watch on the page ends with the command", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.navigated("https://other.org/");
+
+		await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(page.listeners.size).toBe(0);
 	});
 });
 

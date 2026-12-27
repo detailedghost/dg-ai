@@ -1,9 +1,8 @@
-import { rmSync } from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { lookupRefusal, pageHeader, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin } from "./phi";
+import { assertUnlisted, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchListed } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type Parts,
@@ -80,6 +79,7 @@ async function attachSnapshot(
 			DEFAULT_DEPTH,
 		filename: request.filename,
 		scope,
+		beforeWrite: () => assertUnlisted(ctx),
 	});
 	if (options.raw && outcome.snapshot !== true)
 		parts.result = snapshotLine(parts.snapshot);
@@ -109,16 +109,12 @@ async function runHandler(
 	}
 }
 
-function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
-	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
-}
-
 const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
 	const sites = options.phiSites;
 	if (!sites?.length) return undefined;
-	if (!ACROSS_TABS.has(spec.name)) return onPhiSite(ctx, options);
+	if (!ACROSS_TABS.has(spec.name)) return listedNow(ctx);
 	for (const page of ctx.context.pages()) {
 		const origin = phiOrigin(page.url(), sites);
 		if (origin) return origin;
@@ -148,10 +144,27 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	const watch = watchListed(currentPage(ctx), options.phiSites);
 	ctx.phiSites = options.phiSites;
+	ctx.listedSince = watch.origin;
+	try {
+		return await dispatchWatched(handler, spec, args, ctx, options);
+	} finally {
+		watch.stop();
+		ctx.listedSince = undefined;
+	}
+}
+
+async function dispatchWatched(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
 	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
-	const listedBefore = onPhiSite(ctx, options);
+	const listedBefore = listedNow(ctx);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	let outcome: HandlerResult;
@@ -162,7 +175,7 @@ export async function dispatch(
 		outcome = { error: describeError(error) };
 	}
 
-	const listed = listedBefore ?? onPhiSite(ctx, options);
+	const listed = listedBefore ?? listedNow(ctx);
 	if (listed && spec.readsPage) return refusal(listed, spec, options);
 	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
 	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
@@ -191,20 +204,15 @@ export async function dispatch(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const listedAfter = onPhiSite(ctx, options);
+		const listedAfter = listedNow(ctx);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
 			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
-			const movedTo = onPhiSite(ctx, options);
-			if (parts.snapshot && movedTo) {
-				rmSync(parts.snapshot.path, { force: true });
-				if (spec.readsPage) return refusal(movedTo, spec, options);
-				parts.snapshot = undefined;
-				if (options.raw) parts.result = undefined;
-			}
 		} catch (error) {
-			parts.error = listed ?? onPhiSite(ctx, options) ? PHI_BROWSER_FAILED : describeError(error);
+			const movedTo = listedNow(ctx);
+			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
+			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;
 		}
 		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
@@ -212,7 +220,7 @@ export async function dispatch(
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
-		const listedSince = listed ?? listedAfter ?? onPhiSite(ctx, options);
+		const listedSince = listed ?? listedAfter ?? listedNow(ctx);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);

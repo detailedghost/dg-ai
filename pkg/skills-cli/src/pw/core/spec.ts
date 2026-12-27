@@ -70,6 +70,8 @@ export type Ctx = {
 	state: DaemonState;
 	restricted?: boolean;
 	phiSites?: readonly string[];
+	/** The listed origin that the page was on since the command began, or undefined. */
+	listedSince?(): string | undefined;
 };
 
 export type SnapshotRequest = {

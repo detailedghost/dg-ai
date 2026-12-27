@@ -107,6 +107,8 @@ export type SnapshotOptions = {
 	depth?: number;
 	filename?: string;
 	scope?: Pick<Locator, "ariaSnapshot">;
+	/** Runs after the page was read and before the file is written; it throws to keep the file as it was. */
+	beforeWrite?: () => void;
 };
 
 async function restoreRefs(page: Page): Promise<void> {
@@ -123,6 +125,7 @@ export async function writeSnapshot(
 		depth: options.depth,
 	});
 	if (options.scope) await restoreRefs(page);
+	options.beforeWrite?.();
 	const file = resolveOutput(
 		outputDir,
 		options.filename ?? timestampedName("page", "yml"),
