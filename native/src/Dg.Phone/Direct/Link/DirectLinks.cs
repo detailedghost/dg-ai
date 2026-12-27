@@ -54,7 +54,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private readonly Channel<Action> _steps = Channel.CreateUnbounded<Action>(
         new UnboundedChannelOptions { SingleReader = true }
     );
-    private readonly Dictionary<string, long> _optedInAt = new(StringComparer.Ordinal);
+    private readonly OptInTimes _optIns = new();
     private readonly Task _loop;
     private IReadOnlySet<string> _optedIn;
     private long? _epoch;
@@ -67,7 +67,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         _o = options;
         _wrapper = new GiftWrapper(options.Time);
         _optedIn = OptedInAtStart(options);
-        NoteOptIns(_optedIn);
+        _optIns.Note(_optedIn, Now());
         _loop = Task.Run(RunAsync);
     }
 
@@ -272,7 +272,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private void Apply(IReadOnlySet<string> optedIn, bool isAdmissionChanged)
     {
-        NoteOptIns(optedIn);
+        _optIns.Note(optedIn, Now());
         _offered.IntersectWith(optedIn);
         foreach (var entry in _entries.Values.ToArray())
         {
@@ -315,14 +315,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             _offered.Add(npub);
             isFull = IsFull();
         }
-    }
-
-    private void NoteOptIns(IReadOnlySet<string> optedIn)
-    {
-        foreach (var npub in _optedInAt.Keys.Except(optedIn).ToArray())
-            _optedInAt.Remove(npub);
-        foreach (var npub in optedIn)
-            _optedInAt.TryAdd(npub, Now());
     }
 
     /// <summary>The entry stays until its last expiry, because a later offer must expire after each earlier offer and close.</summary>
@@ -450,7 +442,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     new PeerClosed(
                         body.Sid,
                         body.Exp - DirectOfferGuard.SkewSeconds,
-                        IsEarlier: _optedInAt.TryGetValue(npub, out var since) && offer.CreatedAt < since
+                        _optIns.IsEarlier(npub, offer.CreatedAt)
                     )
                 );
                 break;
