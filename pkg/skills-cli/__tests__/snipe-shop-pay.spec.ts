@@ -205,6 +205,20 @@ describe("the Shop Pay page", () => {
 		expect(texts).toEqual(["snipe fake-shop: stopped (already-ordered). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop."]);
 	});
 
+	test("a page that has only a confirmation and moves on is not called an order that is not placed", async () => {
+		let draws = 0;
+		const { result } = await run({}, (verb, target) => {
+			if (fake.url() !== PAY_PAGE || verb !== "count") return;
+			draws += 1;
+			if (draws === 1) {
+				for (const part of ["#pay-card", "#pay-address"]) fake.swap(part, "");
+				fake.add('<p id="confirmation"></p>');
+			}
+			if (target === "#pay-card" && draws > 20) fake.leave(`${PAY_ORIGIN}/`);
+		});
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	});
+
 	test("a total that is equal to the limit is under it", async () => {
 		expect((await run({ maxTotal: "123.45" })).result.reason).toBe("pay-by-hand");
 	});
@@ -352,6 +366,26 @@ describe("the way to Shop Pay", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
 		expect(texts[0]).not.toContain("NOT placed");
+	});
+
+	test("a confirmation of the shop that moves on after a moment still counts", async () => {
+		arm({ checkoutTo: "/done/thank-you" });
+		let seen = 0;
+		const { result } = await run({}, () => void (fake.url().endsWith("/done/thank-you") && ++seen === 12 && fake.leave(`${FAKE_ORIGIN}/cart`)));
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	});
+
+	test("a confirmation text on the item page does not stop the way to Shop Pay", async () => {
+		let left = false;
+		const { result } = await run({}, () => {}, (verb, url) => {
+			if (verb === "open" && url?.includes("/cart/")) {
+				fake.leave(DIRECT_ITEM);
+				fake.add('<p id="confirmation"></p>');
+				left = true;
+			} else if (left && verb === "current") fake.leave(PAY_PAGE);
+		});
+		expect(left).toBe(true);
+		expect(result.reason).toBe("pay-by-hand");
 	});
 
 	test("a Shop Pay address with no checkout id gets no page read ", async () => {
@@ -531,6 +565,17 @@ describe("a timed run", () => {
 			if (lost || texts.length === 0) return;
 			lost = true;
 			fake.loseTab();
+		});
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("a tab that the person uses for another page in the wait stays as it is", async () => {
+		let used = false;
+		const { result } = await run({ at: "2027-01-15T13:30:00Z" }, () => {
+			if (used || texts.length === 0) return;
+			used = true;
+			fake.leave("https://notes.example.test/");
 		});
 		expect(result.reason).toBe("pay-by-hand");
 		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);

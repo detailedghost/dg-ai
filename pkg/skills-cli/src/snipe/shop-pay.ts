@@ -181,12 +181,21 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
 	};
 
-	const openPage = async (url: string): Promise<void> => {
-		let reply = identity.tab === undefined ? undefined : await tell("open", [url]);
-		if (reply === undefined || reply.class === "no-tab") {
-			identity.tab = undefined;
-			reply = await tell("new", [url]);
+	/** False when the person closed the tab of the run or uses it for another page. */
+	const ownsTab = async (): Promise<boolean> => {
+		try {
+			await look();
+			return strange === undefined;
+		} catch (error) {
+			if (error instanceof Stop && error.reason === "no-tab") return false;
+			throw error;
 		}
+	};
+	/** Opens a page in the tab of the run, or in a new one. It never replaces a page of the person. */
+	const openPage = async (url: string, next: typeof stage): Promise<void> => {
+		if (identity.tab !== undefined && !(await ownsTab())) identity.tab = undefined;
+		stage = next;
+		const reply = await tell(identity.tab === undefined ? "new" : "open", [url]);
 		if (reply.class !== "ok") throw stopFor(reply);
 		const tab = openedTab(reply.text);
 		if (tab === undefined || (identity.tab !== undefined && identity.tab !== tab)) throw new Stop("browser-error");
@@ -195,8 +204,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const openItem = async (): Promise<void> => {
 		deps.log("snipe: opening the item page");
 		where = { page: "item", step: null };
-		stage = "item";
-		await openPage(options.item);
+		await openPage(options.item, "item");
 		const deadline = time() + TARGET_WAIT_MS;
 		for (;;) {
 			const address = await look();
@@ -209,8 +217,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. */
 	const visitShopPay = async (): Promise<void> => {
-		stage = "home";
-		await openPage(`${identity.payOrigin}/`);
+		await openPage(`${identity.payOrigin}/`, "home");
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
 			const address = await look();
@@ -277,6 +284,11 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(Math.max(0, next - time()));
 		}
 	};
+	/** Does the checks of `clearPage` and stops the run on a confirmation. */
+	const clearCheckout = async (): Promise<void> => {
+		const [, { matches }] = await all<[void, { matches: number }]>([clearPage(), count(review.confirmation)]);
+		if (matches > 0) throw new Stop("already-ordered");
+	};
 	/** Waits until the tab shows the Shop Pay page of the checkout that the link opened. False when the shop keeps the checkout. */
 	const reachShopPay = async (): Promise<boolean> => {
 		where = { page: "payment", step: null };
@@ -296,8 +308,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				return true;
 			}
 			if (address !== undefined && originOf(address) !== identity.payOrigin) {
-				await clearPage();
-				if ((id !== undefined || time() >= deadline) && (await count(review.confirmation)).matches > 0) throw new Stop("already-ordered");
+				await (strangeField(identity, "item", address) === undefined ? clearPage() : clearCheckout());
 			}
 			if (time() >= deadline) {
 				if (id !== undefined || address === undefined || originOf(address) === identity.payOrigin) return false;
@@ -311,12 +322,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const drawn = async (): Promise<void> => {
 		const targets = [...review.ready.map(({ target }) => target), review.quantity, review.item.target, review.total.target];
 		const deadline = time() + DRAW_MS;
-		await clearPage();
+		await clearCheckout();
 		while (targets.length > 0 && time() < deadline) {
 			if ((await count(targets[0] as string)).matches > 0) targets.shift();
 			else if ((await count(PROMPTS)).matches > 0) return;
 			else {
-				await clearPage();
+				await clearCheckout();
 				await deps.sleep(POLL_MS);
 			}
 		}
@@ -324,13 +335,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	/** Reads the order once. */
 	const orderFacts = async (): Promise<OrderFacts> => {
 		const targets = [...review.ready.map(({ target }) => target), review.item.target, review.quantity, review.total.target];
-		const [, confirmation, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearPage(), count(review.confirmation), count(PROMPTS), ...targets.map(count)]);
+		const [, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearCheckout(), count(PROMPTS), ...targets.map(count)]);
 		const texts = seen.map(({ matches, label }) => (matches === 1 && isWhole(label) ? label : undefined));
 		const ready = texts.slice(0, review.ready.length);
 		const [item, quantity, sum] = texts.slice(review.ready.length);
 		await look();
 		if (strange !== undefined) throw new Elsewhere(strange);
-		if (confirmation?.matches) throw new Stop("already-ordered");
 		return {
 			ready,
 			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],

@@ -409,7 +409,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	}
 
 	function answer(request: PwExtRequest): Reply {
-		if (gone && request.verb === "new") {
+		if (request.verb === "new" && url !== "about:blank") {
 			gone = false;
 			tab += 1;
 		}
