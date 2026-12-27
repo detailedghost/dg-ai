@@ -26,9 +26,9 @@ export function watchListed(page: Page | undefined, sites: readonly string[] | u
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
 }
 
-/** Watches each tab for one command. The answer covers the tab that was current at the start and each one that was current at a check since then. */
-export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { origin(): string | undefined; stop(): void } {
-	if (!sites?.length) return { origin: () => undefined, stop: () => undefined };
+/** Watches each tab for one command. The answer covers the tab that was current at the start and each one that the command took or that was current at a check. */
+export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { page(): Page; origin(): string | undefined; stop(): void } {
+	if (!sites?.length) return { page: () => ctx.page(), origin: () => undefined, stop: () => undefined };
 	const first = currentPage(ctx);
 	const used = new Set(first ? [first] : []);
 	const watches = new Map<Page, ReturnType<typeof watchListed>>();
@@ -40,6 +40,11 @@ export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { ori
 	for (const page of ctx.context.pages()) add(page);
 	ctx.context.on("page", add);
 	return {
+		page: () => {
+			const taken = ctx.page();
+			used.add(taken);
+			return taken;
+		},
 		origin: () => {
 			const current = currentPage(ctx);
 			if (current) used.add(current);

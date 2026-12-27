@@ -445,6 +445,27 @@ describe("console, notices and dialogs of a page that was listed before the acti
 		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
 	});
 
+	test("a read of a tab that was current only while the handler ran is refused when that tab is listed", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir);
+		page.navigated("https://other.org/");
+		const other = new FakePage();
+		other.navigated("https://example.test/patients/jane-doe");
+		context.pages().push(other as never);
+		const handler: DaemonHandler = async (own) => {
+			await Promise.resolve();
+			ctx.selectTab(1);
+			const read = own.page().url();
+			ctx.selectTab(0);
+			return { result: `Jane Doe at ${read}` };
+		};
+
+		const out = await dispatch(handler, evaluateSpec, argsFor(evaluateSpec, "document.title"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("is refused there");
+		expect(out.text).not.toMatch(/Jane|jane/);
+	});
+
 	test("a listed page in another tab hides nothing of the current tab", async () => {
 		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
 		page.navigated("https://other.org/");
