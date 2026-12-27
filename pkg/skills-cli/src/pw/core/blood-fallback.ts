@@ -111,7 +111,7 @@ async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest)
 	}
 }
 
-/** Starts a Chromium session for the key of a Blood session and runs the request there one time. Writes only notice lines to stderr. */
+/** Moves a Blood session to a new Chromium session and runs the request there one time. */
 export async function leaveBlood(
 	target: LeaveTarget,
 	request: RunRequest,

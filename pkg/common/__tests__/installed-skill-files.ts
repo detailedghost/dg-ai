@@ -140,6 +140,7 @@ export const INSTALLED_SKILL_FILES = [
 	"proxy/SKILL.md",
 	"pushup/SKILL.md",
 	"pw/SKILL.md",
+	"pw/references/blood-browser.md",
 	"pw/references/browser-finder.md",
 	"pw/references/browser-mode.md",
 	"pw/references/commands.md",

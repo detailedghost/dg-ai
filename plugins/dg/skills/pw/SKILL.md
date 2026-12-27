@@ -48,16 +48,11 @@ If a step fails, run dg doctor pw pw-code batch-open launch install stash creden
 ## Browser
 
 `pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it. Search order and fallbacks: `references/browser-finder.md`.
-For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login.
-dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser.
-When it does not start or cannot load the page, dg opens the page one time in Chromium. The human installs Blood Browser. An agent does not run its installer, and dg does not download it.
-When the open line says - Browser: blood, do not sign in to a site: dg cannot stop a typed password. For a site that needs a sign-in, open with --browser=chromium.
-Details and limits: `references/blood-browser.md`.
+For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login. dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser. When it does not start or cannot load the page, dg opens the page one time in Chromium. The human installs Blood Browser. An agent does not run its installer, and dg does not download it. When the open line says - Browser: blood, do not sign in to a site: dg cannot stop a typed password. For a site that needs a sign-in, open with --browser=chromium. Details and limits: `references/blood-browser.md`.
 
 ## WSL
 
-On WSL, `pw open` drives Windows Chrome or Edge over CDP when one exists, and headless Chromium inside WSL otherwise. `pw open --windows` forces the Windows browser.
-Agents never pass `--wsl-headed` unless the human asks. Without that request, never launch a headed browser on WSL: the window needs WSLg and is experimental. Details in `references/windows.md`.
+On WSL, `pw open` drives Windows Chrome or Edge over CDP when one exists, and headless Chromium inside WSL otherwise. `pw open --windows` forces the Windows browser. Agents never pass `--wsl-headed` unless the human asks. Without that request, never launch a headed browser on WSL: the window needs WSLg and is experimental. Details in `references/windows.md`.
 
 ## Quick start
 
@@ -97,8 +92,7 @@ The browser asks once per site in a session. The PHI choice on that popup, or a 
 
 ## Security
 
-A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings pass a guard that allows only locator calls. `pw eval` runs JavaScript in the page, so run only code you wrote or checked.
-`dg pw-code` runs any Node code with full access to the page. It is a separate command so the pw allow rule does not cover it: Claude Code asks the human to approve every call. Never add pw-code to an allow rule or to `allowed-tools`.
+A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings pass a guard that allows only locator calls. `pw eval` runs JavaScript in the page, so run only code you wrote or checked. `dg pw-code` runs any Node code with full access to the page. It is a separate command so the pw allow rule does not cover it: Claude Code asks the human to approve every call. Never add pw-code to an allow rule or to `allowed-tools`.
 
 ## References
 
