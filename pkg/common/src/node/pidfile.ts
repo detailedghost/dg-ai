@@ -99,6 +99,13 @@ export async function isDaemonLive(
 	}
 }
 
+/** Reads the pid file for a caller that sends a secret. Pid 1 is also init, so it counts only when its health answer names the recorded instance. */
+export async function readTrustedPidFile(paths: Pick<DgPaths, "pidPath">): Promise<DaemonHandle | undefined> {
+	const handle = readPidFile(paths);
+	if (!handle || handle.pid < 1) return undefined;
+	return handle.pid > 1 || (await isDaemonLive(handle)) ? handle : undefined;
+}
+
 /** Reads the pid file; `live` is false for a pid that still runs but does not answer /healthz. A dead pid loses its file. */
 export async function resolveLiveDaemon(
 	paths: DgPaths,

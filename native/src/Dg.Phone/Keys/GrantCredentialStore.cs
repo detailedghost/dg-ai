@@ -87,7 +87,7 @@ public sealed class GrantCredentialStore(
     {
         if (!DaemonHandle.TryRead(paths.PidPath, out var handle))
             throw new GrantStoreException(NotRunning);
-        if (!await handle.IsTrustedAsync(_options.Health, cancellationToken))
+        if (!await handle.IsTrustedAsync(_options, cancellationToken))
             throw new GrantStoreException(NotRunning);
         var socket = new ClientWebSocket();
         socket.Options.Proxy = null;

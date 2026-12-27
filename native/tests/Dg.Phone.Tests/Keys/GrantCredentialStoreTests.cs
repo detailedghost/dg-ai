@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Phone.Keys;
 using Dg.Phone.Tests.Listener;
@@ -78,6 +79,50 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
 
         Assert.Equal("dg daemon is not running; start it with dg agent start", await Failure());
         Assert.Empty(_daemon.Headers);
+    }
+
+    [Fact]
+    public async Task GetAsync_DaemonIsTheFirstProcessOfAContainer_ReadsTheKey()
+    {
+        WriteGrant();
+        WritePid(pid: 1);
+        _daemon.Replies = frame =>
+            [Ok(frame, """{"value":"nsec1abc","meta":{},"updatedAt":"now"}""")];
+
+        Assert.Equal(
+            "nsec1abc",
+            await new GrantCredentialStore(_paths, Fast with { Control = new FixedControl(SignalResult.Delivered) })
+                .GetAsync("phone-friend/default/nostr-key", TestContext.Current.CancellationToken)
+        );
+    }
+
+    [Theory]
+    [InlineData(1, "impostor", SignalResult.Delivered)]
+    [InlineData(1, "instance-1", SignalResult.NotPermitted)]
+    [InlineData(1, "instance-1", SignalResult.NoSuchProcess)]
+    [InlineData(0, "instance-1", SignalResult.Delivered)]
+    [InlineData(-1, "instance-1", SignalResult.Delivered)]
+    public async Task GetAsync_LowPidWithNoProofThatItIsDg_SendsNoGrantToken(int pid, string answer, SignalResult probe)
+    {
+        WriteGrant();
+        WritePid(pid: pid);
+        _daemon.InstanceId = answer;
+
+        var failure = await Assert.ThrowsAsync<GrantStoreException>(async () =>
+            await new GrantCredentialStore(_paths, Fast with { Control = new FixedControl(probe) })
+                .GetAsync("phone-friend/default/nostr-key", TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("dg daemon is not running; start it with dg agent start", failure.Message);
+        Assert.Empty(_daemon.Headers);
+    }
+
+    private sealed class FixedControl(SignalResult probe) : IProcessControl
+    {
+        public SignalResult Send(int pid, ProcessSignal signal) =>
+            signal == ProcessSignal.Probe ? probe : throw new InvalidOperationException("only a probe is allowed");
+
+        public void Taskkill(int pid, bool tree) => throw new InvalidOperationException("only a probe is allowed");
     }
 
     [Fact]

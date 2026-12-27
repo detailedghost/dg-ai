@@ -10,7 +10,7 @@ import { DgCliError, describeError } from "../errors";
 import { noteSecret } from "../redact";
 import { readOwnerToken } from "./owner-token";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
-import { loopbackHostHeader, readPidFile, requireMatchingProtocol } from "./pidfile";
+import { loopbackHostHeader, readTrustedPidFile, requireMatchingProtocol } from "./pidfile";
 import {
 	findSessionByRef,
 	readSessionFiles,
@@ -98,7 +98,7 @@ export async function resolveCliSession(
 	paths: DgPaths = resolveDgPaths(),
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<ResolvedSession & { agentIdentity: string; friendlyName?: string }> {
-	const handle = readPidFile(paths);
+	const handle = await readTrustedPidFile(paths);
 	if (!handle) throw new DgCliError("no live dg daemon pid file was found");
 	requireMatchingProtocol(
 		handle,

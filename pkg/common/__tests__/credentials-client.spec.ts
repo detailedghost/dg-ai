@@ -14,6 +14,8 @@ import {
 import {
 	createCredentialClient,
 	type DgPaths,
+	readPidFile,
+	resolveCliSession,
 	resolveDgPaths,
 	writeCredentialGrantToken,
 	writePidFileAtomic,
@@ -115,6 +117,51 @@ function fixtureDaemon(store: Map<string, string>) {
 	});
 	return { requests, stop: () => server.stop(true) };
 }
+
+describe("a daemon with process id 1", () => {
+	const claimPidOne = (instanceId: string) => {
+		const handle = readPidFile(paths)!;
+		writePidFileAtomic(paths, { ...handle, pid: 1, instanceId });
+	};
+
+	it("serves a grant when its health answer names the recorded instance", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		claimPidOne("fixture-credentials-daemon");
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			expect((await client.get("consumer/key"))?.value).toBe("value");
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("gets no grant token and no session when the health answer names another instance", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		claimPidOne("another-instance");
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow("no live dg daemon pid file was found");
+			expect(daemon.requests).toEqual([]);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("counts process id 0 as no daemon", async () => {
+		const daemon = fixtureDaemon(new Map());
+		writePidFileAtomic(paths, { ...readPidFile(paths)!, pid: 0 });
+		try {
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow("no live dg daemon pid file was found");
+		} finally {
+			daemon.stop();
+		}
+	});
+});
 
 describe("createCredentialClient", () => {
 	it("sets, gets, lists and deletes over the authenticated CLI socket", async () => {

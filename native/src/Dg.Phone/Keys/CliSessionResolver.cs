@@ -29,7 +29,7 @@ internal sealed class CliSessionResolver(
             || handle.Protocol != ProtocolVersion
         )
             return null;
-        if (!await handle.IsTrustedAsync(options.Health, cancellationToken))
+        if (!await handle.IsTrustedAsync(options, cancellationToken))
             return null;
         var records = await FetchLocalAsync(handle.Port, null, cancellationToken);
         if (records.Count == 0)

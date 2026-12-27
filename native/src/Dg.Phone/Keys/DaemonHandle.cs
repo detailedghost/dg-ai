@@ -21,7 +21,7 @@ internal sealed record DaemonHandle(int Pid, int Port, string InstanceId, double
                 || root.TryGetProperty("token", out _)
                 || !Number(root, "pid", out var pid)
                 || !double.IsInteger(pid)
-                || pid is <= 1 or > int.MaxValue
+                || pid is < 1 or > int.MaxValue
                 || !Number(root, "port", out var port)
                 || !double.IsInteger(port)
                 || port is < 1 or > MaxPort
@@ -44,9 +44,9 @@ internal sealed record DaemonHandle(int Pid, int Port, string InstanceId, double
         }
     }
 
-    public async Task<bool> IsTrustedAsync(TimeSpan health, CancellationToken cancellationToken) =>
-        SystemProcessControl.Instance.Send(Pid, ProcessSignal.Probe) == SignalResult.Delivered
-        && await IsLiveAsync(health, cancellationToken);
+    public async Task<bool> IsTrustedAsync(GrantStoreOptions options, CancellationToken cancellationToken) =>
+        options.Control.Send(Pid, ProcessSignal.Probe) == SignalResult.Delivered
+        && await IsLiveAsync(options.Health, cancellationToken);
 
     public async Task<bool> IsLiveAsync(TimeSpan health, CancellationToken cancellationToken)
     {
