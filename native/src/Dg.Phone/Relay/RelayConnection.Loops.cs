@@ -103,14 +103,17 @@ internal sealed partial class RelayConnection
 
     private async Task WriteLoopAsync(
         ClientWebSocket socket,
-        ChannelReader<byte[]> reader,
+        ChannelReader<OutboundFrame> reader,
         CancellationToken token
     )
     {
         try
         {
             await foreach (var frame in reader.ReadAllAsync(token))
-                await socket.SendAsync(frame, WebSocketMessageType.Text, true, token);
+            {
+                await socket.SendAsync(frame.Bytes, WebSocketMessageType.Text, true, token);
+                frame.Sent?.TrySetResult();
+            }
         }
         catch (Exception e)
             when (e

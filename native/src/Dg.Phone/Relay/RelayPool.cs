@@ -8,6 +8,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, RelayConnection> _connections = new(StringComparer.Ordinal);
+    private readonly HashSet<Task> _sends = [];
     private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private bool _disposed;
 
@@ -103,6 +104,18 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
                 acks[i] = PublishRelayAsync(key, value, confirm, cancellationToken);
         }
         return await Task.WhenAll(acks);
+    }
+
+    public async ValueTask FlushAsync(TimeSpan limit)
+    {
+        Task[] sends;
+        lock (_gate)
+            sends = [.. _sends];
+        try
+        {
+            await Task.WhenAll(sends).WaitAsync(limit, time);
+        }
+        catch (TimeoutException) { }
     }
 
     public void Close(IReadOnlyList<string> relays)
@@ -240,9 +253,21 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         CancellationToken cancellationToken
     )
     {
-        var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
-        if (connection is null)
-            return new PublishAck(false, $"connection failure: {failure}");
-        return await connection.PublishAsync(value, confirm, cancellationToken);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+            _sends.Add(sent.Task);
+        try
+        {
+            var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
+            if (connection is null)
+                return new PublishAck(false, $"connection failure: {failure}");
+            return await connection.PublishAsync(value, confirm, sent, cancellationToken);
+        }
+        finally
+        {
+            sent.TrySetResult();
+            lock (_gate)
+                _sends.Remove(sent.Task);
+        }
     }
 }

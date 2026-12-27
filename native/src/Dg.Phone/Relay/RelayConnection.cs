@@ -30,7 +30,7 @@ internal sealed partial class RelayConnection(
     private readonly List<Task> _tasks = [];
 
     private ClientWebSocket? _socket;
-    private Channel<byte[]>? _outbound;
+    private Channel<OutboundFrame>? _outbound;
     private CancellationTokenSource? _generationLife;
     private CancellationTokenSource? _reconnectWake;
     private Task<string?>? _dial;
@@ -136,6 +136,7 @@ internal sealed partial class RelayConnection(
     public async Task<PublishAck> PublishAsync(
         NostrEvent value,
         TimeSpan confirm,
+        TaskCompletionSource? sent,
         CancellationToken cancellationToken
     )
     {
@@ -150,7 +151,7 @@ internal sealed partial class RelayConnection(
             if (!_acks.TryAdd(value.Id!, ack))
                 return new PublishAck(false, "duplicate event");
             BeginOperation();
-            overflowed = Enqueue(RelayFrame.Publish(value));
+            overflowed = Enqueue(RelayFrame.Publish(value), sent);
             if (overflowed is not null)
             {
                 _acks.Remove(value.Id!);
@@ -344,7 +345,7 @@ internal sealed partial class RelayConnection(
             var generationToken = life.Token;
             Interlocked.Increment(ref _generationSources);
             _generationLife = life;
-            var outbound = Channel.CreateBounded<byte[]>(
+            var outbound = Channel.CreateBounded<OutboundFrame>(
                 new BoundedChannelOptions(_subs.Count + RelayTimings.OutboundCapacity)
                 {
                     SingleReader = true,
@@ -369,7 +370,7 @@ internal sealed partial class RelayConnection(
                             ),
                         }
                         : sub.Filter;
-                outbound.Writer.TryWrite(RelayFrame.Req(sub.Id, filter));
+                outbound.Writer.TryWrite(new OutboundFrame(RelayFrame.Req(sub.Id, filter)));
             }
             Track(Task.Run(() => ReadLoopAsync(socket, generation), CancellationToken.None));
             Track(
@@ -436,6 +437,8 @@ internal sealed partial class RelayConnection(
     }
 
     /// <summary>Queues a frame under the gate. Returns the socket to abort when its queue is full.</summary>
-    private ClientWebSocket? Enqueue(byte[] frame) =>
-        _outbound is { } outbound && !outbound.Writer.TryWrite(frame) ? _socket : null;
+    private ClientWebSocket? Enqueue(byte[] frame, TaskCompletionSource? sent = null) =>
+        _outbound is { } outbound && !outbound.Writer.TryWrite(new OutboundFrame(frame, sent)) ? _socket : null;
+
+    private readonly record struct OutboundFrame(byte[] Bytes, TaskCompletionSource? Sent = null);
 }

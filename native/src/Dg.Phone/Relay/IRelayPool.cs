@@ -36,6 +36,9 @@ public interface IRelayPool
         CancellationToken cancellationToken
     );
 
+    /// <summary>Waits until each started publish has left for its relay, or until <paramref name="limit"/>.</summary>
+    ValueTask FlushAsync(TimeSpan limit) => ValueTask.CompletedTask;
+
     void Close(IReadOnlyList<string> relays);
 }
 

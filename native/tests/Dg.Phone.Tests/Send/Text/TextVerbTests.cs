@@ -184,4 +184,44 @@ public sealed class TextVerbTests
             other.WaitForExit();
         }
     }
+
+    [Theory]
+    [InlineData("UPDATE contacts SET npub = 'not-an-npub'", "contact must be an npub, got \"not-an-npub\"")]
+    [InlineData("UPDATE contacts SET relays = '{}'", "contact +velora has no relay list")]
+    [InlineData("UPDATE contacts SET relays = '['", null)]
+    public async Task Run_ContactRowIsBroken_FailsWithOneErrorLine(string sql, string? message)
+    {
+        using var rig = Rig();
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, sql);
+        var pool = new ScriptedPool(TimeProvider.System);
+
+        var run = await rig.RunAsync(rig.Seams(pool), "+velora", "hi");
+
+        Assert.Equal(1, run.Exit);
+        Assert.StartsWith("dg agent: ", run.Stderr);
+        Assert.Equal(run.Stderr.Length - 1, run.Stderr.IndexOf('\n', StringComparison.Ordinal));
+        Assert.Contains(message ?? "", run.Stderr);
+        Assert.Empty(pool.Published);
+    }
+
+    [Fact]
+    public async Task Run_ARelayStillDialsAfterTheFirstOk_GetsTheWrapBeforeTheVerbEnds()
+    {
+        await using var fast = new FakeRelay();
+        await using var slow = new FakeRelay { HoldHandshake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var rig = new TextRig();
+        rig.SetRelays(slow.Url);
+        var npub = rig.AddContact("velora", PeerSecret, fast.Url);
+        rig.Db.WriteInboxRelayCache(Dg.Phone.Store.PhoneStore.PubkeyHex(npub), [], rig.Time.GetUtcNow().ToUnixTimeSeconds());
+
+        var running = rig.RunAsync(rig.Seams(), "+velora", "hi");
+        await fast.WaitUntilAsync(() => fast.PublishedIds.Count > 0, "the first publish");
+        await Task.Delay((int)RelayPublisher.FirstOkGraceMs + 500, TestContext.Current.CancellationToken);
+        slow.HoldHandshake.SetResult();
+        var run = await running;
+
+        Assert.Equal(0, run.Exit);
+        Assert.Contains($"\"relays_unconfirmed\":[\"{slow.Url}\"]", run.Stdout);
+        await slow.WaitUntilAsync(() => slow.PublishedIds.Count > 0, "the late publish");
+    }
 }

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Dg.Core.Abstractions;
 using Dg.Core.Cli;
 using Dg.Core.Redact;
@@ -13,6 +14,7 @@ using Dg.Phone.Receive;
 using Dg.Phone.Relay;
 using Dg.Phone.Send.Routes;
 using Dg.Phone.Store;
+using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Send.Text;
 
@@ -34,7 +36,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
         {
             return await SendAsync(run, parsed.Arguments[0], parsed.Arguments.Count > 1 ? parsed.Arguments[1] : null, ct).ConfigureAwait(false);
         }
-        catch (TextException e)
+        catch (Exception e) when (e is TextException or PhoneStoreException or NostrCryptoException or JsonException or SqliteException)
         {
             run.Error.WriteLine("dg agent: " + Redaction.Text(e.Message));
             run.Error.Flush();
@@ -268,7 +270,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             db.AddMessage(row);
             return true;
         }
-        catch (Microsoft.Data.Sqlite.SqliteException)
+        catch (SqliteException)
         {
             return false;
         }
@@ -355,6 +357,7 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
         public async ValueTask DisposeAsync()
         {
             await Sender.DisposeAsync().ConfigureAwait(false);
+            await _pool.FlushAsync(RelayTimings.Connect).ConfigureAwait(false);
             if (_pool is IAsyncDisposable disposable)
                 await disposable.DisposeAsync().ConfigureAwait(false);
         }
