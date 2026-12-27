@@ -225,11 +225,22 @@ export function createGrantStore({
 				const record: StoredGrant = { ...full, approvedAt, expiresAt: approvedAt + REMEMBER_MS, nonce, mac: "" };
 				record.mac = await signer.sign(payload(record, false));
 				const held = await writable();
-				const replaced = held.filter((entry) => same(normalize(entry), full));
-				await nonces.add(nonce, bindingOf(full));
-				if (stale?.()) return nonces.remove(nonce);
-				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(normalize(entry), full)), record] });
-				for (const entry of replaced) await nonces.remove(entry.nonce);
+				const replaced: StoredGrant[] = [];
+				for (const entry of held)
+					if (same(normalize(entry), full) && (await nonces.has(entry.nonce, bindingOf(normalize(entry))))) replaced.push(entry);
+				const takeBack = async () => {
+					for (const entry of replaced) await nonces.add(entry.nonce, bindingOf(normalize(entry)));
+					await nonces.remove(nonce);
+				};
+				try {
+					await nonces.add(nonce, bindingOf(full));
+					for (const entry of replaced) await nonces.remove(entry.nonce);
+					if (stale?.()) return await takeBack();
+					await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(normalize(entry), full)), record] });
+				} catch (error) {
+					await takeBack();
+					throw error;
+				}
 			});
 		},
 

@@ -156,7 +156,41 @@ describe("grant store", () => {
 
 		expect(stored(storage)).toEqual(before);
 		expect(await store.find({ site: SITE })).toMatchObject({ phi: true });
-		for (const nonce of added) expect(await nonces.has(nonce, { site: SITE, tool: "site|all||" })).toBe(false);
+		for (const nonce of added.filter((nonce) => nonce !== before[0]?.nonce)) expect(await nonces.has(nonce, { site: SITE, tool: "site|all||" })).toBe(false);
+	});
+
+	it.each([
+		["the old nonce cannot be removed", "nonce"],
+		["the new record cannot be written", "record"],
+	])("keeps the old grant and publishes nothing when %s", async (_name, broken) => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const before = structuredClone(stored(storage));
+		const [old] = before as { nonce: string }[];
+		const { remove } = nonces;
+		if (broken === "nonce") nonces.remove = (nonce) => (nonce === old?.nonce ? Promise.reject(new Error("idb broke")) : remove(nonce));
+		else storage.local.set = () => Promise.reject(new Error("quota"));
+
+		await expect(store.add({ scope: "all", site: SITE, phi: true })).rejects.toThrow();
+
+		expect(stored(storage)).toEqual(before);
+		expect(await store.find({ site: SITE })).toMatchObject({ scope: "all" });
+	});
+
+	it("does not revive a revoked record when a stale answer stops", async () => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const saved = structuredClone(stored(storage));
+		await store.revoke({ scope: "all", site: SITE });
+		storage.local.data.test = saved;
+		let asked = 0;
+
+		const { has } = nonces;
+		let checks = 0;
+		nonces.has = (nonce, grant) => (++checks === 1 ? Promise.reject(new Error("idb broke")) : has(nonce, grant));
+		await store.add({ scope: "all", site: SITE }, () => ++asked >= 2);
+
+		expect(await store.list()).toEqual([]);
 	});
 
 	it("does not take a replaced record back", async () => {

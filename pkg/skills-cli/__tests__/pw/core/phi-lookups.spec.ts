@@ -580,6 +580,18 @@ describe("the tab list on a listed site", () => {
 		expect(await listTabs(ctx)).toBe("- 0: (current) [](https://other.org/after)");
 	});
 
+	test.each(["blob:https://example.test/3f2a-jane", "filesystem:https://example.test/temporary/jane-doe", "view-source:https://example.test/patients/jane-doe"])("gives a hidden row for %s and refuses to read it", async (address) => {
+		const ctx = tabsOf([address, "Jane Doe chart"]);
+
+		const listed = await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+		const read = await dispatch(async () => ({ result: "chart row 42" }), { ...tabListSpec, name: "eval", readsPage: true }, argsFor(tabListSpec), ctx, options({ phiSites }));
+
+		expect(listed.text).toContain(`- 0: (current) [(${HIDDEN})](https://example.test)`);
+		expect(listed.text).not.toMatch(/jane/i);
+		expect(read.exitCode).toBe(1);
+		expect(read.text).not.toContain("chart row 42");
+	});
+
 	test("drops a title that was read while the tab went to a listed site and came back", async () => {
 		const ctx = tabsOf(["https://other.org/home", "Home"], ["https://other.org/home", "Home"]);
 		ctx.phiSites = phiSites;

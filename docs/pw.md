@@ -337,13 +337,13 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
   `goto` or `tab-new` loses its `#:~:` text directive, so the browser does not
   scroll to a text. Tab, newline and carriage return are removed from the
-  address first, as the URL parser removes them. A `blob:` or `filesystem:` frame counts by its inner origin
-  and `view-source:` by its target in `--ext` mode. An extension that does not
+  address first, as the URL parser removes them. A `blob:` or `filesystem:` page counts by its inner origin
+  and `view-source:` by its target, in `--ext` mode also for a frame. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
 - Local mode is weaker than `--ext` mode, and the review of this change found
   gaps that are not closed yet. The refusal checks the address of the current
-  page before the verb runs. It does not look at frames, `blob:` pages or a
+  page before the verb runs. It does not look at frames or a
   popup that a listed page filled in. `route` can serve a script to a listed
   origin, and `run-code` and a download can reach page content. A listed page
   gets no automatic snapshot, and the page header shows the origin only. Local

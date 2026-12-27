@@ -1,4 +1,4 @@
-import { isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal } from "@dg/common";
+import { isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal, phiPageAddress } from "@dg/common";
 import type { Frame, Page } from "playwright-core";
 import { type PageHeader, render } from "./response";
 import type { CommandSpec, Ctx, ParsedArgs } from "./spec";
@@ -12,7 +12,9 @@ export const PHI_MOVED_LOOKUP = `The page moved to a PHI site while the command 
 
 /** The origin of a page on a listed site, or undefined. */
 export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
-	return url && sites?.length && isPhiSite(url, sites) ? phiAddress(url) : undefined;
+	if (!url || !sites?.length) return undefined;
+	const address = phiPageAddress(url);
+	return isPhiSite(address, sites) ? phiAddress(address) : undefined;
 }
 
 /** Records a listed address that the page loads, so a page that comes and goes during one command is seen. */
