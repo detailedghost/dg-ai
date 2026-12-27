@@ -48,6 +48,11 @@ If a step fails, run dg doctor pw pw-code batch-open launch install stash creden
 ## Browser
 
 `pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it. Search order and fallbacks: `references/browser-finder.md`.
+For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login.
+dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser.
+When it does not start or cannot load the page, dg opens the page one time in Chromium. The human installs Blood Browser. An agent does not run its installer, and dg does not download it.
+When the open line says - Browser: blood, do not sign in to a site: dg cannot stop a typed password. For a site that needs a sign-in, open with --browser=chromium.
+Details and limits: `references/blood-browser.md`.
 
 ## WSL
 
@@ -64,7 +69,7 @@ dg pw close
 
 ## Open flags
 
-`-s=<name>` names a session, `--scratch` uses an in-memory profile, `--headless` hides the window, `--browser=<b>` picks `chrome`, `chromium`, `msedge`, `firefox` or `webkit`, `--from=<state>` seeds from a saved state, `--out=<dir>` sets the output directory, `--depth=<n>` sets snapshot depth. Use `--profile=<dir>` only when asked. Every flag, with its detail: `references/commands.md`.
+`-s=<name>` names a session, `--scratch` uses an in-memory profile, `--headless` hides the window, `--browser=<b>` picks `chrome`, `chromium`, `msedge`, `firefox`, `webkit` or `blood`, `--from=<state>` seeds from a saved state, `--out=<dir>` sets the output directory, `--depth=<n>` sets snapshot depth. Use `--profile=<dir>` only when asked. Every flag, with its detail: `references/commands.md`.
 
 Opening a persistent session that another directory holds is refused. Close it there, or pick another name.
 
@@ -102,6 +107,7 @@ A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings 
 | Commands, raw output, snapshots, targeting | `references/commands.md` |
 | Windows mode, CDP, risks | `references/windows.md` |
 | Browser search order, `--browser` fallbacks | `references/browser-finder.md` |
+| Blood Browser, the switch to Chromium, what to do next | `references/blood-browser.md` |
 | Sessions, profiles, named states | `references/session-management.md` |
 | Tests and request mocking | `references/test-generation.md`, `references/request-mocking.md` |
 | `pw-code` recipes and approval | `references/running-code.md` |

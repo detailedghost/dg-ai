@@ -741,6 +741,19 @@ Wave 6 adds `pw`. The CLI commands are `dg pw` and `dg pw-code`.
 `doctor pw` reports the browser in one line and `doctor pw-code` warns when an
 allow rule covers `pw-code`. Smoke only with `PW_E2E=1`, never on a shared desktop.
 
+Blood Browser has two real-program specs, `pkg/skills-cli/__tests__/pw/e2e/blood-session.spec.ts` and
+`blood-fallback.spec.ts`. They run only when `BLOOD_E2E=1`, `DG_BLOOD_BROWSER` names the program, and its SHA-256
+is the pin in `blood-rig.ts` (version `0.1.1`,
+`6cd83be6e387386ed6bb9106ce8cf79604e10cb27baed76771a5b1b610de897b`). Otherwise they skip, and a skipped run is not a result.
+The test preload sets `DG_PW_BLOOD=0`, so the default run never starts Blood Browser. Run a spec
+only with this sandbox command, as one line. `WT` is the absolute path of the work tree (with `bun install`
+done), and `<spec file>` is the path of the spec below `pkg/skills-cli`. Use `127.0.0.1` fixture addresses only,
+never run an installer of Blood Browser, and never start the program outside the sandbox:
+
+```sh
+WT=<work tree>; B="$(dg stash --state --global adhoc blood-browser)"; CR="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64 | sort -V | tail -1)"; bwrap --die-with-parent --unshare-pid --unshare-ipc --unshare-uts --unshare-net --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 --symlink usr/bin /bin --symlink usr/bin /sbin --ro-bind /etc/ssl /etc/ssl --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/ld.so.cache /etc/ld.so.cache --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --tmpfs /opt --tmpfs "$HOME" --dir "$HOME/h" --setenv HOME "$HOME/h" --ro-bind "$B/download" "$HOME/dl" --ro-bind "$CR" /opt/cr --symlink /opt/cr/chrome /opt/chromium --ro-bind "$WT" "$WT" --ro-bind "$HOME/.bun/bin/bun" /opt/bun --setenv PATH /opt:/usr/bin --setenv BLOOD_E2E 1 --setenv DG_BLOOD_BROWSER "$HOME/dl/v0.1.1/blood-browser" --chdir "$WT/pkg/skills-cli" bun test <spec file>
+```
+
 The legacy `viz`, `review`, and `lineage` skills are retired, not ported.
 Delete their local copies at the manual cutover. The legacy `clockout` skill
 is replaced by `/dg:clockout`.

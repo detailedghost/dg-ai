@@ -1,0 +1,81 @@
+---
+title: pw Blood Browser
+purpose: Tell which browser a pw session runs in, turn Blood Browser off, and act on the start notice, the switch notice and the stayed line.
+owner: dg maintainers
+last_verified: 2026-12-26
+tags:
+  - team:dg
+  - component:pw
+  - type:cli
+---
+
+# pw Blood Browser
+
+- [What it does and who uses it](#what-it-does-and-who-uses-it)
+- [Config and secrets](#config-and-secrets)
+- [Deploy](#deploy)
+- [Verify](#verify)
+- [Operate](#operate)
+- [What to do on errors](#what-to-do-on-errors)
+- [Roll back](#roll-back)
+- [FAQ](#faq)
+- [Owners](#owners)
+
+## What it does and who uses it
+
+`dg pw open --scratch --headless` runs Blood Browser first when it is installed, and falls back to the regular headless Chromium one time when Blood Browser fails in a way that a clean session can survive. Agents and people who open a page that needs no sign-in use it. See [pw](../pw.md#blood-browser) and ADR 0079.
+
+## Config and secrets
+
+| Name | Kind | Lives in | Controls |
+|---|---|---|---|
+| `pw.blood` | Setting | `config.toml` | `false` turns Blood Browser off for each open. Default `true`. |
+| `DG_PW_BLOOD` | Env var | The shell | `0` or `1`. It beats `pw.blood`. |
+| `DG_BLOOD_BROWSER` | Env var | The shell | The path of the program. |
+| `--browser=chromium` | Flag | `dg pw open` | Chromium for one open. |
+
+No secret lives here. dg never downloads Blood Browser: the person installs it.
+
+## Deploy
+
+Nothing to deploy. A machine with no `blood-browser` program runs as before.
+
+## Verify
+
+1. Read the lines of the open. A Blood session prints `- Browser: blood` after the opened line. A switch prints a line that starts with `- Browser: chromium.` on stderr.
+2. Run `dg pw list`. Each session shows `browser: blood` or `browser: chromium`.
+3. Run `dg doctor pw`. The `blood` line gives the path and version, and says if dg uses it first or why not.
+
+## Operate
+
+- **Turn it off for good:** `dg config set pw.blood false`.
+- **Turn it off for one shell:** `export DG_PW_BLOOD=0`.
+- **Turn it off for one open:** `dg pw open --scratch --headless --browser=chromium <url>`.
+- **Use it one time while it is off:** `dg pw open --browser=blood <url>`. Only on a human request.
+
+## What to do on errors
+
+| Line | Meaning | Next step |
+|---|---|---|
+| `- Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.` | Blood Browser did not start or failed its start check. The open ran in Chromium. | Nothing. If it repeats, run `dg doctor pw` and check the program. |
+| `- Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium...` | A clean session failed and dg ran the verb one time in Chromium. | Run `pw snapshot` again: element refs from before are stale. |
+| `dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran...` | A verb that can change state ran, so dg did not run anything again. | Run `pw close`, open with `--scratch --headless --browser=chromium`, check what the earlier steps changed, then do the step again. |
+| `dg stayed in Blood Browser (<reason>): it found no Chromium-family browser.` | There is no Chromium to switch to. | Ask the person before you run `dg pw install-browser`. |
+| `dg left Blood Browser (<reason>), but Chromium did not start. No session is open.` | The switch started no Chromium. | Run `dg doctor pw`, then open again. |
+| `dg: DG_BROWSER points at Blood Browser.` | A browser variable names Blood Browser. | Unset the variable. |
+
+When the Blood Browser process ends between two verbs, its daemon closes the session. The next verb gives `Browser '<name>' is not open. Run: pw open`. Open again. dg starts no browser by itself.
+
+## Roll back
+
+Set `pw.blood` to `false` or `DG_PW_BLOOD=0`. Each open then uses Chromium. Nothing else changes.
+
+## FAQ
+
+**Does a switch repeat my click?** No. dg switches only while the session ran `goto` and read verbs. After any other verb, it stays and tells you what to do.
+
+**Does Blood Browser see my logins?** No. A session that can hold a login never uses it, and `pw state-load` runs in Chromium after a switch.
+
+## Owners
+
+dg maintainers.

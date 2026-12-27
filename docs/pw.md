@@ -23,6 +23,50 @@ agents to ask first, because the download is about 150 MB.
 `dg pw install-browser --remove` deletes it. See
 [install](install.md#browser-download-for-pw).
 
+## Blood Browser
+
+Blood Browser (https://bloodbrowser.context.dev/) is a small headless browser. `pw open` runs it first for a headless `--scratch` open when the program is installed, and `dg doctor pw` shows if it is found. dg never downloads it: the person installs it.
+
+The run that uses it first: local mode, headless after the WSL plan (on WSL, each `--scratch` open is), `--scratch` set, none of `--browser`, `--from`, `--profile` and `--wsl-headed`, no `DG_BROWSER` or `DG_VERIFY_BROWSER`, `pw.blood` on, `[pw] phi_sites` empty, and the program found. `--browser=blood` is the explicit choice, for one open, on a human request.
+
+Runs that never use it: an open with no `--scratch`, `--profile`, `--from`, the Windows browser, `pw attach`, and each internal caller: `dg demo` (player and recorder), `dg demo --verify`, `dg verify`, the layout capture of `dg proto`, `ssms` and the CDP harness. They find their browser with `pickLaunch`, `chromiumExecutable` or `findInstalledChromium`, and none returns Blood Browser.
+
+Three ways to turn it off: `dg config set pw.blood false`, `DG_PW_BLOOD=0` (beats the key), and `--browser=chromium` for one open.
+
+When a session that dg picked fails in one of these ways, dg opens the same address one time in Chromium, while the session is clean:
+
+| Failure | Reason in the notice |
+|---|---|
+| Blood Browser does not start or fails its start check | `Blood Browser did not start (<detail>)` |
+| `pw state-load` (it never runs in Blood Browser) | `state-load does not run in Blood Browser` |
+| A `goto` fails with a `net::ERR_` error | `the page did not load: net::ERR_<CODE>` |
+| A `goto` times out | `the page did not load: timeout` |
+| `Page memory limit exceeded`, or a timeout of a page script, `screenshot` or `pdf` | `the page script failed` |
+| `Target crashed` or `Page crashed` | `the page crashed` |
+| A `goto` whose main document has status 403 | `the site answered 403` |
+
+Status 429 and each other status start nothing. dg sets no user agent, removes no automation mark, waits before no retry and never retries a 429 answer. The end of the Blood Browser process is not a reason: its daemon closes the session.
+
+A session is clean while it ran only `goto` and the read verbs of `CLEAN_VERBS` (`pkg/skills-cli/src/pw/core/blood-fallback.ts`): `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. A verb outside the list is never run a second time by dg, and a new verb is not clean until a person adds it with a reason. In a session that is not clean, dg stays in Blood Browser and the error ends with the dirty line. A session opened with `--browser=blood` never switches.
+
+A switch carries the address only: no cookie, no storage, no tab and no history. The client frees the session key, starts a new Chromium session with the same key, loads the last address that the caller gave, and runs the failed verb one time. A session switches at most one time.
+
+A switch loads the address again with GET, so an address whose GET changes data on the server gets two requests.
+
+Blood Browser does not start while `[pw] phi_sites` is not empty, and no approval changes that. A Blood session that runs when a site joins the list refuses each verb but `close`. Blood Browser has no profile and no saved login; a typed password cannot be stopped, so agents do not sign in when the open line says `- Browser: blood`.
+
+dg tested the certificate checks of Blood Browser 0.1.1 (linux-x64) on loopback only, on 2026-12-26: a good certificate loaded, and a wrong host name, an expired certificate, a self-signed certificate and an unknown authority were refused, for a page, a fetch and a frame.
+
+Not tested: intermediate certificate chains, revoked certificates, a certificate for a DNS name, a real site, and each other version or build of Blood Browser.
+
+Blood Browser 0.1.1 reads its trusted authorities from /etc/ssl/certs/ca-certificates.crt only and ignores SSL_CERT_FILE. On a system without that file (another Linux, macOS), it has no trusted authority, so an HTTPS load fails there with a certificate error, and dg then loads the page one time in Chromium while the session is clean. Turn Blood Browser off on such a system. An HTTPS load on such a system was not tested.
+
+pw attach is not changed: dg treats a Blood Browser server that a person starts as each other attached browser. dg refuses the attach while [pw] phi_sites is not empty. With an empty list, pw state-load works in that browser, because dg did not start it.
+
+`DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser is refused by each command that reads it for a launch, with exit code 1. dg knows the program by the file name `blood-browser` after symbolic links are resolved, and starts no program for this check. It misses: a copy or a hard link with another name, a wrapper script, and a link on PATH that has the name of a Chromium browser. `pw list` and `pw close` do not read the variable for a launch and run as before.
+
+Texts, limits and the next step for each notice: [the pw skill reference](../plugins/dg/skills/pw/references/blood-browser.md) and the [runbook](runbooks/pw-blood-browser.md).
+
 ## WSL
 
 On WSL, `pw open` uses Windows Chrome or Edge over CDP when one exists, and
