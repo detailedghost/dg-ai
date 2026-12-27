@@ -273,8 +273,9 @@ const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
 /** The app and dg can start in different folders, so dg cannot tell where a relative path leads. */
 const relativeFolder = (value: string | undefined): boolean => !!value && !isAbsolute(value);
 
-const absoluteOr = (value: string | undefined, fallback: string, cwd: string): string =>
-	value ? resolve(cwd, value) : fallback;
+function requireAbsolute(io: AppPromptIo, name: string): void {
+	if (relativeFolder(io.env[name])) throw new Error(`${name} must be an absolute path`);
+}
 
 /** Each folder from the starting folders up to its git root. */
 function projectDirs(...starts: (string | undefined)[]): string[] {
@@ -301,11 +302,14 @@ function mainCheckout(worktree: string): string[] {
 	}
 }
 
-function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
+function claudeLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 	const project = projectDirs(cwd, io.env["CLAUDE_PROJECT_DIR"]);
 	const managed = systemDir(io, "etc/claude-code", "Library/Application Support/ClaudeCode");
 	return [
-		...project.map((at) => jsonLayer(join(at, ".claude", "settings.json"))),
+		...project
+			.map((at) => join(at, ".claude", "settings.json"))
+			.filter((file) => file !== own)
+			.map(jsonLayer),
 		...[...project, ...project.flatMap(mainCheckout)].map((at) =>
 			jsonLayer(join(at, ".claude", "settings.local.json")),
 		),
@@ -387,15 +391,18 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 		app: "claude",
 		hookId: def.id,
 		async add(launcher) {
+			requireAbsolute(io, "CLAUDE_CONFIG_DIR");
 			requireFolder("claude", dir);
 			await updateJsonFile(file, (doc) => withAskRule(file, doc));
 			await installEntry(writer, def, launcher);
 		},
 		check() {
+			requireAbsolute(io, "CLAUDE_CONFIG_DIR");
 			writer.check();
 			if (existsSync(file)) askList(file, readJsonObject(file));
 		},
 		async remove() {
+			requireAbsolute(io, "CLAUDE_CONFIG_DIR");
 			if (!existsSync(file)) return false;
 			let removed = (await writer.disable([def.id])).length > 0;
 			await updateJsonFile(file, (doc) => {
@@ -410,7 +417,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				const user = jsonLayer(file);
 				if (user === "unreadable") return { kind: "missing" };
 				const doc = user === "absent" ? {} : user;
-				const layers = [user, ...claudeLayers(io, cwd)];
+				const others = claudeLayers(io, file, cwd);
 				if (
 					relativeFolder(io.env["CLAUDE_CONFIG_DIR"]) ||
 					anySwitchedOn(io.env, CLAUDE_SWITCHES) ||
@@ -419,8 +426,9 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Claude Code", [
-					...findingsIn(layers, claudeForm),
-					...denyFindings(layers, claudeDenyRules, CLAUDE_SHELL, request),
+					...findingsIn([user], claudeForm(def.id)),
+					...findingsIn(others, claudeForm()),
+					...denyFindings([user, ...others], claudeDenyRules, CLAUDE_SHELL, request),
 				]);
 			} catch {
 				return { kind: "missing" };
@@ -505,6 +513,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 		app: "codex",
 		hookId: def.id,
 		async add(launcher) {
+			requireAbsolute(io, "CODEX_HOME");
 			requireFolder("codex", dir);
 			const value =
 				codexReviewer(codexLayers(io, dir, cwd)) ?? codexRequiredReviewer(codexRequirements(io));
@@ -513,8 +522,12 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
 			await installEntry(writer, def, launcher);
 		},
-		check: () => writer.check(),
+		check() {
+			requireAbsolute(io, "CODEX_HOME");
+			writer.check();
+		},
 		async remove() {
+			requireAbsolute(io, "CODEX_HOME");
 			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
 			rmSync(rules, { force: true });
 			return removed;
@@ -535,16 +548,23 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	};
 }
 
-function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
+function qwenLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 	const system = systemDir(io, "etc/qwen-code", "Library/Application Support/QwenCode");
 	return [
-		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"]).map((at) =>
-			jsonLayer(join(at, ".qwen", "settings.json")),
-		),
+		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"])
+			.map((at) => join(at, ".qwen", "settings.json"))
+			.filter((file) => file !== own)
+			.map(jsonLayer),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] || join(system, "settings.json")),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] || join(system, "system-defaults.json")),
 	];
 }
+
+const QWEN_FOLDERS = [
+	"QWEN_HOME",
+	"QWEN_CODE_SYSTEM_SETTINGS_PATH",
+	"QWEN_CODE_SYSTEM_DEFAULTS_PATH",
+] as const;
 
 /** A core list without the shell tool leaves nothing for the hook to see. */
 function qwenDropsShell(layer: Layer): boolean {
@@ -553,7 +573,7 @@ function qwenDropsShell(layer: Layer): boolean {
 }
 
 function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
-	const dir = absoluteOr(io.env["QWEN_HOME"], join(home, ".qwen"), cwd);
+	const dir = io.env["QWEN_HOME"] || join(home, ".qwen");
 	const file = join(dir, "settings.json");
 	const def = definitionOf("qwen");
 	const writer: SettingsWriter = hookGroupsWriter(dir, file, (d) => d.matcher, OWNED_BLOCK);
@@ -561,25 +581,33 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 		app: "qwen",
 		hookId: def.id,
 		async add(launcher) {
+			requireAbsolute(io, "QWEN_HOME");
 			requireFolder("qwen", dir);
 			await installEntry(writer, def, launcher);
 		},
-		check: () => writer.check(),
+		check() {
+			requireAbsolute(io, "QWEN_HOME");
+			writer.check();
+		},
 		async remove() {
+			requireAbsolute(io, "QWEN_HOME");
 			return (await writer.disable([def.id])).length > 0;
 		},
 		state(request) {
 			try {
-				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
+				const user = jsonLayer(file);
+				const others = qwenLayers(io, file, cwd);
+				const layers = [user, ...others];
 				if (
-					relativeFolder(io.env["QWEN_HOME"]) ||
+					QWEN_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, QWEN_SWITCHES) ||
 					layers.some(qwenDropsShell) ||
 					!hasEntry(file, def, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Qwen Code", [
-					...findingsIn(layers, qwenForm),
+					...findingsIn([user], qwenForm(def.id)),
+					...findingsIn(others, qwenForm()),
 					...denyFindings(layers, qwenDenyRules, QWEN_SHELL, request),
 				]);
 			} catch {

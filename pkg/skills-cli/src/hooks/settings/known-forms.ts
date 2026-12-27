@@ -1,3 +1,4 @@
+import { HOOKS, isAppPromptHook } from "../manifest";
 import { type JsonObject, asObject } from "./json-file";
 import { ownedId } from "./marker";
 import type { ShellRuleDialect } from "./shell-rule";
@@ -69,6 +70,20 @@ const envBlock =
 
 const DECIDING_EVENTS = new Set(["PreToolUse", "PermissionRequest"]);
 const GROUP_FIELDS = new Set(["matcher", "hooks", "description"]);
+const BUILT_IN_FIELDS = new Set(["type", "command", "timeout", "statusMessage", "description"]);
+
+/** A built-in dg hook leaves the approval command alone; another id can be a plugin of someone else. */
+const isBuiltIn = (event: string, entry: JsonObject): boolean =>
+	entry.type === "command" &&
+	typeof entry.command === "string" &&
+	Object.keys(entry).every((key) => BUILT_IN_FIELDS.has(key)) &&
+	HOOKS.some(
+		(def) =>
+			def.event === event && !isAppPromptHook(def) && def.id === ownedId(String(entry.command)),
+	);
+
+const hasId = (entry: JsonObject, id: string | undefined): boolean =>
+	id !== undefined && typeof entry.command === "string" && ownedId(entry.command) === id;
 
 function missesShell(matcher: unknown, { tools }: ShellRuleDialect): boolean {
 	if (typeof matcher !== "string" || !/^\w+(?:[|, ]+\w+)*$/.test(matcher)) return false;
@@ -76,7 +91,12 @@ function missesShell(matcher: unknown, { tools }: ShellRuleDialect): boolean {
 }
 
 /** A hook of someone else on the shell tool can block the command or answer the prompt. */
-function harmlessGroup(event: string, value: unknown, dialect: ShellRuleDialect): boolean {
+function harmlessGroup(
+	event: string,
+	value: unknown,
+	dialect: ShellRuleDialect,
+	checkedId: string | undefined,
+): boolean {
 	const group = asObject(value);
 	if (!group || !Array.isArray(group.hooks)) return false;
 	const entries = group.hooks.map(asObject);
@@ -85,13 +105,13 @@ function harmlessGroup(event: string, value: unknown, dialect: ShellRuleDialect)
 	return (
 		Object.keys(group).every((key) => GROUP_FIELDS.has(key)) &&
 		entries.every(
-			(entry) => typeof entry?.command === "string" && ownedId(entry.command) !== undefined,
+			(entry) => entry !== undefined && (hasId(entry, checkedId) || isBuiltIn(event, entry)),
 		)
 	);
 }
 
 const hooksOf =
-	(dialect: ShellRuleDialect, extra: Record<string, Form> = {}): Form =>
+	(dialect: ShellRuleDialect, checkedId?: string, extra: Record<string, Form> = {}): Form =>
 	(value, name) => {
 		const hooks = asObject(value);
 		if (!hooks) return OFF;
@@ -100,7 +120,7 @@ const hooksOf =
 			const form = Object.hasOwn(extra, event) ? extra[event] : undefined;
 			if (form) return form(groups, at);
 			return Array.isArray(groups) &&
-				groups.every((group) => harmlessGroup(event, group, dialect))
+				groups.every((group) => harmlessGroup(event, group, dialect, checkedId))
 				? []
 				: [{ unknown: at }];
 		});
@@ -114,7 +134,8 @@ export const QWEN_SHELL: ShellRuleDialect = {
 export const CLAUDE_SWITCHES = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"] as const;
 export const QWEN_SWITCHES = ["QWEN_CODE_SAFE_MODE", "QWEN_CODE_SIMPLE"] as const;
 
-export const claudeForm: Form = table({
+/** The caller checks the entries of checkedId itself; elsewhere that hook is not harmless. */
+export const claudeForm = (checkedId?: string): Form => table({
 	...each(mustBeFalse, "disableAllHooks allowManagedHooksOnly allowManagedPermissionRulesOnly strictPluginOnlyCustomization"),
 	permissions: table(
 		{
@@ -126,7 +147,7 @@ export const claudeForm: Form = table({
 		},
 		() => OFF,
 	),
-	hooks: hooksOf(CLAUDE_SHELL),
+	hooks: hooksOf(CLAUDE_SHELL, checkedId),
 	env: envBlock(CLAUDE_SWITCHES),
 	enabledPlugins,
 	statusLine: table({
@@ -146,9 +167,9 @@ export const claudeForm: Form = table({
 
 const isHookKey = (key: string): boolean => /^[^:]+$|^v1:(?!PreToolUse:)\w+:/.test(key);
 
-export const qwenForm: Form = table({
+export const qwenForm = (checkedId?: string): Form => table({
 	disableAllHooks: mustBeFalse,
-	hooks: hooksOf(QWEN_SHELL, {
+	hooks: hooksOf(QWEN_SHELL, checkedId, {
 		disabled: must((value) => isStrings(value) && value.every(isHookKey)),
 	}),
 	permissions: table(each(mustBeStrings, "allow ask deny"), () => OFF),

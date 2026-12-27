@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	type AppPromptAdapter,
@@ -44,7 +44,7 @@ async function stateWith(app: string, doc: object) {
 const group = (matcher: string | undefined, command: string) => [
 	{ ...(matcher === undefined ? {} : { matcher }), hooks: [{ type: "command", command }] },
 ];
-const OWNED = "dg hooks run spelling";
+const OWNED = "dg hooks run pr-prose";
 
 describe("a known switch with any value but the harmless one gives missing", () => {
 	const CASES: [string, object][] = [
@@ -99,6 +99,11 @@ describe("a setting that dg does not know is unverified and named", () => {
 		["claude", { hooks: { PreToolUse: group("^B", "guard") } }, "hooks.PreToolUse"],
 		["claude", { hooks: { PreToolUse: group("*", "guard") } }, "hooks.PreToolUse"],
 		["claude", { hooks: { Stop: "x" } }, "hooks.Stop"],
+		["claude", { hooks: { PreToolUse: group("Bash", "dg hooks run company-policy") } }, "hooks.PreToolUse"],
+		["claude", { hooks: { PreToolUse: group("Bash", "dg hooks run pw-remote-approve-qwen") } }, "hooks.PreToolUse"],
+		["claude", { hooks: { PreToolUse: group("Bash", "dg hooks run pw-remote-approve-claude") } }, "hooks.PreToolUse"],
+		["claude", { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: OWNED, args: ["x"] }] }] } }, "hooks.PreToolUse"],
+		["qwen", { hooks: { PreToolUse: group("run_shell_command", "dg hooks run pw-remote-approve-qwen") } }, "hooks.PreToolUse"],
 		["qwen", { someNewSwitch: true }, "someNewSwitch"],
 		["qwen", { tools: { mode: "code_mode" } }, "tools.mode"],
 		["qwen", { tools: { approvalMode: "someNewMode" } }, "tools.approvalMode"],
@@ -210,13 +215,55 @@ describe("owned entries", () => {
 });
 
 describe("a relative config folder", () => {
+	const FOLDERS: [string, string, string][] = [
+		["claude", "CLAUDE_CONFIG_DIR", join(".claude", "settings.json")],
+		["codex", "CODEX_HOME", join(".codex", "hooks.json")],
+		["qwen", "QWEN_HOME", join(".qwen", "settings.json")],
+	];
+
 	test.each([
-		["claude", "CLAUDE_CONFIG_DIR"],
-		["codex", "CODEX_HOME"],
-		["qwen", "QWEN_HOME"],
+		...FOLDERS,
+		["qwen", "QWEN_CODE_SYSTEM_SETTINGS_PATH", ""],
+		["qwen", "QWEN_CODE_SYSTEM_DEFAULTS_PATH", ""],
 	])("%s with a relative %s gives missing", async (app, name) => {
 		await adapter(app).add(world.launcher);
-		expect(existsSync(join(world.home, `.${app}`))).toBe(true);
 		expect(adapter(app, { [name]: "relative/folder" }).state()).toEqual({ kind: "missing" });
+	});
+
+	test.each(FOLDERS)("%s with a relative %s changes no settings", async (app, name, rel) => {
+		await adapter(app).add(world.launcher);
+		const file = join(world.home, rel);
+		const before = readFileSync(file, "utf8");
+		const relative = adapter(app, { [name]: "relative/folder" });
+		const text = `${name} must be an absolute path`;
+		expect(() => relative.check()).toThrow(text);
+		await expect(relative.add("/other/dg")).rejects.toThrow(text);
+		await expect(relative.remove()).rejects.toThrow(text);
+		expect(readFileSync(file, "utf8")).toBe(before);
+	});
+
+	test("disable stops before it changes another app", async () => {
+		await adapter("claude").add(world.launcher);
+		await adapter("qwen").add(world.launcher);
+		const result = await world.cli(["disable", "--all"], { env: { QWEN_HOME: "relative" }, cwd: project });
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("QWEN_HOME must be an absolute path");
+		expect(adapter("claude").state().kind).toBe("ready");
+	});
+});
+
+describe("a session in the home folder", () => {
+	test.each(["claude", "qwen"])("%s reads its own settings file one time", async (app) => {
+		await adapter(app).add(world.launcher);
+		const state = appPromptAdapters({
+			env: { HOME: world.home },
+			home: world.home,
+			cwd: world.home,
+			systemRoot: join(world.home, "sysroot"),
+			platform: "linux",
+		})
+			.find((a) => a.app === app)
+			?.state();
+		expect(state).toEqual({ kind: "ready" });
 	});
 });

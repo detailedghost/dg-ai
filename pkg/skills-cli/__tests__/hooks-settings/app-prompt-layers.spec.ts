@@ -464,6 +464,7 @@ describe("qwen layers", () => {
 
 	test("QWEN_HOME moves the user folder for add, state and remove", async () => {
 		const dir = join(world.home, "alt-qwen");
+		mkdirSync(join(project, ".git"));
 		mkdirSync(dir, { recursive: true });
 		const env = { QWEN_HOME: dir };
 		await adapter("qwen", env).add(world.launcher);
