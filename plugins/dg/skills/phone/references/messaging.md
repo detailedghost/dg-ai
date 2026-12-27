@@ -52,9 +52,10 @@ second bound and cached for 10 minutes. The printed JSON is
 `relays_ok` confirmed the event. `relays_unconfirmed` timed out waiting for
 OK. `relays_failed` rejected it or could not be dialed. The JSON also has
 `"via":"relay"`, the path that carried the wrap: at the top level for a
-one-to-one send, and in each `members` item for a group. `text` returns 750 ms
+one-to-one send, and in each `members` item for a group. `text` prints its result 750 ms
 after the first OK from a relay the recipient reads; a relay still silent
-then is unconfirmed. Up to 4 group members are sent at the same time. With no OK at all, the wait defaults
+then is unconfirmed. With no listener, the native command then runs for up to
+3 seconds more, so that a relay that still connects also gets the message. Up to 4 group members are sent at the same time. With no OK at all, the wait defaults
 to 10 seconds. `DG_PHONE_PUBLISH_CONFIRM_MS`, or the setting
 `publish_confirm_ms`, changes it. Values below 5000 are raised to 5000, and
 values above 60000 are lowered to 60000. The environment variable wins. A

@@ -104,12 +104,14 @@ the publish sockets, including a card relay the cap of 10 left out of the send.
 Each relay comes back as one of three results. `relays_ok` confirmed the
 event. `relays_unconfirmed` did not answer in time (`timeout`).
 `relays_failed` is `{relay, reason}` for a relay that explicitly rejected
-the event or could not be dialed. `text` returns 750 ms after the first
+the event or could not be dialed. `text` reports 750 ms after the first
 OK from a relay the recipient reads (its kind 10050 list or its card),
 instead of waiting for the slowest relay. An OK from only our own relays does
 not end the wait. A relay that is still silent then is listed in
 `relays_unconfirmed` and is not asked for the event id; it may still store
-the event. For a group, this holds for each member. When no relay the recipient reads confirms, the command waits 10 seconds for each OK.
+the event. For a group, this holds for each member. With no listener, the
+native command prints its result and then runs for up to 3 seconds more, so
+that a relay that still connects also gets the message. When no relay the recipient reads confirms, the command waits 10 seconds for each OK.
 `accept` and the roster exchange always wait for every relay.
 Set `DG_PHONE_PUBLISH_CONFIRM_MS` to change that 10-second wait, or store the same
 millisecond count as the setting `publish_confirm_ms`. The environment
