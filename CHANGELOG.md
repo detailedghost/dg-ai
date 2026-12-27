@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.2.0 (2026-12-27)
+
+### Features
+
+- feat(config): read the tray section of config.toml ([#349](https://github.com/detailedghost/dg-ai/pull/349))
+
 ## v10.1.0 (2026-12-27)
 
 ### Features
