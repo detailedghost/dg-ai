@@ -50,12 +50,14 @@ internal sealed class LinkStack : IAsyncDisposable
     public Task Completion { get; }
 
     /// <summary>Takes the stream and disposes it on failure and at the end of the link.</summary>
+    /// <param name="beforeUpgrade">Runs after TLS proved the peer and before the upgrade.</param>
     public static async Task<LinkStack> OpenAsync(
         Stream stream,
         LinkRole role,
         string peerFp,
         LinkOptions options,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? beforeUpgrade = null
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -89,6 +91,8 @@ internal sealed class LinkStack : IAsyncDisposable
                         linked.Token
                     )
                     .ConfigureAwait(false);
+                if (beforeUpgrade is not null)
+                    await beforeUpgrade(linked.Token).ConfigureAwait(false);
                 var socket =
                     role == LinkRole.Client
                         ? await LinkUpgrade.ConnectAsync(tls, path, linked.Token).ConfigureAwait(false)

@@ -340,6 +340,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             await _a.Links.SendAsync(_b.Me.Npub, LinkRig.Wrap(_b.Me.Key(), "x"), Confirm, Token)
         );
         await using var again = new LinkHost(_pool, _b.Me, "10.77.0.2");
+        again.Rig.Time.Advance(TimeSpan.FromSeconds(1));
         again.Befriend(_a.Me, "alice");
         again.OptIn(_a.Me);
 
@@ -537,6 +538,82 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             [.. Enumerable.Repeat(new IPEndPoint(IPAddress.Parse(RawAddress), 9000), LinkAttempt.DialsPerTarget)],
             _a.Network.DialLog
         );
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Run_ThreeCandidatesStallBeforeTls_TheFourthStillReachesLive(bool isPeerLower)
+    {
+        static TcpListener Listener()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return listener;
+        }
+        List<TcpListener> listeners = [.. Enumerable.Range(0, 4).Select(static _ => Listener())];
+        _owned.AddRange(listeners);
+        var (peer, offer, certificate) = await AnsweredAsync(
+            isPeerLower,
+            [
+                .. listeners.Select(static listener => new DirectCandidate(
+                    DirectTransport.Tcp,
+                    DirectKind.Lan,
+                    new IPEndPoint(IPAddress.Parse(RawAddress), ((IPEndPoint)listener.LocalEndpoint).Port)
+                )),
+            ]
+        );
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        var socket = await listeners[3].AcceptSocketAsync(limit.Token);
+        await using var link = await OpenAsync(
+            new NetworkStream(socket, ownsSocket: true),
+            offer,
+            certificate,
+            peer,
+            _a.Me,
+            isPeerLower ? LinkRole.Client : LinkRole.Server
+        );
+
+        await _a.UntilStateAsync(peer, "live");
+    }
+
+    [Fact]
+    public async Task Refresh_EachOfferSlotIsTaken_ReadsNoKeyForTheWaitingPeers()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 40).Select(static _ => Person.New())];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        var reads = 0;
+        await using var links = new DirectLinks(
+            new DirectLinksOptions
+            {
+                Db = _a.Rig.Db,
+                Pool = _pool,
+                Pipeline = static () => new RecordingPipeline(),
+                Keys = () =>
+                {
+                    Interlocked.Increment(ref reads);
+                    return [_a.Me.Key()];
+                },
+                Network = _a.Network,
+                ConfirmMs = 1000,
+                Time = _a.Rig.Time,
+                Log = static _ => { },
+            }
+        );
+        links.Refresh();
+        await LinkHost.UntilAsync(() => links.States().Count == DirectLinks.MaxOffers, "the first offers");
+        await Task.Delay(200, Token);
+        Interlocked.Exchange(ref reads, 0);
+
+        links.Refresh();
+        await LinkHost.UntilAsync(() => Volatile.Read(ref reads) >= DirectLinks.MaxOffers, "the second pass");
+        await Task.Delay(200, Token);
+
+        Assert.Equal(DirectLinks.MaxOffers, Volatile.Read(ref reads));
     }
 
     [Fact]

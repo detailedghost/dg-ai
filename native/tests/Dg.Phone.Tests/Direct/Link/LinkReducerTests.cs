@@ -290,6 +290,43 @@ public sealed class LinkReducerTests
         Assert.Equal(expected, Describe(OnPeerOffer(state, exp)));
     }
 
+    [Theory]
+    [InlineData("fails", 199, "Unreachable:bb")]
+    [InlineData("fails", 200, "Connecting:bb answer(bb)")]
+    [InlineData("ends", 199, "Reset:bb")]
+    [InlineData("ends", 200, "Connecting:bb answer(bb)")]
+    public void Reduce_OfferOlderThanTheLastOne_IsIgnoredAfterTheAttempt(string outcome, long exp, string expected)
+    {
+        var state = OnPeerOffer(DirectLinkState.Idle, 200).State;
+        ALinkInput[] inputs =
+            outcome == "fails" ? [new ConnectFailed(Other)] : [new LinkOpened(Other), new LinkEnded(Other)];
+        foreach (var input in inputs)
+            state = LinkReducer.Reduce(state, input).State;
+
+        Assert.Equal(expected, Describe(OnPeerOffer(state, exp)));
+    }
+
+    [Fact]
+    public void Reduce_OwnOfferReplacesAPeerOffer_TheOlderPeerOfferIsStale()
+    {
+        var crossed = LinkReducer.Reduce(
+            In("Offered"),
+            new PeerOffered(new(Other, 300), Peer, true, new(Next, 400), HasRoom: true)
+        ).State;
+        var ended = LinkReducer.Reduce(crossed, new OfferExpired(Next)).State;
+
+        Assert.Equal("NoAnswer:cc", Describe(OnPeerOffer(ended, 299)));
+    }
+
+    [Fact]
+    public void Reduce_NewerOfferOnALiveLink_MakesTheOlderOneStale()
+    {
+        var live = OnPeerOffer(In("Live"), 300).State;
+        var reset = LinkReducer.Reduce(live, new LinkEnded(Sid)).State;
+
+        Assert.Equal("Reset:aa", Describe(OnPeerOffer(reset, 299)));
+    }
+
     [Fact]
     public void Reduce_CloseArrivesBeforeItsOffer_TheOfferIsIgnored()
     {

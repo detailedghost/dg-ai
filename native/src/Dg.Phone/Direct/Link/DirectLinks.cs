@@ -281,11 +281,33 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 entry.RetryAt = 0;
             }
         }
+        var isFull = IsFull();
         foreach (var npub in optedIn.OrderBy(OfferedAt))
         {
-            if (!_offered.Contains(npub) && IsDue(npub) && TryOffer(npub))
-                _offered.Add(npub);
+            if (_offered.Contains(npub) || !IsDue(npub) || (isFull && !HoldsRoom(npub)))
+                continue;
+            if (!TryOffer(npub))
+                continue;
+            _offered.Add(npub);
+            isFull = IsFull();
         }
+    }
+
+    private bool HoldsRoom(string npub) =>
+        _entries.TryGetValue(npub, out var entry)
+        && (entry.State.HoldsSlot || entry.State.Phase == LinkPhase.Offered);
+
+    /// <summary>True when no peer that waits can get an offer now.</summary>
+    private bool IsFull()
+    {
+        var links = 0;
+        var offers = 0;
+        foreach (var entry in _entries.Values)
+        {
+            links += entry.State.HoldsSlot ? 1 : 0;
+            offers += entry.State.Phase == LinkPhase.Offered ? 1 : 0;
+        }
+        return links >= MaxLinks || offers >= MaxOffers;
     }
 
     private bool HoldsKey(KeyEntry wanted)
@@ -301,7 +323,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     /// <summary>False when the offer must be tried again at the next watch tick.</summary>
     private bool TryOffer(string npub)
     {
-        if (!DirectOptIn.Has(_o.Db, npub) || LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer)
+        if (LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer || !DirectOptIn.Has(_o.Db, npub))
             return false;
         var entry = EntryOf(npub);
         if (entry.State.HoldsSlot)

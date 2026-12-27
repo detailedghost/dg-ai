@@ -50,9 +50,10 @@ internal static class LinkReducer
 
     private static LinkStep OnOffer(DirectLinkState state, PeerOffered offer)
     {
-        if (!offer.HasRoom || state.Phase == LinkPhase.Live)
+        if (!offer.HasRoom || offer.Terms.Exp <= state.StaleUntil)
             return Stay(state);
-        if (offer.Terms.Exp <= state.StaleUntil)
+        state = state with { StaleUntil = offer.Terms.Exp - 1 };
+        if (state.Phase == LinkPhase.Live)
             return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
             return Stay(state);

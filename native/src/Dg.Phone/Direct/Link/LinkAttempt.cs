@@ -187,22 +187,26 @@ internal sealed class LinkAttempt : IAsyncDisposable
     {
         try
         {
-            var targets = TargetsOf(peer);
-            for (var round = 0; round < DialsPerTarget; round++)
-            {
-                foreach (var target in targets)
-                {
-                    if (
-                        await TryDialAsync(target, cancellationToken).ConfigureAwait(false)
-                        is { } stream
-                    )
-                        await HandshakeAsync(stream, peer, cancellationToken).ConfigureAwait(false);
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-                await Task.Delay(DialGap, Time, cancellationToken).ConfigureAwait(false);
-            }
+            await Task.WhenAll(
+                    TargetsOf(peer).Select(target => DialTargetAsync(target, peer, cancellationToken))
+                )
+                .ConfigureAwait(false);
         }
         catch (Exception e) when (e is OperationCanceledException or NetworkInformationException) { }
+    }
+
+    private async Task DialTargetAsync(
+        IPEndPoint target,
+        PeerTerms peer,
+        CancellationToken cancellationToken
+    )
+    {
+        for (var round = 0; round < DialsPerTarget; round++)
+        {
+            if (await TryDialAsync(target, cancellationToken).ConfigureAwait(false) is { } stream)
+                await HandshakeAsync(stream, peer, cancellationToken).ConfigureAwait(false);
+            await Task.Delay(DialGap, Time, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<Stream?> TryDialAsync(
@@ -299,29 +303,30 @@ internal sealed class LinkAttempt : IAsyncDisposable
         }
     }
 
-    /// <summary>The TLS client runs one handshake at a time, so both sides keep the same socket.</summary>
+    /// <summary>The TLS client sends one upgrade at a time, so both sides keep the same socket.</summary>
     private async Task HandshakeAsync(
         Stream stream,
         PeerTerms peer,
         CancellationToken cancellationToken
     )
     {
-        var isClient = _o.Role == LinkRole.Client;
         var hasTurn = false;
         var isHandedOver = false;
         try
         {
-            if (isClient)
-            {
-                await _clientTurn.WaitAsync(cancellationToken).ConfigureAwait(false);
-                hasTurn = true;
-            }
             cancellationToken.ThrowIfCancellationRequested();
             if (_opened.Task.IsCompleted)
                 return;
             isHandedOver = true;
             var stack = await LinkStack
-                .OpenAsync(stream, _o.Role, peer.Fp, _o.Link, cancellationToken)
+                .OpenAsync(
+                    stream,
+                    _o.Role,
+                    peer.Fp,
+                    _o.Link,
+                    cancellationToken,
+                    _o.Role == LinkRole.Client ? TakeTurnAsync : null
+                )
                 .ConfigureAwait(false);
             if (!_opened.TrySetResult(stack))
                 await stack.DisposeAsync().ConfigureAwait(false);
@@ -333,6 +338,14 @@ internal sealed class LinkAttempt : IAsyncDisposable
                 _clientTurn.Release();
             if (!isHandedOver)
                 await stream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        async Task TakeTurnAsync(CancellationToken token)
+        {
+            await _clientTurn.WaitAsync(token).ConfigureAwait(false);
+            hasTurn = true;
+            if (_opened.Task.IsCompleted)
+                throw new OperationCanceledException("another socket is open");
         }
     }
 

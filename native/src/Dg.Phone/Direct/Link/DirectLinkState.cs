@@ -12,7 +12,7 @@ internal enum LinkPhase
     NoAnswer,
 }
 
-/// <param name="StaleUntil">The peer sent each offer with this expiry or an earlier one before its last close.</param>
+/// <param name="StaleUntil">A later offer or a close of the peer replaced each offer up to this expiry.</param>
 internal sealed record DirectLinkState(
     LinkPhase Phase,
     string Sid = "",
