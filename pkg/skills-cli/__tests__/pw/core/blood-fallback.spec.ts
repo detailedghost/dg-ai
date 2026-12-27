@@ -143,7 +143,7 @@ function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = 
 	const released: unknown[] = [];
 	const seams: LeaveSeams = {
 		pickLaunch: () => (calls.push("pickLaunch"), { executablePath: "/dl/chromium/chrome" }),
-		readRecord: () => null,
+		readRecord: () => ({ ...TARGET, browser: "blood", pid: 1 }) as unknown as SessionRecord,
 		releaseKey: async (target) => (calls.push("releaseKey"), released.push(target), null),
 		startDaemon: async (spec) => (calls.push("startDaemon"), specs.push(spec), 4242),
 		call: async (_record, message): Promise<DaemonResponse> => {

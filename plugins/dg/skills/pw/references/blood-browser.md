@@ -38,7 +38,7 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - A page crashes inside a verb.
 - A `goto` gets status 403.
 
-Status 429 and each other status start nothing, and dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
+Status 429 and each other status start nothing by themselves. After a 429 answer, a page script failure of that `goto` or of a later read verb also starts nothing. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
 
 A session is clean while it ran only `goto` and these read verbs: `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. Only a clean session switches. dg then starts a new Chromium session with the same key, loads the last address that you gave, and runs the failed verb one time. It carries the address only: no cookie, no storage, no tab and no history. A session switches at most one time. A session opened with `--browser=blood` never switches: the reply is the error of the engine.
 

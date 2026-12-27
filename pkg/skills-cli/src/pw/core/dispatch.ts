@@ -70,16 +70,16 @@ function bloodVerdict(
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
-	if (verb === "goto" && handlerError === undefined) {
-		state.limited = status === 429;
-		if (snapshotError === undefined) state.address = args.positionals[0];
+	if (verb === "goto") {
+		state.limited = handlerError === undefined && status === 429;
+		if (handlerError === undefined) state.address = args.positionals[0];
 	}
-	if (reason === undefined || (state.limited && verb !== "goto")) return {};
+	if (reason === undefined || (state.limited && verb !== "goto" && verb !== "state-load")) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
 	}
-	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
+	return { fallback: { reason, ...(verb !== "goto" && !state.limited && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
 const withLine = (error: string | undefined, verdict: Verdict): string | undefined =>

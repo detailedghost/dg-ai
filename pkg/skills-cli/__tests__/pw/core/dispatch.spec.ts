@@ -619,6 +619,62 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(later.fallback).toBeUndefined();
 	});
 
+	test("state-load after a 429 goto gives its reason and leaves out the 429 address", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(async () => ({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		expect(out.fallback).toEqual({ reason: "state-load does not run in Blood Browser" });
+	});
+
+	test("state-load after a 429 goto and a click adds the dirty line", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
+		const out = await run(async () => ({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		expect(out.fallback).toBeUndefined();
+		expect(lastErrorLine(out.text)).toBe(DIRTY("state-load does not run in Blood Browser", "click", "state-load"));
+	});
+
+	test("a goto that fails after a 429 goto still gives its fallback", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b"), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		expect(out.fallback).toEqual({ reason: "the page did not load: net::ERR_CONNECTION_REFUSED" });
+	});
+
+	test("a good goto after a 429 goto clears the limit and becomes the address", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(returning({ status: 200 }), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
+	});
+
+	test("a failed goto clears an earlier 429 limit", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(failing("goto: Protocol error (Page.navigate): Cannot navigate to invalid URL"), goto, argsFor(goto, "bad"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback?.reason).toBe("the page script failed");
+	});
+
+	test("a goto that loads but whose snapshot fails with an unknown error still becomes the address", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.ariaSnapshot = async () => {
+			throw new Error("ariaSnapshot: Execution context was destroyed");
+		};
+		await run(returning({ snapshot: true }), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
+	});
+
 	test("a goto that fails with an unknown error does not become the address", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
