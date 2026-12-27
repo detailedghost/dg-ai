@@ -1,3 +1,6 @@
+import type { PhiGate } from "./phi-gate";
+import { PHI_FLAGGED_DURING } from "./phi-hidden";
+
 export const TAB_CHANGED =
 	"The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
 const CANCELED_BEFORE_RUN = "The request was canceled before it ran.";
@@ -9,6 +12,8 @@ type GuardDeps = {
 
 export type InjectCheck = {
 	tabId: number;
+	/** The PHI state of the request, and the address that governs the page or frame of this injection. */
+	phi: { gate: PhiGate; address: string | undefined };
 	/** The agent session that must still own the tab; leave it out only for a tab outside any agent group. */
 	sessionId?: string;
 	groupId?: number;
@@ -24,7 +29,7 @@ export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; c
 
 /**
  * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
- * the optional last check and then the live tab once more pass. inject is called right after the final await, so no
+ * the optional last check, the PHI gate and then the live tab once more pass. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
 export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: () => Promise<T>): Promise<Injected<T>> {
@@ -41,10 +46,12 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 		);
 	};
 	if (check.signal?.aborted) return canceled;
+	check.phi.gate.use(check.phi.address);
 	if (check.holds) {
 		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 		if (!(await check.holds())) return { ok: false, error: (typeof check.heldError === "function" ? check.heldError() : check.heldError) ?? TAB_CHANGED };
 	}
+	if (!(await check.phi.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
 	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (check.signal?.aborted) return canceled;
 	return { ok: true, value: await inject() };

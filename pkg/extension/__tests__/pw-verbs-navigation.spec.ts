@@ -3,6 +3,7 @@ import { PW_EXT_NO_TAB_ERROR } from "@dg/common";
 import { VERBS, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import { PW_EXT_BLOCKED_ERROR, PW_EXT_MAILBOX_ERROR, PW_EXT_PRIVATE_ERROR } from "@/lib/background/tab-guards";
 import { createNavigationHandler, type NavigationBrowserApi } from "@/lib/background/pw-verbs/navigation";
+import { gated } from "./utils/gated";
 
 const SESSION = "session-1";
 const OWNED = 7;
@@ -25,7 +26,7 @@ function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, sele
 		owns: async ({ tabId }: { sessionId: string; tabId: number }) => tabId === OWNED,
 		selected: async () => (selected === null ? undefined : ({ tabId: selected } as never)),
 	};
-	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs, control: { allowed }, hides }), api };
+	return { calls, run: gated(createNavigationHandler({ browserApi: api, agentTabs, control: { allowed } }), (url) => hides({ url })), api };
 }
 
 describe("navigation handler", () => {
@@ -81,12 +82,11 @@ describe("navigation handler", () => {
 				reload: async () => undefined,
 			},
 		};
-		const run = createNavigationHandler({
-			hides: async () => false,
+		const run = gated(createNavigationHandler({
 			control: { allowed: async () => true },
 			browserApi: api,
 			agentTabs: { owns: async () => true, selected: async () => undefined },
-		});
+		}));
 		expect(await run({ verb: "go-back", tabId: OWNED }, { sessionId: SESSION })).toEqual({
 			ok: false,
 			error: `pw --ext go-back failed on tab ${OWNED}: Cannot find a previous page in history.`,

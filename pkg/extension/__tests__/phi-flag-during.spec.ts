@@ -281,13 +281,12 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 		return { ...h, ran };
 	};
 
-	it("leaves the frame out of a snapshot", async () => {
+	it("drops the snapshot when the flag arrives before the frame was read", async () => {
 		const h = await framed((_func, kind, prefix) => kind === "snapshot" && prefix !== undefined);
 
 		const text = textOf(await h.run({ verb: "snapshot" }));
 
-		expect(text).toContain("top text");
-		expect(text).not.toContain(NAMED);
+		expect(text).toBe(FLAGGED);
 	});
 
 	it("drops the snapshot when the flag arrives after the frame was read", async () => {

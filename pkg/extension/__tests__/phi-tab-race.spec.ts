@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
+import { TAB_CHANGED } from "@/lib/background/inject-guard";
+import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
@@ -108,7 +110,7 @@ describe("eval checks the tab it runs in", () => {
 
 		const result = await h.run({ verb: "eval", expression: "document.body.innerText" }, [PHI]);
 
-		expect(errorOf(result)).toContain("phi_sites");
+		expect(errorOf(result)).toBe(TAB_CHANGED);
 		expect(evaluated(h.ran)).toEqual([]);
 	});
 
@@ -123,7 +125,7 @@ describe("eval checks the tab it runs in", () => {
 		await h.control.allow(SESSION, SITE);
 		await h.control.allow(SESSION, "https://phi.test");
 
-		expect(errorOf(await h.run({ verb: "eval", expression: "1" }))).toContain("flagged as PHI");
+		expect(errorOf(await h.run({ verb: "eval", expression: "1" }))).toBe(TAB_CHANGED);
 		expect(evaluated(h.ran)).toEqual([]);
 	});
 
@@ -133,7 +135,7 @@ describe("eval checks the tab it runs in", () => {
 
 		const result = await h.run({ verb: "eval", expression: "1" }, [PHI]);
 
-		expect(errorOf(result)).toBe("pw --ext: the PHI check could not be made; eval did not run.");
+		expect(errorOf(result)).toBe(PHI_FLAGGED_DURING);
 		expect(evaluated(h.ran)).toEqual([]);
 	});
 

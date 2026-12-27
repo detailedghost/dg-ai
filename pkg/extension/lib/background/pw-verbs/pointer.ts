@@ -1,8 +1,8 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
-import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN, refNotFound } from "../phi-hidden";
-import type { NameGate } from "./input";
+import type { PhiGate } from "../phi-gate";
+import { PHI_HIDDEN, refNotFound } from "../phi-hidden";
 import { FRAME_GONE, FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
 import type { SessionControl } from "../session-control";
@@ -210,17 +210,15 @@ export function createPointerHandler({
 	agentTabs,
 	frames,
 	frameGate,
-	hidesNames,
 	control,
 }: {
-	hidesNames?: NameGate;
 	control: Pick<SessionControl, "allowed">;
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 	frames?: FrameRegistry;
 	frameGate?: FrameGate;
 }) {
-	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string; hidden?: boolean }): Promise<Result> {
+	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; gate: PhiGate; phiSites?: readonly string[]; pageUrl?: string }): Promise<Result> {
 		const { sessionId } = context;
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, context.pageUrl === undefined ? {} : { pageUrl: context.pageUrl });
 		if (!found.ok) return { ok: false, error: found.error };
@@ -230,8 +228,7 @@ export function createPointerHandler({
 		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
 			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
 		const ref = "target" in action ? action.target : undefined;
-		const hides = async () => (hidesNames ? hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }) : false);
-		const hide = context.hidden ?? (await hides().catch(() => true));
+		const hide = await context.gate.enter(tab.url, "hide");
 		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true, hidden: hide });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
@@ -239,24 +236,19 @@ export function createPointerHandler({
 		if (frameId !== undefined && (!gated || (hide && gated === FRAME_GONE))) return { ok: false, error: refNotFound(ref, hide) };
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		const frameHidden = async () => gated !== undefined && hidesNames !== undefined && (await hidesNames({ sessionId, url: gated.address }).catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
 				{
 					tabId,
+					phi: { gate: context.gate, address: gated?.address ?? tab.url },
 					sessionId,
 					url: tab.url,
 					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 					...(context.signal ? { signal: context.signal } : {}),
-					...openGuard({
-						hidden: hide,
-						hides,
-						frameHidden,
-						allowed: () => control.allowed(sessionId, site.key),
-						notAllowed: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
-					}),
+					holds: () => control.allowed(sessionId, site.key),
+					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 				},
 				() =>
 					api.scripting.executeScript({
@@ -270,7 +262,6 @@ export function createPointerHandler({
 			return { ok: false, error: refNotFound(ref, hide) };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
-		if (await frameHidden()) return { ok: false, error: PHI_FLAGGED_DURING };
 		const [frame] = injected.value;
 		const result = frame?.result as PointerResult | undefined;
 		if (!result) return { ok: false, error: "The page returned an unexpected result." };

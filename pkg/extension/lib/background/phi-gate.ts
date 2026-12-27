@@ -1,0 +1,58 @@
+import type { CapturePass } from "./site-allow-prompt";
+
+/** read covers page data; hide covers titles, addresses and element names. */
+export type PhiQuestion = "read" | "hide";
+
+/** The PHI state of each page and frame that one request uses. Every injection, input and reply passes it. */
+export type PhiGate = {
+	/** True when the page is hidden from the agent. The first answer for an address stands for the whole request. */
+	enter(url: string | undefined, question: PhiQuestion): Promise<boolean>;
+	/** Adds an address whose page the request acts in or shows. */
+	use(url: string | undefined, question?: PhiQuestion): void;
+	/** True while each address that was open to the agent still is; false stays false. */
+	open(): Promise<boolean>;
+	/** One answer for an address that the request does not use; a check that fails is a yes. */
+	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
+	/** True when the request entered a hidden page. */
+	readonly entersHidden: boolean;
+};
+
+/** True when the address before a browser error or the address of the tab now is hidden, or when either cannot be told. */
+export async function hiddenAround(gate: PhiGate, before: string | undefined, live: () => Promise<{ url?: string }>, question: PhiQuestion): Promise<boolean> {
+	const after = await live().catch(() => undefined);
+	for (const url of [before, after?.url]) if (url === undefined || (await gate.hides(url, question))) return true;
+	return false;
+}
+
+export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>): PhiGate {
+	const hidden = new Set<string | undefined>();
+	const used = new Map<string | undefined, PhiQuestion>();
+	let shut = false;
+	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => true);
+	const use = (url: string | undefined, question: PhiQuestion = "read") => {
+		if (!hidden.has(url) && used.get(url) !== "read") used.set(url, question);
+	};
+	return {
+		use,
+		async enter(url, question) {
+			if (hidden.has(url)) return true;
+			if (used.has(url)) {
+				use(url, question);
+				return false;
+			}
+			if (await ask(url, question)) hidden.add(url);
+			else use(url, question);
+			return hidden.has(url);
+		},
+		async open() {
+			const pass: CapturePass = {};
+			const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
+			if (answers.includes(true)) shut = true;
+			return !shut;
+		},
+		hides: (url, question = "hide") => ask(url, question),
+		get entersHidden() {
+			return hidden.size > 0;
+		},
+	};
+}

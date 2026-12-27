@@ -1,6 +1,7 @@
 import { type NavigationRequest, type NavigationResult, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import type { AgentTabs } from "../agent-tabs";
-import { hiddenAround, PHI_BROWSER_FAILED } from "../phi-hidden";
+import { hiddenAround, type PhiGate } from "../phi-gate";
+import { PHI_BROWSER_FAILED } from "../phi-hidden";
 import type { SessionControl } from "../session-control";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
@@ -26,14 +27,12 @@ export function createNavigationHandler({
 	browserApi: api,
 	agentTabs,
 	control,
-	hides,
 }: {
 	control: Pick<SessionControl, "allowed">;
-	hides(input: { sessionId: string; url: string; phiSites?: readonly string[] }): Promise<boolean>;
 	browserApi: NavigationBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 }) {
-	return async function navigate(request: NavigationRequest, { sessionId, phiSites }: { sessionId: string; phiSites?: readonly string[] }): Promise<NavigationResult> {
+	return async function navigate(request: NavigationRequest, { sessionId, gate }: { sessionId: string; gate: PhiGate }): Promise<NavigationResult> {
 		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, { allowDiscarded: true });
 		if (!found.ok) return refused(found.error);
 		const { tabId, tab } = found;
@@ -44,7 +43,7 @@ export function createNavigationHandler({
 			else if (request.verb === "go-forward") await api.tabs.goForward(tabId);
 			else await api.tabs.reload(tabId);
 		} catch (error) {
-			if (await hiddenAround(tab.url, () => api.tabs.get(tabId), (url) => hides({ sessionId, url, ...(phiSites ? { phiSites } : {}) }))) return refused(PHI_BROWSER_FAILED);
+			if (await hiddenAround(gate, tab.url, () => api.tabs.get(tabId), "hide")) return refused(PHI_BROWSER_FAILED);
 			return refused(`pw --ext ${request.verb} failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\n${PAST_TENSE[request.verb]} tab ${tabId}` } };

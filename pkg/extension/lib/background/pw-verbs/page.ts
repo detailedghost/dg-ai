@@ -4,7 +4,8 @@ import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { guardedInject, TAB_CHANGED } from "../inject-guard";
-import { hiddenAround, PHI_BROWSER_FAILED } from "../phi-hidden";
+import { hiddenAround, type PhiGate } from "../phi-gate";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING } from "../phi-hidden";
 import { siteOf } from "../site-key";
 import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-guards";
 
@@ -22,8 +23,6 @@ export type PageBrowserApi = Pick<PwExtBrowserApi, "scripting"> & {
 };
 
 const BAD_REPLY = "The page gave an unreadable reply; the script may have run.";
-
-const PHI_UNKNOWN = "pw --ext: the PHI check could not be made; eval did not run.";
 
 const refuse = (error: string): PageResult => ({ ok: false, error });
 
@@ -55,17 +54,15 @@ export function createPageVerbHandler({
 	browserApi,
 	agentTabs,
 	control,
-	phiRefusal,
 }: {
 	browserApi: PageBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected" | "select">;
 	control: Pick<SessionControl, "allowed">;
-	phiRefusal(input: { sessionId: string; url: string; phiSites: readonly string[] }): Promise<string | undefined>;
 }) {
 	async function run(
 		request: Extract<PageRequest, { verb: "eval" }>,
 		sessionId: string,
-		phiSites: readonly string[],
+		gate: PhiGate,
 		signal?: AbortSignal,
 		pageUrl?: string,
 	): Promise<PageResult> {
@@ -75,21 +72,19 @@ export function createPageVerbHandler({
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`);
-		let refusal: string | undefined;
+		if (pageUrl !== undefined && tab.url !== pageUrl) return refuse(TAB_CHANGED);
+		if (await gate.enter(tab.url, "read")) return refuse(PHI_FLAGGED_DURING);
 		const injected = await guardedInject(
 			{ tabs: browserApi.tabs, agentTabs },
 			{
 				tabId,
+				phi: { gate, address: tab.url },
 				sessionId,
 				url: tab.url,
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(signal ? { signal } : {}),
-				holds: async () => {
-					refusal = await phiRefusal({ sessionId, url: tab.url, phiSites }).catch(() => PHI_UNKNOWN);
-					if (refusal === undefined && pageUrl !== undefined && tab.url !== pageUrl) refusal = TAB_CHANGED;
-					return refusal === undefined && (await control.allowed(sessionId, site.key));
-				},
-				heldError: () => refusal ?? `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
+				holds: () => control.allowed(sessionId, site.key),
+				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
 			},
 			() =>
 				browserApi.scripting.executeScript({
@@ -105,22 +100,21 @@ export function createPageVerbHandler({
 		return outcome.ok ? { ok: true, data: { text: `### Result\n${clip(outcome.text)}` } } : refuse(outcome.error);
 	}
 
-	const errorHidden = (sessionId: string, tabId: number, before: string | undefined, phiSites: readonly string[]): Promise<boolean> =>
-		hiddenAround(before, () => browserApi.tabs.get(tabId), async (url) => (await phiRefusal({ sessionId, url, phiSites })) !== undefined);
+	const errorHidden = (gate: PhiGate, tabId: number, before: string | undefined): Promise<boolean> => hiddenAround(gate, before, () => browserApi.tabs.get(tabId), "read");
 
-	async function select(tabId: number, sessionId: string, phiSites: readonly string[]): Promise<PageResult> {
+	async function select(tabId: number, sessionId: string, gate: PhiGate): Promise<PageResult> {
 		if (!(await agentTabs.owns({ sessionId, tabId }))) return refuse(notInGroup(tabId));
 		const before = (await browserApi.tabs.get(tabId).catch(() => undefined))?.url;
 		try {
 			await agentTabs.select({ sessionId, tabId });
 		} catch (error) {
-			if (await errorHidden(sessionId, tabId, before, phiSites)) return refuse(PHI_BROWSER_FAILED);
+			if (await errorHidden(gate, tabId, before)) return refuse(PHI_BROWSER_FAILED);
 			return refuse(`pw --ext tab-select failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\nSelected tab ${tabId}` } };
 	}
 
-	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string, phiSites: readonly string[]): Promise<PageResult> {
+	async function resize(request: Extract<PageRequest, { verb: "resize" }>, sessionId: string, gate: PhiGate): Promise<PageResult> {
 		const found = await ownedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
 		const { windowId, incognito } = found.tab;
@@ -131,7 +125,7 @@ export function createPageVerbHandler({
 		try {
 			await browserApi.windows.update(windowId, { width: request.width, height: request.height, state: "normal" });
 		} catch (error) {
-			if (await errorHidden(sessionId, found.tabId, found.tab.url, phiSites)) return refuse(PHI_BROWSER_FAILED);
+			if (await errorHidden(gate, found.tabId, found.tab.url)) return refuse(PHI_BROWSER_FAILED);
 			return refuse(`pw --ext resize failed: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\nResized the agent tab window to ${request.width}x${request.height}` } };
@@ -139,7 +133,7 @@ export function createPageVerbHandler({
 
 	return async function handle(
 		input: unknown,
-		{ sessionId, signal, phiSites = [], pageUrl }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string },
+		{ sessionId, signal, gate, pageUrl }: { sessionId: string; signal?: AbortSignal; gate: PhiGate; pageUrl?: string },
 	): Promise<PageResult> {
 		let request: PageRequest;
 		try {
@@ -147,8 +141,8 @@ export function createPageVerbHandler({
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		if (request.verb === "eval") return run(request, sessionId, phiSites, signal, pageUrl);
-		if (request.verb === "tab-select") return select(request.tabId, sessionId, phiSites);
-		return resize(request, sessionId, phiSites);
+		if (request.verb === "eval") return run(request, sessionId, gate, signal, pageUrl);
+		if (request.verb === "tab-select") return select(request.tabId, sessionId, gate);
+		return resize(request, sessionId, gate);
 	};
 }

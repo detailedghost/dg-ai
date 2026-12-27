@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { PageRequest } from "@dg/common/pw-ext-verbs/page";
 import { createPageVerbHandler, evaluate } from "@/lib/background/pw-verbs/page";
+import { gated } from "./utils/gated";
 
 type Tab = { id: number; windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
 
@@ -38,7 +39,7 @@ function setup({
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
 	const resized: { windowId: number; props: unknown }[] = [];
 	const picked: { sessionId: string; tabId: number }[] = [];
-	const handler = createPageVerbHandler({
+	const handler = gated(createPageVerbHandler({
 		browserApi: {
 			tabs: {
 				get: async (id: number) => {
@@ -66,11 +67,6 @@ function setup({
 				},
 			},
 		} as never,
-		phiRefusal: async ({ url }) => {
-			if (phiPrefix !== undefined && url.startsWith(phiPrefix)) return "flagged";
-			if (phi === "unknown") throw new Error("storage is unavailable");
-			return phi === "hidden" ? "flagged" : undefined;
-		},
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),
 			selected: async () => (selected === null ? undefined : { tabId: selected }),
@@ -83,6 +79,10 @@ function setup({
 			},
 		} as never,
 		control: { allowed: async (_session: string, site: string) => sites.includes(site) } as never,
+	}), async (url) => {
+		if (phiPrefix !== undefined && url.startsWith(phiPrefix)) return true;
+		if (phi === "unknown") throw new Error("storage is unavailable");
+		return phi === "hidden";
 	});
 	return { handler, executed, resized, picked };
 }
