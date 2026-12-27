@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
@@ -309,6 +309,46 @@ describe("writeDgToml", () => {
 
 			writeDgTomlDoc({ pw: { phi_sites: ["https://a.test"] } }, file);
 			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test"]);
+		});
+
+		describe("a site that another dg process adds while the write waits for it", () => {
+			const addsWhileHeld = async () => {
+				const script = join(home, "hold.ts");
+				writeFileSync(
+					script,
+					`import { writeFileSync } from "node:fs";
+import { withInstallLockSync } from ${JSON.stringify(join(import.meta.dir, "..", "src", "node", "install-lock.ts"))};
+withInstallLockSync(${JSON.stringify(join(home, "config"))}, () => {
+	process.stdout.write("held");
+	Bun.sleepSync(300);
+	writeFileSync(${JSON.stringify(file)}, '[pw]\\nphi_sites = [ "https://a.test", "https://b.test", "https://new.test" ]\\n');
+}, { fileName: ".config.lock" });`,
+				);
+				const child = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
+				await child.stdout.getReader().read();
+				return child;
+			};
+
+			test("is not dropped by a write of a whole document", async () => {
+				const child = await addsWhileHeld();
+
+				const error = caught(() => writeDgTomlDoc({ pw: { phi_sites: ["https://a.test", "https://b.test"] } }, file));
+				await child.exited;
+
+				expect(error.message).toContain("https://new.test");
+				expect(readDgToml(env).pw.phi_sites).toHaveLength(3);
+			});
+
+			test("is kept by a write of another key", async () => {
+				const child = await addsWhileHeld();
+
+				writeDgToml("install.cli_only", true, env);
+				await child.exited;
+
+				expect(readDgToml(env).pw.phi_sites).toHaveLength(3);
+				expect(readDgToml(env).install.cli_only).toBe(true);
+				expect(readdirSync(join(home, "config"))).toEqual(["config.toml"]);
+			});
 		});
 
 		test("an unrelated write keeps the list", () => {

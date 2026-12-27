@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
@@ -7,6 +7,7 @@ import { DgCliError } from "../errors";
 import { isSiteKey, PHI_SITES_MAX, phiSitesDropped } from "../phi-sites";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
 import { withinRoot, writeFilePreserving } from "./fs";
+import { withInstallLockSync } from "./install-lock";
 
 type Env = Record<string, string | undefined>;
 type Table = Record<string, unknown>;
@@ -562,8 +563,32 @@ export function setDgTomlValue(raw: Table, key: string, value: unknown): void {
 	node[parts.at(-1) as string] = value;
 }
 
+const CONFIG_LOCK = { fileName: ".config.lock", tries: 100, waitMs: 50 };
+
+/** Keeps every other dg writer of `file` out, in Bun and in C#, so the PHI list cannot change between the check and the write. */
+function withConfigLock<T>(file: string, fn: () => T): T {
+	let entered = false;
+	try {
+		return withInstallLockSync(
+			dirname(file),
+			() => {
+				entered = true;
+				return fn();
+			},
+			CONFIG_LOCK,
+		);
+	} catch (error) {
+		if (entered || !(error instanceof Error)) throw error;
+		throw new DgCliError(`dg config: ${error.message}`);
+	}
+}
+
 /** Writes a validated config.toml for `raw` to `file` atomically with mode 0600. */
 export function writeDgTomlDoc(raw: Table, file: string): DgToml {
+	return withConfigLock(file, () => writeLocked(raw, file));
+}
+
+function writeLocked(raw: Table, file: string): DgToml {
 	const text = stringifyDgToml(raw);
 	const doc = parseDgToml(text, file);
 	const dropped = phiSitesDropped(listedPhiSites(file), doc.pw.phi_sites);
@@ -571,7 +596,6 @@ export function writeDgTomlDoc(raw: Table, file: string): DgToml {
 		throw new DgCliError(
 			`dg config: this change removes or narrows the PHI site ${dropped[0]}, and dg does not do that for an agent. Next: the person edits config.toml.`,
 		);
-	mkdirSync(dirname(file), { recursive: true });
 	writeFilePreserving(file, text, 0o600);
 	return doc;
 }
@@ -611,13 +635,15 @@ export function writeDgToml(key: string, value: unknown, env: Env = process.env)
 const UPDATE_TRIES = 3;
 
 function updateDoc(file: string, change: (raw: Table) => Table): DgToml {
-	for (let attempt = 1; ; attempt++) {
-		const { raw, text } = rawDoc(file);
-		const next = change(raw);
-		if (readText(file) === text) return writeDgTomlDoc(next, file);
-		if (attempt >= UPDATE_TRIES)
-			throw new DgCliError(`dg config: ${file} kept changing while dg wrote it. Next: run the command again.`);
-	}
+	return withConfigLock(file, () => {
+		for (let attempt = 1; ; attempt++) {
+			const { raw, text } = rawDoc(file);
+			const next = change(raw);
+			if (readText(file) === text) return writeLocked(next, file);
+			if (attempt >= UPDATE_TRIES)
+				throw new DgCliError(`dg config: ${file} kept changing while dg wrote it. Next: run the command again.`);
+		}
+	});
 }
 
 function deepMerge(base: Table, patch: Table): Table {

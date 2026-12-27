@@ -1,4 +1,5 @@
 using Dg.Core.Config;
+using Dg.Core.Files;
 
 namespace Dg.Core.Tests.Config;
 
@@ -20,6 +21,37 @@ public sealed class ConfigFileWriterTests : IDisposable
         Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.Write(file, "[install]\ncli_only = true\n"));
 
         Assert.Equal(before, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task Write_WhenAnotherProcessAddsASiteMeanwhile_RefusesToDropIt()
+    {
+        var file = Path.Combine(_home, "config.toml");
+        const string added = "[pw]\nphi_sites = [\"https://a.test\", \"https://new.test\"]\n";
+        await File.WriteAllTextAsync(file, "[pw]\nphi_sites = [\"https://a.test\"]\n", TestContext.Current.CancellationToken);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = Task.Run(
+            () => InstallLock.With(
+                _home,
+                () =>
+                {
+                    held.SetResult();
+                    Thread.Sleep(300);
+                    File.WriteAllText(file, added);
+                    return 0;
+                },
+                new InstallLockOptions { FileName = ".config.lock" }
+            ),
+            TestContext.Current.CancellationToken
+        );
+        await held.Task;
+
+        var refused = Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.Write(file, "[pw]\nphi_sites = [\"https://a.test\"]\n"));
+        await other;
+
+        Assert.Contains("https://new.test", refused.Message);
+        Assert.Equal(added, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+        Assert.Equal([file], Directory.GetFileSystemEntries(_home));
     }
 
     [Fact]
