@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.2.1 (2026-12-27)
+
+### Fixes
+
+- fix(skills-cli): stop the verify browser from outliving its run ([#351](https://github.com/detailedghost/dg-ai/pull/351))
+
 ## v10.2.0 (2026-12-27)
 
 ### Features
