@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
@@ -10,6 +9,7 @@ import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
 	findInstalledChromium,
+	isChromiumFile,
 	searchedLocations,
 	windowsPrefixes,
 } from "../../utils/find-browser";
@@ -84,7 +84,7 @@ function triedLocations(): string[] {
 
 export function systemBrowserPresent(
 	channel: SystemChannel,
-	exists: (file: string) => boolean = existsSync,
+	exists: (file: string) => boolean = isChromiumFile,
 ): boolean {
 	return channelExecutables(channel).some((file) => exists(file));
 }

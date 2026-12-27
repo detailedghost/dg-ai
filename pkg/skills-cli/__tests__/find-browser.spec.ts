@@ -14,7 +14,9 @@ import {
 	findInstalledChromium,
 	PATH_CANDIDATES,
 	searchedLocations,
+	isChromiumFile,
 } from "../src/utils/find-browser";
+import { downloadedChromium, markerPath } from "../src/pw/core/downloaded";
 
 const seams = (overrides: Partial<FinderSeams> = {}): FinderSeams => ({
 	env: {},
@@ -198,6 +200,23 @@ describe("a variable that points at Blood Browser", () => {
 		const second = path.join(root, "versioned", "chromium");
 		symlinkSync("blood-browser", second);
 		for (const value of [link, second]) expect(() => browserOverride({ DG_BROWSER: value })).toThrow(text("DG_BROWSER"));
+	});
+
+	test("follows a link that goes up from a folder link", () => {
+		file("real", "blood-browser");
+		mkdirSync(path.join(root, "real", "v1"));
+		mkdirSync(path.join(root, "up"));
+		symlinkSync(path.join(root, "real", "v1"), path.join(root, "up", "current"));
+		const link = path.join(root, "up", "chrome");
+		symlinkSync("current/../blood-browser", link);
+		expect(() => browserOverride({ DG_BROWSER: link })).toThrow(text("DG_BROWSER"));
+	});
+
+	test("a system channel and a downloaded browser that resolve to blood-browser do not count", () => {
+		const blood = file("m", "blood-browser");
+		expect([isChromiumFile(blood), isChromiumFile(file("m", "chrome"))]).toEqual([false, true]);
+		writeFileSync(markerPath(path.join(root, "m")), JSON.stringify({ version: "1", executablePath: blood }));
+		expect(downloadedChromium(path.join(root, "m"))).toBeNull();
 	});
 
 	test("does not take a link that points at itself", () => {

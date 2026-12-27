@@ -30,7 +30,7 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
 - A `snapshot` or `screenshot` of an element that times out starts no switch, because the element can be missing.
 - dg changes no identity and does not retry: no user agent, no automation mark, no wait. A 429 answer never starts a switch.
 - A session opened with `--browser=blood` never switches. The reply is the error of the engine.
-- `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at Blood Browser are refused by the name of the path, of a symbolic link on the way or of the file at the end, with no program run.
+- `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at Blood Browser are refused by the name of the path, of a symbolic link on the way or of the file at the end, with no program run. A system Chrome or Edge, and the browser that dg downloaded, do not count when they are Blood Browser by the same check.
 - `pw attach` and the set verbs (`cookie-set`, the storage set verbs, `fill`, `type`, `eval`) are not changed. A typed password cannot be stopped, so the docs tell agents not to sign in when the open line says `- Browser: blood`.
 
 ## Evidence

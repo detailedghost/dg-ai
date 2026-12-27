@@ -181,13 +181,7 @@ function hiddenOf(ctx: Ctx, options: DispatchOptions): string | undefined {
 	return hiddenPage(currentPage(ctx)?.url(), options.phiSites);
 }
 
-export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
-	try {
-		return ctx.context.pages().some((page) => isNewTab(page.url()));
-	} catch {
-		return false;
-	}
-}
+export const newTabOpen = (ctx: Pick<Ctx, "context">): boolean => attempt(() => ctx.context.pages().some((page) => isNewTab(page.url()))) ?? false;
 
 const WITHHELD_MODAL = '- [A dialog or file chooser is open; its text is withheld on a site listed in [pw] phi_sites]: handle it with "dialog-accept", "dialog-dismiss" or "upload"';
 const WITHHELD_NOTICE = "- [Download details are withheld on a site listed in [pw] phi_sites]";

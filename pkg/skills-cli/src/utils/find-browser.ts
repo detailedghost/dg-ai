@@ -1,4 +1,4 @@
-import { existsSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import { DgCliError } from "@dg/common";
 import { PW_MODES } from "@dg/common/node";
@@ -73,11 +73,14 @@ function isBloodBrowser(file: string): boolean {
 	if (!existsSync(file)) return false;
 	if (path.basename(file) === "blood-browser") return true;
 	try {
-		return isBloodBrowser(path.resolve(realpathSync(path.dirname(file)), readlinkSync(file)));
+		const link = readlinkSync(file);
+		return isBloodBrowser(path.isAbsolute(link) ? link : `${path.dirname(file)}/${link}`);
 	} catch {
 		return false;
 	}
 }
+
+export const isChromiumFile = (file: string): boolean => existsSync(file) && !isBloodBrowser(file);
 
 export function browserOverride(
 	env: Record<string, string | undefined> = process.env,
