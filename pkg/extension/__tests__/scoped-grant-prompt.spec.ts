@@ -69,6 +69,18 @@ describe("read-only answer to the site prompt", () => {
 		expect(Object.keys(storage.data).filter((key) => key.startsWith("sharedGrants:"))).toEqual([]);
 	});
 
+	it("leaves one full grant when full access arrives while the prompt is open", async () => {
+		const { allow, control, storage } = setup();
+		const pending = allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await tick();
+		await control.allow("s1", SITE);
+		allow.answer("id1", READ);
+
+		expect(await pending).toEqual({ answer: "allow", access: "read" });
+		expect(scopedKeys(storage)).toEqual([]);
+		expect(await control.allowed("s1", SITE)).toBe(true);
+	});
+
 	it("never calls the full allow of the control", async () => {
 		const storage = memoryStorage();
 		const real = createSessionControl({ storage });

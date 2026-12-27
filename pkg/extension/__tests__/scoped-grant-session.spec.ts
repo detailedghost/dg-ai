@@ -43,6 +43,18 @@ describe("scoped read grant record", () => {
 		expect(await control.readAllowed("s1", SITE, 0)).toBe(true);
 	});
 
+	it("records no read grant for a site that already has full access, and keeps the full grant", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", SITE);
+
+		expect(await control.grantScoped("s1", grant())).toBe(true);
+
+		expect(storage.data["pwExtScoped:s1"]).toBeUndefined();
+		expect(await control.listScoped()).toEqual([]);
+		expect(await control.allowed("s1", SITE)).toBe(true);
+	});
+
 	it("covers only the site that was granted", async () => {
 		const control = createSessionControl({ storage: memoryStorage() });
 		await control.grantScoped("s1", grant());

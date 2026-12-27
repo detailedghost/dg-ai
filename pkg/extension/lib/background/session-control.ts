@@ -196,10 +196,11 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Records a read-only site grant; false, with nothing written, when the session has ended. The latest grant of a site wins. */
+		/** Records a read-only site grant unless the site has full access; false when the session has ended. The latest grant of a site wins. */
 		grantScoped(sessionId: string, grant: ScopedGrant): Promise<boolean> {
 			return exclusive(async () => {
 				if (await readStopped(sessionId)) return false;
+				if ((await sites(sessionId)).includes(grant.site)) return true;
 				const held = (await scoped(sessionId)).filter((entry) => entry.site !== grant.site);
 				await writeScoped(sessionId, [...held, grant].slice(-MAX_SESSION_SITES));
 				return true;
