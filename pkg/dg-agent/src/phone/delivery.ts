@@ -125,6 +125,15 @@ export function inboxLookupCache(db: PhoneDb, pubkey: string, now: () => number)
 	};
 }
 
+/** The cache only helps a send, so a database fault counts as no entry. */
+function tryReadCache(read: (() => string[] | undefined) | undefined): string[] | undefined {
+	try {
+		return read?.();
+	} catch {
+		return undefined;
+	}
+}
+
 /** Time a pool gets past the lookup bound to hand over what it has. */
 const LOOKUP_HANDOVER_MS = 250;
 
@@ -157,7 +166,7 @@ export async function lookupInboxRelays(
 	cache: InboxLookupCache,
 	timeoutMs = INBOX_RELAY_LOOKUP_MS,
 ): Promise<string[]> {
-	const cached = cache.read();
+	const cached = tryReadCache(cache.read);
 	if (cached) return cached;
 	if (relays.length === 0 || pubkey.length === 0) return [];
 	try {
@@ -165,13 +174,13 @@ export async function lookupInboxRelays(
 		const trusted = events.filter((event) => event.kind === INBOX_RELAY_KIND && event.pubkey === pubkey && verifyEvent(event));
 		const newest = [...trusted].sort((a, b) => b.created_at - a.created_at)[0];
 		const found = newest ? relaysFromInboxEvent(newest) : [];
-		if (found.length === 0 && !complete) return cache.last?.() ?? [];
+		if (found.length === 0 && !complete) return tryReadCache(cache.last) ?? [];
 		try {
 			cache.write(found, complete);
 		} catch {}
 		return found;
 	} catch {
-		return cache.last?.() ?? [];
+		return tryReadCache(cache.last) ?? [];
 	}
 }
 

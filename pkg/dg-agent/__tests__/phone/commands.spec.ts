@@ -321,6 +321,19 @@ describe("accept", () => {
 		expect(listContacts(peer.db)).toEqual([]);
 	});
 
+	it("prints the result and keeps the contact when the sent call cannot be saved", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		blockMessageRows(peer.db);
+		out = [];
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("the message was sent but could not be saved");
+
+		expect(lines()).toMatchObject([{ handle: "+dg", id: expect.any(String) }]);
+		expect(listContacts(peer.db)).toHaveLength(1);
+	});
+
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
 		const owner = deps(freshHome());
 		await phoneNumber({}, owner);
@@ -814,6 +827,22 @@ describe("text", () => {
 		expect(lines()).toMatchObject([{ handle: "#all", behind: [] }]);
 	});
 
+	it.each(["+velora", "#all"])("reports a sent message that cannot be saved when a stale listener runs too (%s)", async (target) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		blockMessageRows(d.db);
+		out = [];
+
+		await expect(phoneSay(target, "hello", { ...d, kill: () => {}, isOurListener: () => true })).rejects.toThrow(
+			"the message was sent but could not be saved",
+		);
+
+		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
+	});
+
 	it("fails on an unknown handle", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
@@ -1173,7 +1202,7 @@ describe("text --image", () => {
 		expect(d.db.recentMessages(20, undefined, thread?.id)).toMatchObject([{ id: first.id, text: "[image]" }]);
 	});
 
-	it("keeps the outbox and the row and reports the member behind when a later thread send throws", async () => {
+	it.each([false, true])("keeps the row and reports the member behind when a later thread send throws, also when the outbox cleanup fails (%p)", async (cleanupFails) => {
 		const { d, home, contactSk } = await ready();
 		const otherSk = generateSecretKey();
 		addTestContact(d.db, { npub: nip19.npubEncode(getPublicKey(otherSk)), handle: "grok" });
@@ -1185,6 +1214,11 @@ describe("text --image", () => {
 			if (event.tags.some(([name, value]) => name === "p" && value === getPublicKey(otherSk))) throw new Error("socket closed");
 			return publish(relays, event);
 		};
+		if (cleanupFails) {
+			(d.db as unknown as { db: Database }).db.run(
+				"CREATE TRIGGER keep_recipients BEFORE DELETE ON outbox_recipients BEGIN SELECT RAISE(ABORT, 'busy'); END",
+			);
+		}
 		let thrown: unknown;
 		try {
 			await phoneSay("#room", undefined, d, { image });
@@ -1199,7 +1233,7 @@ describe("text --image", () => {
 		const wrap = pool.events.findLast((event) => event.tags.some(([name, value]) => name === "p" && value === getPublicKey(contactSk)));
 		const x = nip59.unwrapEvent(wrap as NostrEvent, contactSk).tags.find(([name]) => name === "x")?.[1] as string;
 		expect(outboxFiles(d)).toEqual([x]);
-		expect(d.db.outboxRecipients(x)).toEqual([getPublicKey(contactSk)]);
+		if (!cleanupFails) expect(d.db.outboxRecipients(x)).toEqual([getPublicKey(contactSk)]);
 		const thread = d.db.getThreadByHandle("#room");
 		expect(d.db.recentMessages(20, undefined, thread?.id)).toMatchObject([{ text: "[image]" }]);
 		expect(lines().at(-1)).toMatchObject({ handle: "#room", behind: ["+grok"] });

@@ -30,6 +30,8 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
 
     public string? QueryMode { get; set; }
 
+    public Action? OnQuery { get; set; }
+
     public int Started => Volatile.Read(ref _started);
 
     public IRelaySubscription Subscribe(
@@ -47,6 +49,7 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
     {
         Queries.Add(relays);
         Filters.Add(filter);
+        OnQuery?.Invoke();
         if (QueryMode == "hang")
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         if (QueryMode == "throw")

@@ -903,12 +903,14 @@ describe("phoneSay and phoneAccept delivery", () => {
 		};
 		const d = deps(pool, []);
 		d.createPool = () => pool;
-		d.now = () => {
-			throw new Error("clock down");
-		};
 		addContact(d.db, { npub: freshNpub(), handle: "ada", relays: [CARD], keyId: numberKeyId(d.db), addedAt: NOW, via: "accept" });
+		const read = d.db.get.bind(d.db);
+		d.db.get = ((key: string) => {
+			if (key === "relays") throw new Error("settings down");
+			return read(key);
+		}) as typeof d.db.get;
 
-		await expect(phoneSay("+ada", "hello", d)).rejects.toThrow(/clock down/);
+		await expect(phoneSay("+ada", "hello", d)).rejects.toThrow(/settings down/);
 		expect(closed.at(-1)).toEqual([CARD]);
 	});
 
@@ -960,7 +962,7 @@ describe("phoneSay and phoneAccept delivery", () => {
 		expect(script.armed).toEqual([7000, 7000]);
 	});
 
-	it("closes the card relays when the inbox lookup throws before the send", async () => {
+	it("closes the card relays when the relay list cannot be read before the send", async () => {
 		const ownerOut: string[] = [];
 		const owner = deps(scriptedPool({}).pool, ownerOut);
 		await phoneNumber({}, owner);
@@ -984,11 +986,11 @@ describe("phoneSay and phoneAccept delivery", () => {
 		peer.createPool = () => pool;
 		const read = peer.db.get.bind(peer.db);
 		peer.db.get = ((key: string) => {
-			if (key === "inbox_relays") throw new Error("cache down");
+			if (key === "relays") throw new Error("settings down");
 			return read(key);
 		}) as typeof peer.db.get;
 
-		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow(/cache down/);
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow(/settings down/);
 		expect(closed.at(-1)?.length).toBeGreaterThan(0);
 		expect(closed.at(-1)).not.toContain("Stryker was here");
 	});

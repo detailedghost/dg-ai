@@ -232,6 +232,37 @@ public sealed class SendRelaysTests
         Assert.Null(db.ReadInboxRelayCache(pubkey, now, SendRelays.InboxCacheSeconds));
     }
 
+    [Theory]
+    [InlineData("partial", false)]
+    [InlineData("throw", false)]
+    [InlineData(null, false)]
+    [InlineData("partial", true)]
+    public async Task OutgoingAsync_TheDatabaseFailsInTheLookup_StillUsesTheOtherRelays(string? mode, bool beforeTheLookup)
+    {
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        void BreakSettings() => PhoneDbHarness.Execute(db.Connection, "ALTER TABLE settings RENAME TO settings_gone");
+        var pool = new ScriptedPool(TimeProvider.System) { QueryMode = mode };
+        if (beforeTheLookup)
+            BreakSettings();
+        else
+            pool.OnQuery = BreakSettings;
+
+        var outgoing = await SendRelays.OutgoingAsync(
+            pool,
+            db,
+            ["wss://card.example"],
+            ["wss://own.example"],
+            new string('a', 64),
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(["wss://card.example", "wss://own.example"], outgoing.Relays);
+        Assert.Single(pool.Queries);
+    }
+
     private static ValueTask<IReadOnlyList<string>> LookupAsync(
         IRelayPool pool,
         IReadOnlyList<string> relays,

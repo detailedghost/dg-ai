@@ -140,4 +140,13 @@ describe("inbox relay lookup over sockets", () => {
 		expect(await lookup([relay({ stalls: true }), closedRelay()])).toEqual([LAST]);
 		expect(fresh()).toBeUndefined();
 	});
+
+	it.each(["read", "last"] as const)("goes on without the cache when its %s step fails", async (broken) => {
+		const fail = () => {
+			throw new Error("disk I/O error");
+		};
+		const cache = { read: () => undefined, write: fail, last: () => undefined, [broken]: fail };
+
+		expect(await lookupInboxRelays(pool, [closedRelay()], pubkey, cache, LOOKUP_MS)).toEqual([]);
+	});
 });

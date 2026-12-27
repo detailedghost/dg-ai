@@ -84,7 +84,7 @@ internal static class SendRelays
         CancellationToken cancellationToken
     )
     {
-        if (db.ReadInboxRelayCache(pubkey, now, InboxCacheSeconds) is { } cached)
+        if (TryReadCache(db, pubkey, now, InboxCacheSeconds) is { } cached)
             return cached;
         if (relays.Count == 0 || pubkey.Length == 0)
             return [];
@@ -145,7 +145,20 @@ internal static class SendRelays
     }
 
     private static IReadOnlyList<string> LastKnown(PhoneDb db, string pubkey, long now) =>
-        db.ReadInboxRelayCache(pubkey, now, long.MaxValue) ?? [];
+        TryReadCache(db, pubkey, now, long.MaxValue) ?? [];
+
+    /// <summary>The cache only helps a send, so a database fault counts as no entry.</summary>
+    private static IReadOnlyList<string>? TryReadCache(PhoneDb db, string pubkey, long now, long ttlSeconds)
+    {
+        try
+        {
+            return db.ReadInboxRelayCache(pubkey, now, ttlSeconds);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return null;
+        }
+    }
 
     public static async ValueTask<OutgoingRelays> OutgoingAsync(
         IRelayPool pool,
