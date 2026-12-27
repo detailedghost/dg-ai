@@ -923,6 +923,37 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await LinkHost.UntilAsync(() => Offers() == 2, "an offer to the new relay");
     }
 
+    [Fact]
+    public async Task Run_ContactMovesToAnotherOwnKeyWhileAnOfferIsOpen_IsOfferedWithTheNewKey()
+    {
+        PhoneDbHarness.SeedKey(_a.Rig.Db, "extra", ListenerRig.Start);
+        var extra = Person.New();
+        _a.Rig.Keys.Set("extra", extra.Secret);
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+
+        PhoneStore.SetContactKeyId(_a.Rig.Db, _b.Me.Npub, "extra");
+        _a.Tick();
+
+        await LinkWire.OfferAsync(_pool, extra, _b.Me);
+    }
+
+    [Fact]
+    public async Task Run_OptOutAndOptInWithinOneSecond_LinksAgain()
+    {
+        await LinkedAsync();
+        _a.OptIn();
+        _a.Links.Refresh();
+        await _b.UntilStateAsync(_a.Me, "closed");
+
+        _a.OptIn(_b.Me);
+        _a.Links.Refresh();
+
+        await _a.UntilStateAsync(_b.Me, "live");
+        await _b.UntilStateAsync(_a.Me, "live");
+    }
+
     /// <summary>The links of A with no listener, so only the test starts a refresh.</summary>
     private DirectLinks LinksWithNoTicks(Func<IReadOnlyList<KeyEntry>> keys) =>
         new(

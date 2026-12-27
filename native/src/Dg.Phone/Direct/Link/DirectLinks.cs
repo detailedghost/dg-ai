@@ -264,12 +264,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             if (isKeyGone && entry.Attempt is null)
                 entry.Peer = null;
             if (entry.Peer is not null)
-                Guarded(() => ReadCloseRelays(entry));
+                Guarded(() => ReadContact(entry));
             if (!optedIn.Contains(entry.Npub))
             {
                 Step(entry, new OptedOut());
-                lock (_gate)
-                    _entries.Remove(entry.Npub);
+                Retire(entry);
             }
             else if (isKeyGone && entry.Attempt is not null)
             {
@@ -298,11 +297,27 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
-    /// <summary>A removed contact keeps its last known relays.</summary>
-    private void ReadCloseRelays(Entry entry)
+    /// <summary>The entry stays, because a later offer must expire after each earlier offer and close.</summary>
+    private void Retire(Entry entry)
     {
-        if (PhoneStore.FindContactByNpub(_o.Db, entry.Npub) is not null)
-            entry.CloseRelays = PhoneStore.ContactRelays(_o.Db, entry.Npub);
+        lock (_gate)
+            entry.State = DirectLinkState.Idle with { StaleUntil = entry.State.StaleUntil };
+        entry.Peer = null;
+        entry.Failures = 0;
+        entry.RetryAt = 0;
+    }
+
+    /// <summary>A removed contact keeps its last known relays. An offer to an earlier key or relay is replaced.</summary>
+    private void ReadContact(Entry entry)
+    {
+        if (PhoneStore.FindContactByNpub(_o.Db, entry.Npub) is not { } contact)
+            return;
+        entry.CloseRelays = PhoneStore.ContactRelays(_o.Db, entry.Npub);
+        var isMoved =
+            contact.KeyId != entry.Peer!.ContactKeyId
+            || !RelayLists.Same(entry.CloseRelays, entry.Peer.Relays);
+        if (isMoved && entry.State.Phase == LinkPhase.Offered)
+            _offered.Remove(entry.Npub);
     }
 
     private bool HoldsValidOffer(string npub) =>

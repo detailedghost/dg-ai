@@ -10,6 +10,7 @@ internal sealed record LinkPeer(
     string Npub,
     string Pub,
     KeyEntry Key,
+    string ContactKeyId,
     IReadOnlyList<string> Relays
 )
 {
@@ -41,7 +42,7 @@ internal sealed record LinkPeer(
             if (key.Id == wanted)
                 return key.Pub == pub
                     ? null
-                    : new LinkPeer(npub, pub, key, PhoneStore.ContactRelays(db, npub));
+                    : new LinkPeer(npub, pub, key, contact.KeyId, PhoneStore.ContactRelays(db, npub));
         }
         return null;
     }
