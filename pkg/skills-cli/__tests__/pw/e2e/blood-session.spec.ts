@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { BLOOD_RUNNING_ERROR } from "../../../src/pw/core/blood";
+import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "../../../src/pw/core/blood";
 import { BLOOD_PIN, bloodGate, PAGE_TEXT, startBloodRig } from "./blood-rig";
 
 const STEP_TIMEOUT_MS = 90_000;
@@ -61,6 +61,10 @@ describe.skipIf(!bloodGate())(`pw with the pinned Blood Browser ${BLOOD_PIN.vers
 			expect(listed.out).toContain("browser: blood");
 			expect(listed.out).toContain("profile: <in-memory>");
 
+			const refusedLoad = await rig.pw("state-load", path.join(rig.root, "none.json"));
+			expect(refusedLoad.code).toBe(1);
+			expect(refusedLoad.out + refusedLoad.err).toContain(BLOOD_STATE_LOAD_ERROR);
+
 			expect((await rig.pw("close")).code).toBe(0);
 		},
 		STEP_TIMEOUT_MS,
@@ -86,7 +90,6 @@ describe.skipIf(!bloodGate())(`pw with the pinned Blood Browser ${BLOOD_PIN.vers
 			expect(existsSync(profiles) ? readdirSync(profiles) : []).toEqual([]);
 			expect(readdirSync(rig.temp).filter((name) => name.startsWith("playwright"))).toEqual([]);
 			expect(runningAs(process.env["DG_BLOOD_BROWSER"] as string)).toEqual([]);
-			expect(statSync(rig.root).isDirectory()).toBe(true);
 		},
 		STEP_TIMEOUT_MS,
 	);

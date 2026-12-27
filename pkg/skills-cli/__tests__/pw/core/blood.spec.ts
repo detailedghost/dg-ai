@@ -61,6 +61,17 @@ describe("bloodEnabled", () => {
 		expect(bloodEnabled(env)).toBe(false);
 	});
 
+	test("is false and silent for a config file that cannot be opened when no variable is set", () => {
+		writeConfig("[pw]\nblood = true\n");
+		const file = path.join(root, "config", "config.toml");
+		chmodSync(file, 0o000);
+		try {
+			expect(bloodEnabled(env)).toBe(false);
+		} finally {
+			chmodSync(file, 0o600);
+		}
+	});
+
 	test("throws the config error for a variable that is not a boolean word", () => {
 		const error = caught(() => bloodEnabled({ ...env, DG_PW_BLOOD: "maybe" }));
 		expect(error).toBeInstanceOf(DgCliError);
@@ -85,7 +96,7 @@ describe("versionOf", () => {
 
 	test("gives nothing for a program that runs longer than 2 seconds", () => {
 		const started = Date.now();
-		expect(versionOf(program("slow", "sleep 10; echo 'blood-browser 0.1.1'"))).toBeUndefined();
+		expect(versionOf(program("slow", "trap '' TERM; sleep 8; echo 'blood-browser 0.1.1'"))).toBeUndefined();
 		expect(Date.now() - started).toBeLessThan(5_000);
 	});
 
@@ -205,5 +216,13 @@ describe("bloodStartCheck", () => {
 	test("rejects with the first line of the error when both snapshots throw", async () => {
 		const { page: fake } = page([new RangeError("Page memory limit exceeded"), new RangeError("Page memory limit exceeded")]);
 		await expect(bloodStartCheck(fake)).rejects.toThrow("Blood Browser start check failed: RangeError: Page memory limit exceeded");
+	});
+
+	test("rejects with the start check prefix when the about:blank load throws", async () => {
+		const { page: fake } = page([new RangeError("Page memory limit exceeded")]);
+		(fake as unknown as { goto: () => Promise<never> }).goto = async () => {
+			throw new Error("page.goto: Target crashed");
+		};
+		await expect(bloodStartCheck(fake)).rejects.toThrow("Blood Browser start check failed: Error: page.goto: Target crashed");
 	});
 });

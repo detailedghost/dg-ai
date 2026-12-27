@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { DgCliError } from "@dg/common";
 import { setting } from "@dg/common/node/dg-toml";
 import type { Page } from "playwright-core";
 import { stringFlag } from "./args";
@@ -36,7 +35,7 @@ export class BloodMissingError extends Error {
 }
 
 export function versionOf(file: string): string | undefined {
-	const run = spawnSync(file, ["--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS, shell: false });
+	const run = spawnSync(file, ["--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS, killSignal: "SIGKILL", shell: false });
 	if (run.error || run.status !== 0) return undefined;
 	return VERSION_LINE.exec(run.stdout.split("\n")[0] ?? "")?.[1];
 }
@@ -45,7 +44,7 @@ export function bloodEnabled(env: Record<string, string | undefined> = process.e
 	try {
 		return setting<boolean>("pw.blood", { envVar: "DG_PW_BLOOD", env });
 	} catch (error) {
-		if (env["DG_PW_BLOOD"] === undefined && error instanceof DgCliError) return false;
+		if (env["DG_PW_BLOOD"] === undefined) return false;
 		throw error;
 	}
 }
@@ -130,10 +129,9 @@ export async function bloodStartCheck(page: Page): Promise<void> {
 	try {
 		await page.ariaSnapshot();
 		return;
-	} catch {
-		await page.goto("about:blank");
-	}
+	} catch {}
 	try {
+		await page.goto("about:blank");
 		await page.ariaSnapshot();
 	} catch (error) {
 		throw new Error(`Blood Browser start check failed: ${String(error).split("\n")[0]}`);

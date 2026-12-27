@@ -8,7 +8,7 @@ import { type OpenDeps, runOpen } from "../../src/pw/commands/open/run";
 import spec from "../../src/pw/commands/open/spec";
 import { statePathFor } from "../../src/pw/core/states";
 import { type BloodProgram, BloodMissingError } from "../../src/pw/core/blood";
-import { chromiumExecutable, type LaunchSpec, pickLaunch } from "../../src/pw/core/browser";
+import { BrowserMissingError, chromiumExecutable, type LaunchSpec, pickLaunch } from "../../src/pw/core/browser";
 import type { ClientHandler } from "../../src/pw/core/spec";
 import { findInstalledChromium } from "../../src/utils/find-browser";
 import { argsFor, clientEnv, useTempEnv, useTempScratch } from "../../src/pw/test-support";
@@ -304,37 +304,44 @@ describe("pw main with --browser=blood and no program", () => {
 	});
 });
 
+describe("the default wiring of the off switch", () => {
+	const withBloodVar = async (value: string, work: () => Promise<void>) => {
+		const before = process.env["DG_PW_BLOOD"];
+		process.env["DG_PW_BLOOD"] = value;
+		try {
+			await work();
+		} finally {
+			if (before === undefined) delete process.env["DG_PW_BLOOD"];
+			else process.env["DG_PW_BLOOD"] = before;
+		}
+	};
+	const open = async (value: string) => {
+		const { bloodEnabled: _unused, ...rest } = harness().deps;
+		const launched: LaunchSpec[] = [];
+		const deps: OpenDeps = { ...rest, startDaemon: async (spec) => (launched.push(spec), 0) };
+		await withBloodVar(value, async () => void (await run(deps, "--scratch", "--headless", URL)));
+		return launched[0]?.browser;
+	};
+
+	test("DG_PW_BLOOD=0 picks Chromium and DG_PW_BLOOD=1 picks Blood when the deps name no bloodEnabled", async () => {
+		expect(await open("0")).not.toBe("blood");
+		expect(await open("1")).toBe("blood");
+	});
+});
+
 describe("the Chromium finders never return Blood Browser", () => {
-	test("pickLaunch, chromiumExecutable and findInstalledChromium ignore a program at the three Blood places", () => {
+	test("pickLaunch, chromiumExecutable and findInstalledChromium ignore a program at the Blood places", () => {
 		const dir = tempDir("blood-finders-");
 		const bin = path.join(dir, ".local", "bin");
 		mkdirSync(bin, { recursive: true });
 		const file = path.join(bin, "blood-browser");
 		writeFileSync(file, "#!/bin/sh\necho 'blood-browser 0.1.1'\n");
 		chmodSync(file, 0o755);
-		const before = { PATH: process.env["PATH"], HOME: process.env["HOME"], DG_BLOOD_BROWSER: process.env["DG_BLOOD_BROWSER"] };
-		try {
-			process.env["PATH"] = `${bin}:${process.env["PATH"] ?? ""}`;
-			process.env["HOME"] = dir;
-			process.env["DG_BLOOD_BROWSER"] = file;
-			const seams = { env: process.env, platform: "linux" as const, which: (name: string) => Bun.which(name, { PATH: process.env["PATH"] ?? "" }), exists: existsSync };
-			expect(findInstalledChromium(seams)).not.toBe(file);
-			expect(findInstalledChromium(seams)).not.toContain("blood-browser");
-			expect(chromiumExecutable({ installed: () => findInstalledChromium(seams), downloaded: () => null })).not.toBe(file);
-			const picked = (() => {
-				try {
-					return pickLaunch({ system: () => false, installed: () => findInstalledChromium(seams), downloaded: () => null });
-				} catch {
-					return undefined;
-				}
-			})();
-			expect(JSON.stringify(picked ?? {})).not.toContain("blood-browser");
-		} finally {
-			for (const [name, value] of Object.entries(before)) {
-				if (value === undefined) delete process.env[name];
-				else process.env[name] = value;
-			}
-		}
+		const installed = () =>
+			findInstalledChromium({ env: { DG_BLOOD_BROWSER: file }, platform: "linux", which: (name) => Bun.which(name, { PATH: bin }), exists: existsSync });
+		expect(installed()).toBeNull();
+		expect(chromiumExecutable({ installed, downloaded: () => null })).toBeNull();
+		expect(() => pickLaunch({ system: () => false, installed, downloaded: () => null })).toThrow(BrowserMissingError);
 	});
 
 	test("the test preload turns Blood Browser off", () => {
