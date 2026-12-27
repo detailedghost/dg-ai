@@ -662,6 +662,14 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		}
 	});
 
+	test("a failure that says the browser has been closed gives no fallback member", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await run(failing("Target page, context or browser has been closed"), snapshotSpec, argsFor(snapshotSpec), ctx, blood());
+		expect(out.exitCode).toBe(1);
+		expect(out.fallback).toBeUndefined();
+		expect(out.text).not.toContain("dg stayed in Blood Browser");
+	});
+
 	test("a verb that dg refuses before its handler does not mark the session dirty", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state: DispatchOptions["state"] = {};

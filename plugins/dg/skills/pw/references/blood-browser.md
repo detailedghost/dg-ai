@@ -1,6 +1,6 @@
 # Blood Browser
 
-Blood Browser is a small headless browser. dg uses it first for one kind of open and falls back to Chromium. Get it from https://bloodbrowser.context.dev/ .
+Blood Browser is a small headless browser. dg uses it first for one kind of open and falls back to Chromium.
 
 ## When dg uses it by itself
 

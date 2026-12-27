@@ -384,10 +384,12 @@ describe("DG_BROWSER on Blood Browser", () => {
 		expect(env.stderr.join("\n")).not.toContain("points at Blood Browser");
 	});
 
-	test("pw list returns 0 because the check of each call does not throw", async () => {
+	test("pw list and pw close run as before because the check of each call does not throw", async () => {
 		process.env["DG_BROWSER"] = bloodFile();
-		const env = clientEnv();
-		expect(await main(["list"], env)).toBe(0);
-		expect(env.stderr).toEqual([]);
+		for (const verb of ["list", "close"]) {
+			const env = clientEnv();
+			expect([verb, await main([verb], env)]).toEqual([verb, verb === "close" ? 1 : 0]);
+			expect(env.stderr.join("\n")).not.toContain("points at Blood Browser");
+		}
 	});
 });

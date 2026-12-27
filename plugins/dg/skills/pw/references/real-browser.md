@@ -202,5 +202,4 @@ group, until the human hands you a tab from the extension popup.
 
 ## Web MCP bridge
 
-`tools` and `call` use Web MCP approvals, not the site question. The PHI flag still makes `tools` and `call` refuse a flagged site.
-A PHI site also refuses a target that searches by text or value.
+`tools` and `call` use Web MCP approvals, not the site question.

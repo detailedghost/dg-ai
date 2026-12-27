@@ -77,7 +77,7 @@ export function browserOverride(
 	const value = env[variable];
 	if (!value) return null;
 	try {
-		if (!/[\\/]blood-browser$/.test(realpathSync(value))) return value;
+		if (path.basename(realpathSync(value)) !== "blood-browser") return value;
 	} catch {
 		return value;
 	}

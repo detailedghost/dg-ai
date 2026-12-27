@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
-import { CLEAN_VERBS, failureOf, leaveBlood, type LeaveSeams, type LeaveTarget } from "../../../src/pw/core/blood-fallback";
+import { CLEAN_VERBS, dirtyLine, failureOf, leaveBlood, type LeaveSeams, type LeaveTarget } from "../../../src/pw/core/blood-fallback";
 import { BrowserMissingError, type LaunchSpec } from "../../../src/pw/core/browser";
 import type { DaemonRequest, DaemonResponse, DaemonResult } from "../../../src/pw/core/socket";
 import { clientEnv } from "../../../src/pw/test-support";
@@ -235,5 +235,13 @@ describe("leaveBlood", () => {
 		const h = harness({}, [{ text: "loaded", exitCode: 0 }]);
 		await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
 		expect(h.env.stderr.join("\n")).not.toContain("reload");
+		const missing = harness({
+			pickLaunch: () => {
+				throw new BrowserMissingError([]);
+			},
+		});
+		await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY(), missing.env, missing.seams);
+		expect(missing.env.stderr.join("\n")).not.toContain("reload");
+		expect(dirtyLine("the page crashed", "click", "goto")).not.toContain("reload");
 	});
 });
