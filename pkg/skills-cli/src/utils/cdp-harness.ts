@@ -119,63 +119,66 @@ export async function killAndWait(
 	await proc.exited.catch(() => undefined);
 }
 
-const liveBrowsers = new Map<string, number>();
-
-function killGroup(pid: number, signal: NodeJS.Signals | number): void {
-	try {
-		process.kill(process.platform === "win32" ? pid : -pid, signal);
-	} catch {}
+const GUARD_SCRIPT = `
+read -r pid
+read -r _
+await_group_exit() {
+	polls=0
+	while kill -0 "-$pid"; do
+		[ "$polls" -ge 40 ] && return 1
+		polls=$((polls + 1))
+		sleep 0.05
+	done
 }
+if [ -n "$pid" ]; then
+	kill -TERM "-$pid"
+	await_group_exit || { kill -KILL "-$pid"; await_group_exit; }
+fi
+rm -rf -- "$1"
+`;
 
-function sweepBrowsers(): void {
-	for (const pid of liveBrowsers.values()) killGroup(pid, "SIGKILL");
-	for (const profileDir of liveBrowsers.keys()) {
-		try {
-			rmSync(profileDir, { recursive: true, force: true });
-		} catch {}
-	}
-	liveBrowsers.clear();
-}
+type VerifyBrowser = {
+	stderr: ReadableStream<Uint8Array>;
+	stop(): Promise<void>;
+};
 
-const SWEEP_SIGNALS = [
-	["SIGINT", 130],
-	["SIGTERM", 143],
-	["SIGHUP", 129],
-] as const;
-
-const signalHandlers = SWEEP_SIGNALS.map(([signal, code]) => ({
-	signal,
-	handler: () => {
-		sweepBrowsers();
-		process.exit(code);
-	},
-}));
-
-function trackBrowser(profileDir: string, pid: number): void {
-	if (liveBrowsers.size === 0) {
-		process.on("exit", sweepBrowsers);
-		for (const { signal, handler } of signalHandlers) process.on(signal, handler);
-	}
-	liveBrowsers.set(profileDir, pid);
-}
-
-function untrackBrowser(profileDir: string): void {
-	if (!liveBrowsers.delete(profileDir) || liveBrowsers.size > 0) return;
-	process.off("exit", sweepBrowsers);
-	for (const { signal, handler } of signalHandlers) process.off(signal, handler);
-}
-
-async function stopBrowser(
-	proc: ReturnType<typeof Bun.spawn>,
+/** Start a browser that cannot outlive this process, whatever ends it. */
+async function spawnVerifyBrowser(
+	command: string[],
 	profileDir: string,
-): Promise<void> {
-	await killAndWait({
-		kill: (signal) => killGroup(proc.pid, signal ?? "SIGTERM"),
-		exited: proc.exited,
-	});
-	killGroup(proc.pid, "SIGKILL");
-	untrackBrowser(profileDir);
-	rmSync(profileDir, { recursive: true, force: true });
+): Promise<VerifyBrowser> {
+	if (process.platform === "win32") {
+		const proc = Bun.spawn(command, { stdout: "ignore", stderr: "pipe" });
+		return {
+			stderr: proc.stderr,
+			stop: async () => {
+				await killAndWait(proc);
+				rmSync(profileDir, { recursive: true, force: true });
+			},
+		};
+	}
+	const guard = Bun.spawn(
+		["/bin/sh", "-c", GUARD_SCRIPT, "dg-browser-guard", profileDir],
+		{ stdin: "pipe", stdout: "ignore", stderr: "ignore", detached: true },
+	);
+	const stop = async (): Promise<void> => {
+		await guard.stdin.end();
+		await guard.exited;
+	};
+	try {
+		const proc = Bun.spawn(command, {
+			stdout: "ignore",
+			stderr: "pipe",
+			detached: true,
+		});
+		guard.stdin.write(`${proc.pid}\n`);
+		await guard.stdin.flush();
+		void proc.exited.then(stop);
+		return { stderr: proc.stderr, stop };
+	} catch (err) {
+		await stop();
+		throw err;
+	}
 }
 
 /** Scan the browser's stderr for the `DevTools listening on ws://...` line CLI prints
@@ -501,9 +504,8 @@ function extensionOriginOf(url: string): string {
 /** A cold-started, extension-loaded, throwaway-profile browser for one verify run. */
 export class DemoVerifyHarness {
 	private constructor(
-		private readonly proc: ReturnType<typeof Bun.spawn>,
+		private readonly browser: VerifyBrowser,
 		private readonly conn: CdpConnection,
-		private readonly profileDir: string,
 	) {}
 
 	static async launch(
@@ -514,25 +516,24 @@ export class DemoVerifyHarness {
 		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
 		// so profileDir is never orphaned regardless of where launch fails.
 		try {
-			const proc = Bun.spawn(
+			const browser = await spawnVerifyBrowser(
 				[
 					bin,
 					...browserArgs(profileDir, extensionDir, sandboxDisabled()),
 					...wslChromiumArgs(),
 					"about:blank",
 				],
-				{ stdout: "ignore", stderr: "pipe", detached: true },
+				profileDir,
 			);
-			trackBrowser(profileDir, proc.pid);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
-					proc.stderr,
+					browser.stderr,
 					DEVTOOLS_URL_TIMEOUT_MS,
 				);
 				const conn = await CdpConnection.connect(wsUrl);
-				return new DemoVerifyHarness(proc, conn, profileDir);
+				return new DemoVerifyHarness(browser, conn);
 			} catch (err) {
-				await stopBrowser(proc, profileDir);
+				await browser.stop();
 				throw err;
 			}
 		} catch (err) {
@@ -543,7 +544,7 @@ export class DemoVerifyHarness {
 
 	async close(): Promise<void> {
 		this.conn.close();
-		await stopBrowser(this.proc, this.profileDir);
+		await this.browser.stop();
 	}
 
 	/**

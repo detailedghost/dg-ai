@@ -41,7 +41,7 @@ function recordPath(tag: string): string {
 
 function fakeEnv(
 	tag: string,
-	mode: "serve" | "silent" | "refuse",
+	mode: "serve" | "silent" | "refuse" | "stubborn",
 ): Record<string, string> {
 	const url =
 		mode === "refuse"
@@ -54,6 +54,7 @@ function fakeEnv(
 for arg in "$@"; do
 	case "$arg" in --user-data-dir=*) profile="\${arg#--user-data-dir=}";; esac
 done
+${mode === "stubborn" ? "trap '' TERM" : ""}
 sleep 300 &
 child=$!
 printf '%s\\n%s\\n%s\\n' "$$" "$child" "$profile" > '${recordPath(tag)}'
@@ -80,14 +81,25 @@ async function readRecord(tag: string): Promise<FakeRecord> {
 	throw new Error(`fake browser ${tag} never recorded itself`);
 }
 
+function survivors(record: FakeRecord): string[] {
+	const ps = Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]);
+	return [
+		...(isLive(record.main) ? ["browser"] : []),
+		...(isLive(record.child) ? ["browser child"] : []),
+		...(existsSync(record.profile) ? ["profile"] : []),
+		...ps.stdout
+			.toString()
+			.split("\n")
+			.filter((line) => line.includes(record.profile)),
+	];
+}
+
 async function expectTornDown(record: FakeRecord): Promise<void> {
-	const deadline = Date.now() + 3_000;
-	while (Date.now() < deadline && (isLive(record.main) || isLive(record.child))) {
-		await Bun.sleep(20);
+	const deadline = Date.now() + 10_000;
+	while (Date.now() < deadline && survivors(record).length > 0) {
+		await Bun.sleep(50);
 	}
-	expect(isLive(record.main)).toBe(false);
-	expect(isLive(record.child)).toBe(false);
-	expect(existsSync(record.profile)).toBe(false);
+	expect(survivors(record)).toEqual([]);
 }
 
 function withEnv<T>(env: Record<string, string>, run: () => Promise<T>) {
@@ -133,34 +145,49 @@ afterAll(() => {
 describe.skipIf(process.platform === "win32")(
 	"a verify browser and its profile are gone afterwards",
 	() => {
-	test("after a clean close, including the browser's own child process", async () => {
-		await withEnv(fakeEnv("close", "serve"), async () => {
+	test.each([
+		["after a clean close, including the browser's own child process", "serve"],
+		["after a clean close of a browser that ignores SIGTERM", "stubborn"],
+	] as const)("%s", async (_label, mode) => {
+		const tag = `close-${mode}`;
+		await withEnv(fakeEnv(tag, mode), async () => {
 			const harness = await DemoVerifyHarness.launch();
-			const record = await readRecord("close");
+			const record = await readRecord(tag);
 			expect(isLive(record.child)).toBe(true);
 			await harness.close();
-			await expectTornDown(record);
+			expect(survivors(record)).toEqual([]);
 		});
 	});
 
-	test("and the process gets its default signal handling back", async () => {
-		const count = () =>
-			(["SIGINT", "SIGTERM", "SIGHUP", "exit"] as const).map((event) =>
-				process.listenerCount(event),
-			);
-		const before = count();
-		await withEnv(fakeEnv("handlers", "serve"), async () => {
+	test("after a close while a second browser stays open", async () => {
+		const first = await withEnv(fakeEnv("first", "serve"), () =>
+			DemoVerifyHarness.launch(),
+		);
+		const second = await withEnv(fakeEnv("second", "serve"), () =>
+			DemoVerifyHarness.launch(),
+		);
+		const other = await readRecord("second");
+		await first.close();
+		expect(survivors(await readRecord("first"))).toEqual([]);
+		expect(isLive(other.main)).toBe(true);
+		await second.close();
+		expect(survivors(other)).toEqual([]);
+	});
+
+	test("after the browser dies while the harness is still open", async () => {
+		await withEnv(fakeEnv("crash", "serve"), async () => {
 			const harness = await DemoVerifyHarness.launch();
-			expect(count()).not.toEqual(before);
+			const record = await readRecord("crash");
+			process.kill(record.main, "SIGKILL");
+			await expectTornDown(record);
 			await harness.close();
 		});
-		expect(count()).toEqual(before);
 	});
 
 	test("after the launch fails once the browser is already running", async () => {
 		await withEnv(fakeEnv("fail", "refuse"), async () => {
 			await expect(DemoVerifyHarness.launch()).rejects.toThrow();
-			await expectTornDown(await readRecord("fail"));
+			expect(survivors(await readRecord("fail"))).toEqual([]);
 		});
 	});
 
@@ -182,12 +209,17 @@ process.exit(0);`,
 		await expectTornDown(await readRecord(tag));
 	}, 30_000);
 
-	describe.each(["SIGINT", "SIGTERM"] as const)("on %s", (signal) => {
+	describe.each([
+		["SIGINT", "process"],
+		["SIGTERM", "process"],
+		["SIGKILL", "process"],
+		["SIGKILL", "process group"],
+	] as const)("on %s of the harness %s", (signal, target) => {
 		test.each([
 			["while the browser is still starting", "silent"],
 			["while the harness is open", "serve"],
 		] as const)("%s", async (_label, mode) => {
-			const tag = `${signal}-${mode}`;
+			const tag = `${signal}-${target.replace(" ", "-")}-${mode}`;
 			const proc = track(
 			Bun.spawn(
 				[
@@ -198,7 +230,7 @@ setInterval(() => {}, 1000);
 await DemoVerifyHarness.launch();
 console.log("ready");`,
 				],
-				{ env: { ...process.env, ...fakeEnv(tag, mode) }, stdout: "pipe", stderr: "pipe" },
+				{ env: { ...process.env, ...fakeEnv(tag, mode) }, stdout: "pipe", stderr: "pipe", detached: true },
 				),
 			);
 			const record = await readRecord(tag);
@@ -207,7 +239,7 @@ console.log("ready");`,
 				await reader.read();
 				reader.releaseLock();
 			}
-			proc.kill(signal);
+			process.kill(target === "process group" ? -proc.pid : proc.pid, signal);
 			const code = await proc.exited;
 			expect(code).not.toBe(0);
 			await expectTornDown(record);
