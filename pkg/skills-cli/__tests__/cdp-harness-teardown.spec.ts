@@ -122,11 +122,15 @@ function processes(): Array<{ pid: number; group: number; args: string }> {
 				"powershell.exe",
 				"-NoProfile",
 				"-Command",
-				'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) 0 $($_.CommandLine)" }',
+				'$ErrorActionPreference = "Stop"; Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) 0 $($_.CommandLine)" }',
 			]
 		: ["ps", "-axww", "-o", "pid=", "-o", "pgid=", "-o", "args="];
-	return Bun.spawnSync(list, { env: { ...process.env, PSModulePath: undefined } })
-		.stdout.toString()
+	const result = Bun.spawnSync(list, {
+		env: { ...process.env, PSModulePath: undefined },
+	});
+	if (result.exitCode !== 0)
+		throw new Error(`cannot list processes: ${result.stderr.toString()}`);
+	return result.stdout.toString()
 		.split(/\r?\n/)
 		.flatMap((line) => {
 			const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
@@ -321,18 +325,24 @@ await harness.close().then(() => console.log("closed"), (error) => console.log(e
 	] as const;
 	test.each(WINDOWS ? spawns.slice(0, 1) : spawns)("after SIGKILL of the harness right after it spawns the %s", async (label, nth) => {
 		const tag = `spawn-gap-${label}`;
+		const marker = join(root, `${tag}.killed`);
 		const tmp = mkdtempSync(join(root, "tmp-"));
 		const proc = track(
 			Bun.spawn(
 				[
 					process.execPath,
 					"-e",
-					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
+					`import { writeFileSync } from "node:fs";
+import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
 const spawn = Bun.spawn;
 let count = 0;
 Bun.spawn = (command, options) => {
 	const child = spawn(command, options);
-	if (++count === ${nth}) process.kill(process.pid, "SIGKILL");
+	if (++count === ${nth}) {
+		const [profile] = /dg-verify-profile-[0-9a-f-]+/.exec(command.join(" "));
+		writeFileSync(${JSON.stringify(marker)}, profile);
+		process.kill(process.pid, "SIGKILL");
+	}
 	return child;
 };
 await DemoVerifyHarness.launch();`,
@@ -345,11 +355,11 @@ await DemoVerifyHarness.launch();`,
 			),
 		);
 		await proc.exited;
-		if (!WINDOWS) expect(proc.signalCode).toBe("SIGKILL");
+		const profile = readFileSync(marker, "utf8");
 		const deadline = Date.now() + (WINDOWS ? 30_000 : 5_000);
 		const left = () => [
 			...readdirSync(tmp),
-			...argsMentioning(WINDOWS ? "dg-verify-profile-" : basename(tmp)),
+			...argsMentioning(profile),
 		];
 		if (WINDOWS) await Bun.sleep(3_000);
 		while (Date.now() < deadline && left().length > 0) await Bun.sleep(50);
