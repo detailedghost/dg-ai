@@ -29,7 +29,7 @@ export type GrantSubject = {
 export type GrantRecord = GrantSubject & { approvedAt: number; expiresAt: number };
 type StoredGrant = GrantRecord & { nonce: string; mac: string };
 export type GrantQuery = { site: string; tool?: string; groupKey?: string };
-/** find gives verified grants only; mayBePhi also counts a PHI grant that could not be verified, because PHI only restricts. */
+/** find gives verified grants only; mayBePhi also counts a PHI grant that could not be verified or that is being replaced, because PHI only restricts. */
 export type GrantLookup = { find(query: GrantQuery): GrantRecord | undefined; mayBePhi(query: GrantQuery): boolean };
 
 export type GrantStorage = {
@@ -148,8 +148,8 @@ export function createGrantStore({
 
 	const failed = (): "unknown" => "unknown";
 
-	/** The stored grants that are not known to be false, each with whether the check could be made. */
-	async function held(): Promise<{ entry: StoredGrant; verified: boolean }[]> {
+	/** The stored grants whose signature is not known to be false. One without its nonce was revoked or is being replaced. */
+	async function held(): Promise<{ entry: StoredGrant; state: "verified" | "unknown" | "revoked" }[]> {
 		const at = now();
 		const value = (await storage.local.get(storageKey))[storageKey];
 		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
@@ -159,14 +159,18 @@ export function createGrantStore({
 				const full = normalize(entry);
 				if (full.expiresAt - full.approvedAt !== REMEMBER_MS || full.approvedAt > at || full.expiresAt <= at) return false;
 				const signed = await signer.verify(payload(entry, legacy), entry.mac).catch(failed);
-				return signed === true ? nonces.has(entry.nonce, bindingOf(full)).catch(failed) : signed;
+				if (signed !== true) return signed;
+				return nonces.has(entry.nonce, bindingOf(full)).then((live) => (live ? "verified" : "revoked"), failed);
 			}),
 		);
-		return raw.flatMap((entry, index) => (checks[index] === false ? [] : [{ entry, verified: checks[index] === true }]));
+		return raw.flatMap((entry, index) => {
+			const state = checks[index];
+			return state ? [{ entry, state }] : [];
+		});
 	}
 
-	const live = async (): Promise<StoredGrant[]> => (await held()).filter(({ verified }) => verified).map(({ entry }) => entry);
-	const writable = async (): Promise<StoredGrant[]> => (await held()).map(({ entry }) => entry);
+	const live = async (): Promise<StoredGrant[]> => (await held()).filter(({ state }) => state === "verified").map(({ entry }) => entry);
+	const writable = async (): Promise<StoredGrant[]> => (await held()).filter(({ state }) => state !== "revoked").map(({ entry }) => entry);
 
 	const view = ({ kind, scope, groupKey, site, tool, phi, approvedAt, expiresAt }: StoredGrant): GrantRecord => ({
 		kind,
@@ -181,7 +185,7 @@ export function createGrantStore({
 
 	/** Verifies the grants once and answers each query from that moment. */
 	async function read(): Promise<GrantLookup> {
-		const all = (await held()).map(({ entry, verified }) => ({ entry: normalize(entry), verified }));
+		const all = (await held()).map(({ entry, state }) => ({ entry: normalize(entry), verified: state === "verified" }));
 		const covering = ({ site, tool, groupKey }: GrantQuery) =>
 			all.filter(
 				({ entry }) =>

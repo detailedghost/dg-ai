@@ -177,6 +177,31 @@ describe("grant store", () => {
 		expect(await store.find({ site: SITE })).toMatchObject({ scope: "all" });
 	});
 
+	it("keeps the PHI answer in force at each step of its replacement, and gives no grant from it", async () => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE, phi: true });
+		const seen: { phi: boolean; granted: boolean }[] = [];
+		const look = async () => {
+			const lookup = await store.read();
+			seen.push({ phi: lookup.mayBePhi({ site: SITE }), granted: lookup.find({ site: SITE }) !== undefined });
+		};
+		const { remove } = nonces;
+		nonces.remove = async (nonce) => {
+			await remove(nonce);
+			await look();
+		};
+		const { set } = storage.local;
+		storage.local.set = async (items) => {
+			await look();
+			await set(items);
+			await look();
+		};
+
+		await store.add({ scope: "all", site: SITE, phi: true });
+
+		expect(seen).toEqual([{ phi: true, granted: false }, { phi: true, granted: false }, { phi: true, granted: true }]);
+	});
+
 	it("does not revive a revoked record when a stale answer stops", async () => {
 		const { store, storage, nonces } = setup();
 		await store.add({ scope: "all", site: SITE });
