@@ -583,25 +583,73 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     login has its own 10 minute hold. No agent can reset it. Stop does
     not clear it.
   - Stop ends the allowance. While one exists the pw daemon asks the dg daemon
-    whether the asking agent session is still alive, before a verb when the last
-    answer is older than 5 seconds and on a 5 second timer. Any error, a
-    timeout, a lost connection or a Stop relaunches the browser with the full
-    block. With no extension, an old extension or no agent session id, the entry
+    whether the asking agent session is still alive: before a verb, after a
+    verb and before its reply, before it applies an Allow, and on a 5 second
+    timer that runs outside the verb queue. The extension answers from a list of
+    the sessions that hold access in dg's browser. Stop, Revoke all, Unpair and
+    Turn off remove a session from that list. Any error, a timeout, a lost
+    connection or a Stop closes the browser and opens it again with the full
+    block at once, also while a verb runs or waits. A verb whose access ended
+    while it ran gets an error and no page data, and the error names the files
+    that it saved. The time from a Stop to the end is at most 5 seconds for the
+    timer plus the round trip. A lost daemon or a lost extension ends it after
+    at most 5 + 8 + 5 seconds: the timer, the alive timeout and the grace for
+    the reply. A change of `config.toml` (nanosecond mtime, size or inode) ends
+    every allowance and login approval, so an entry that leaves the list and
+    returns between two polls does not keep its allowance; the check runs every
+    second. After a crash of the pw daemon the allowance is gone and dg asks
+    again. With no extension, an old extension or no agent session id, the entry
     stays blocked. A click is the only way in, with this limit: a program that
     starts the pw daemon with another `DG_HOME` can answer from a false daemon,
     like a program that edits `config.toml`.
+  - The popup lists each session that holds access in dg's browser, also one
+    with no tab group, with a Stop button. "Revoke all" and "Unpair" end that
+    access too, and "Revoke all" turns "Always allow shared logins" off.
+  - At most one dg question is open for one asking session, and at most three
+    are open in total. The others get the busy refusal at once, with no
+    10 minute hold.
   - A shared login (a cookie of a parent domain that a listed site shares with
     other sites) is not reused by default. dg moves it into the memory of the
-    pw daemon before it clears it. When a `goto` or `tab-new` reaches a host that
-    the cookie domain covers, the same popup asks: "this site shares a login
-    with the listed site; use it here?" The default is No. Yes puts the cookies
-    back for this browser session, and the guard leaves them alone. They never go
-    to disk, a log, a reply or a trace, and an agent still cannot read their
-    value. No, a timeout or no extension keeps them cleared and drops the copy.
-    A login that another listed entry also shares is not put back. "Always allow
-    shared logins" can be turned on only in that popup. The extension options
-    page has a Browser automation section that shows it and turns it off, never
-    on.
+    pw daemon before it clears it. When a `goto` or `tab-new` reaches a host
+    that the cookie domain covers, the same popup asks: "this site shares a
+    login with the listed site; use it here?" The default is No. Yes puts the
+    cookie back as a host-only cookie of that one host, and only when it is
+    HttpOnly. The parent-domain cookie stays cleared, a sister site is asked on
+    its own, and a cookie that script can read is never put back. The put-back
+    cookie is a session cookie. It is removed when the approval ends (Stop,
+    Revoke all, a list or file change, the asking session ending) and when the
+    browser closes or opens again, because a Yes ends with the launch that it
+    was given for: after an Allow opens the browser again, dg asks again. No
+    verb shows its value: cookie, state and network reads leave it out. No, a
+    timeout or no extension keeps the cookie cleared and drops the copy. A login
+    that another listed entry also shares is not put back. A sign-in flow that
+    needs the parent-domain cookie on another host does not work.
+  - A sign-in on the allowed entry itself is kept without a second question,
+    for the host of that entry only, in the same way (HttpOnly only, host-only,
+    session-only, removed when the allowance ends). The popup says that it works
+    on that site only.
+  - Where the login value lives: dg writes it to no file of its own, no log, no
+    reply and no trace. After a Yes the browser holds the host-only cookie in
+    memory as a session cookie. A kept profile does not write session cookies to
+    its cookie database (the e2e test checks the database after the flush
+    window), and a killed browser leaves nothing that the next start restores.
+    The sign-in cookies that a site sets for its own host are the site's own and
+    follow the browser's normal rules; the browser database holds them,
+    encrypted by the browser.
+  - `network` follows the whole list. While the list is not empty it leaves out
+    the `cookie`, `cookie2`, `authorization` and `proxy-authorization` request
+    headers and refuses `--request-body`, also for an allowed entry. It prints
+    no response headers or bodies. `tracing-start` and `run-code` stay refused.
+  - Limit: a page that echoes its own request headers or its cookie into its
+    body shows the login value to any agent that reads that page. dg cannot see
+    that. This holds for the site that was asked about too. It is the reason
+    why Yes is a decision of the person and why the default is No.
+  - "Always allow shared logins" can be turned on only in the Yes popup. The
+    value is signed by the extension and tied to a live nonce, like the 30-day
+    grants, so a script in a content script world cannot turn it on; an unsigned
+    or damaged value reads as off. The options page shows it and turns it off,
+    never on. Turning it off ends a login that is in use because of it: the
+    session loses its access in dg's browser and the next question asks again.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.

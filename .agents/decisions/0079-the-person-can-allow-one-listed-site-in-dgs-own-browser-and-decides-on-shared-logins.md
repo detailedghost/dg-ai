@@ -1,5 +1,5 @@
 ---
-covers: ["pkg/skills-cli/src/pw/core/phi-allow.ts","pkg/skills-cli/src/pw/core/phi-ask.ts","pkg/skills-cli/src/pw/core/cookies.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/extension/lib/background/site-allow-prompt.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/features/prompt-page.ts","pkg/extension/entrypoints/options/browser-automation-section.ts","pkg/common/src/pw-ext-format.ts","native/src/Dg.Daemon/Wire/PwExtFormat.cs"]
+covers: ["pkg/skills-cli/src/pw/core/phi-allow.ts","pkg/skills-cli/src/pw/core/phi-ask.ts","pkg/skills-cli/src/pw/core/cookies.ts","pkg/skills-cli/src/pw/daemon.ts","pkg/skills-cli/src/pw/core/session.ts","pkg/skills-cli/src/pw/core/dispatch.ts","pkg/extension/lib/background/site-allow-prompt.ts","pkg/extension/lib/background/pw-ext.ts","pkg/extension/lib/background/dg-browser-use.ts","pkg/skills-cli/src/pw/commands/network/run.ts","pkg/extension/lib/features/prompt-page.ts","pkg/extension/entrypoints/options/browser-automation-section.ts","pkg/common/src/pw-ext-format.ts","native/src/Dg.Daemon/Wire/PwExtFormat.cs"]
 ---
 
 [ADR 0079](../../docs/adr/0079-the-person-can-allow-one-listed-site-in-dgs-own-browser-and-decides-on-shared-logins.md)
@@ -10,7 +10,9 @@ covers: ["pkg/skills-cli/src/pw/core/phi-allow.ts","pkg/skills-cli/src/pw/core/p
 - Join the questions of several dg browsers for one entry into one popup. Count an Allow only for the browser session that the popup names; give the others a fixed refusal with no hold.
 - Relaunch through `openSession` with `withAllowances`. Cookies, state files, `network`, traces and `run-code` read `PhiList.all`, the whole list, so an allowance never shows a login value.
 - A No, a closed popup or a timeout holds the entry for 10 minutes in the extension, keyed by kind and entry only. Nothing an agent sends is part of the key.
-- Check `alive` before a verb when the last answer is older than `ALIVE_MS`, and on a timer. Any failure ends the allowance and relaunches with the full block.
-- Keep `clearSharedLogins` in `core/cookies.ts` the one place that clears a shared login and copies it into memory. Never write the copy to disk, a log, a reply or a trace. Put back only what no other listed entry shares.
-- Turn "Always allow shared logins" on only from the popup. The options page may turn it off and never on.
+- Check `alive` before a verb when the last answer is older than `ALIVE_MS`, after the verb and before its reply, before `apply` adds an Allow, and on a timer outside the verb queue. Any failure ends the allowance and relaunches with the full block at once. Drop the reply of a verb that ran while an allowance ended. Serialize relaunches. End all allowances when config.toml changes (mtime, size or inode).
+- Keep `clearSharedLogins` in `core/cookies.ts` the one place that clears a shared login and copies it into memory. Never write the copy to disk, a log, a reply or a trace. Put back a login only as a host-only, session-only, HttpOnly cookie for the host that the person named, only when no other listed entry shares it; hide it from cookie, state and network reads; end it with the approval and with the launch. Never widen it to the parent domain.
+- Turn "Always allow shared logins" on only from the popup. Store it signed with a live nonce; an unsigned or damaged value is off. The options page may turn it off and never on. Keep the list of sessions that hold access in dg's browser in the extension; Stop, Revoke all, Unpair and Turn off remove from it.
+- While the list is not empty, `network` leaves out cookie, authorization and proxy-authorization and refuses `--request-body`.
+- Open at most one question per asking session and three in total; the rest get the busy refusal with no hold.
 - Write no refusal text that tells an agent to change the list.
