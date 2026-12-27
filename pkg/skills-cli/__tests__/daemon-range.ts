@@ -4,6 +4,7 @@ export async function portIsClear(port: number): Promise<boolean> {
 	try {
 		await fetch(`http://127.0.0.1:${port}/health`, {
 			headers: { Host: `127.0.0.1:${port}` },
+			redirect: "manual",
 			signal: AbortSignal.timeout(500),
 		});
 		return false;

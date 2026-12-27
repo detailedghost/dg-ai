@@ -29,6 +29,11 @@ describe("portIsClear", () => {
 		expect(await portIsClear(port)).toBe(false);
 	});
 
+	test("is false when the port redirects to a closed port", async () => {
+		const port = serve(() => Response.redirect("http://127.0.0.1:1/"));
+		expect(await portIsClear(port)).toBe(false);
+	});
+
 	test("is false when the answer does not come in time", async () => {
 		const port = serve(() => new Promise<Response>(() => {}));
 		expect(await portIsClear(port)).toBe(false);
