@@ -13,12 +13,13 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DemoVerifyHarness } from "../src/utils/cdp-harness";
-import { isLive } from "./bg-fixtures";
+import { isLive, killQuietly } from "./bg-fixtures";
 
 const HARNESS = join(import.meta.dir, "..", "src", "utils", "cdp-harness.ts");
 
@@ -81,16 +82,30 @@ async function readRecord(tag: string): Promise<FakeRecord> {
 	throw new Error(`fake browser ${tag} never recorded itself`);
 }
 
+function processes(): Array<{ pid: number; group: number; args: string }> {
+	return Bun.spawnSync(["ps", "-axww", "-o", "pid=,pgid=,args="])
+		.stdout.toString()
+		.split("\n")
+		.flatMap((line) => {
+			const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+			return match
+				? [{ pid: Number(match[1]), group: Number(match[2]), args: match[3] ?? "" }]
+				: [];
+		});
+}
+
+function argsMentioning(text: string): string[] {
+	return processes()
+		.map(({ args }) => args)
+		.filter((args) => args.includes(text));
+}
+
 function survivors(record: FakeRecord): string[] {
-	const ps = Bun.spawnSync(["ps", "-axww", "-o", "pid=,args="]);
 	return [
 		...(isLive(record.main) ? ["browser"] : []),
 		...(isLive(record.child) ? ["browser child"] : []),
 		...(existsSync(record.profile) ? ["profile"] : []),
-		...ps.stdout
-			.toString()
-			.split("\n")
-			.filter((line) => line.includes(record.profile)),
+		...argsMentioning(record.profile),
 	];
 }
 
@@ -127,15 +142,15 @@ beforeAll(() => {
 
 afterAll(() => {
 	for (const proc of spawned) proc.kill("SIGKILL");
-	for (const name of readdirSync(root).filter((f) => f.endsWith(".record"))) {
-		const [main, child, profile] = readFileSync(join(root, name), "utf8")
-			.trim()
-			.split("\n");
-		for (const pid of [main, child]) {
-			try {
-				process.kill(Number(pid), "SIGKILL");
-			} catch {}
-		}
+	const records = readdirSync(root)
+		.filter((name) => name.endsWith(".record"))
+		.map((name) => readFileSync(join(root, name), "utf8").trim().split("\n"));
+	const groups = new Set(records.map(([main]) => Number(main)));
+	for (const { pid, group, args } of processes()) {
+		if (args.includes(root) || (groups.has(group) && args === "sleep 300"))
+			killQuietly(pid);
+	}
+	for (const [, , profile] of records) {
 		if (profile) rmSync(profile, { recursive: true, force: true });
 	}
 	wsServer.stop(true);
@@ -189,6 +204,63 @@ describe.skipIf(process.platform === "win32")(
 			await expect(DemoVerifyHarness.launch()).rejects.toThrow();
 			expect(survivors(await readRecord("fail"))).toEqual([]);
 		});
+	});
+
+	test("unless the cleanup fails, and then close reports it", async () => {
+		const bin = mkdtempSync(join(root, "bin-"));
+		symlinkSync(Bun.which("sleep") as string, join(bin, "sleep"));
+		const proc = track(
+			Bun.spawn(
+				[
+					process.execPath,
+					"-e",
+					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
+const harness = await DemoVerifyHarness.launch();
+await harness.close().catch((error) => console.log(error.message));`,
+				],
+				{
+					env: { ...process.env, ...fakeEnv("no-rm", "serve"), PATH: bin },
+					stdout: "pipe",
+					stderr: "ignore",
+				},
+			),
+		);
+		expect(await new Response(proc.stdout).text()).toContain("cleanup failed");
+		const record = await readRecord("no-rm");
+		expect(survivors(record)).toEqual(["profile"]);
+	});
+
+	test("after SIGKILL of the harness right after it spawns the browser", async () => {
+		const tag = "spawn-gap";
+		const tmp = mkdtempSync(join(root, "tmp-"));
+		const proc = track(
+			Bun.spawn(
+				[
+					process.execPath,
+					"-e",
+					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
+const spawn = Bun.spawn;
+Bun.spawn = (command, options) => {
+	const child = spawn(command, options);
+	if (command.includes("about:blank")) process.kill(process.pid, "SIGKILL");
+	return child;
+};
+await DemoVerifyHarness.launch();`,
+				],
+				{
+					env: { ...process.env, ...fakeEnv(tag, "serve"), TMPDIR: tmp },
+					stdout: "ignore",
+					stderr: "ignore",
+				},
+			),
+		);
+		await proc.exited;
+		expect(proc.signalCode).toBe("SIGKILL");
+		const deadline = Date.now() + 5_000;
+		const left = () => [...readdirSync(tmp), ...argsMentioning(tmp)];
+		while (Date.now() < deadline && left().length > 0) await Bun.sleep(50);
+		expect(left()).toEqual([]);
+		expect(existsSync(recordPath(tag))).toBe(false);
 	});
 
 	test("after the process exits without ever calling close", async () => {

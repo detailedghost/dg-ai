@@ -137,6 +137,8 @@ fi
 rm -rf -- "$1"
 `;
 
+const LAUNCH_SCRIPT = `read -r go && exec "$@" </dev/null`;
+
 type VerifyBrowser = {
 	stderr: ReadableStream<Uint8Array>;
 	stop(): Promise<void>;
@@ -163,17 +165,22 @@ async function spawnVerifyBrowser(
 	);
 	const stop = async (): Promise<void> => {
 		await guard.stdin.end();
-		await guard.exited;
+		const code = await guard.exited;
+		if (code !== 0)
+			throw new Error(
+				`browser cleanup failed (guard exit ${code}); check for a leftover ${profileDir}`,
+			);
 	};
 	try {
-		const proc = Bun.spawn(command, {
-			stdout: "ignore",
-			stderr: "pipe",
-			detached: true,
-		});
+		const proc = Bun.spawn(
+			["/bin/sh", "-c", LAUNCH_SCRIPT, "dg-browser-launch", ...command],
+			{ stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true },
+		);
 		guard.stdin.write(`${proc.pid}\n`);
 		await guard.stdin.flush();
-		void proc.exited.then(stop);
+		proc.stdin.write("go\n");
+		await proc.stdin.end();
+		void proc.exited.then(() => guard.stdin.end());
 		return { stderr: proc.stderr, stop };
 	} catch (err) {
 		await stop();
@@ -513,8 +520,6 @@ export class DemoVerifyHarness {
 	): Promise<DemoVerifyHarness> {
 		const bin = resolveBrowserBinary();
 		const profileDir = mkdtempSync(join(tmpdir(), "dg-verify-profile-"));
-		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
-		// so profileDir is never orphaned regardless of where launch fails.
 		try {
 			const browser = await spawnVerifyBrowser(
 				[
