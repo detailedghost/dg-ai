@@ -349,6 +349,87 @@ public sealed class LocalHardeningTests
         Assert.Equal("late", rows.Current.Id);
     }
 
+    [Fact]
+    public async Task SubscribeAsync_ListenerRefuses_LeavesTheClientUsable()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var connecting = LocalClient.ConnectAsync(root, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+
+            Assert.False(await AnsweredAsync(client, served, new LocalReply { Op = LocalProtocol.SubscribeOp, Ok = false, Error = "bad-op" }));
+
+            Assert.True(await AnsweredAsync(client, served, LinksHandler.Handle()));
+            Assert.True(await AnsweredAsync(client, served, SubscribeHandler.Ack()));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("no-answer")]
+    [InlineData("other-operation")]
+    [InlineData("not-json")]
+    [InlineData("canceled")]
+    public async Task SubscribeAsync_AnswerIsNotClear_ClosesTheConnection(string answer)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var time = new ManualTime();
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+            var subscribing = client.SubscribeAsync(stop.Token).AsTask();
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+
+            switch (answer)
+            {
+                case "no-answer":
+                    await time.WaitForTimerAsync(LocalProtocol.AnswerLimit);
+                    time.Advance(LocalProtocol.AnswerLimit);
+                    break;
+                case "other-operation":
+                    await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(LinksHandler.Handle()), Ct);
+                    break;
+                case "not-json":
+                    await served.WriteAsync(FrameFlags.Response, id, "{"u8.ToArray(), Ct);
+                    break;
+                default:
+                    await stop.CancelAsync();
+                    break;
+            }
+
+            if (answer == "canceled")
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => subscribing);
+            else
+                Assert.Null(await subscribing.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            Assert.Null(await served.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            Assert.Null(await client.LinksAsync(Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static async Task<bool> AnsweredAsync(LocalClient client, LocalConnection served, LocalReply reply)
+    {
+        var asking = AskAsync(client, reply.Op);
+        var id = (await served.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct))!.Value.Header.RequestId;
+        await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(reply), Ct);
+        return await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+    }
+
     private static async Task<LocalConnection> ServeHelloAsync(IpcUnixServer server)
     {
         var served = new LocalConnection(await server.AcceptAsync(Ct));

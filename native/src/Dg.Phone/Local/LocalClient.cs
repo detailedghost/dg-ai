@@ -80,7 +80,6 @@ internal sealed class LocalClient : IAsyncDisposable
 
     public async ValueTask<IAsyncEnumerable<MessageInserted>?> SubscribeAsync(CancellationToken ct)
     {
-        var id = Interlocked.Increment(ref _next);
         try
         {
             using var late = new CancellationTokenSource(LocalProtocol.AnswerLimit, _time);
@@ -88,25 +87,41 @@ internal sealed class LocalClient : IAsyncDisposable
             await _call.WaitAsync(bounded.Token).ConfigureAwait(false);
             try
             {
-                if (_subscribed)
-                    return null;
-                _subscribed = true;
+                return _subscribed ? null : await SubscribeOnceAsync(bounded.Token, ct).ConfigureAwait(false);
             }
             finally
             {
                 _call.Release();
             }
-            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), bounded.Token).ConfigureAwait(false);
-            while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
-            {
-                if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
-                    return LocalJson.ReadReply(frame.Payload) is { Op: LocalProtocol.SubscribeOp, Ok: true } ? Rows(id, ct) : null;
-            }
-            return null;
         }
         catch (Exception e) when (IsUnavailable(e, ct))
         {
             return null;
+        }
+    }
+
+    private async ValueTask<IAsyncEnumerable<MessageInserted>?> SubscribeOnceAsync(CancellationToken limit, CancellationToken ct)
+    {
+        LocalReply? answer = null;
+        try
+        {
+            var id = Interlocked.Increment(ref _next);
+            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), limit).ConfigureAwait(false);
+            while (answer is null && await _connection.ReadAsync(limit).ConfigureAwait(false) is { } frame)
+            {
+                if (frame.Header.RequestId != id || !frame.IsJson(FrameFlags.Response))
+                    continue;
+                if (LocalJson.ReadReply(frame.Payload) is not { Op: LocalProtocol.SubscribeOp } reply)
+                    break;
+                answer = reply;
+            }
+            _subscribed = answer is { Ok: true };
+            return _subscribed ? Rows(id, ct) : null;
+        }
+        finally
+        {
+            if (answer is null)
+                await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 
