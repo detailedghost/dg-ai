@@ -229,6 +229,21 @@ describe.skipIf(process.platform === "win32")("a named pipe in place of a file",
 		expect(adapter(app).state().kind).toBe("missing");
 	});
 
+	test.each([
+		["claude", join(".claude", "settings.json")],
+		["codex", join(".codex", "hooks.json")],
+		["codex", join(".codex", "rules", "dg-pw-remote-approve.rules")],
+		["qwen", join(".qwen", "settings.json")],
+	])("%s with %s in the user folder is missing and stops before a write", async (app, rel) => {
+		await adapter(app).add(world.launcher);
+		const file = join(world.home, rel);
+		rmSync(file);
+		pipe(file);
+		expect(adapter(app).state().kind).toBe("missing");
+		expect(() => adapter(app).check()).toThrow("not a regular file");
+		await expect(adapter(app).add(world.launcher)).rejects.toThrow("not a regular file");
+	});
+
 	test("claude with a pipe as the commondir of a worktree is missing and does not wait", async () => {
 		await adapter("claude").add(world.launcher);
 		const gitDir = join(world.home, "git", "worktrees", "x");
@@ -405,6 +420,35 @@ describe("a relative config folder", () => {
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("QWEN_HOME must be an absolute path");
 		expect(adapter("claude").state().kind).toBe("ready");
+	});
+});
+
+describe("settings that change during the check", () => {
+	test.each([
+		["claude", "CLAUDE_PROJECT_DIR", {}],
+		["qwen", "QWEN_PROJECT_DIR", { disableAllHooks: true }],
+	])("%s is not ready when no version of the file is ready", async (app, name, fault) => {
+		await adapter(app).add(world.launcher);
+		const file = join(world.home, `.${app}`, "settings.json");
+		const { hooks, ...withoutHooks } = world.readJson(file);
+		world.seed(file, withoutHooks);
+		const env: Record<string, string | undefined> = { HOME: world.home };
+		Object.defineProperty(env, name, {
+			get: () => {
+				world.seed(file, { hooks, ...fault });
+				return undefined;
+			},
+		});
+		const state = appPromptAdapters({
+			env,
+			home: world.home,
+			cwd: project,
+			systemRoot: join(world.home, "sysroot"),
+			platform: "linux",
+		})
+			.find((a) => a.app === app)
+			?.state();
+		expect(state).toEqual({ kind: "missing" });
 	});
 });
 

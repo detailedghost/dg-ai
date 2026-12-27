@@ -178,10 +178,9 @@ export interface OwnedHookEntry {
 	entry: HookEntry;
 }
 
-/** Every entry of one owned hook id in a hooks JSON file, with the matcher of its group. */
-export function ownedHookEntries(file: string, id: string): OwnedHookEntry[] {
-	if (!existsSync(file)) return [];
-	const hooks = hooksOf(file, readJsonObject(file));
+/** Every entry of one owned hook id in the parsed document of a hooks JSON file, with the matcher of its group. */
+export function ownedHookEntries(file: string, doc: JsonObject, id: string): OwnedHookEntry[] {
+	const hooks = hooksOf(file, doc);
 	return Object.keys(hooks).flatMap((event) =>
 		groupsOf(hooks, event).flatMap((g) =>
 			isGroup(g)

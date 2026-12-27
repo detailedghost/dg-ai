@@ -23,6 +23,7 @@ import {
 	asObject,
 	type JsonObject,
 	readJsonObject,
+	readRegularFile,
 	updateJsonFile,
 } from "./settings/json-file";
 import {
@@ -164,12 +165,6 @@ function runnable(path: string): boolean {
 	}
 }
 
-/** Throws for a pipe or a device, because a read of one can wait forever. */
-function readRegularFile(file: string): string {
-	if (!statSync(file).isFile()) throw new Error(`${file} is not a regular file`);
-	return readFileSync(file, "utf8");
-}
-
 const launcherLives = (command: unknown, env: HookEnv): boolean => {
 	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
 	if (launcher === undefined) return false;
@@ -190,7 +185,7 @@ async function installEntry(
 	launcher: string,
 ): Promise<void> {
 	if (
-		ownedHookEntries(writer.file, def.id).some(
+		ownedHookEntries(writer.file, readJsonObject(writer.file), def.id).some(
 			(found) => found.event !== def.event || !runsAlways(found.entry),
 		)
 	)
@@ -198,8 +193,14 @@ async function installEntry(
 	await writer.enable([def], launcher);
 }
 
-function hasEntry(file: string, def: HookDefinition, env: HookEnv, fields: JsonObject = {}): boolean {
-	const entries = ownedHookEntries(file, def.id);
+function hasEntry(
+	file: string,
+	doc: JsonObject,
+	def: HookDefinition,
+	env: HookEnv,
+	fields: JsonObject = {},
+): boolean {
+	const entries = ownedHookEntries(file, doc, def.id);
 	return (
 		entries.length > 0 &&
 		entries.every(
@@ -435,14 +436,13 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 		state(request) {
 			try {
 				const user = jsonLayer(file);
-				if (user === "unreadable") return { kind: "missing" };
-				const doc = user === "absent" ? {} : user;
+				if (typeof user === "string") return { kind: "missing" };
 				const others = claudeLayers(io, file, cwd);
 				if (
 					CLAUDE_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, CLAUDE_SWITCHES) ||
-					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
-					!hasEntry(file, def, io.env)
+					!askList(file, user)?.includes(CLAUDE_ASK_RULE) ||
+					!hasEntry(file, user, def, io.env)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Claude Code", [
@@ -532,7 +532,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	};
 	const installed = () => {
 		try {
-			return ownsRules() && hasEntry(hooksFile, def, io.env);
+			return ownsRules() && hasEntry(hooksFile, readJsonObject(hooksFile), def, io.env);
 		} catch {
 			return false;
 		}
@@ -627,13 +627,14 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 		state(request) {
 			try {
 				const user = jsonLayer(file);
+				if (typeof user === "string") return { kind: "missing" };
 				const others = qwenLayers(io, file, cwd);
 				const layers = [user, ...others];
 				if (
 					QWEN_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, QWEN_SWITCHES) ||
 					layers.some(qwenDropsShell) ||
-					!hasEntry(file, def, io.env, OWNED_BLOCK)
+					!hasEntry(file, user, def, io.env, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Qwen Code", [

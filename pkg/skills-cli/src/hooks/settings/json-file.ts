@@ -22,9 +22,15 @@ export interface UpdateSeams {
 const ATTEMPTS = 3;
 const NEW_FILE_MODE = 0o600;
 
+/** Throws for a pipe or a device, because a read of one can wait forever. */
+export function readRegularFile(file: string): string {
+	if (!statSync(file).isFile()) throw new Error(`${file} is not a regular file`);
+	return readFileSync(file, "utf8");
+}
+
 function readText(file: string): string | undefined {
 	try {
-		return readFileSync(file, "utf8");
+		return readRegularFile(file);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
