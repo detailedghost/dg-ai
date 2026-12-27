@@ -109,7 +109,15 @@ public sealed class IpcUnixServer : IAsyncDisposable
         {
             return new(IpcBindStatus.InUse, null);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SocketException or ArgumentException)
+        catch (Exception ex)
+            when (ex
+                    is IOException
+                        or UnauthorizedAccessException
+                        or SocketException
+                        or ArgumentException
+                        or EntryPointNotFoundException
+                        or DllNotFoundException
+            )
         {
             return new(IpcBindStatus.Failed, null, ex.GetType().Name);
         }

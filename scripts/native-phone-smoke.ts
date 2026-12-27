@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** Starts the native phone listener from the packaged release layout and fails unless it runs native. */
-import { chmodSync, copyFileSync, existsSync, statSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, statSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -138,6 +138,22 @@ export async function expectStaleSocketReplaced(launcher: string, root: string):
 	}
 }
 
+type Exit = { code: number; stderr: string };
+
+async function runToExit(launcher: string, root: string, env: Record<string, string>): Promise<Exit> {
+	const child = Bun.spawn([launcher, "agent", "phone", "listen"], { cwd: root, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+	const timer = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
+	const stderr = await new Response(child.stderr).text();
+	const code = await child.exited;
+	clearTimeout(timer);
+	return { code, stderr };
+}
+
+const fellBack = ({ code, stderr }: Exit): boolean => code === CORE_MISSING_EXIT && stderr.includes(CORE_MISSING);
+
+const notFallenBack = (when: string, { code, stderr }: Exit): string =>
+	`${when} the front door must fall back to dg-core (exit ${CORE_MISSING_EXIT}), got exit ${code}: ${stderr.trim()}`;
+
 export async function expectNoSocketWhenNativeOff(launcher: string, root: string): Promise<string[]> {
 	const secret = generateSecretKey();
 	const stub = startStub(nip19.nsecEncode(secret));
@@ -145,13 +161,21 @@ export async function expectNoSocketWhenNativeOff(launcher: string, root: string
 	try {
 		seedListenerHome(env, `ws://127.0.0.1:${stub.port}`, secret);
 		writeDaemonHandle(env, stub.port);
-		const socket = join(resolveDgPaths({ env }).phoneRoot, "listener.sock");
-		const child = Bun.spawn([launcher, "agent", "phone", "listen"], { cwd: root, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-		const timer = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
-		await new Response(child.stderr).text();
-		await child.exited;
-		clearTimeout(timer);
-		return existsSync(socket) ? ["DG_PHONE_NATIVE=0 still created listener.sock"] : [];
+		const { phoneRoot } = resolveDgPaths({ env });
+		let created = false;
+		const watcher = watch(phoneRoot, (_, name) => {
+			if (name === "listener.sock") created = true;
+		});
+		try {
+			const exit = await runToExit(launcher, root, env);
+			await Bun.sleep(POLL_MS);
+			const failures: string[] = [];
+			if (created || existsSync(join(phoneRoot, "listener.sock"))) failures.push("DG_PHONE_NATIVE=0 still created listener.sock");
+			if (!fellBack(exit)) failures.push(notFallenBack("with DG_PHONE_NATIVE=0", exit));
+			return failures;
+		} finally {
+			watcher.close();
+		}
 	} finally {
 		stub.stop();
 	}
@@ -164,13 +188,8 @@ export async function expectFallback(launcher: string, root: string): Promise<st
 	try {
 		seedListenerHome(env, `ws://127.0.0.1:${stub.port}`, secret);
 		writeDaemonHandle(env, stub.port);
-		const child = Bun.spawn([launcher, "agent", "phone", "listen"], { cwd: root, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-		const timer = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
-		const stderr = await new Response(child.stderr).text();
-		const code = await child.exited;
-		clearTimeout(timer);
-		if (code === CORE_MISSING_EXIT && stderr.includes(CORE_MISSING)) return [];
-		return [`without the library the front door must fall back to dg-core (exit ${CORE_MISSING_EXIT}), got exit ${code}: ${stderr.trim()}`];
+		const exit = await runToExit(launcher, root, env);
+		return fellBack(exit) ? [] : [notFallenBack("without the library", exit)];
 	} finally {
 		stub.stop();
 	}

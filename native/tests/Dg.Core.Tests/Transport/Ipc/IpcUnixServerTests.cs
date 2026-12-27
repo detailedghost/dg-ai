@@ -173,6 +173,23 @@ public sealed class IpcUnixServerTests : IDisposable
         Assert.Equal(["s.sock.lock"], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Bind_StatCallMissingInTheLibc_FailsInsteadOfThrowing(bool wholeLibrary)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("nostat");
+
+        TypeLoadException missing = wholeLibrary ? new DllNotFoundException() : new EntryPointNotFoundException();
+
+        var result = IpcUnixServer.Bind(path, null, _ => throw missing);
+
+        Assert.Equal(IpcBindStatus.Failed, result.Status);
+        Assert.Equal(missing.GetType().Name, result.Detail);
+        Assert.Equal(["s.sock.lock"], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!).Select(Path.GetFileName));
+    }
+
     [Fact]
     public void Bind_RegularFileAtPath_IsRefusedAndKept()
     {

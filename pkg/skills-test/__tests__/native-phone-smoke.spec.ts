@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expectFallback, expectNative, packageLayout, sqliteLoadName } from "../../../scripts/native-phone-smoke";
+import { resolveDgPaths } from "@dg/common/node";
+import { expectFallback, expectNative, expectNoSocketWhenNativeOff, packageLayout, sqliteLoadName } from "../../../scripts/native-phone-smoke";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -83,5 +84,35 @@ describe.skipIf(!POSIX)("the smoke verdicts", () => {
 		const failures = await expectFallback(starts.launcher, join(dir, "b"));
 		expect(failures).toHaveLength(1);
 		expect(failures[0]).toContain("must fall back to dg-core");
+	});
+
+	const nativeOff = async (name: string, body: (socket: string) => string): Promise<string[]> => {
+		const dir = makeTempDir(name);
+		const root = join(dir, "root");
+		const home = join(root, "home");
+		const socket = join(resolveDgPaths({ env: { HOME: home, DG_HOME: home } }).phoneRoot, "listener.sock");
+		const layout = packageLayout({ root, rid: "linux-x64", version: "9.9.9", front: fakeFront(dir, body(socket)), sqlite: undefined });
+		return expectNoSocketWhenNativeOff(layout.launcher, root);
+	};
+
+	test("the native-off check passes only for a front door that falls back and makes no socket", async () => {
+		expect(await nativeOff("smoke-off-ok", () => 'echo "dg: dg-core not found at x" >&2; exit 127')).toEqual([]);
+	});
+
+	test("the native-off check fails for a front door that crashes at the start", async () => {
+		const failures = await nativeOff("smoke-off-crash", () => 'echo "boom" >&2; exit 134');
+
+		expect(failures).toHaveLength(1);
+		expect(failures[0]).toContain("must fall back to dg-core");
+		expect(failures[0]).toContain("exit 134");
+	});
+
+	test("the native-off check fails for a socket that is gone again before the exit", async () => {
+		const failures = await nativeOff(
+			"smoke-off-brief",
+			(socket) => `: > "${socket}"; sleep 0.2; rm "${socket}"; echo "dg: dg-core not found at x" >&2; exit 127`,
+		);
+
+		expect(failures).toEqual(["DG_PHONE_NATIVE=0 still created listener.sock"]);
 	});
 });
