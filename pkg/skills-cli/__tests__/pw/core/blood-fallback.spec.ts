@@ -250,7 +250,8 @@ describe("leaveBlood", () => {
 			},
 		});
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.calls).toEqual([]);
+		expect(h.calls).toEqual(["call"]);
+		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
 		expect(h.env.stderr).toEqual([
 			"dg stayed in Blood Browser (the page script failed): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.",
 		]);
@@ -260,8 +261,42 @@ describe("leaveBlood", () => {
 	test("a releaseKey that returns 1 starts no daemon and returns the Blood text with exit code 1", async () => {
 		const h = harness({ releaseKey: async () => (h.calls.push("releaseKey"), 1) });
 		const out = await leaveBlood(TARGET, request("goto", "x"), { ...BLOOD_REPLY(), exitCode: 0 }, h.env, h.seams);
-		expect(h.calls).toEqual(["pickLaunch", "releaseKey"]);
+		expect(h.calls).toEqual(["pickLaunch", "releaseKey", "call"]);
+		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
 		expect(out).toEqual({ text: "blood text", exitCode: 1 });
+	});
+
+	test("a pickLaunch that throws another error tells the daemon to stay and rethrows", async () => {
+		const h = harness({
+			pickLaunch: () => {
+				throw new Error("boom");
+			},
+		});
+		await expect(leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams)).rejects.toThrow("boom");
+		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
+	});
+
+	test("a switch that goes through never sends stay", async () => {
+		const h = harness();
+		await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
+		expect(h.sent.map((message) => message.method)).toEqual(["run"]);
+	});
+
+	test.each([["snapshot", "e12"], ["screenshot", "f1e3"]])("a %s of the ref %s is not replayed: Chromium loads the address and the caller gets a new-ref line", async (verb, ref) => {
+		const h = harness({}, [{ text: "loaded page", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request(verb, ref), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.sent.map((message) => (message.method === "run" ? message.params.argv : []))).toEqual([["goto", "http://127.0.0.1:1/a"]]);
+		expect(out.exitCode).toBe(1);
+		expect(out.text.split("\n")[0]).toBe("loaded page");
+		expect(out.text.split("\n").at(-1)).toBe(
+			`dg left Blood Browser (the page script failed) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`,
+		);
+	});
+
+	test("a snapshot with a selector instead of a ref is replayed", async () => {
+		const h = harness({}, [{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request("snapshot", "getByRole('main')"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(out).toEqual({ text: "snap", exitCode: 0 });
 	});
 
 	test("a daemon start that fails makes no socket call and returns the Chromium-start line first", async () => {

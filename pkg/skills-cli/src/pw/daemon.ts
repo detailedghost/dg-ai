@@ -117,6 +117,10 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			setImmediate(() => void shutdown(0));
 			return { id: request.id, result: { text: "", exitCode: 0 } };
 		}
+		if (request.method === "stay") {
+			await enqueue(async () => void (state.leaving = false));
+			return { id: request.id, result: { text: "", exitCode: 0 } };
+		}
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
 				const tab = page();

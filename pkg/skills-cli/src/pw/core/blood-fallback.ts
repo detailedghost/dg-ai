@@ -4,6 +4,7 @@ import { releaseKey, startDaemon, startDetail } from "./launch";
 import { read, type SessionRecord } from "./registry";
 import { call, type DaemonRequest, type DaemonResult } from "./socket";
 import type { ClientEnv } from "./spec";
+import { isRef } from "./targets";
 
 export const CLEAN_VERBS = [
 	"goto",
@@ -113,6 +114,12 @@ async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest)
 	}
 }
 
+const stay = (seams: LeaveSeams, target: LeaveTarget): Promise<unknown> =>
+	seams.call(target, { id: "stay", method: "stay" }, 5_000).catch(() => undefined);
+
+const staleRefLine = (reason: string, verb: string, ref: string): string =>
+	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
+
 /** Moves a Blood session to a new Chromium session and runs the request there one time. */
 export async function leaveBlood(
 	target: LeaveTarget,
@@ -128,27 +135,35 @@ export async function leaveBlood(
 	try {
 		pick = seams.pickLaunch();
 	} catch (error) {
+		await stay(seams, target);
 		if (!(error instanceof BrowserMissingError)) throw error;
 		env.err(noChromiumLine(reason));
 		return blood;
 	}
 	const held = seams.readRecord(target.key);
 	if (held && held.browser !== "blood") return send(seams, held, request);
-	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) return { text: reply.text, exitCode: 1 };
+	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) {
+		await stay(seams, target);
+		return { text: reply.text, exitCode: 1 };
+	}
 	try {
 		await seams.startDaemon(chromiumSpec(target, pick));
 	} catch (error) {
 		return { text: `${chromiumStartLine(reason)}\n${startDetail(target.key, error)}`, exitCode: 1 };
 	}
-	const verb = commandName(normalize(request.params.argv)) ?? "";
+	const argv = normalize(request.params.argv);
+	const verb = commandName(argv) ?? "";
 	const address = verb === "goto" ? undefined : reply.fallback?.address;
+	let loaded: DaemonResult | undefined;
 	if (address !== undefined) {
-		const loaded = await send(seams, target, { ...request, params: { ...request.params, argv: ["goto", address] } });
+		loaded = await send(seams, target, { ...request, params: { ...request.params, argv: ["goto", address] } });
 		if (loaded.exitCode !== 0) {
 			env.err(switchNotice(reason, "goto", undefined));
 			return { text: loaded.text, exitCode: loaded.exitCode };
 		}
 	}
+	const ref = verb === "goto" ? undefined : argv.slice(argv.indexOf(verb) + 1).find(isRef);
+	if (ref !== undefined) return { text: [loaded?.text, staleRefLine(reason, verb, ref)].filter(Boolean).join("\n"), exitCode: 1 };
 	const result = await send(seams, target, request);
 	env.err(switchNotice(reason, verb, address));
 	return { text: result.text, exitCode: result.exitCode };

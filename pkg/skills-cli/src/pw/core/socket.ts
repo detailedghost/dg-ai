@@ -18,7 +18,8 @@ export type DaemonResult = {
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
-	| { id: string; method: "ping" };
+	| { id: string; method: "ping" }
+	| { id: string; method: "stay" };
 
 export type DaemonResponse =
 	| { id: string; result: DaemonResult }

@@ -30,7 +30,7 @@ import type {
 import type { DaemonResult } from "./socket";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; leaving?: boolean };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -59,6 +59,20 @@ type Verdict = { line?: string; fallback?: Dispatched["fallback"] };
 
 const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).includes(verb);
 
+const LEAVING_ERROR = "dg is moving this session from Blood Browser to Chromium for another command. dg did not run this command. Next: run it again.";
+
+function sameDocument(before: string | undefined, after: string | undefined): boolean {
+	if (before === undefined || after === undefined) return false;
+	try {
+		const [one, two] = [new URL(normalizeUrl(before)), new URL(normalizeUrl(after))];
+		one.hash = "";
+		two.hash = "";
+		return one.href === two.href;
+	} catch {
+		return false;
+	}
+}
+
 function bloodVerdict(
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -72,8 +86,9 @@ function bloodVerdict(
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
 	if (verb === "goto" && handlerError === undefined) {
-		state.limited = status === 429;
-		state.address = args.positionals[0];
+		const target = args.positionals[0];
+		if (!(status === undefined && sameDocument(state.address, target))) state.limited = status === 429;
+		state.address = target;
 	} else if (verb === "goto" && status === 429) state.limited = true;
 	if (reason === undefined || (state.limited && verb !== "goto" && verb !== "state-load")) return {};
 	if (state.dirty !== undefined) {
@@ -244,10 +259,14 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	if (options.blood?.fallback && options.state.leaving) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
-	if (!stale) return result;
+	if (!stale) {
+		if (result.fallback) options.state.leaving = true;
+		return result;
+	}
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
 	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
