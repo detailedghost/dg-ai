@@ -46,7 +46,7 @@ public sealed class ReadFixtureReplayTests
             var bunStdout = run.Text("stdout").Replace($"{token}/files/", filesDir, StringComparison.Ordinal).Replace(token, rig.Paths.PhoneRoot, StringComparison.Ordinal);
             if (run.GetProperty("status").ValueKind == JsonValueKind.Object)
             {
-                Assert.Equal(NativeStdout(label, bunStdout, rig, root), result.Stdout);
+                Assert.Equal(NativeStdout(label, bunStdout), result.Stdout);
                 continue;
             }
             Assert.Equal(run.GetProperty("error").ValueKind == JsonValueKind.Null ? "" : $"dg agent: {run.Text("error")}\n", result.Stderr);
@@ -205,18 +205,11 @@ public sealed class ReadFixtureReplayTests
         return lines;
     }
 
-    private static string NativeStdout(string label, string bunStdout, ReadRig rig, JsonElement root)
+    private static string NativeStdout(string label, string bunStdout)
     {
-        var me = root.GetProperty("keyLabels").GetProperty("me").Text("npub");
-        string RoomOut(string id, long ts, string text, string peer) =>
-            $"{{\"id\":\"{id}\",\"ts\":{ts},\"thread\":\"#crew\",\"handle\":\"+dg/{peer}\",\"from\":\"{me}\",\"text\":\"{text}\",\"line\":\"[#crew] +dg/{peer}: {text}\",\"delivered\":false}}\n";
         var start = PhoneDbHarness.Start;
         return label switch
         {
-            "room-out-rows-of-another-extension/unread-as-a2" => bunStdout + RoomOut("r02", start - 20, "room out of a1", "agent-a1"),
-            "room-out-rows-of-another-extension/unread-as-a2-again" => "",
-            "room-out-rows-of-another-extension/unread-as-a1" => bunStdout + RoomOut("r04", start - 5, "room out of a2", "agent-a2"),
-            "room-out-row-reaches-a-watcher/watch-as-a2" => RoomOut("r02", start - 20, "room out of a1", "agent-a1"),
             "equal-timestamps/messages" => Reordered(bunStdout, "t-b", "t-a", "t-c"),
             "equal-timestamps/messages-count-2" =>
                 $"{{\"id\":\"t-a\",\"ts\":{start - 50},\"direction\":\"in\",\"handle\":\"+alice\",\"from\":\"npub1alice\",\"text\":\"inserted second\",\"read\":false}}\n"

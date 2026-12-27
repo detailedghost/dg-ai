@@ -89,15 +89,25 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
-    public void Fixture_BunUnreadAfterTheNativeRead_PrintsWhatItPrintedBefore()
+    public async Task Messages_RoomRowOfAnotherAgent_HasTheReadStateThatUnreadGives()
     {
-        using var document = PhoneFixtures.Load("read/cases.json");
-        var rows = document.RootElement.GetProperty("rows").EnumerateArray().ToList();
-        var before = rows.Single(r => r.Text("name") == "room-out-rows-of-another-extension").GetProperty("runs")[0].Text("stdout");
-        var after = rows.Single(r => r.Text("name") == "room-out-rows-after-a-native-read").GetProperty("runs")[0].Text("stdout");
+        SeedRoom();
+        AddRoomOut("theirs", PhoneDbHarness.Start - 10, "agent-a1");
+        AddRoomOut("mine", PhoneDbHarness.Start - 9, "agent-a2");
 
-        Assert.Equal(before, after);
+        var before = await _rig.RunAsync(_rig.Seams(), ["messages", "--as", "agent-a2", "#crew"]);
+        var unread = await _rig.RunAsync(_rig.Seams(), ["unread", "--as", "agent-a2"]);
+        var after = await _rig.RunAsync(_rig.Seams(), ["messages", "--as", "agent-a2", "#crew"]);
+
+        Assert.Equal([("theirs", false), ("mine", true)], ReadStates(before));
+        Assert.Equal(["theirs"], Ids(unread));
+        Assert.Equal([("theirs", true), ("mine", true)], ReadStates(after));
     }
+
+    private static IEnumerable<(string Id, bool Read)> ReadStates(ReadResult run) =>
+        run.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static line => JsonDocument.Parse(line).RootElement)
+            .Select(static row => (row.GetProperty("id").GetString()!, row.GetProperty("read").GetBoolean()));
 
     [Fact]
     public async Task Messages_AnyView_ChangesNoRow()

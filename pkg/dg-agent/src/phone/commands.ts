@@ -1186,8 +1186,8 @@ export async function phoneWatch(
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
 			const printed = await emitUnread(deps, ext, skip);
-			// A local notice from sender `phone` prints but does not count as the message being waited for.
-			if (opts.untilMessage === true && printed.some((row) => row.sender !== PHONE_SYSTEM_SENDER)) return;
+			// A local notice and a room row of another agent here print but do not count as the message being waited for.
+			if (opts.untilMessage === true && printed.some((row) => row.direction === "in" && row.sender !== PHONE_SYSTEM_SENDER)) return;
 		}
 		if (remainingMs <= 0) return;
 		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);

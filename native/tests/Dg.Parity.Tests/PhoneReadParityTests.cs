@@ -85,7 +85,7 @@ public sealed class PhoneReadParityTests
     }
 
     [Fact]
-    public async Task Unread_NativeAsAnotherAgentOnARoomOutRow_LeavesTheBunViewOfThisAgentAsItWas()
+    public async Task Unread_NativeAsAnotherAgentOnARoomOutRow_LeavesTheViewOfThisAgentAsItWas()
     {
         using var native = await NewHomeAsync();
         using var bun = await NewHomeAsync();
@@ -97,12 +97,12 @@ public sealed class PhoneReadParityTests
         AssertNative(native, nativeRun);
         Assert.Equal(["r01", "r04"], Ids(nativeRun));
         Assert.Equal(bunOnly.Stdout, afterNative.Stdout);
-        Assert.Equal(["r01"], Ids(afterNative));
+        Assert.Equal(["r01", "r02"], Ids(afterNative));
         Assert.Equal(await bun.DumpAsync(), await native.DumpAsync());
     }
 
     [Fact]
-    public async Task Unread_NativeAsThisAgent_PrintsTheRoomOutRowOnceAndBunThenFindsNothingMore()
+    public async Task Unread_NativeAsThisAgent_PrintsTheRoomOutRowOnceLikeBun()
     {
         using var native = await NewHomeAsync();
         using var bun = await NewHomeAsync();
@@ -116,7 +116,7 @@ public sealed class PhoneReadParityTests
         AssertNative(native, first);
         Assert.Equal(["r01", "r02"], Ids(first));
         Assert.Empty(Ids(again));
-        Assert.Equal(["r01"], Ids(bunFirst));
+        Assert.Equal(bunFirst.Stdout, first.Stdout);
         Assert.Equal(bunAgain.Stdout, afterNative.Stdout);
         Assert.Equal(await bun.DumpAsync(), await native.DumpAsync());
     }
@@ -172,7 +172,7 @@ public sealed class PhoneReadParityTests
     }
 
     [Fact]
-    public async Task Watch_NativeAsThisAgent_PrintsTheRoomOutRowAndBunWatchStillPrintsItsOwnView()
+    public async Task Watch_NativeAsThisAgent_PrintsTheRoomOutRowLikeBun()
     {
         using var native = await NewHomeAsync();
         using var bun = await NewHomeAsync();
@@ -184,7 +184,7 @@ public sealed class PhoneReadParityTests
 
         AssertNative(native, nativeRun);
         Assert.Equal(["r01", "r02"], Ids(nativeRun));
-        Assert.Equal(["r01"], Ids(bunFirst));
+        Assert.Equal(bunFirst.Stdout, nativeRun.Stdout);
         Assert.Equal(bunAgain.Stdout, afterNative.Stdout);
         Assert.Equal(await bun.DumpAsync(), await native.DumpAsync());
     }

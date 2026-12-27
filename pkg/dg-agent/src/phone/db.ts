@@ -354,6 +354,10 @@ const SCHEMA: MigrationStep[] = [
 	},
 ];
 
+function isRoomRowOfAnother(row: MessageRow, ext: string): boolean {
+	return row.direction === "out" && row.thread_id !== null && row.peer_ext !== null && row.peer_ext !== ext;
+}
+
 export type NewMessage = Omit<MessageRow, "read_at" | "attempts" | "thread_id" | "file" | "phi" | "received_at" | "delivered_at" | "ext" | "peer_ext"> & {
 	thread_id?: string | null;
 	file?: string | null;
@@ -1020,14 +1024,16 @@ export class PhoneDb {
 		});
 	}
 
-	/** Unread incoming rows in one view: the shared view reads `read_at`, an agent only its own marks. */
+	/** Unread rows in one view: the shared view reads `read_at`, an agent only its own marks. An agent also gets room rows of other agents here. */
 	unreadFor(ext: string | null): MessageRow[] {
 		if (ext === null) {
 			return this.db.query("SELECT * FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL ORDER BY ts, id").all() as MessageRow[];
 		}
 		return this.db
 			.query(
-				`SELECT * FROM messages WHERE direction = 'in' AND (ext IS NULL OR ext = $ext)
+				`SELECT * FROM messages
+				WHERE ((direction = 'in' AND (ext IS NULL OR ext = $ext))
+					OR (direction = 'out' AND thread_id IS NOT NULL AND peer_ext IS NOT NULL AND peer_ext != $ext))
 				AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) ORDER BY ts, id`,
 			)
 			.all({ ext }) as MessageRow[];
@@ -1120,7 +1126,7 @@ export class PhoneDb {
 		if (!ext) return rows;
 		const readAt = this.db.query("SELECT read_at FROM ext_reads WHERE message_id = $id AND ext = $ext");
 		return rows.map((row) =>
-			row.direction === "out" ? row : { ...row, read_at: (readAt.get({ id: row.id, ext }) as { read_at: number } | null)?.read_at ?? null },
+			row.direction === "out" && !isRoomRowOfAnother(row, ext) ? row : { ...row, read_at: (readAt.get({ id: row.id, ext }) as { read_at: number } | null)?.read_at ?? null },
 		);
 	}
 

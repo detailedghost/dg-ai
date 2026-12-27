@@ -14299,10 +14299,8 @@
 					"env": {},
 					"inserts": [],
 					"presql": [],
-					"status": {
-						"differs": "D3"
-					},
-					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\"}\n",
+					"status": "same",
+					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\"}\n{\"id\":\"r02\",\"ts\":1799999980,\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"delivered\":false}\n",
 					"error": null,
 					"exit": 0,
 					"elapsedMs": 0,
@@ -14338,6 +14336,11 @@
 						"ext_reads": [
 							{
 								"message_id": "r01",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							},
+							{
+								"message_id": "r02",
 								"ext": "agent-a2",
 								"read_at": 1800000000
 							}
@@ -14486,9 +14489,7 @@
 					"env": {},
 					"inserts": [],
 					"presql": [],
-					"status": {
-						"differs": "D3"
-					},
+					"status": "same",
 					"stdout": "",
 					"error": null,
 					"exit": 0,
@@ -14525,6 +14526,201 @@
 						"ext_reads": [
 							{
 								"message_id": "r01",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							},
+							{
+								"message_id": "r02",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							}
+						],
+						"identities": [],
+						"image_fetches": [],
+						"invites": [],
+						"keys": [
+							{
+								"id": "default",
+								"nsec": null,
+								"in_store": 1,
+								"created_at": 1800000000
+							},
+							{
+								"id": "me",
+								"nsec": "nsec1xd8ffspr8wqu84mekcwyskpzyy0w6dwkel5hgecurmjw33v0cems2w5ga6",
+								"in_store": 0,
+								"created_at": 1800000000
+							}
+						],
+						"messages": [
+							{
+								"id": "r01",
+								"direction": "in",
+								"ts": 1799999970,
+								"sender": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+								"contact": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+								"text": "from bob",
+								"call": 0,
+								"read_at": null,
+								"attempts": 0,
+								"thread_id": "0123456789abcdef",
+								"file": null,
+								"phi": 0,
+								"received_at": 1800000000,
+								"delivered_at": null,
+								"ext": null,
+								"peer_ext": null
+							},
+							{
+								"id": "r02",
+								"direction": "out",
+								"ts": 1799999980,
+								"sender": "npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v",
+								"contact": "0123456789abcdef",
+								"text": "room out of a1",
+								"call": 0,
+								"read_at": 1800000000,
+								"attempts": 0,
+								"thread_id": "0123456789abcdef",
+								"file": null,
+								"phi": 0,
+								"received_at": 1800000000,
+								"delivered_at": null,
+								"ext": null,
+								"peer_ext": "agent-a1"
+							},
+							{
+								"id": "r03",
+								"direction": "out",
+								"ts": 1799999990,
+								"sender": "npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v",
+								"contact": "npub1alice",
+								"text": "one to one of a1",
+								"call": 0,
+								"read_at": 1800000000,
+								"attempts": 0,
+								"thread_id": null,
+								"file": null,
+								"phi": 0,
+								"received_at": 1800000000,
+								"delivered_at": null,
+								"ext": "agent-a1",
+								"peer_ext": "agent-a2"
+							},
+							{
+								"id": "r04",
+								"direction": "out",
+								"ts": 1799999995,
+								"sender": "npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v",
+								"contact": "0123456789abcdef",
+								"text": "room out of a2",
+								"call": 0,
+								"read_at": 1800000000,
+								"attempts": 0,
+								"thread_id": "0123456789abcdef",
+								"file": null,
+								"phi": 0,
+								"received_at": 1800000000,
+								"delivered_at": null,
+								"ext": null,
+								"peer_ext": "agent-a2"
+							},
+							{
+								"id": "r05",
+								"direction": "out",
+								"ts": 1799999996,
+								"sender": "npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v",
+								"contact": "0123456789abcdef",
+								"text": "room out of nobody",
+								"call": 0,
+								"read_at": 1800000000,
+								"attempts": 0,
+								"thread_id": "0123456789abcdef",
+								"file": null,
+								"phi": 0,
+								"received_at": 1800000000,
+								"delivered_at": null,
+								"ext": null,
+								"peer_ext": null
+							}
+						],
+						"outbox": [],
+						"outbox_recipients": [],
+						"pending_threads": [],
+						"pings": [],
+						"roster_held": [],
+						"roster_sent": [],
+						"settings": [
+							{
+								"key": "number_key",
+								"value": "\"default\""
+							}
+						],
+						"thread_members": [],
+						"threads": [
+							{
+								"id": "0123456789abcdef",
+								"handle": "#crew",
+								"subject": "crew",
+								"key_id": "default",
+								"created_at": 1800000000,
+								"via": "listen"
+							}
+						],
+						"vault_items": []
+					}
+				},
+				{
+					"name": "messages-as-a2-after",
+					"verb": "messages",
+					"args": {
+						"as": "agent-a2"
+					},
+					"env": {},
+					"inserts": [],
+					"presql": [],
+					"status": "same",
+					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"direction\":\"in\",\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\",\"read\":true}\n{\"id\":\"r02\",\"ts\":1799999980,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r04\",\"ts\":1799999995,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"read\":true,\"delivered\":false}\n{\"id\":\"r05\",\"ts\":1799999996,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of nobody\",\"line\":\"[#crew] +dg: room out of nobody\",\"read\":true,\"delivered\":false}\n",
+					"error": null,
+					"exit": 0,
+					"elapsedMs": 0,
+					"tablesChanged": false,
+					"tables": {
+						"contact_exts": [],
+						"contacts": [
+							{
+								"npub": "npub1alice",
+								"handle": "alice",
+								"relays": "[]",
+								"key_id": "default",
+								"added_at": 1800000000,
+								"via": "accept",
+								"last_seen": null,
+								"origin_npub": null,
+								"runtime": null
+							},
+							{
+								"npub": "npub1bobbobbobbobbobbobbobbobbobbobbob",
+								"handle": "bob",
+								"relays": "[]",
+								"key_id": "default",
+								"added_at": 1800000000,
+								"via": "accept",
+								"last_seen": null,
+								"origin_npub": null,
+								"runtime": null
+							}
+						],
+						"early_receipts": [],
+						"expired_ids": [],
+						"ext_reads": [
+							{
+								"message_id": "r01",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							},
+							{
+								"message_id": "r02",
 								"ext": "agent-a2",
 								"read_at": 1800000000
 							}
@@ -14673,10 +14869,8 @@
 					"env": {},
 					"inserts": [],
 					"presql": [],
-					"status": {
-						"differs": "D3"
-					},
-					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\"}\n",
+					"status": "same",
+					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\"}\n{\"id\":\"r04\",\"ts\":1799999995,\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"delivered\":false}\n",
 					"error": null,
 					"exit": 0,
 					"elapsedMs": 0,
@@ -14716,7 +14910,17 @@
 								"read_at": 1800000000
 							},
 							{
+								"message_id": "r02",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							},
+							{
 								"message_id": "r01",
+								"ext": "agent-a1",
+								"read_at": 1800000000
+							},
+							{
+								"message_id": "r04",
 								"ext": "agent-a1",
 								"read_at": 1800000000
 							}
@@ -15387,7 +15591,7 @@
 					"inserts": [],
 					"presql": [],
 					"status": "same",
-					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"direction\":\"in\",\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\",\"read\":false}\n{\"id\":\"r02\",\"ts\":1799999980,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r04\",\"ts\":1799999995,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"read\":true,\"delivered\":false}\n{\"id\":\"r05\",\"ts\":1799999996,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of nobody\",\"line\":\"[#crew] +dg: room out of nobody\",\"read\":true,\"delivered\":false}\n",
+					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"direction\":\"in\",\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\",\"read\":false}\n{\"id\":\"r02\",\"ts\":1799999980,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"read\":false,\"delivered\":false}\n{\"id\":\"r04\",\"ts\":1799999995,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"read\":true,\"delivered\":false}\n{\"id\":\"r05\",\"ts\":1799999996,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of nobody\",\"line\":\"[#crew] +dg: room out of nobody\",\"read\":true,\"delivered\":false}\n",
 					"error": null,
 					"exit": 0,
 					"elapsedMs": 0,
@@ -15566,7 +15770,7 @@
 					"inserts": [],
 					"presql": [],
 					"status": "same",
-					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"direction\":\"in\",\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\",\"read\":false}\n{\"id\":\"r02\",\"ts\":1799999980,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r03\",\"ts\":1799999990,\"direction\":\"out\",\"handle\":\"+alice/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"ext\":\"agent-a1\",\"text\":\"one to one of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r04\",\"ts\":1799999995,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"read\":true,\"delivered\":false}\n{\"id\":\"r05\",\"ts\":1799999996,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of nobody\",\"line\":\"[#crew] +dg: room out of nobody\",\"read\":true,\"delivered\":false}\n",
+					"stdout": "{\"id\":\"r01\",\"ts\":1799999970,\"direction\":\"in\",\"thread\":\"#crew\",\"handle\":\"+bob\",\"from\":\"npub1bobbobbobbobbobbobbobbobbobbobbob\",\"text\":\"from bob\",\"line\":\"[#crew] +bob: from bob\",\"read\":false}\n{\"id\":\"r02\",\"ts\":1799999980,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r03\",\"ts\":1799999990,\"direction\":\"out\",\"handle\":\"+alice/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"ext\":\"agent-a1\",\"text\":\"one to one of a1\",\"read\":true,\"delivered\":false}\n{\"id\":\"r04\",\"ts\":1799999995,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg/agent-a2\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a2\",\"line\":\"[#crew] +dg/agent-a2: room out of a2\",\"read\":false,\"delivered\":false}\n{\"id\":\"r05\",\"ts\":1799999996,\"direction\":\"out\",\"thread\":\"#crew\",\"handle\":\"+dg\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of nobody\",\"line\":\"[#crew] +dg: room out of nobody\",\"read\":true,\"delivered\":false}\n",
 					"error": null,
 					"exit": 0,
 					"elapsedMs": 0,
@@ -15789,10 +15993,8 @@
 						}
 					],
 					"presql": [],
-					"status": {
-						"differs": "D3"
-					},
-					"stdout": "",
+					"status": "same",
+					"stdout": "{\"id\":\"r02\",\"ts\":1799999980,\"thread\":\"#crew\",\"handle\":\"+dg/agent-a1\",\"from\":\"npub1n6qkw89sz5wvv3uqzv9ph0twgezdyfgraye4fk9dh07k2n3saxcstxyx8v\",\"text\":\"room out of a1\",\"line\":\"[#crew] +dg/agent-a1: room out of a1\",\"delivered\":false}\n",
 					"error": null,
 					"exit": 0,
 					"elapsedMs": 2000,
@@ -15825,7 +16027,13 @@
 						],
 						"early_receipts": [],
 						"expired_ids": [],
-						"ext_reads": [],
+						"ext_reads": [
+							{
+								"message_id": "r02",
+								"ext": "agent-a2",
+								"read_at": 1800000000
+							}
+						],
 						"identities": [],
 						"image_fetches": [],
 						"invites": [],

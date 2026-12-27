@@ -115,7 +115,7 @@ public sealed partial class PhoneDb
             return rows;
         for (var i = 0; i < rows.Count; i++)
         {
-            if (rows[i].Direction == "out")
+            if (rows[i].Direction == "out" && !IsRoomRowOfAnother(rows[i], ext))
                 continue;
             using var read = Command(
                 "SELECT read_at FROM ext_reads WHERE message_id = $id AND ext = $ext",
@@ -127,6 +127,9 @@ public sealed partial class PhoneDb
         }
         return rows;
     }
+
+    private static bool IsRoomRowOfAnother(MessageRow row, string ext) =>
+        row is { Direction: "out", ThreadId: not null, PeerExt: { } sender } && sender != ext;
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public List<(string Ext, long Count)> WaitingByExtension()

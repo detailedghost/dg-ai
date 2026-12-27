@@ -201,7 +201,7 @@ const WATCH_NEW: Case[] = [
 	},
 ];
 
-const D3_ROOM: Seed = {
+const ROOM_OUT: Seed = {
 	...PEOPLE,
 	fileKeys: ["me"],
 	messages: [
@@ -230,32 +230,32 @@ const CASES: Case[] = [
 	...WATCH_NEW,
 	{
 		name: "room-out-rows-of-another-extension",
-		seed: D3_ROOM,
+		seed: ROOM_OUT,
 		runs: [
-			run("unread-as-a2", "unread", { as: "agent-a2" }, { status: differs("D3") }),
-			run("unread-as-a2-again", "unread", { as: "agent-a2" }, { status: differs("D3") }),
-			run("unread-as-a1", "unread", { as: "agent-a1" }, { status: differs("D3") }),
+			run("unread-as-a2", "unread", { as: "agent-a2" }),
+			run("unread-as-a2-again", "unread", { as: "agent-a2" }),
+			run("messages-as-a2-after", "messages", { as: "agent-a2" }),
+			run("unread-as-a1", "unread", { as: "agent-a1" }),
 		],
 	},
 	{
 		name: "room-out-rows-after-a-native-read",
-		seed: D3_ROOM,
+		seed: ROOM_OUT,
 		runs: [
 			run("unread-as-a2", "unread", { as: "agent-a2" }, { presql: [`INSERT INTO ext_reads (message_id, ext, read_at) VALUES ('r02', 'agent-a2', ${START})`] }),
 		],
 	},
 	{
 		name: "room-out-rows-shared-view",
-		seed: D3_ROOM,
+		seed: ROOM_OUT,
 		runs: [run("unread-shared", "unread"), run("messages-as-a2", "messages", { as: "agent-a2" }), run("messages-as-a1", "messages", { as: "agent-a1" })],
 	},
 	{
 		name: "room-out-row-reaches-a-watcher",
-		seed: { ...D3_ROOM, messages: [] },
+		seed: { ...ROOM_OUT, messages: [] },
 		runs: [
 			run("watch-as-a2", "watch", { as: "agent-a2", for: "2" }, {
-				status: differs("D3"),
-				inserts: [{ atMs: 300, messages: [D3_ROOM.messages[1]!] }],
+				inserts: [{ atMs: 300, messages: [ROOM_OUT.messages[1]!] }],
 			}),
 		],
 	},
@@ -409,7 +409,7 @@ export async function readFixtureFiles(): Promise<Record<string, string>> {
 
 const DAY_SECONDS = 86_400;
 const PARITY_SHIFT = Math.floor(Date.now() / 1000 / DAY_SECONDS) * DAY_SECONDS - START;
-const PARITY_SEED: Seed = { ...D3_ROOM, messages: D3_ROOM.messages.map((message) => ({ ...message, ts: message.ts + PARITY_SHIFT })) };
+const PARITY_SEED: Seed = { ...ROOM_OUT, messages: ROOM_OUT.messages.map((message) => ({ ...message, ts: message.ts + PARITY_SHIFT })) };
 
 if (import.meta.main) {
 	const [mode, home] = process.argv.slice(2);
@@ -424,10 +424,9 @@ if (import.meta.main) {
 				const { read_at, received_at, ...rest } = row as Record<string, Json>;
 				return { ...rest, read: read_at !== null };
 			});
-			const incoming = new Set(messages.filter((row) => row.direction === "in").map((row) => row.id));
 			const extReads = (tables.ext_reads ?? [])
 				.map((row) => row as Record<string, Json>)
-				.filter((row) => row.ext === "agent-a2" && incoming.has(row.message_id as string))
+				.filter((row) => row.ext === "agent-a2")
 				.map(({ message_id, ext }) => ({ message_id, ext }));
 			process.stdout.write(`${JSON.stringify({ messages, extReads })}\n`);
 		}
