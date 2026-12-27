@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
 import { createInputHandler, pwExtInputAction } from "@/lib/background/pw-verbs/input";
+import { gated } from "./utils/gated";
 
 const SESSION = { sessionId: "session-1" };
 const GROUP = 10;
@@ -11,9 +12,8 @@ function harness(options: { allowed?: () => Promise<boolean>; tabs?: Tab[]; sele
 	let gets = 0;
 	const tabs = new Map((options.tabs ?? [{ id: 7, groupId: GROUP, url: "https://app.example.test/home" }]).map((tab) => [tab.id, tab]));
 	const scripts: { tabId: number; args: unknown[] }[] = [];
-	const handler = createInputHandler({
+	const handler = gated(createInputHandler({
 		control: { allowed: options.allowed ?? (async () => true) },
-		hidesNames: options.hidesNames ?? (async () => false),
 		agentTabs: {
 			owns: async ({ tabId }) => tabs.get(tabId)?.groupId === GROUP,
 			selected: async () => (options.selected === undefined ? undefined : { tabId: options.selected }),
@@ -34,7 +34,7 @@ function harness(options: { allowed?: () => Promise<boolean>; tabs?: Tab[]; sele
 				},
 			},
 		},
-	});
+	}), options.hidesNames);
 	return { handler, scripts };
 }
 
@@ -167,15 +167,14 @@ describe("input handler", () => {
 	});
 
 	it("reports an unexpected page result", async () => {
-		const handler = createInputHandler({
+		const handler = gated(createInputHandler({
 			control: { allowed: async () => true },
-			hidesNames: async () => false,
 			agentTabs: { owns: async () => true, selected: async () => ({ tabId: 7 }) },
 			browserApi: {
 				tabs: { get: async () => ({ id: 7, groupId: GROUP, url: "https://app.example.test/" }) },
 				scripting: { executeScript: async () => [{}] },
 			},
-		});
+		}));
 		expect(await handler({ verb: "check", target: "e1" }, SESSION)).toEqual({
 			ok: false,
 			error: "The page returned an unexpected result.",
@@ -455,7 +454,7 @@ describe("input verbs on a PHI site", () => {
 	it("names a checkbox by role only", () => {
 		window.document.body.innerHTML = '<input id="c" type="checkbox" aria-label="Test Patient Alpha">';
 
-		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN})` });
+		expect(pwExtInputAction({ kind: "check", target: "#c" }, null, HIDDEN)).toEqual({ detail: `checked checkbox (name ${HIDDEN}), if the page allowed it` });
 	});
 
 	it("names no role for the field that took the typed text", () => {

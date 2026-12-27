@@ -2,12 +2,10 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
+import { assertUnlisted, currentPage, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
 import {
 	DEFAULT_DEPTH,
-	type PageHeader,
 	type Parts,
-	pageHeader,
 	render,
 	snapshotLine,
 	writeSnapshot,
@@ -53,22 +51,6 @@ export function describeError(error: unknown): string {
 		.trim();
 }
 
-function currentPage(ctx: Ctx): Page | undefined {
-	try {
-		return ctx.page();
-	} catch {
-		return undefined;
-	}
-}
-
-async function headerOf(
-	ctx: Ctx,
-	page: Page,
-	sites: readonly string[] | undefined,
-): Promise<PageHeader> {
-	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
-}
-
 async function attachSnapshot(
 	ctx: Ctx,
 	page: Page,
@@ -89,6 +71,7 @@ async function attachSnapshot(
 			DEFAULT_DEPTH,
 		filename: request.filename,
 		scope,
+		beforeWrite: () => assertUnlisted(ctx, page),
 	});
 	if (options.raw && outcome.snapshot !== true)
 		parts.result = snapshotLine(parts.snapshot);
@@ -118,16 +101,12 @@ async function runHandler(
 	}
 }
 
-function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
-	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
-}
-
 const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
 	const sites = options.phiSites;
 	if (!sites?.length) return undefined;
-	if (!ACROSS_TABS.has(spec.name)) return onPhiSite(ctx, options);
+	if (!ACROSS_TABS.has(spec.name)) return listedNow(ctx);
 	for (const page of ctx.context.pages()) {
 		const origin = phiOrigin(page.url(), sites);
 		if (origin) return origin;
@@ -157,10 +136,37 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	ctx.phiSites = options.phiSites;
+	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
+	const own: Ctx = { ...ctx, page: watch.page, phiSites: options.phiSites, listedSince: watch.origin };
+	let running = false;
+	let replied = false;
+	const tracked: DaemonHandler = async (...input) => {
+		running = true;
+		try {
+			return await handler(...input);
+		} finally {
+			running = false;
+			if (replied) watch.stop();
+		}
+	};
+	try {
+		return await dispatchWatched(tracked, spec, args, own, options);
+	} finally {
+		replied = true;
+		if (!running) watch.stop();
+	}
+}
+
+async function dispatchWatched(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
 	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
-	const listedBefore = onPhiSite(ctx, options);
+	const listedBefore = listedNow(ctx);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	let outcome: HandlerResult;
@@ -171,7 +177,11 @@ export async function dispatch(
 		outcome = { error: describeError(error) };
 	}
 
-	const listed = listedBefore ?? onPhiSite(ctx, options);
+	const listedThen = listedNow(ctx);
+	const listed = listedBefore ?? listedThen;
+	if (listed && spec.readsPage) return refusal(listed, spec, options);
+	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
+	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
 	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
 	else if (outcome.result !== undefined) {
@@ -188,6 +198,7 @@ export async function dispatch(
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
 		if (ctx.events.hasDialog(page)) {
+			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 		}
@@ -196,26 +207,30 @@ export async function dispatch(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const listedAfter = onPhiSite(ctx, options);
+		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
 			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			parts.error = describeError(error);
+			const movedTo = listedNow(ctx, page);
+			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
+			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, options.phiSites);
+		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
+		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
-		parts.events = listed ? undefined : events;
+		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = listed && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(listed);
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		parts.modal = modalOf(listedSince);
 	}
 
+	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 }

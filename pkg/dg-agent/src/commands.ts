@@ -17,7 +17,7 @@ import {
 	loadSubagentManifestFile,
 	postAsset,
 	readAssetSourceFile,
-	readDgToml,
+	readPhiSites,
 	mintPageCode,
 	resolveCliSession,
 	resolveManifestForPublish,
@@ -273,7 +273,7 @@ export function registerAgentCommands(program: Command): void {
 			const server = createDgMcpServer({
 				connect: () => connectCliLink(session),
 				now: Date.now,
-				phiSites: () => readDgToml(process.env).pw.phi_sites,
+				phiSites: () => readPhiSites(process.env),
 			});
 			const closed = new Promise<void>((resolve) => {
 				const previous = server.onclose;

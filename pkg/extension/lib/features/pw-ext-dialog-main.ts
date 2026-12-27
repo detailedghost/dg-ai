@@ -26,6 +26,7 @@ export function pwExtDialogs(
 	action: PwExtDialogAction,
 	expectUrl?: string,
 	owner?: number,
+	epoch?: string,
 ): PwExtDialogState | { error: string } {
 	try {
 		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
@@ -46,6 +47,8 @@ export function pwExtDialogs(
 			active: boolean;
 			removed: boolean;
 			owner?: number;
+			/** Changes with each revoke that covers the page. */
+			epoch?: string;
 			wrap(): void;
 			unwrap(): void;
 		};
@@ -118,10 +121,11 @@ export function pwExtDialogs(
 							"This page lost its dialog shim when it left an agent tab group. Its dialogs show in the browser until the page loads again.",
 					}
 				: { dialogs: [] };
-		if (owner !== undefined && slot.owner !== owner) {
+		if ((owner !== undefined && slot.owner !== owner) || (epoch !== undefined && slot.epoch !== epoch)) {
 			slot.dialogs.length = 0;
 			slot.policy = undefined;
-			slot.owner = owner;
+			slot.owner = owner ?? slot.owner;
+			slot.epoch = epoch ?? slot.epoch;
 		}
 		if (!slot.active) slot.wrap();
 		if (action.kind === "answer") {

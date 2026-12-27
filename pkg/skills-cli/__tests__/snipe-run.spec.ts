@@ -630,6 +630,11 @@ describe("stops", () => {
 		expect(fake.verbs()).not.toContain("count");
 	});
 
+	test("a flag that arrives while a page is polled stops with phi-site", async () => {
+		fake.failNext("current", "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.");
+		await stopped("phi-site");
+	});
+
 	test("a connect that throws stops with no-session", async () => {
 		const { code, result: printed } = await run(
 			{},

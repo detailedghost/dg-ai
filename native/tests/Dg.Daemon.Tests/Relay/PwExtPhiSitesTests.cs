@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Dg.Daemon.Relay;
+using Dg.Daemon.Runtime;
 using Dg.Daemon.State;
 
 namespace Dg.Daemon.Tests.Relay;
@@ -81,6 +83,25 @@ public sealed class PwExtPhiSitesTests
         Assert.Null(Sent(rig, null, null)!["phiSites"]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Request_WithDeeplyNestedArguments_IsForwarded(bool listed)
+    {
+        using var rig = new RelayRig();
+        rig.Rig.PwPhi = new PhiSitesRead(listed ? [Phi] : [], false);
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
+        var nested = new string('[', 200) + new string(']', 200);
+
+        rig.PostText(cli, """{"type":"cli-pw-ext-request","requestId":"r-1","timeoutMs":60000,"request":{"verb":"call","tool":"search","args":{"deep":""" + nested + "}}}");
+
+        var sent = Assert.Single(rig.Rig.Effects.OfType<SendFrame>(), send => send.SocketId == extension && Encoding.UTF8.GetString(send.Payload.Span).Contains(Forward, StringComparison.Ordinal));
+        var text = Encoding.UTF8.GetString(sent.Payload.Span);
+        Assert.Contains(nested, text, StringComparison.Ordinal);
+        Assert.Equal(listed, text.Contains(Phi, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Request_WhenTheConfigCannotBeRead_IsRefusedAndNothingIsForwarded()
     {
@@ -94,6 +115,17 @@ public sealed class PwExtPhiSitesTests
         Assert.Empty(rig.Sent(extension, Forward));
         var result = Assert.Single(rig.Sent(cli, "cli-pw-ext-result"));
         Assert.Equal(PwExtRelay.PhiConfigUnreadable, result.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public void Request_WhenTheConfiguredListRepeatsASite_CountsItOnce()
+    {
+        using var rig = new RelayRig();
+        var configured = Enumerable.Range(0, 255).Select(n => $"https://s{n}.phi.test").Append("https://s0.phi.test").ToArray();
+
+        var request = Sent(rig, new JsonObject { ["verb"] = "tabs", ["phiSites"] = Sites(Other) }, new PhiSitesRead(configured, false));
+
+        Assert.Equal([.. configured[..255], Other], request!["phiSites"]!.AsArray().Select(site => site!.GetValue<string>()));
     }
 
     [Fact]

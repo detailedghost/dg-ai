@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
@@ -6,7 +6,8 @@ import { CREDENTIAL_NAME_PATTERN } from "../credentials-format";
 import { DgCliError } from "../errors";
 import { isSiteKey, PHI_SITES_MAX, phiSitesDropped } from "../phi-sites";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
-import { withinRoot, writeFilePreserving } from "./fs";
+import { withinRoot, writeFilePreserving, writeTarget } from "./fs";
+import { withInstallLockSync } from "./install-lock";
 
 type Env = Record<string, string | undefined>;
 type Table = Record<string, unknown>;
@@ -498,26 +499,39 @@ function isLink(path: string): boolean {
 	}
 }
 
-function assertConfigLookup(file: string): void {
+const lookupFailed = (file: string, code: string | undefined, instead = ""): DgCliError =>
+	new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions${instead}.`);
+
+function assertConfigLookup(file: string, { instead, foldersOnly = false }: { instead?: string; foldersOnly?: boolean } = {}): void {
 	for (let probe = file; ; probe = dirname(probe)) {
 		try {
-			statSync(probe);
+			const isFolder = statSync(probe).isDirectory();
+			if (foldersOnly && probe !== file && !isFolder) throw lookupFailed(file, "ENOTDIR", instead);
 			return;
 		} catch (error) {
+			if (error instanceof DgCliError) throw error;
 			const code = (error as NodeJS.ErrnoException).code;
-			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) {
-				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
-			}
+			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) throw lookupFailed(file, code, instead);
 			if (dirname(probe) === probe) return;
 		}
 	}
+}
+
+/** `[pw] phi_sites` of the config.toml of `paths`; it throws when the file cannot be looked up, so a caller never takes that for an empty list. */
+export function readPhiSitesFor(paths: DgPaths, seams: LegacySeams = {}): string[] {
+	assertConfigLookup(paths.configTomlPath, { foldersOnly: true });
+	return readDgTomlFor(paths, seams).pw.phi_sites;
+}
+
+export function readPhiSites(env: Env = process.env): string[] {
+	return readPhiSitesFor(resolveDgPaths({ env }), { env });
 }
 
 /** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then true. */
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
 	if (raw !== undefined) return envValue(DB_MIGRATE_ENV, raw, true) as boolean;
-	assertConfigLookup(paths.configTomlPath);
+	assertConfigLookup(paths.configTomlPath, { instead: `, or set ${DB_MIGRATE_ENV}` });
 	return readDgTomlFor(paths, { env }).db.migrate;
 }
 
@@ -552,8 +566,32 @@ export function setDgTomlValue(raw: Table, key: string, value: unknown): void {
 	node[parts.at(-1) as string] = value;
 }
 
+const CONFIG_LOCK = { fileName: ".config.lock", tries: 100, waitMs: 50 };
+
+/** Keeps every other dg writer of `file` out, in Bun and in C#, so the PHI list cannot change between the check and the write. */
+function withConfigLock<T>(file: string, fn: () => T): T {
+	let entered = false;
+	try {
+		return withInstallLockSync(
+			dirname(writeTarget(file)),
+			() => {
+				entered = true;
+				return fn();
+			},
+			CONFIG_LOCK,
+		);
+	} catch (error) {
+		if (entered || !(error instanceof Error)) throw error;
+		throw new DgCliError(`dg config: ${error.message}`);
+	}
+}
+
 /** Writes a validated config.toml for `raw` to `file` atomically with mode 0600. */
 export function writeDgTomlDoc(raw: Table, file: string): DgToml {
+	return withConfigLock(file, () => writeLocked(raw, file));
+}
+
+function writeLocked(raw: Table, file: string): DgToml {
 	const text = stringifyDgToml(raw);
 	const doc = parseDgToml(text, file);
 	const dropped = phiSitesDropped(listedPhiSites(file), doc.pw.phi_sites);
@@ -561,17 +599,21 @@ export function writeDgTomlDoc(raw: Table, file: string): DgToml {
 		throw new DgCliError(
 			`dg config: this change removes or narrows the PHI site ${dropped[0]}, and dg does not do that for an agent. Next: the person edits config.toml.`,
 		);
-	mkdirSync(dirname(file), { recursive: true });
 	writeFilePreserving(file, text, 0o600);
 	return doc;
 }
 
+/** The sites that `file` lists now; it throws when they cannot be told, and accepts a mistake in another section so a write can repair it. */
 function listedPhiSites(file: string): string[] {
+	let text: string;
 	try {
-		return parseDgToml(readText(file), file).pw.phi_sites;
-	} catch {
-		return [];
+		text = readText(file);
+	} catch (error) {
+		throw new DgCliError(`dg config: ${file} cannot be read (${(error as NodeJS.ErrnoException).code}). Next: fix the file permissions.`);
 	}
+	const listed = dgTomlValue(parseToml({ file, text }), "pw.phi_sites") ?? [];
+	if (Array.isArray(listed) && listed.every((site) => typeof site === "string")) return listed;
+	throw new DgCliError(`dg config: pw.phi_sites in ${file} is not a list of sites. Next: the person edits config.toml.`);
 }
 
 function assertMigrated(file: string, env: Env): void {
@@ -595,13 +637,15 @@ export function writeDgToml(key: string, value: unknown, env: Env = process.env)
 const UPDATE_TRIES = 3;
 
 function updateDoc(file: string, change: (raw: Table) => Table): DgToml {
-	for (let attempt = 1; ; attempt++) {
-		const { raw, text } = rawDoc(file);
-		const next = change(raw);
-		if (readText(file) === text) return writeDgTomlDoc(next, file);
-		if (attempt >= UPDATE_TRIES)
-			throw new DgCliError(`dg config: ${file} kept changing while dg wrote it. Next: run the command again.`);
-	}
+	return withConfigLock(file, () => {
+		for (let attempt = 1; ; attempt++) {
+			const { raw, text } = rawDoc(file);
+			const next = change(raw);
+			if (readText(file) === text) return writeLocked(next, file);
+			if (attempt >= UPDATE_TRIES)
+				throw new DgCliError(`dg config: ${file} kept changing while dg wrote it. Next: run the command again.`);
+		}
+	});
 }
 
 function deepMerge(base: Table, patch: Table): Table {
@@ -612,6 +656,15 @@ function deepMerge(base: Table, patch: Table): Table {
 		out[key] = isRecord(value) && !isSecretRef(value) ? deepMerge(isRecord(current) ? current : {}, value) : value;
 	}
 	return out;
+}
+
+/** Changes a config.toml that may hold a mistake, which the change repairs; a change that gives nothing writes nothing. */
+export function editDgTomlDoc(file: string, change: (raw: Table) => Table | undefined): void {
+	if (!existsSync(file)) return;
+	withConfigLock(file, () => {
+		const next = change(parseToml({ file, text: readText(file) }));
+		if (next !== undefined) writeLocked(next, file);
+	});
 }
 
 /** Deep-merges `patch` into config.toml after the same checks as writeDgToml. */

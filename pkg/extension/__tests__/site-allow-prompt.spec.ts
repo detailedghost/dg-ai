@@ -47,7 +47,9 @@ function setup({
 			return sessionControl.allow(sessionId, siteKey);
 		},
 		removeSite: sessionControl.removeSite,
-		groupKey: sessionControl.groupKey,
+		revokeMark: sessionControl.revokeMark,
+		phiGroupKey: sessionControl.phiGroupKey,
+		groupHeld: sessionControl.groupHeld,
 	};
 	const opened: string[] = [];
 	const closed: number[] = [];
@@ -315,6 +317,11 @@ describe("site grants by scope and duration", () => {
 	const DAY_MS = 24 * 60 * 60 * 1000;
 
 	function grantSetup(options: Parameters<typeof setup>[0] & { onGroupKey?: (call: number) => void } = {}) {
+		const down = { nonces: false, signer: false };
+		const ifUp = <A extends unknown[], T>(part: keyof typeof down, run: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
+			if (down[part]) throw new Error("the database is unavailable");
+			return run(...args);
+		};
 		const base = setup(options);
 		const local: Record<string, unknown> = {};
 		const storage = {
@@ -325,18 +332,21 @@ describe("site grants by scope and duration", () => {
 			},
 		};
 		const clock = { now: Date.UTC(2026, 11, 7) };
+		const signer = createWebMcpSigner({
+			loadKey: async () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
+		});
+		const nonces = createIdbGrantNonces(new IDBFactory());
 		const remembered = createGrantStore({
 			storage,
 			storageKey: "siteRemembered",
 			kind: "site",
-			signer: createWebMcpSigner({
-				loadKey: async () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
-			}),
-			nonces: createIdbGrantNonces(new IDBFactory()),
+			signer: { ...signer, verify: ifUp("signer", signer.verify) },
+			nonces: { ...nonces, has: ifUp("nonces", nonces.has) },
 			now: () => clock.now,
 		});
 		const shared = createSharedGrants({ storage: base.storage });
 		const groups = new Map<string, string>();
+		const boundTo = new Map<string, string>();
 		let groupKeyCalls = 0;
 		const grants = {
 			shared,
@@ -354,7 +364,9 @@ describe("site grants by scope and duration", () => {
 				return base.control.allow(sessionId, siteKey);
 			},
 			removeSite: base.control.removeSite,
-			groupKey: base.control.groupKey,
+			revokeMark: base.control.revokeMark,
+			phiGroupKey: async (sessionId: string) => boundTo.get(sessionId) ?? groups.get(sessionId),
+			groupHeld: base.control.groupHeld,
 		};
 		const allow = createSiteAllow({
 			control,
@@ -372,7 +384,7 @@ describe("site grants by scope and duration", () => {
 			return pending;
 		};
 		const opened = () => ids;
-		return { ...base, allow, groups, clock, remembered, shared, ask, opened };
+		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down };
 	}
 
 	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
@@ -389,6 +401,133 @@ describe("site grants by scope and duration", () => {
 		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
 		await settle();
 		expect(s.opened()).toBe(2);
+	});
+
+	it("verifies the remembered grants once in one pass and sees a new PHI grant in the next", async () => {
+		const s = grantSetup();
+		let reads = 0;
+		const read = s.remembered.read;
+		s.remembered.read = () => {
+			reads++;
+			return read();
+		};
+		const pass = {};
+
+		await s.allow.assertCaptureAllowed("s1", `${SITE}/a`, pass);
+		await s.allow.assertCaptureAllowed("s1", "https://other.test/", pass);
+		expect(reads).toBe(1);
+
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`, {})).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		expect(reads).toBe(2);
+	});
+
+	it("keeps a remembered PHI grant of the group after a reload cleared the live binding, and gives no site back", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "group", groupKey: "folder-claude", site: SITE, phi: true });
+		s.boundTo.set("s1", "folder-claude");
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(1);
+	});
+
+	it.each(["nonces", "signer"] as const)("refuses page data on a site with a PHI grant that cannot be verified (%s)", async (part) => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		await s.remembered.add({ scope: "all", site: "https://other.test" });
+		s.down[part] = true;
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		await s.allow.assertCaptureAllowed("s1", "https://other.test/a");
+
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(1);
+	});
+
+	it("does not admit a site from an old grant when the person revokes it before the admission", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE });
+		const read = s.remembered.find;
+		s.remembered.find = async (query) => {
+			const found = await read(query);
+			await s.control.dropSite(SITE);
+			return found;
+		};
+
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+	});
+
+	it.each([["this session", answerOf("session", "session")], ["all sessions for 30 days", answerOf("all", "30d")]])("admits nothing for %s from a question that was open when the person revoked the site", async (_name, answer) => {
+		const s = grantSetup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		await s.control.dropSite(SITE);
+		s.allow.answer("g1", answer);
+
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.remembered.find({ site: SITE })).toBeUndefined();
+	});
+
+	it("asks again for a request made after the revoke while the earlier question is open", async () => {
+		const s = grantSetup();
+		const first = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		await s.control.dropSite(SITE);
+		const second = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("session", "session"));
+		expect(await first).toEqual({ answer: "closed" });
+		const third = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+		s.allow.answer("g2", answerOf("session", "session"));
+
+		expect(await Promise.all([second, third])).toEqual([{ answer: "allow" }, { answer: "allow" }]);
+		expect(await s.control.allowed("s1", SITE)).toBe(true);
+	});
+
+	it("keeps no 30-day grant when the person revokes the site during the admission", async () => {
+		const s: ReturnType<typeof grantSetup> = grantSetup({ onAllow: () => void s.control.dropSite(SITE) });
+
+		expect((await s.ask("s1", answerOf("all", "30d"))).answer).not.toBe("allow");
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.remembered.find({ site: SITE })).toBeUndefined();
+	});
+
+	it("keeps a PHI grant that could not be verified when another grant is written", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		s.down.nonces = true;
+		await s.remembered.add({ scope: "all", site: "https://other.test" });
+		s.down.nonces = false;
+
+		expect((await s.remembered.find({ site: SITE }))?.phi).toBe(true);
+	});
+
+	it("reports one failure and leaves none unhandled when both grant lookups fail", async () => {
+		const s = grantSetup();
+		const loose: unknown[] = [];
+		const listen = (reason: unknown) => void loose.push(reason);
+		process.on("unhandledRejection", listen);
+		s.remembered.read = async () => {
+			throw new Error("local storage is unavailable");
+		};
+		s.shared.read = async () => {
+			await settle();
+			throw new Error("session storage is unavailable");
+		};
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toThrow("storage is unavailable");
+		await settle();
+		process.off("unhandledRejection", listen);
+
+		expect(loose).toEqual([]);
 	});
 
 	it("this session for 30 days: sessions with the same group key skip the prompt, others do not", async () => {
@@ -549,7 +688,7 @@ describe("site grants by scope and duration", () => {
 
 	it("opens no prompt when the session ends while the group key is being read", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.forget("s1")) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 1 && holder.allow?.forget("s1")) });
 		holder.allow = s.allow;
 		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "closed" });
 		expect(s.opened()).toBe(0);
@@ -569,7 +708,7 @@ describe("site grants by scope and duration", () => {
 
 	it("admits nothing from a remembered grant when the session ends while it is being read", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.forget("s2")) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.forget("s2")) });
 		holder.allow = s.allow;
 		await s.ask("s1", answerOf("all", "30d", "phi"));
 		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });
@@ -593,7 +732,7 @@ describe("site grants by scope and duration", () => {
 
 	it("admits nothing from a grant read before Revoke all", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.revokeAll()) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.revokeAll()) });
 		holder.allow = s.allow;
 		await s.ask("s1", answerOf("all", "30d"));
 		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });

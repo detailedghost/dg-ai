@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
-import { readDgToml, resolveDgPaths, writeDgToml, writeDgTomlDoc, writeFileAtomic } from "@dg/common/node";
+import { editDgTomlDoc, readDgToml, resolveDgPaths, writeDgToml, writeFileAtomic } from "@dg/common/node";
 import type { Pin } from "./source";
 
 export type Env = Record<string, string | undefined>;
@@ -105,13 +105,12 @@ export function writeSource(name: string, source: string, env: Env): void {
 }
 
 export function removeSection(name: string, env: Env): void {
-	const file = resolveDgPaths({ env }).configTomlPath;
-	if (!existsSync(file)) return;
-	const raw = Bun.TOML.parse(readFileSync(file, "utf8")) as { plugins?: Record<string, unknown> };
-	if (raw.plugins === undefined || !(name in raw.plugins)) return;
-	delete raw.plugins[name];
-	if (Object.keys(raw.plugins).length === 0) delete raw.plugins;
-	writeDgTomlDoc(raw, file);
+	editDgTomlDoc(resolveDgPaths({ env }).configTomlPath, (raw) => {
+		const { plugins, ...others } = raw;
+		if (!isObject(plugins) || !(name in plugins)) return undefined;
+		const { [name]: _removed, ...kept } = plugins;
+		return Object.keys(kept).length === 0 ? others : { ...raw, plugins: kept };
+	});
 }
 
 export function removeFolder(path: string): void {

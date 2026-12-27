@@ -419,6 +419,30 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("jane-doe");
 	});
 
+	test.each([
+		["a background tab moves", false],
+		["a new tab opens", true],
+	])("refuses cookie-list when %s onto a listed site during the read", async (_name, opened) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const other = new FakePage();
+		const background = new FakePage();
+		for (const page of [other, background]) page.url = () => "https://other.org/";
+		context.pages().splice(0, 1, other as never, ...(opened ? [] : [background as never]));
+		ctx.selectTab(0);
+		const handler: DaemonHandler = async () => {
+			background.navigated("https://example.test/patients/jane-doe");
+			if (opened) for (const listener of context.pageListeners) listener(background as never);
+			background.url = () => "https://other.org/";
+			return { result: "sid=jane-doe" };
+		};
+
+		const out = await dispatch(handler, { ...evalSpec, name: "cookie-list", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("jane-doe");
+	});
+
 	test("replaces the result when a read handler navigates onto a listed site", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://other.org/";

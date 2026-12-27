@@ -27,7 +27,7 @@ function area() {
 }
 
 const clock = { now: 1_000_000 };
-const hooks: { onAllow?: () => void } = {};
+const hooks: { onAllow?: () => void; verify?: () => Promise<boolean> } = {};
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: OTHER_GROUP }) {
@@ -39,7 +39,7 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 		storage,
 		storageKey: "siteRemembered",
 		kind: "site",
-		signer: { sign: async () => "mac", verify: async () => true } as never,
+		signer: { sign: async () => "mac", verify: async () => (hooks.verify ? hooks.verify() : true) } as never,
 		nonces: { add: async (nonce: string) => void nonces.add(nonce), has: async (nonce: string) => nonces.has(nonce), removeGrant: async () => undefined, clear: async () => nonces.clear() } as never,
 	});
 	const shared = createSharedGrants({ storage });
@@ -55,7 +55,9 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 					hooks.onAllow?.();
 				},
 				removeSite: async () => undefined,
-				groupKey: async (sessionId: string) => groupOf[sessionId],
+				phiGroupKey: async (sessionId: string) => groupOf[sessionId],
+				groupHeld: async () => false,
+				revokeMark: () => () => false,
 			} as never,
 			storage,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
@@ -160,6 +162,37 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		expect(await world.gate.captureRefusal(PHI)).toBeUndefined();
 	});
 
+	it("counts a 30-day PHI grant of another group that cannot be verified", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		await flagAs(world, "s1", "30d");
+		world.session.held.clear();
+		for (const key of [...world.local.held.keys()]) if (key !== "siteRemembered") world.local.held.delete(key);
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		hooks.verify = async () => Promise.reject(new Error("the key is not ready"));
+		try {
+			expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+			expect(await world.gate.captureRefusal(PHI)).toContain("PHI site");
+		} finally {
+			hooks.verify = undefined;
+		}
+	});
+
+	it("reads the flags and the grants once for the sites of one pass", async () => {
+		const world = browser();
+		let reads = 0;
+		const get = world.local.get;
+		world.local.get = async (keys) => {
+			if (keys === null || keys === "siteRemembered") reads++;
+			return get(keys);
+		};
+		const pass = {};
+
+		for (const site of ["https://a.test", "https://b.test", "https://c.test"]) expect(await world.siteAllow.siteMarked(site, pass)).toBe(false);
+
+		expect(reads).toBe(2);
+	});
+
 	it("holds after Revoke all removes the grants and the session flags", async () => {
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);
@@ -219,7 +252,7 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);
 		const failing = createSiteAllow({
-			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, groupKey: async () => GROUP } as never,
+			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, phiGroupKey: async () => GROUP, revokeMark: () => () => false } as never,
 			storage: { session: world.session, local: world.local } as never,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
 			pageUrl: (path) => path,
@@ -256,7 +289,7 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		await flagAs(world, "s1", "session");
 		await endSession(world, "s1", GROUP);
 		const failing = createSiteAllow({
-			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, groupKey: async () => undefined } as never,
+			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, phiGroupKey: async () => undefined, revokeMark: () => () => false } as never,
 			storage: { session: world.session, local: world.local } as never,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
 			pageUrl: (path) => path,

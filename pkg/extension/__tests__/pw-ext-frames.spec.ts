@@ -18,6 +18,10 @@ const NESTED = 9;
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -33,7 +37,9 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 };
 
 type Call = { frameId: number | undefined; action: { kind: string; target?: string; refPrefix?: string }; expectUrl: unknown };
@@ -188,6 +194,21 @@ const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) 
 };
 
 describe("pw --ext iframes", () => {
+	it("does not read a frame whose address the browser does not give, nor a blank frame inside it", async () => {
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				{ frameId: PANEL, parentFrameId: TOP },
+				{ frameId: NESTED, parentFrameId: PANEL, url: "about:blank" },
+			],
+		});
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("[not read: frame address unknown]");
+		expect(h.calls.map((call) => call.frameId)).toEqual([undefined]);
+	});
+
 	it("lists nested iframe content under its frame with f<N>e<M> refs", async () => {
 		const h = harness();
 		const text = textOf(await h.run({ verb: "snapshot" }));
@@ -1402,7 +1423,7 @@ describe("pw --ext pick is canceled in the page when the request is", () => {
 		const original = h.fake.state.script;
 		let nonce: unknown;
 		h.fake.state.script = ((details: { func: { name: string }; args: unknown[]; target: { frameIds?: number[] } }) => {
-			if (details.func.name === "pwExtCancelPick") {
+			if (details.func.name === "pwExtCancel") {
 				flips.push({ nonce: details.args[0], frameId: details.target.frameIds?.[0] });
 				return undefined;
 			}

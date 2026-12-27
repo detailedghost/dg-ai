@@ -11,7 +11,7 @@ import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { guardedInject } from "../inject-guard";
-import type { NameGate } from "./input";
+import type { PhiGate } from "../phi-gate";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
@@ -64,38 +64,38 @@ export function createStorageVerbHandler({
 	browserApi,
 	agentTabs,
 	control,
-	hidesNames,
 }: {
-	hidesNames?: NameGate;
 	browserApi: Pick<PwExtBrowserApi, "tabs" | "scripting">;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 	control: Pick<SessionControl, "allowed">;
 }) {
 	const refuse = (error: string): StorageResult => ({ ok: false, error });
 
-	return async function handle(input: unknown, { sessionId, signal, phiSites }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<StorageResult> {
+	return async function handle(input: unknown, { sessionId, signal, gate, pageUrl }: { sessionId: string; signal?: AbortSignal; gate: PhiGate; pageUrl?: string }): Promise<StorageResult> {
 		let request: StorageRequest;
 		try {
 			request = validate(input);
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId }, pageUrl === undefined ? {} : { pageUrl });
 		if (!found.ok) return refuse(found.error);
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`);
 		const { origin } = new URL(tab.url);
-		const hide = hidesNames ? await hidesNames({ sessionId, url: tab.url, ...(phiSites ? { phiSites } : {}) }).catch(() => true) : false;
+		const hide = await gate.enter(tab.url, "hide");
 		const injected = await guardedInject(
 			{ tabs: browserApi.tabs, agentTabs },
 			{
 				tabId,
+				phi: { gate, address: tab.url },
 				sessionId,
 				url: tab.url,
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(signal ? { signal } : {}),
+				page: { scripting: browserApi.scripting, target: { tabId } },
 				holds: () => control.allowed(sessionId, site.key),
 				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
 			},

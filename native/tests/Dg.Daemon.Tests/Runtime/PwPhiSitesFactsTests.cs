@@ -52,6 +52,54 @@ public sealed class PwPhiSitesFactsTests : IDisposable
         Assert.True(Read("[pw\nphi_sites = ").Unreadable);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_ThroughALinkToNothing_IsUnreadable(bool folder)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        Read(null);
+        var file = _home.Paths.ConfigTomlPath;
+        var link = folder ? Path.GetDirectoryName(file)! : file;
+        if (folder)
+            Directory.Delete(link, true);
+        File.CreateSymbolicLink(link, link + ".gone");
+
+        var facts = MessageFactsTable.For(new SocketFrameReceived(1, new byte[] { (byte)'{', (byte)'}' }), Now, _probe.Logger, new FactSources(_home.Paths));
+
+        Assert.True(facts.PwPhiSites!().Unreadable);
+    }
+
+    [Fact]
+    public void Read_WhenTheConfigFolderIsAFile_IsUnreadable()
+    {
+        Read(null);
+        var folder = Path.GetDirectoryName(_home.Paths.ConfigTomlPath)!;
+        Directory.Delete(folder, true);
+        File.WriteAllText(folder, "");
+
+        var facts = MessageFactsTable.For(new SocketFrameReceived(1, new byte[] { (byte)'{', (byte)'}' }), Now, _probe.Logger, new FactSources(_home.Paths));
+
+        Assert.True(facts.PwPhiSites!().Unreadable);
+    }
+
+    [Fact]
+    public void Read_WithNoConfigFileInALinkedFolder_GivesNoSites()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        Read(null);
+        var folder = Path.GetDirectoryName(_home.Paths.ConfigTomlPath)!;
+        Directory.Move(folder, folder + ".real");
+        File.CreateSymbolicLink(folder, folder + ".real");
+
+        var read = Read(null);
+
+        Assert.False(read.Unreadable);
+        Assert.Empty(read.Sites);
+    }
+
     [Fact]
     public void Read_OfAConfigWithABadSiteKey_IsUnreadable()
     {

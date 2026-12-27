@@ -1,4 +1,5 @@
 import { BUILT_IN_SCRIPTS, isPwExtWebUrl, matchesCoverOrigin, PW_EXT_NO_TAB_ERROR } from "@dg/common";
+import { TAB_CHANGED } from "@/lib/background/inject-guard";
 import { isProtonMailOrigin } from "@/lib/features/inbox-proton-observer";
 
 export const PW_EXT_BLOCKED_ERROR =
@@ -68,10 +69,10 @@ export async function ownedTab<T extends TabState>({
 	return { ok: true, tabId, tab };
 }
 
-/** The agent's own tab, once it passes the private window, web page, mailbox and discarded checks. */
+/** The agent's own tab, once it passes the private window, web page, mailbox and discarded checks, and is still on pageUrl when that is given. */
 export async function guardedTab<T extends TabState>(
 	lookup: TabLookup<T>,
-	{ allowDiscarded = false }: { allowDiscarded?: boolean } = {},
+	{ allowDiscarded = false, pageUrl }: { allowDiscarded?: boolean; pageUrl?: string } = {},
 ): Promise<{ ok: true; tabId: number; tab: T & { url: string } } | Failure> {
 	const found = await ownedTab(lookup);
 	if (!found.ok) return found;
@@ -80,5 +81,6 @@ export async function guardedTab<T extends TabState>(
 	if (!allowedPage(tab.url)) return { ok: false, error: PW_EXT_BLOCKED_ERROR };
 	if (mailbox(tab.url)) return { ok: false, error: PW_EXT_MAILBOX_ERROR };
 	if (tab.discarded && !allowDiscarded) return { ok: false, error: discardedTab(tabId) };
+	if (pageUrl !== undefined && tab.url !== pageUrl) return { ok: false, error: TAB_CHANGED };
 	return { ok: true, tabId, tab: tab as T & { url: string } };
 }

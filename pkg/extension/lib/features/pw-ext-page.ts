@@ -13,7 +13,7 @@ export type PwExtPageAction =
 	  }
 	| { kind: "pick"; target: string; option: string; cancel?: string; handOff?: boolean }
 	| { kind: "selection" }
-	| { kind: "console" };
+	| { kind: "console"; epoch?: string };
 
 export type PwExtPageResult =
 	| { tree: string; text: string }
@@ -23,10 +23,10 @@ export type PwExtPageResult =
 	| { started: boolean; entries: string[] }
 	| { error: string };
 
-/** Self-contained; marks one waiting pick as canceled, so it stops before it changes the page again. */
-export function pwExtCancelPick(nonce: string): void {
+/** Self-contained; marks one action that waits in the page as canceled, so it stops before it changes the page again. */
+export function pwExtCancel(nonce: string): void {
 	const flag = Symbol.for("dg.pwExt.canceled");
-	const scope = window as unknown as Record<symbol, Set<string> | undefined>;
+	const scope = globalThis as unknown as Record<symbol, Set<string> | undefined>;
 	(scope[flag] ??= new Set()).add(nonce);
 }
 
@@ -999,7 +999,7 @@ export function pwExtPageAction(
 		const scope = win as unknown as typeof globalThis;
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
+		const label = hide !== undefined ? "the focused element" : target === doc.body || target === doc.documentElement ? "the page" : describe(target);
 		const mac = /Mac|iPhone|iPad/.test(scope.navigator?.platform ?? "");
 		const held = new Set(modifiers.map((m) => (m === "ControlOrMeta" ? (mac ? "Meta" : "Control") : m)));
 		const command = held.has("Control") || held.has("Alt") || held.has("Meta");
@@ -1060,7 +1060,7 @@ export function pwExtPageAction(
 						: order[(at + 1) % order.length];
 				if (next) {
 					next.focus();
-					if (hide === undefined) effect = `; focus moved to ${describe(next)}`;
+					effect = `; focus moved to ${describe(next)}`;
 				}
 			} else if (name === "Enter" && target.tagName === "TEXTAREA") {
 				if (editable) change("\n", "insertLineBreak");
@@ -1082,7 +1082,7 @@ export function pwExtPageAction(
 			(target as HTMLElement).click();
 			effect = `; clicked ${label}`;
 		}
-		return { detail: `pressed ${chord} on ${label}${effect}` };
+		return { detail: `pressed ${chord} on ${label}${hide === undefined ? effect : ""}` };
 	};
 
 	const selection = (): PwExtPageResult => {
@@ -1107,10 +1107,15 @@ export function pwExtPageAction(
 		return { text: cap(redactTokens(selected?.toString() ?? ""), SELECTION_MAX) };
 	};
 
-	const consoleCapture = (): PwExtPageResult => {
-		const existing = win[CONSOLE] as string[] | undefined;
+	const consoleCapture = (epoch?: string): PwExtPageResult => {
+		const existing = win[CONSOLE] as (string[] & { epoch?: string }) | undefined;
+		if (existing && epoch !== undefined && existing.epoch !== epoch) {
+			existing.length = 0;
+			existing.epoch = epoch;
+		}
 		if (existing) return { started: false, entries: existing.map((entry) => squash(entry, 500)) };
-		const entries: string[] = [];
+		const entries: string[] & { epoch?: string } = [];
+		entries.epoch = epoch;
 		win[CONSOLE] = entries;
 		const push = (line: string) => {
 			entries.push(line.slice(0, 20_000));
@@ -1166,7 +1171,7 @@ export function pwExtPageAction(
 					action.fileType,
 				);
 			case "console":
-				return consoleCapture();
+				return consoleCapture(action.epoch);
 		}
 	};
 	const failure = (error: unknown): PwExtPageResult =>
