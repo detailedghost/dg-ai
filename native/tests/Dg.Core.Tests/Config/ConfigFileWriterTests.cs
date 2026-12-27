@@ -75,6 +75,46 @@ public sealed class ConfigFileWriterTests : IDisposable
         Assert.Equal([link], Directory.GetFileSystemEntries(linked));
     }
 
+    [Theory]
+    [InlineData("gone.toml")]
+    [InlineData("config.toml")]
+    [InlineData("plain/config.toml")]
+    public void Write_ThroughALinkThatLeadsToNoFile_FailsAndKeepsTheLink(string leadsTo)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");
+        File.WriteAllText(Path.Combine(_home, "plain"), "");
+        var link = Path.Combine(_home, "config.toml");
+        File.CreateSymbolicLink(link, Path.Combine(_home, leadsTo));
+
+        Assert.ThrowsAny<Exception>(() => ConfigFileWriter.TryReplace(link, "", "[install]\ncli_only = true\n"));
+
+        Assert.Equal(Path.Combine(_home, leadsTo), new FileInfo(link).LinkTarget);
+    }
+
+    [Fact]
+    public void Write_WhenTheRealFileCannotBeReached_FailsAndKeepsTheLink()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "root reads through a closed folder");
+        var closed = Directory.CreateDirectory(Path.Combine(_home, "closed")).FullName;
+        var real = Path.Combine(closed, "config.toml");
+        var link = Path.Combine(_home, "config.toml");
+        File.WriteAllText(real, "[pw]\nphi_sites = [\"https://a.test\"]\n");
+        File.CreateSymbolicLink(link, real);
+        File.SetUnixFileMode(closed, UnixFileMode.None);
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => ConfigFileWriter.TryReplace(link, "", "[install]\ncli_only = true\n"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(closed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Assert.Equal(real, new FileInfo(link).LinkTarget);
+    }
+
     [Fact]
     public void Write_WhenNoFileExists_WritesIt()
     {
