@@ -153,7 +153,8 @@ function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = 
 	const released: unknown[] = [];
 	const seams: LeaveSeams = {
 		pickLaunch: () => (calls.push("pickLaunch"), { executablePath: "/dl/chromium/chrome" }),
-		readRecord: () => ({ ...TARGET, browser: "blood", pid: 1 }) as unknown as SessionRecord,
+		readRecord: (key) => (key === TARGET.key ? ({ ...TARGET, browser: "blood", pid: 1 } as unknown as SessionRecord) : null),
+		isLive: () => true,
 		releaseKey: async (target) => (calls.push("releaseKey"), released.push(target), null),
 		startDaemon: async (spec) => (calls.push("startDaemon"), specs.push(spec), 4242),
 		call: async (_record, message): Promise<DaemonResponse> => {
@@ -205,7 +206,7 @@ describe("leaveBlood", () => {
 
 	test("a key that a Chromium session took over is not closed and gets no request", async () => {
 		const chrome = { ...TARGET, pid: 2, browser: "chromium" } as unknown as SessionRecord;
-		const h = harness({ readRecord: () => chrome });
+		const h = harness({ readRecord: (key) => (key === TARGET.key ? chrome : null) });
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
 		expect(h.calls).toEqual(["pickLaunch", "call:commit", "call:stay"]);
 		expect(h.runs()).toEqual([]);
@@ -367,6 +368,25 @@ describe("leaveBlood", () => {
 		const out = await leaveBlood(TARGET, request("state-load", "e1"), { ...BLOOD_REPLY(), fallback: { reason: "state-load does not run in Blood Browser" } }, h.env, h.seams);
 		expect(out.exitCode).toBe(0);
 		expect(h.runs()).toHaveLength(1);
+	});
+
+	test.each([["screenshot", "aria-ref=e12"], ["snapshot", "aria-ref=f1e3 >> text=x"]])("a %s of the selector %s is not replayed", async (verb, selector) => {
+		const h = harness({}, [{ text: "loaded page", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request(verb, selector), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.runs()).toHaveLength(1);
+		expect(out.exitCode).toBe(1);
+		expect(out.text.split("\n").at(-1)).toContain(`did not run pw ${verb} ${selector}`);
+	});
+
+	test("a saved session with the same name keeps dg in Blood Browser, because commands could reach it during the switch", async () => {
+		const saved = { ...TARGET, key: "main", pid: 9, browser: "chromium" } as unknown as SessionRecord;
+		const h = harness({ readRecord: (key) => (key === "main" ? saved : ({ ...TARGET, browser: "blood" } as unknown as SessionRecord)) });
+		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.calls).toEqual(["pickLaunch", "call:stay"]);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toBe(
+			"blood text\ndg stayed in Blood Browser (the page script failed): a saved session named main is open, and commands could reach it while dg moves this one. Next: run pw close -s=main, then run the command again.",
+		);
 	});
 
 	test("a snapshot with a selector instead of a ref is replayed", async () => {

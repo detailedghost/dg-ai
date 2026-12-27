@@ -23,7 +23,11 @@ export function releaseLease(state: LeaseState, lease: string): void {
 }
 
 export const leaseRefuses = (state: LeaseState, requestLease: string | undefined, now = Date.now()): boolean =>
-	leaseHeld(state, now) && state.leaving?.lease !== requestLease;
+	requestLease === undefined ? leaseHeld(state, now) : !(leaseHeld(state, now) && state.leaving?.lease === requestLease);
+
+export function renewLease(state: LeaseState, lease: string, now = Date.now()): void {
+	if (state.leaving?.lease === lease) state.leaving.until = now + LEASE_MS;
+}
 
 export const initialLease = (lease: string | undefined, now = Date.now()): LeaseState =>
 	lease === undefined ? {} : { leaving: { lease, until: now + LEASE_MS } };

@@ -1,7 +1,7 @@
 import { commandName, normalize, parse } from "./args";
 import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget, pickLaunch } from "./browser";
 import { releaseKey, startDaemon, startDetail } from "./launch";
-import { read, type SessionRecord } from "./registry";
+import { isLive, read, type SessionRecord } from "./registry";
 import { call, type DaemonRequest, type DaemonResult } from "./socket";
 import type { ClientEnv } from "./spec";
 import { isRef } from "./targets";
@@ -70,6 +70,7 @@ export type Leave = (target: LeaveTarget, request: RunRequest, reply: DaemonResu
 export type LeaveSeams = {
 	pickLaunch(): LaunchPick;
 	readRecord(key: string): SessionRecord | null;
+	isLive(record: SessionRecord): boolean;
 	releaseKey: typeof releaseKey;
 	startDaemon(spec: LaunchSpec): Promise<number>;
 	call: typeof call;
@@ -105,7 +106,7 @@ const noChromiumLine = (reason: string): string =>
 const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${reason}), but Chromium did not start. No session is open.`;
 
 function realSeams(): LeaveSeams {
-	return { pickLaunch: () => pickLaunch(), readRecord: read, releaseKey, startDaemon, call };
+	return { pickLaunch: () => pickLaunch(), readRecord: read, isLive, releaseKey, startDaemon, call };
 }
 
 async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest): Promise<DaemonResult> {
@@ -130,6 +131,9 @@ async function commit(seams: LeaveSeams, target: LeaveTarget, lease: string | un
 	}
 }
 
+const savedLine = (reason: string, name: string): string =>
+	`dg stayed in Blood Browser (${reason}): a saved session named ${name} is open, and commands could reach it while dg moves this one. Next: run pw close -s=${name}, then run the command again.`;
+
 const movedLine = (reason: string): string =>
 	`dg stayed in Blood Browser (${reason}): the session changed before dg could move it, and dg ran nothing again. Next: run the command again.`;
 
@@ -138,7 +142,7 @@ function elementOf(verb: string, argv: readonly string[]): string | undefined {
 	if (spec === undefined) return undefined;
 	try {
 		const target = parse([...argv], spec).positionals[0];
-		return target !== undefined && isRef(target) ? target : undefined;
+		return target !== undefined && (isRef(target) || target.includes("aria-ref=")) ? target : undefined;
 	} catch {
 		return undefined;
 	}
@@ -166,6 +170,11 @@ export async function leaveBlood(
 		if (!(error instanceof BrowserMissingError)) throw error;
 		env.err(noChromiumLine(reason));
 		return blood;
+	}
+	const saved = target.name === target.key ? null : seams.readRecord(target.name);
+	if (saved !== null && seams.isLive(saved)) {
+		await stay(seams, target, reply.lease);
+		return { text: `${reply.text}\n${savedLine(reason, target.name)}`, exitCode: 1 };
 	}
 	if (!(await commit(seams, target, reply.lease))) return { text: `${reply.text}\n${movedLine(reason)}`, exitCode: 1 };
 	const held = seams.readRecord(target.key);

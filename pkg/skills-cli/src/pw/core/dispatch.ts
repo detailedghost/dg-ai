@@ -6,7 +6,7 @@ import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
 import { statusOf } from "./http-status";
-import { leaseRefuses, type LeaseState, openLease } from "./lease";
+import { leaseRefuses, type LeaseState, openLease, renewLease } from "./lease";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -278,6 +278,7 @@ export async function dispatch(
 	if (leaseRefuses(options.state, options.lease)) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
+	if (options.lease !== undefined) renewLease(options.state, options.lease);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
 	if (!stale) {
 		return result.fallback ? { ...result, lease: openLease(options.state) } : result;

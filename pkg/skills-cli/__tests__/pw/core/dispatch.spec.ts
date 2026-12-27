@@ -771,6 +771,18 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(holder.exitCode).toBe(0);
 	});
 
+	test("a request that runs under the lease gives the lease a new term, and a request with an ended lease is refused", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state: DispatchOptions["state"] = { leaving: { lease: "L1", until: Date.now() + 1_000 } };
+		const out = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
+		expect(out.exitCode).toBe(0);
+		expect((state.leaving?.until ?? 0) - Date.now()).toBeGreaterThan(20_000);
+		(state.leaving as { until: number }).until = Date.now() - 1;
+		const late = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
+		expect(late.exitCode).toBe(1);
+		expect(late.text).toContain("dg did not run this command");
+	});
+
 	test("a goto that keeps the 429 document gives no fallback when its automatic snapshot fails", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};

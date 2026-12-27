@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { commitLease, initialLease, LEASE_MS, leaseHeld, leaseRefuses, type LeaseState, openLease, releaseLease } from "../../../src/pw/core/lease";
+import { commitLease, initialLease, LEASE_MS, leaseHeld, leaseRefuses, type LeaseState, openLease, releaseLease, renewLease } from "../../../src/pw/core/lease";
 
 describe("lease of a switch", () => {
 	test("holds from the open until the end of its term and not after", () => {
@@ -56,5 +56,24 @@ describe("lease and the request that carries it", () => {
 		expect(initialLease(undefined, 0)).toEqual({});
 		const state = initialLease("L1", 5);
 		expect(state.leaving).toEqual({ lease: "L1", until: 5 + LEASE_MS });
+	});
+});
+
+describe("lease with a stale request", () => {
+	test("refuses a request that carries a lease that ended or never was the lease of the session", () => {
+		const state: LeaseState = {};
+		const lease = openLease(state, 0);
+		expect(leaseRefuses(state, lease, LEASE_MS + 1)).toBe(true);
+		expect(leaseRefuses({}, lease, 1)).toBe(true);
+		expect(leaseRefuses(state, lease, 1)).toBe(false);
+	});
+
+	test("renew gives the lease a new term, for the holder only", () => {
+		const state: LeaseState = {};
+		const lease = openLease(state, 0);
+		renewLease(state, "other", 10_000);
+		expect(leaseHeld(state, LEASE_MS + 1)).toBe(false);
+		renewLease(state, lease, 20_000);
+		expect(leaseHeld(state, 20_000 + LEASE_MS)).toBe(true);
 	});
 });
