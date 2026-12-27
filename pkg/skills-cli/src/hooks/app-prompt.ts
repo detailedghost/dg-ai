@@ -1,4 +1,6 @@
 import {
+	accessSync,
+	constants,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -81,7 +83,8 @@ function requireFolder(app: string, dir: string): void {
 
 function runnable(path: string): boolean {
 	try {
-		return statSync(path).isFile() && (statSync(path).mode & 0o111) !== 0;
+		accessSync(path, constants.X_OK);
+		return statSync(path).isFile();
 	} catch {
 		return false;
 	}
@@ -138,13 +141,17 @@ function withoutAskRule(file: string, doc: JsonObject): JsonObject {
 
 type Layer = JsonObject | "absent" | "unreadable";
 
+function failedLayer(error: unknown): "absent" | "unreadable" {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unreadable";
+}
+
 function readLayer(file: string, parse: (text: string) => unknown): Layer {
 	let text: string;
 	try {
 		text = readFileSync(file, "utf8");
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unreadable";
+		return failedLayer(error);
 	}
 	try {
 		const parsed = parse(text.replace(/^\uFEFF/, ""));
@@ -159,14 +166,14 @@ function readLayer(file: string, parse: (text: string) => unknown): Layer {
 const jsonLayer = (file: string): Layer => readLayer(file, JSON.parse);
 const tomlLayer = (file: string): Layer => readLayer(file, (text) => Bun.TOML.parse(text));
 
-function filesIn(dir: string, suffix: string): string[] {
+function layersIn(dir: string, suffix: string, read: (file: string) => Layer): Layer[] {
 	try {
 		return readdirSync(dir)
 			.filter((name) => name.endsWith(suffix))
 			.sort()
-			.map((name) => join(dir, name));
-	} catch {
-		return [];
+			.map((name) => read(join(dir, name)));
+	} catch (error) {
+		return [failedLayer(error)];
 	}
 }
 
@@ -189,7 +196,7 @@ function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
 		jsonLayer(join(cwd, ".claude", "settings.json")),
 		jsonLayer(join(cwd, ".claude", "settings.local.json")),
 		jsonLayer(join(managed, "managed-settings.json")),
-		...filesIn(join(managed, "managed-settings.d"), ".json").map(jsonLayer),
+		...layersIn(join(managed, "managed-settings.d"), ".json", jsonLayer),
 	];
 }
 
@@ -270,7 +277,7 @@ function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 			: join(codexSystemDir(io), "managed_config.toml");
 	return [
 		tomlLayer(own),
-		...filesIn(dir, ".config.toml").map(tomlLayer),
+		...layersIn(dir, ".config.toml", tomlLayer),
 		...project.filter((file) => file !== own).map(tomlLayer),
 		tomlLayer(join(codexSystemDir(io), "config.toml")),
 		tomlLayer(managedDefaults),

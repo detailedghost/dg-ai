@@ -90,6 +90,26 @@ describe("claude layers", () => {
 		}
 	});
 
+	test("a managed fragment folder that cannot be listed gives missing", () => {
+		const fragments = join(root, "etc", "claude-code", "managed-settings.d");
+		put(join(fragments, "10-x.json"), {});
+		expect(kindOf("claude")).toBe("ready");
+		chmodSync(fragments, 0o300);
+		try {
+			expect(kindOf("claude")).toBe(process.getuid?.() === 0 ? "ready" : "missing");
+		} finally {
+			chmodSync(fragments, 0o700);
+		}
+	});
+
+	test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+		"a launcher that only other users can execute gives missing",
+		() => {
+			chmodSync(world.launcher, 0o611);
+			expect(kindOf("claude")).toBe("missing");
+		},
+	);
+
 	test("an entry set to ready by a harmless layer stays ready", () => {
 		put(join(project, ".claude", "settings.json"), { permissions: { defaultMode: "acceptEdits" }, disableAllHooks: false });
 		expect(kindOf("claude")).toBe("ready");
@@ -173,6 +193,19 @@ describe("codex layers", () => {
 			expect(kindOf("codex")).toBe(process.getuid?.() === 0 ? "unverified" : "missing");
 		} finally {
 			chmodSync(file, 0o600);
+		}
+	});
+});
+
+describe("codex home folder", () => {
+	test("a folder that cannot be listed gives missing", async () => {
+		await adapter("codex").add(world.launcher);
+		const dir = join(world.home, ".codex");
+		chmodSync(dir, 0o300);
+		try {
+			expect(kindOf("codex")).toBe(process.getuid?.() === 0 ? "unverified" : "missing");
+		} finally {
+			chmodSync(dir, 0o700);
 		}
 	});
 });
