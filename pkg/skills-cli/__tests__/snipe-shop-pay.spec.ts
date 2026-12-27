@@ -357,6 +357,31 @@ describe("the Shop Pay page", () => {
 		expect((await run()).result).toMatchObject({ status: "at-review", reason: "quantity-not-one", checkout: { quantity: null } });
 	});
 
+	test.each<[string, boolean]>([
+		["1", true],
+		["Quantity: 1", true],
+		["Qty. 1", true],
+		["Quantité 1", true],
+		["x1", true],
+		["× 1", true],
+		["1 ×", true],
+		["1 item", true],
+		["-1", false],
+		["Quantity: -1", false],
+		["1½", false],
+		["½ 1", false],
+		["1 dozen", false],
+		["1 pair", false],
+		["Pack of 1", false],
+		["1.", false],
+		["#1", false],
+		["11", false],
+		["1 1", false],
+	])("the quantity text %p counts as one: %p", async (text, one) => {
+		const { result } = await run({}, (verb, target) => void (verb === "count" && target === "#confirmation" && fake.redraw(".pay-qty", text)));
+		expect(result).toMatchObject(one ? { reason: "pay-by-hand", checkout: { quantity: 1 } } : { reason: "quantity-not-one", checkout: { quantity: null } });
+	});
+
 	test("a quantity text that is cut stops the run", async () => {
 		await use(directRecipe({}, { quantity: ".cut" }));
 		arm({ pay: { extra: `<p class="cut">${"x".repeat(79)}10</p>` } });
@@ -575,6 +600,27 @@ describe("the way to Shop Pay", () => {
 		});
 		expect(step).toBe(3);
 		expect(result).toMatchObject({ status: "stopped", reason });
+	});
+
+	test.each(["tabs", "current"])("a tab that shows no web page for a moment in the redirect is waited for, seen first by %s", async (wanted) => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step === 1 && verb === wanted) {
+				step = 2;
+				if (verb === "current") for (const read of ["current", "count", "count", "count"]) fake.failNext(read, MOVED);
+				fake.movePath("about:blank");
+			} else if (step === 3 && verb === "tabs") {
+				step = 4;
+				fake.leave(PAY_PAGE);
+			}
+		}, (verb, url) => {
+			if (verb === "open" && url?.includes("/cart/")) {
+				fake.leave(`${FAKE_ORIGIN}/cart`);
+				step = 1;
+			} else if (step === 2 && verb === "tabs") step = 3;
+		});
+		expect(step).toBe(4);
+		expect(result.reason).toBe("pay-by-hand");
 	});
 
 	test("a stopIf target on a page of the shop before Shop Pay stops the run", async () => {

@@ -268,7 +268,7 @@ The review page lacks a `review.ready` target, such as the payment or the addres
 
 ### `quantity-not-one`
 
-The quantity target did not match 1 element, or on Shop Pay its text has another number than 1. Set the cart to one item and empty the rest.
+The quantity target did not match 1 element, or on Shop Pay its text is not `1`, `x1`, `1 item` or one word and `1`, such as `Quantity: 1`. Set the cart to one item and empty the rest.
 
 ### `total-unreadable`
 

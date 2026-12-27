@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } from "./checks";
+import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant } from "./direct";
 import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, openedTab, pageUrl, parseCount, parseCurrent, tabAddress } from "./driver";
@@ -41,7 +41,7 @@ class Elsewhere extends Error {
 	}
 }
 
-/** The redirect came to a page of Shop Pay before a page of the shop was read. */
+/** The redirect left the page of the shop before it was read. */
 class Redirected extends Error {}
 
 /** Answers that say that the link did not open. After any other one it can be open. */
@@ -125,8 +125,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
 			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
+			if (stage === "link" && (shownAt === undefined || originOf(shownAt) === identity.payOrigin)) throw new Redirected();
 			if (strange !== undefined) throw new Elsewhere(strange);
-			if (stage === "link" && originOf(shownAt ?? "") === identity.payOrigin) throw new Redirected();
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
 			if (reply.class === "ok") {
 				const address = pageUrl(reply.text) ?? "";
@@ -326,7 +326,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (strange === "checkout") throw new Elsewhere(strange);
 			if (strange === "shop" && address !== undefined) return false;
 			if (id !== undefined) identity.checkout ??= id;
-			const seen = [...looks].map((shown) => strangeField(identity, "link", shown));
+			const seen = [...looks].filter((shown) => shown !== "").map((shown) => strangeField(identity, "link", shown));
 			if (seen.includes("checkout")) throw new Elsewhere("checkout");
 			if (seen.includes("shop")) return false;
 			if (id !== undefined && originOf(address as string) === identity.payOrigin) {
@@ -374,7 +374,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			ready,
 			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
 			item,
-			quantity: /^\D*1\D*$/.test(quantity ?? "") ? 1 : undefined,
+			quantity: isOneUnit(quantity ?? "") ? 1 : undefined,
 			total: sum === undefined ? undefined : parseTotal(sum, review.total),
 			wanted: review.item.text,
 		};

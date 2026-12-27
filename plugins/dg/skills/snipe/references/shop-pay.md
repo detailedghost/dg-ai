@@ -12,7 +12,7 @@ A recipe with `direct` is for a Shopify shop. dg opens the checkout link of one 
   "stopIf": [{ "name": "Security code prompt", "target": "#security-code" }],
   "review": {
     "item": { "target": "<line of the order>", "text": "<name> <size>" },
-    "quantity": "<target whose only number is the quantity>",
+    "quantity": "<target with the quantity, such as 1 or Quantity: 1>",
     "ready": [{ "name": "address", "target": "<saved address>" }, { "name": "card", "target": "<saved card>" }],
     "total": { "target": "<order total>", "currency": "$", "decimal": "." },
     "confirmation": "<text of the thank-you page>"
@@ -26,7 +26,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 1. The person signs in to Shop Pay in the browser and saves an address and a card there.
 2. The person opens `https://<shop>/products/<name>?variant=<id>`, with the item in stock, and goes to Shop Pay once. The agent reads that page with `dg pw --ext snapshot` and picks each target there.
-3. `review.ready` needs the entries `address` and `card`. `review.item.target` must match each line of the order, so that a second line stops the run.
+3. `review.ready` needs the entries `address` and `card`. `review.item.target` must match each line of the order, so that a second line stops the run. The text of `review.quantity` must be `1`, alone or with one word before it, or as in `x1`, `1 ×` and `1 item`.
 4. `text` is the whole text of that line: the name, then the size or color, in the order of the page. Case, spaces, hyphens and separators do not count, except between digits. Pick a target with no price and no quantity in it. Shop Pay does not show the variant number, so this text is the check of the size.
 5. Test each target with `dg pw --ext count <target>`. It must match exactly one element with a text of at most 80 characters. dg also counts hidden elements, so pick a target that a person can see. `getByRole` skips hidden ones.
 
