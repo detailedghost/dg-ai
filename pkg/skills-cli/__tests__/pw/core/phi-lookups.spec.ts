@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Window } from "happy-dom";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PHI_TARGET_REFUSED } from "@dg/common";
@@ -710,6 +711,33 @@ describe("check and uncheck on a listed site", () => {
 			expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
 		},
 	);
+
+	test.each(VERBS.flatMap((verb) => [false, true].map((clicks) => [verb[0], clicks, verb] as const)))("%s leaves the focus on the box, clicked or not (%s)", async (name, clicks, [, handler, spec]) => {
+		const window = new Window();
+		window.document.body.innerHTML = '<input id="note"><input id="box" type="checkbox">';
+		const at = (id: string) => window.document.getElementById(id) as unknown as HTMLElement;
+		at("note").focus();
+		const { ctx, page } = fakeCtx(scratch.dir);
+		Object.assign(page.locator("#box"), {
+			[name]: async () => void (clicks && at("note").focus()),
+			evaluateAll: async (run: (boxes: unknown[]) => void) => {
+				const held = Object.getOwnPropertyDescriptor(globalThis, "document");
+				Object.defineProperty(globalThis, "document", { configurable: true, value: window.document });
+				try {
+					run([at("box")]);
+				} finally {
+					if (held) Object.defineProperty(globalThis, "document", held);
+					else Reflect.deleteProperty(globalThis, "document");
+				}
+			},
+		});
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(0);
+		expect(window.document.activeElement?.id).toBe("box");
+		await window.happyDOM.close();
+	});
 
 	test.each(VERBS)("%s waits for a box that cannot be clicked before it looks at the state", async (name, handler, spec) => {
 		const { ctx, page } = fakeCtx(scratch.dir);

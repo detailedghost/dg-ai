@@ -1328,6 +1328,7 @@ export function createPwExtHandler({
 			}
 			const origin = phiAddress(phiPageAddress(url));
 			if (shown.has(origin)) continue;
+			context.gate.watch(url);
 			const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
 			shown.set(origin, url);
@@ -2034,7 +2035,7 @@ export function createPwExtHandler({
 		const lines = await Promise.all(
 			rows.slice(0, MAX_AGENT_TABS).map(async (row) => {
 				const mark = row.selected ? "[selected] " : "";
-				if (await hidesPage(row.url, context.sessionId, context.phiSites, pass)) return `- ${mark}${row.tabId}: (${PHI_HIDDEN}) — ${phiAddress(row.url)}`;
+				if (await context.gate.hides(row.url, "hide", pass)) return `- ${mark}${row.tabId}: (${PHI_HIDDEN}) — ${phiAddress(row.url)}`;
 				context.gate.use(row.url, "hide");
 				const title = shownTitle(row, false, secrets);
 				return `- ${mark}${row.tabId}: ${title ? `${title} — ` : ""}${shownUrl(row, false, secrets)}`;
@@ -3008,6 +3009,7 @@ export function createPwExtHandler({
 		if (!tab) {
 			const refusedTabs = covered.filter((_, index) => refused[index]);
 			const refusedListings = await Promise.all(refusedTabs.map(toolsOf));
+			for (const tab of refusedTabs) context.gate.watch(tab.url as string);
 			if (signal.aborted) return CANCELED;
 			const offered = refusedListings.some((tools) => tools.some((entry) => entry.name === tool));
 			return { ok: false, error: offered ? phiToolRefusal(tool) : noWebMcpTab(tool) };

@@ -296,6 +296,17 @@ describe("createPhiGate", () => {
 		expect(await gate.open()).toBe(false);
 	});
 
+	it("counts a revoke of an address that it only answered for", async () => {
+		const revoked = new Set<string>();
+		const gate = createPhiGate(async () => true, (url) => revoked.has(url));
+
+		expect(await gate.hides("https://a.test/")).toBe(true);
+		expect(gate.revoked()).toBe(false);
+		revoked.add("https://a.test/");
+
+		expect(gate.revoked()).toBe(true);
+	});
+
 	it("asks with the pass that the caller shares between gates", async () => {
 		const passes: unknown[] = [];
 		const gates = [0, 1].map(() =>

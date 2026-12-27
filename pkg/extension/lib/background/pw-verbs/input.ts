@@ -213,6 +213,8 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
 		if (hide !== undefined) {
 			if (input.checked !== wanted) pointerClick(input);
+			(doc.activeElement as HTMLElement | null)?.blur?.();
+			input.focus();
 			return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}, if the page allowed it` };
 		}
 		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };

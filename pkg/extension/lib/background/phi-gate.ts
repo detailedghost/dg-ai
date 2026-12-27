@@ -17,8 +17,8 @@ export type PhiGate = {
 	open(): Promise<boolean>;
 	/** True when the person revoked the site of an address or a grant that the request uses; it needs no wait, so it can be the last check. */
 	revoked(): boolean;
-	/** One answer for an address that the request does not use; a check that fails is a yes. */
-	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
+	/** One answer for an address that the request only names; open does not ask it again, and revoked counts it. A check that fails is a yes. */
+	hides(url: string | undefined, question?: PhiQuestion, pass?: CapturePass): Promise<boolean>;
 	/** True when the request entered a hidden page. */
 	readonly entersHidden: boolean;
 	/** True when a read check failed, so a hidden answer may not mean that the page is on a PHI site. */
@@ -76,7 +76,10 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 			});
 			return waiting;
 		},
-		hides: (url, question = "hide") => ask(url, question),
+		hides(url, question = "hide", pass) {
+			if (url !== undefined) touched.add(url);
+			return ask(url, question, pass);
+		},
 		get entersHidden() {
 			return hidden.size > 0;
 		},

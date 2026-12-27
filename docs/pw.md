@@ -279,7 +279,8 @@ Rules:
   refused, and `fill` into a select refuses, because both look an option up by
   its text. A lost ref, no match and many matches share one reply, `check` and
   `uncheck` do not say if a box was already checked or did not change, in
-  `--ext` and in local mode, and `localstorage-delete`,
+  `--ext` and in local mode, and leave the focus on the box in both cases.
+  `localstorage-delete`,
   `sessionstorage-delete` and the clears do not say if a key was there or how
   many. `credential save` refuses the `local` and `session` sources there. A
   ref comes from `snapshot`, which a PHI page refuses, so an agent uses ids,

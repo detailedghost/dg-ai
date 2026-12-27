@@ -96,6 +96,30 @@ describe("check and uncheck on a PHI page", () => {
 		expect(replies[1]).toEqual(replies[0] as never);
 	});
 
+	it.each((["check", "uncheck"] as const).flatMap((kind) => ["", "hidden", "moves focus"].map((how) => [kind, how] as const)))("%s leaves the focus in one place for both states, so a later type says nothing (%s)", (kind, how) => {
+		const typed = ["#a", "#b"].map((target) => {
+			page('<input id="note"><input id="next"><input id="a" type="checkbox"><input id="b" type="checkbox" checked>');
+			const box = el<HTMLInputElement>(target);
+			if (how === "hidden") box.focus = () => undefined;
+			if (how === "moves focus") box.addEventListener("click", () => el<HTMLElement>("#next").focus());
+			el<HTMLElement>("#note").focus();
+			pwExtInputAction({ kind, target }, URL_OK, HIDDEN);
+			return pwExtInputAction({ kind: "type", text: "x" }, URL_OK, HIDDEN);
+		});
+
+		expect(typed[0]).toEqual({ error: "No text field has focus. Click or fill one first." });
+		expect(typed[1]).toEqual(typed[0] as never);
+	});
+
+	it("check does not move the focus to a box that is already checked on a page that is not PHI", () => {
+		page('<input id="note"><input id="b" type="checkbox" checked>');
+		el<HTMLElement>("#note").focus();
+
+		pwExtInputAction({ kind: "check", target: "#b" }, URL_OK);
+
+		expect(window.document.activeElement?.id).toBe("note");
+	});
+
 	it("still say that a box was already checked on a page that is not PHI", () => {
 		page('<input id="b" type="checkbox" checked aria-label="Agree">');
 

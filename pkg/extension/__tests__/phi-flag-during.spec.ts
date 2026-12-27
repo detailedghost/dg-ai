@@ -665,6 +665,27 @@ describe("a revoke while a request runs", () => {
 		expect(kinds).toEqual(["tools"]);
 	});
 
+	it("of a hidden row drops the tab list", async () => {
+		const h: ReturnType<typeof harness> = harness({ flagged: ["https://chart.test"], afterCheck: () => void h.control.dropSite("https://chart.test") });
+		h.fake.tabs.set(8, tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: "https://chart.test/a" }));
+
+		expect(textOf(await h.run({ verb: "tabs" }))).toBe(REVOKED);
+	});
+
+	it("of a PHI frame drops the refusal of a screenshot that names it", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			flagged: ["https://chart.test"],
+			afterCheck: () => void h.control.dropSite("https://chart.test"),
+			frames: [
+				{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "d0" },
+				{ frameId: 1, parentFrameId: 0, url: "https://chart.test/a", documentId: "d1" },
+			],
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "screenshot" }))).toBe(REVOKED);
+	});
+
 	it("of the address of new while the tab joins the group does not select the tab", async () => {
 		const h = harness();
 		await h.control.allow(SESSION, "https://next.test");
