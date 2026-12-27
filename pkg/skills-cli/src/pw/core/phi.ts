@@ -61,10 +61,10 @@ export function currentPage(ctx: Ctx): Page | undefined {
 	}
 }
 
-/** The listed origin of the current page, or of a page it was on since the command began, or undefined. */
-export function listedNow(ctx: Ctx): string | undefined {
+/** The listed origin of the page, which is the current one by default, or of a page that the command used since it began, or undefined. */
+export function listedNow(ctx: Ctx, page: Page | undefined = currentPage(ctx)): string | undefined {
 	const passed = ctx.listedSince?.();
-	return phiOrigin(currentPage(ctx)?.url(), ctx.phiSites) ?? passed;
+	return phiOrigin(page?.url(), ctx.phiSites) ?? passed;
 }
 
 export class PageTurnedListedError extends Error {
@@ -74,8 +74,8 @@ export class PageTurnedListedError extends Error {
 }
 
 /** Throws when the page is or was on a listed site, so what was read from it is not written to a file. */
-export function assertUnlisted(ctx: Ctx): void {
-	if (listedNow(ctx)) throw new PageTurnedListedError();
+export function assertUnlisted(ctx: Ctx, page?: Page): void {
+	if (listedNow(ctx, page)) throw new PageTurnedListedError();
 }
 
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */

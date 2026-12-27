@@ -71,7 +71,7 @@ async function attachSnapshot(
 			DEFAULT_DEPTH,
 		filename: request.filename,
 		scope,
-		beforeWrite: () => assertUnlisted(ctx),
+		beforeWrite: () => assertUnlisted(ctx, page),
 	});
 	if (options.raw && outcome.snapshot !== true)
 		parts.result = snapshotLine(parts.snapshot);
@@ -177,7 +177,8 @@ async function dispatchWatched(
 		outcome = { error: describeError(error) };
 	}
 
-	const listed = listedBefore ?? listedNow(ctx);
+	const listedThen = listedNow(ctx);
+	const listed = listedBefore ?? listedThen;
 	if (listed && spec.readsPage) return refusal(listed, spec, options);
 	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
 	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
@@ -206,13 +207,13 @@ async function dispatchWatched(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const listedAfter = listedNow(ctx);
+		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
 			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			const movedTo = listedNow(ctx);
+			const movedTo = listedNow(ctx, page);
 			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
 			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;
@@ -222,7 +223,7 @@ async function dispatchWatched(
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
-		const listedSince = listed ?? listedAfter ?? listedNow(ctx);
+		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);

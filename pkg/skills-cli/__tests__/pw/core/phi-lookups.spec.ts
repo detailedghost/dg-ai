@@ -420,6 +420,31 @@ describe("console, notices and dialogs of a page that was listed before the acti
 		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
 	});
 
+	test("a snapshot of a listed tab that a listed page selects is not written when a popup becomes current", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
+		page.navigated("https://example.test/start");
+		const other = new FakePage();
+		other.navigated("https://example.test/patients/jane-doe");
+		context.pages().push(other as never);
+		const popup = new FakePage();
+		popup.navigated("https://other.org/popup");
+		other.waitForLoadState = async () => {
+			context.pages().push(popup as never);
+			for (const listener of context.pageListeners) listener(popup as never);
+			ctx.selectTab(2);
+		};
+		const handler: DaemonHandler = async () => {
+			ctx.selectTab(1);
+			return { snapshot: true };
+		};
+
+		const out = await dispatch(handler, tabSelectSpec, argsFor(tabSelectSpec, "1"), ctx, options({ phiSites }));
+
+		expect(other.snapshotCalls).toEqual([]);
+		expect(out.text).not.toContain("patient 42");
+		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
+	});
+
 	test("a listed page in another tab hides nothing of the current tab", async () => {
 		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
 		page.navigated("https://other.org/");
