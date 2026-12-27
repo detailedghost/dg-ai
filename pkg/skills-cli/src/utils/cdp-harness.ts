@@ -124,14 +124,16 @@ let sweepHooked = false;
 
 function killGroup(pid: number, signal: NodeJS.Signals | number): void {
 	try {
-		process.kill(-pid, signal);
+		process.kill(process.platform === "win32" ? pid : -pid, signal);
 	} catch {}
 }
 
 function sweepBrowsers(): void {
-	for (const [profileDir, pid] of liveBrowsers) {
-		killGroup(pid, "SIGKILL");
-		rmSync(profileDir, { recursive: true, force: true });
+	for (const pid of liveBrowsers.values()) killGroup(pid, "SIGKILL");
+	for (const profileDir of liveBrowsers.keys()) {
+		try {
+			rmSync(profileDir, { recursive: true, force: true });
+		} catch {}
 	}
 	liveBrowsers.clear();
 }

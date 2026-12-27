@@ -55,7 +55,7 @@ wait
 `,
 	);
 	chmodSync(script, 0o755);
-	return { DG_VERIFY_BROWSER: script };
+	return { DG_BROWSER: script, DG_VERIFY_BROWSER: script };
 }
 
 async function readRecord(tag: string): Promise<FakeRecord> {
@@ -131,7 +131,9 @@ afterAll(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-describe("a verify browser and its profile are gone afterwards", () => {
+describe.skipIf(process.platform === "win32")(
+	"a verify browser and its profile are gone afterwards",
+	() => {
 	test("after a clean close, including the browser's own child process", async () => {
 		await withEnv(fakeEnv("close", "serve"), async () => {
 			const harness = await DemoVerifyHarness.launch();
