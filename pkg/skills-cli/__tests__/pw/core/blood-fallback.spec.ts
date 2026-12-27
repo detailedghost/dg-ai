@@ -83,15 +83,8 @@ describe("failureOf", () => {
 			expect(failureOf(verb, undefined, "ariaSnapshot: Target crashed", undefined)).toBe("the page crashed");
 	});
 
-	test("gives nothing for a goto that failed after a 429 answer, and keeps the reason for other statuses", () => {
-		expect(failureOf("goto", "page.goto: Timeout 30000ms exceeded.", undefined, 429)).toBeUndefined();
-		expect(failureOf("goto", "page.goto: net::ERR_ABORTED at http://a.test/", undefined, 429)).toBeUndefined();
+	test("gives the timeout reason for a goto that timed out after an answer", () => {
 		expect(failureOf("goto", "page.goto: Timeout 30000ms exceeded.", undefined, 500)).toBe("the page did not load: timeout");
-	});
-
-	test("gives nothing for a 429 goto, whatever the automatic snapshot says", () => {
-		expect(failureOf("goto", undefined, "ariaSnapshot: Timeout 5000ms exceeded.", 429)).toBeUndefined();
-		expect(failureOf("goto", undefined, "ariaSnapshot: RangeError: Page memory limit exceeded", 429)).toBeUndefined();
 	});
 
 	test("reads only the first line of an error", () => {
@@ -133,13 +126,14 @@ const ADDRESS = "http://127.0.0.1:1/a";
 function harness(replies: VerbResult[] = [], overrides: Partial<SwitchSteps> = {}) {
 	const calls: string[] = [];
 	const sent: RunRequest[] = [];
+	const second: boolean[] = [];
 	const steps: SwitchSteps = {
 		pickLaunch: () => (calls.push("pick"), { channel: "chrome" }),
 		swap: async () => (calls.push("swap"), true),
-		run: async (again) => (calls.push("run"), sent.push(again), replies.shift() ?? { text: "chromium text", exitCode: 0 }),
+		run: async (again, secondRun) => (calls.push("run"), sent.push(again), second.push(secondRun), replies.shift() ?? { text: "chromium text", exitCode: 0 }),
 		...overrides,
 	};
-	return { steps, calls, sent };
+	return { steps, calls, sent, second };
 }
 
 describe("switchToChromium", () => {
@@ -182,9 +176,9 @@ describe("switchToChromium", () => {
 	});
 
 	test("does not run the verb while a dialog is open on the loaded page", async () => {
-		const h = harness([{ text: "loaded page", exitCode: 0, dialog: true }]);
+		const h = harness([{ text: "loaded page", exitCode: 0 }, { text: "", exitCode: 1, dialog: true }]);
 		const out = await switchToChromium("main", request("screenshot"), REPLY, FAILED(ADDRESS), h.steps);
-		expect(h.sent).toHaveLength(1);
+		expect(h.second).toEqual([false, true]);
 		expect(out).toEqual({
 			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded ${ADDRESS} again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
 			exitCode: 1,

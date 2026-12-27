@@ -117,6 +117,17 @@ describe("the switch inside the session daemon", () => {
 		expect(log().slice(-3)).toEqual([`chromium goto ${LATER}`, "chromium snapshot", "chromium snapshot"]);
 	});
 
+	test("a dialog that opens after Chromium loaded the address keeps the read verb from its second run", async () => {
+		await open({ lateDialog: true });
+		await pw("goto", LATER);
+		const moved = await pw("snapshot");
+		expect(moved.code).toBe(1);
+		expect(moved.err.at(-1)).toEndWith(
+			`dg left Blood Browser (the page script failed) and loaded ${LATER} again in Chromium, but a dialog is open there, so dg did not run pw snapshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw snapshot again.`,
+		);
+		expect(log().slice(-2)).toEqual([`chromium goto ${LATER}`, "chromium snapshot"]);
+	});
+
 	test("state load goes to Chromium and prints the Loaded line and the notice", async () => {
 		await open();
 		save("login", { cookies: [], origins: [] });

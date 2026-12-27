@@ -42,7 +42,6 @@ export function failureOf(
 	const snapshotError = firstLine(rawSnapshotError);
 	const errors = [error, snapshotError];
 	if (errors.some((text) => text?.includes("has been closed"))) return undefined;
-	if (verb === "goto" && status === 429) return undefined;
 	if (verb === "goto" && error !== undefined) {
 		const code = NET_ERROR.exec(error)?.[1];
 		if (code) return `the page did not load: ${code}`;
@@ -59,6 +58,9 @@ export function failureOf(
 export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): string =>
 	`dg stayed in Blood Browser (${reason}): pw ${dirtyVerb} already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw ${verb} again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.`;
 
+export const limitedLine = (reason: string, verb: string): string =>
+	`dg stayed in Blood Browser (${reason}): a page answered 429 in this session, so dg does not switch it to Chromium. dg did not run pw ${verb} again. Next: give the site time, then start fresh with pw open.`;
+
 export type Fallback = { reason: string; address?: string };
 
 export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
@@ -69,7 +71,7 @@ export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
 	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
 	swap(pick: LaunchPick): Promise<boolean>;
-	run(request: RunRequest): Promise<VerbResult>;
+	run(request: RunRequest, secondRun: boolean): Promise<VerbResult>;
 };
 
 export const chromiumSpec = ({ fallback: _fallback, executablePath: _executablePath, ...spec }: LaunchSpec, pick: LaunchPick): LaunchSpec => ({
@@ -104,8 +106,8 @@ export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefine
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>
 	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
 
-const dialogLine = (reason: string, verb: string, address: string): string =>
-	`dg left Blood Browser (${reason}) and loaded ${address} again in Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
+const dialogLine = (reason: string, verb: string, address: string | undefined): string =>
+	`dg left Blood Browser (${reason}) and ${address === undefined ? "opened" : `loaded ${address} again in`} Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
 
 /** Moves the session to Chromium and runs the failed request there one time. The caller holds the verb queue. */
 export async function switchToChromium(name: string, request: RunRequest, reply: DaemonResult, { reason, address }: Fallback, steps: SwitchSteps): Promise<DaemonResult> {
@@ -125,11 +127,11 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	const again = verb === "goto" ? undefined : address;
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
-		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } });
-		if (loaded.dialog) return { text: `${loaded.text}\n${dialogLine(reason, verb, again)}`, exitCode: 1 };
+		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } }, false);
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
-	const result = await steps.run(request);
+	const result = await steps.run(request, true);
+	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
 	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
 }

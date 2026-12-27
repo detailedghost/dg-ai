@@ -28,7 +28,7 @@ class FakeTab extends EventEmitter {
 		});
 
 	answer(status: number, frame: unknown = this.main): void {
-		this.emit("response", { status: () => status, url: () => this.address, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
+		this.emit("response", { status: () => status, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
 	}
 
 	log(type: string, text: string): void {
@@ -68,13 +68,22 @@ describe("documentStatus", () => {
 		expect(status()).toBe(200);
 	});
 
-	test("rateLimits keeps the address of each 429 of a main document, also when the page went on by itself", () => {
-		const { existing, events } = setup();
-		existing.answer(429);
-		existing.request(true, "next");
-		existing.answer(200);
-		existing.answer(429, {});
-		expect(events.rateLimits()).toEqual(["https://a.test/"]);
+	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {
+		const response = (status: number, frame: () => unknown, navigation = true) => ({ status: () => status, request: () => ({ isNavigationRequest: () => navigation, frame }) });
+		const main = () => ({ parentFrame: () => null });
+		const opening = () => {
+			throw new Error("Frame for this navigation request is not available");
+		};
+		for (const frame of [main, opening]) {
+			const { context, events } = setup();
+			context.emit("response", response(200, main));
+			context.emit("response", response(429, () => ({ parentFrame: main })));
+			context.emit("response", response(429, main, false));
+			expect(events.rateLimited()).toBe(false);
+			context.emit("response", response(429, frame));
+			context.emit("response", response(200, main));
+			expect(events.rateLimited()).toBe(true);
+		}
 	});
 
 	test("is nothing on a page that no server answered", () => {

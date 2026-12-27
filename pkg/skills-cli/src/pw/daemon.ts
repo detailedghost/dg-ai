@@ -120,6 +120,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const run = async (
 		request: RunRequest,
 		from: Session,
+		secondRun = false,
 	): Promise<{ id: string; result: VerbResult } | { id: string; error: string }> => {
 		if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
 		touch(spec.key);
@@ -152,6 +153,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
+				secondRun,
 				...gate,
 			});
 			return { id: request.id, result };
@@ -172,8 +174,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
-			run: async (again) => {
-				const ran = await run(again, from);
+			run: async (again, secondRun) => {
+				const ran = await run(again, from, secondRun);
 				return "result" in ran ? ran.result : { text: ran.error, exitCode: 1 };
 			},
 		});

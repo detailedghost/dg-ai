@@ -50,6 +50,7 @@ const FIXED_TEXTS = [
 	"- Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.",
 	", after it loaded <address> again",
 	"dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw <verb> again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.",
+	"dg stayed in Blood Browser (<reason>): a page answered 429 in this session, so dg does not switch it to Chromium. dg did not run pw <verb> again. Next: give the site time, then start fresh with pw open.",
 	"dg left Blood Browser (<reason>) and did not run pw <verb> <ref>: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw <verb> again.",
 	"dg left Blood Browser (<reason>) and loaded <address> again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.",
 	"dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.",

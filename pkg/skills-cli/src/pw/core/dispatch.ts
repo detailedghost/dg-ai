@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
-import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, namesElement, type VerbResult } from "./blood-fallback";
+import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type VerbResult } from "./blood-fallback";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -28,7 +28,7 @@ import type {
 } from "./spec";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; rateLimits?: number; limitedAddresses?: Set<string | undefined> };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -49,6 +49,8 @@ export type DispatchOptions = VerbGate & {
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
+	/** The verb failed in Blood Browser before, so it must not start while a dialog is open. */
+	secondRun?: boolean;
 };
 
 export type Dispatched = VerbResult;
@@ -56,39 +58,6 @@ export type Dispatched = VerbResult;
 type Verdict = { line?: string; fallback?: Fallback };
 
 const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).includes(verb);
-
-function withoutFragment(address: string | undefined): string | undefined {
-	if (address === undefined) return undefined;
-	try {
-		const url = new URL(address);
-		url.hash = "";
-		return url.href;
-	} catch {
-		return undefined;
-	}
-}
-
-function normalizedAddress(address: string | undefined): string | undefined {
-	try {
-		return address === undefined ? undefined : normalizeUrl(address);
-	} catch {
-		return undefined;
-	}
-}
-
-/** Starts the limit when a main document answered 429 since the last call. Returns true when the limit starts or holds for the page that is open. */
-function noteLimit(ctx: Ctx, state: DispatchState, target?: string): boolean {
-	const page = currentPage(ctx);
-	const limits = ctx.events.rateLimits();
-	const fresh = limits.slice(state.rateLimits ?? 0);
-	const hit = fresh.length > 0 || (page !== undefined && ctx.events.documentStatus(page) === 429);
-	state.rateLimits = limits.length;
-	if (!hit) return false;
-	state.limited = true;
-	state.limitedAddresses ??= new Set();
-	for (const address of [target ?? state.address, page?.url(), ...fresh]) state.limitedAddresses.add(withoutFragment(address));
-	return true;
-}
 
 function bloodVerdict(
 	spec: CommandSpec,
@@ -104,21 +73,12 @@ function bloodVerdict(
 	const page = currentPage(ctx);
 	const status = page && ctx.events.documentStatus(page);
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
-	const target = verb === "goto" ? normalizedAddress(args.positionals[0]) : undefined;
-	const loaded = verb === "goto" && handlerError === undefined;
-	const again = !loaded && target !== undefined && state.limitedAddresses?.has(withoutFragment(target)) === true;
-	if (loaded) {
-		state.limited = false;
-		state.address = target;
-	}
-	const hit = noteLimit(ctx, state, target);
-	if (loaded && !hit) state.limitedAddresses?.delete(withoutFragment(target));
-	if (reason === undefined || (verb === "goto" ? again || hit : state.limited && verb !== "state-load")) return {};
-	if (state.dirty !== undefined) {
-		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
-		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
-	}
-	return { fallback: { reason, ...(verb !== "goto" && !state.limited && state.address !== undefined ? { address: state.address } : {}) } };
+	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
+	if (reason === undefined) return {};
+	const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
+	if (ctx.events.rateLimited()) return failed ? { line: limitedLine(reason, verb) } : {};
+	if (state.dirty !== undefined) return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
+	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
 const withLine = (error: string | undefined, verdict: Verdict): string | undefined =>
@@ -317,10 +277,9 @@ async function dispatchVerb(
 	const hiddenBefore = hiddenOf(ctx, options);
 	const refusedLookup = hiddenBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
-	if (options.blood?.fallback) {
-		noteLimit(ctx, options.state);
-		if (!isClean(spec.name)) options.state.dirty ??= spec.name;
-	}
+	if (options.blood?.fallback && !isClean(spec.name)) options.state.dirty ??= spec.name;
+	const target = options.secondRun ? currentPage(ctx) : undefined;
+	if (target && ctx.events.hasDialog(target)) return { text: "", exitCode: 1, dialog: true };
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -350,7 +309,7 @@ async function dispatchVerb(
 			parts.modal = modalOf(listed);
 			const verdict = bloodVerdict(spec, args, ctx, options, outcome.error, undefined);
 			parts.error = withLine(parts.error, verdict);
-			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, dialog: true, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
+			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -384,7 +343,6 @@ async function dispatchVerb(
 	return {
 		text: render(parts, options),
 		exitCode: parts.error ? 1 : 0,
-		...(page && ctx.events.hasDialog(page) ? { dialog: true } : {}),
 		...(snapshotError === undefined ? {} : { snapshotFailed: true }),
 		...(verdict.fallback ? { fallback: verdict.fallback } : {}),
 	};

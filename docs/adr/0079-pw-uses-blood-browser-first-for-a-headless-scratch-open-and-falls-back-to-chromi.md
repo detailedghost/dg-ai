@@ -24,7 +24,9 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
 - These failures start a switch for a session that dg picked: a start failure, `state-load`, a `goto` with a `net::ERR_` error or a timeout, `Page memory limit exceeded` or a page script timeout of a verb that names no element, a page crash, and a `goto` whose main document has status 403.
 - A switch runs only for a clean session (`CLEAN_VERBS`), carries the address only, and runs one time. The daemon that owns the session does it inside its queue of verbs: it closes Blood Browser, opens Chromium through `openSession` (so with the block proof, the guard and the list watch), writes the browser into its record, loads the address, runs the failed verb one time and answers the caller. The process, the key and the socket stay. A verb outside the list is never run again by dg.
 - A verb that waited during the switch runs in Chromium, and dg refuses it when it names an element ref of Blood Browser. A close during the switch closes both browsers. When Chromium does not start, the session ends.
-- dg takes the status of a main document from the events of the page, not from the result of `goto`, and it counts each 429. A timeout, a dialog, a fragment, a new address from the page itself or an automatic navigation does not hide a 429 answer.
+- One 429 answer of a main document ends the choice to switch for the whole session. dg reads it from the events of the browser, in any tab, and compares no address and clears nothing. A new `pw open` starts fresh. The 403 rule reads the status of the last main document of the page.
+- The verb does not run again when a dialog is open in Chromium directly before it. dg checks this at one place, directly before the handler of the second run.
+- A `snapshot` or `screenshot` of an element that times out starts no switch, because the element can be missing.
 - dg changes no identity and does not retry: no user agent, no automation mark, no wait. A 429 answer never starts a switch.
 - A session opened with `--browser=blood` never switches. The reply is the error of the engine.
 - `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at Blood Browser are refused by name after symbolic links are resolved, with no program run.
@@ -74,6 +76,7 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
 - A switch sends a second GET for the address, so an address whose GET changes data gets two requests.
 - A page that is drawn wrong with no error is not noticed.
 - A session that is not clean does not switch. The error names the next step.
+- After one 429 answer, a later failure on another site also gets no switch. The error says so.
 - A large page costs the time of Blood Browser before the switch.
 - On a system without `/etc/ssl/certs/ca-certificates.crt`, each HTTPS page goes to Chromium.
 - The TLS code of Blood Browser is unaudited, and each HTTPS page of a headless scratch session passes through it.
@@ -100,4 +103,5 @@ flowchart TD
 - Blood Browser as the first entry of `pickLaunch`. Each internal caller would get it, with a profile and a PHI flag that it was not shown to honor.
 - A switch by the client, which closes the Blood session, frees the key and starts a new Chromium daemon. It was built first. Five review rounds found races in it: other commands, another `pw open` and a saved session with the same name could act while the key was free, and a lease between the client and two daemons did not close each gap.
 - A carry of cookies and storage so that a session that is not clean can switch. The current address can be the result of a click, and a cookie that the caller set would move between engines with no word to the caller.
+- A 429 limit for each address, which a good load of that address clears. It was built first. Redirects, fragments, address changes by the page and stalled loads each needed one more rule, and review found a gap in each. The limit for the session refuses some switches that would be safe, and it has no such gap.
 - A retry with another user agent after a 403. It changes the identity of the browser to pass a refusal.

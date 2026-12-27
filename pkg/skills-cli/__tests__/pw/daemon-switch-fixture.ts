@@ -6,7 +6,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string; lateDialog?: true };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -50,7 +50,15 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 		if (blood && page.url().endsWith("/later") && ++snapshots > 1) throw new Error("ariaSnapshot: RangeError: Page memory limit exceeded");
 		return "- generic [ref=e1]";
 	};
-	const { ctx } = fakeCtx(current.outputDir, page, { documentStatus: () => status });
+	let dialog = false;
+	const { ctx } = fakeCtx(current.outputDir, page, {
+		documentStatus: () => status,
+		hasDialog: () => dialog,
+		modal: () => {
+			dialog = plan.lateDialog === true && !blood;
+			return [];
+		},
+	});
 	return {
 		handle: {
 			context: ctx.context,

@@ -32,8 +32,8 @@ export type Events = {
 	requests(page: Page): Request[];
 	/** The status of the last main document, or nothing when it has none or did not answer yet. */
 	documentStatus(page: Page): number | undefined;
-	/** The address of each main document of this browser that answered 429. */
-	rateLimits(): readonly string[];
+	/** True from the first main document of this browser that answered 429. */
+	rateLimited(): boolean;
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
@@ -93,9 +93,19 @@ function firstLine(text: string): string {
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
+/** Playwright has no frame yet for the first document of a new tab, and throws. */
+function isMainDocument(request: Request): boolean {
+	if (!request.isNavigationRequest()) return false;
+	try {
+		return request.frame().parentFrame() === null;
+	} catch {
+		return true;
+	}
+}
+
 export function attach(context: BrowserContext, outputDir: string): Events {
 	const tabs = new WeakMap<Page, Tab>();
-	const rateLimits: string[] = [];
+	let rateLimited = false;
 	let listed: (url: string) => boolean = () => false;
 	let saved: { file: string; url: string; page: Page }[] = [];
 
@@ -178,7 +188,6 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
 			tab.status = response.status();
-			if (tab.status === 429) rateLimits.push(response.url());
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
@@ -199,6 +208,9 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 
 	for (const page of context.pages()) track(page);
 	context.on("page", track);
+	context.on("response", (response) => {
+		if (response.status() === 429 && isMainDocument(response.request())) rateLimited = true;
+	});
 
 	return {
 		drain(page) {
@@ -221,7 +233,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		},
 		requests: (page) => [...tabFor(page).requests],
 		documentStatus: (page) => tabFor(page).status,
-		rateLimits: () => rateLimits,
+		rateLimited: () => rateLimited,
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},
