@@ -11,6 +11,7 @@ import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { guardedInject } from "../inject-guard";
+import { openGuard } from "../phi-hidden";
 import type { NameGate } from "./input";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
@@ -73,7 +74,7 @@ export function createStorageVerbHandler({
 }) {
 	const refuse = (error: string): StorageResult => ({ ok: false, error });
 
-	return async function handle(input: unknown, { sessionId, signal, phiSites, pageUrl }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string }): Promise<StorageResult> {
+	return async function handle(input: unknown, { sessionId, signal, phiSites, pageUrl, hidden }: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string; hidden?: boolean }): Promise<StorageResult> {
 		let request: StorageRequest;
 		try {
 			request = validate(input);
@@ -87,7 +88,8 @@ export function createStorageVerbHandler({
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`);
 		const { origin } = new URL(tab.url);
-		const hide = hidesNames ? await hidesNames({ sessionId, url: tab.url, ...(phiSites ? { phiSites } : {}) }).catch(() => true) : false;
+		const hides = async () => (hidesNames ? hidesNames({ sessionId, url: tab.url, ...(phiSites ? { phiSites } : {}) }) : false);
+		const hide = hidden ?? (await hides().catch(() => true));
 		const injected = await guardedInject(
 			{ tabs: browserApi.tabs, agentTabs },
 			{
@@ -96,8 +98,12 @@ export function createStorageVerbHandler({
 				url: tab.url,
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(signal ? { signal } : {}),
-				holds: () => control.allowed(sessionId, site.key),
-				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
+				...openGuard({
+					hidden: hide,
+					hides,
+					allowed: () => control.allowed(sessionId, site.key),
+					notAllowed: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
+				}),
 			},
 			() =>
 				browserApi.scripting.executeScript({

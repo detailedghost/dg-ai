@@ -2,7 +2,7 @@ import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext
 import type { BrowserTab } from "@/lib/background/agent-tabs";
 import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
-import { PHI_FLAGGED_DURING, PHI_HIDDEN } from "@/lib/background/phi-hidden";
+import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN } from "@/lib/background/phi-hidden";
 import type { SessionControl } from "@/lib/background/session-control";
 import { siteOf } from "@/lib/background/site-key";
 import { guardedTab } from "@/lib/background/tab-guards";
@@ -56,7 +56,7 @@ function isPageResult(value: unknown): value is InputPageResult {
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
 export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames, control }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
-	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string }): Promise<InputResult> {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[]; pageUrl?: string; hidden?: boolean }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
@@ -77,7 +77,8 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
 		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		const hide = await hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }).catch(() => true);
+		const hides = () => hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		const hide = context.hidden ?? (await hides().catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
@@ -88,8 +89,12 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 					url: tab.url,
 					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 					...(context.signal ? { signal: context.signal } : {}),
-					holds: () => control.allowed(sessionId, site.key),
-					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+					...openGuard({
+						hidden: hide,
+						hides,
+						allowed: () => control.allowed(sessionId, site.key),
+						notAllowed: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+					}),
 				},
 				() =>
 					browserApi.scripting.executeScript({

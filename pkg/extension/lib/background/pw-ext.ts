@@ -3115,8 +3115,9 @@ export function createPwExtHandler({
 		signal?: AbortSignal,
 		phiSites?: readonly string[],
 		pageUrl?: string,
+		hidden?: boolean,
 	): Promise<PwExtResult> {
-		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}), ...(pageUrl === undefined ? {} : { pageUrl }) };
+		const at = { sessionId, ...(signal ? { signal } : {}), ...(phiSites ? { phiSites } : {}), ...(pageUrl === undefined ? {} : { pageUrl }), ...(hidden === undefined ? {} : { hidden }) };
 		if ((NAVIGATION_VERBS as readonly string[]).includes(request.verb)) return navigation(request as never, at);
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
@@ -3168,7 +3169,7 @@ export function createPwExtHandler({
 		if (signal.aborted) return CANCELED;
 		const hiddenBefore = checked ? await hidesPage(checked.url, context.sessionId, context.phiSites) : true;
 		if (hiddenBefore) refuseLookup(request);
-		const result = await runModule(request, context.sessionId, signal, context.phiSites, checked?.url);
+		const result = await runModule(request, context.sessionId, signal, context.phiSites, checked?.url, hiddenBefore);
 		if (!hiddenBefore && (await hidesPage(checked?.url, context.sessionId, context.phiSites))) return { ok: false, error: PHI_FLAGGED_DURING };
 		const options = { secrets: await grants.secrets(context.sessionId).catch(() => []) };
 		return result.ok

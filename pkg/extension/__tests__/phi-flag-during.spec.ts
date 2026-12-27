@@ -187,6 +187,22 @@ describe("a PHI flag that arrives while a request runs", () => {
 		expect(ran).not.toContain("pwExtPageAction");
 	});
 
+	it.each([
+		["check", { verb: "check", target: "input[value^='A12']" }],
+		["hover", { verb: "hover", target: "input[value^='A12']" }],
+		["localstorage-delete", { verb: "localstorage-delete", key: "patient-42" }],
+	])("runs no page script of %s when the flag arrives before the injection", async (_name, request) => {
+		const ran: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => void (call === 1 && h.flagged.push(SITE)),
+			onScript: (call) => void ran.push(call.func),
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run(request))).toBe(FLAGGED);
+		expect(ran).toEqual([]);
+	});
+
 	it("drops the key count of a storage write when the flag arrived while it ran", async () => {
 		const h: ReturnType<typeof harness> = harness({
 			onScript: (call) => {
