@@ -144,6 +144,20 @@ describe.skipIf(process.platform === "win32")(
 		});
 	});
 
+	test("and the process gets its default signal handling back", async () => {
+		const count = () =>
+			(["SIGINT", "SIGTERM", "SIGHUP", "exit"] as const).map((event) =>
+				process.listenerCount(event),
+			);
+		const before = count();
+		await withEnv(fakeEnv("handlers", "serve"), async () => {
+			const harness = await DemoVerifyHarness.launch();
+			expect(count()).not.toEqual(before);
+			await harness.close();
+		});
+		expect(count()).toEqual(before);
+	});
+
 	test("after the launch fails once the browser is already running", async () => {
 		await withEnv(fakeEnv("fail", "refuse"), async () => {
 			await expect(DemoVerifyHarness.launch()).rejects.toThrow();

@@ -120,7 +120,6 @@ export async function killAndWait(
 }
 
 const liveBrowsers = new Map<string, number>();
-let sweepHooked = false;
 
 function killGroup(pid: number, signal: NodeJS.Signals | number): void {
 	try {
@@ -138,20 +137,32 @@ function sweepBrowsers(): void {
 	liveBrowsers.clear();
 }
 
-function hookSweep(): void {
-	if (sweepHooked) return;
-	sweepHooked = true;
-	process.on("exit", sweepBrowsers);
-	for (const [signal, code] of [
-		["SIGINT", 130],
-		["SIGTERM", 143],
-		["SIGHUP", 129],
-	] as const) {
-		process.on(signal, () => {
-			sweepBrowsers();
-			process.exit(code);
-		});
+const SWEEP_SIGNALS = [
+	["SIGINT", 130],
+	["SIGTERM", 143],
+	["SIGHUP", 129],
+] as const;
+
+const signalHandlers = SWEEP_SIGNALS.map(([signal, code]) => ({
+	signal,
+	handler: () => {
+		sweepBrowsers();
+		process.exit(code);
+	},
+}));
+
+function trackBrowser(profileDir: string, pid: number): void {
+	if (liveBrowsers.size === 0) {
+		process.on("exit", sweepBrowsers);
+		for (const { signal, handler } of signalHandlers) process.on(signal, handler);
 	}
+	liveBrowsers.set(profileDir, pid);
+}
+
+function untrackBrowser(profileDir: string): void {
+	if (!liveBrowsers.delete(profileDir) || liveBrowsers.size > 0) return;
+	process.off("exit", sweepBrowsers);
+	for (const { signal, handler } of signalHandlers) process.off(signal, handler);
 }
 
 async function stopBrowser(
@@ -163,8 +174,8 @@ async function stopBrowser(
 		exited: proc.exited,
 	});
 	killGroup(proc.pid, "SIGKILL");
+	untrackBrowser(profileDir);
 	rmSync(profileDir, { recursive: true, force: true });
-	liveBrowsers.delete(profileDir);
 }
 
 /** Scan the browser's stderr for the `DevTools listening on ws://...` line CLI prints
@@ -512,8 +523,7 @@ export class DemoVerifyHarness {
 				],
 				{ stdout: "ignore", stderr: "pipe", detached: true },
 			);
-			liveBrowsers.set(profileDir, proc.pid);
-			hookSweep();
+			trackBrowser(profileDir, proc.pid);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
 					proc.stderr,
