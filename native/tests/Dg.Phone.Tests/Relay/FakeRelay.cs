@@ -60,6 +60,8 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     public TaskCompletionSource? HoldHandshake { get; set; }
 
+    public TaskCompletionSource? HoldReads { get; set; }
+
     public OkMode Ok { get; set; }
 
     public string RejectReason { get; set; } = "blocked";
@@ -227,6 +229,8 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     private async Task ServeAsync(Peer peer)
     {
+        if (HoldReads is { } hold)
+            await hold.Task;
         var buffer = new byte[16 * 1024];
         using var message = new MemoryStream();
         while (peer.Socket.State == WebSocketState.Open)

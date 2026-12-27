@@ -133,10 +133,11 @@ internal sealed partial class RelayConnection(
         sub.NotifyClosed("closed by caller");
     }
 
+    /// <summary><paramref name="sent"/> ends when the frame has left, or when it can no longer leave.</summary>
     public async Task<PublishAck> PublishAsync(
         NostrEvent value,
         TimeSpan confirm,
-        TaskCompletionSource? sent,
+        TaskCompletionSource sent,
         CancellationToken cancellationToken
     )
     {
@@ -144,19 +145,28 @@ internal sealed partial class RelayConnection(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         ClientWebSocket? overflowed = null;
-        lock (_gate)
+        var queued = false;
+        try
         {
-            if (_dead || !_open)
-                return new PublishAck(false, Closed);
-            if (!_acks.TryAdd(value.Id!, ack))
-                return new PublishAck(false, "duplicate event");
-            BeginOperation();
-            overflowed = Enqueue(RelayFrame.Publish(value), sent);
-            if (overflowed is not null)
+            var frame = RelayFrame.Publish(value);
+            lock (_gate)
             {
-                _acks.Remove(value.Id!);
-                EndOperation();
+                if (_dead || !_open)
+                    return new PublishAck(false, Closed);
+                if (!_acks.TryAdd(value.Id!, ack))
+                    return new PublishAck(false, "duplicate event");
+                overflowed = Enqueue(frame, sent);
+                queued = overflowed is null;
+                if (queued)
+                    BeginOperation();
+                else
+                    _acks.Remove(value.Id!);
             }
+        }
+        finally
+        {
+            if (!queued)
+                sent.TrySetResult();
         }
         if (overflowed is not null)
         {
@@ -375,7 +385,7 @@ internal sealed partial class RelayConnection(
             Track(Task.Run(() => ReadLoopAsync(socket, generation), CancellationToken.None));
             Track(
                 Task.Run(
-                    () => WriteLoopAsync(socket, outbound.Reader, generationToken),
+                    () => WriteLoopAsync(socket, outbound, generationToken),
                     CancellationToken.None
                 )
             );

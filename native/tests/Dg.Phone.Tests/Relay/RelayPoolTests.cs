@@ -759,6 +759,50 @@ public sealed class RelayPoolTests : IAsyncLifetime
         Assert.Empty(_time.Pending());
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task FlushAsync_ConfirmWindowEndsBeforeTheWrite_WaitsUntilTheFrameHasLeft()
+    {
+        var (reads, second) = await BlockedPublishesAsync();
+
+        var flush = _pool.FlushAsync(QueryWait).AsTask();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        var early = flush.IsCompleted;
+        reads.SetResult();
+        await flush.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(early);
+        await _relay.WaitUntilAsync(() => _relay.PublishedIds.Contains(second), "the queued publish");
+    }
+
+    [Fact(Timeout = 30_000)]
+    public async Task FlushAsync_ConnectionEndsWithFramesInTheQueue_DoesNotWaitForTheLimit()
+    {
+        var (reads, _) = await BlockedPublishesAsync();
+        var flush = _pool.FlushAsync(QueryWait).AsTask();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        var early = flush.IsCompleted;
+
+        _pool.Close([_relay.Url]);
+        await flush.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        reads.SetResult();
+
+        Assert.False(early);
+    }
+
+    private async Task<(TaskCompletionSource Reads, string Second)> BlockedPublishesAsync()
+    {
+        var reads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _relay.HoldReads = reads;
+        var large = Wrapped("first") with { Content = new string('a', 24 * 1024 * 1024) };
+        var small = Wrapped("second");
+        foreach (var value in new[] { large, small })
+        {
+            var acks = await _pool.PublishAsync([_relay.Url], value, TimeSpan.Zero, TestContext.Current.CancellationToken);
+            Assert.Equal("publish timed out", acks[0].Reason);
+        }
+        return (reads, small.Id!);
+    }
+
     private sealed class Closer(IRelaySubscription subscription) : IDisposable
     {
         public void Dispose() => subscription.Close();

@@ -8,7 +8,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, RelayConnection> _connections = new(StringComparer.Ordinal);
-    private readonly HashSet<Task> _sends = [];
+    private readonly List<Task> _sends = [];
     private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private bool _disposed;
 
@@ -255,19 +255,23 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
     {
         var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
+        {
+            _sends.RemoveAll(static send => send.IsCompleted);
             _sends.Add(sent.Task);
+        }
+        RelayConnection? connection = null;
+        string? failure;
         try
         {
-            var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
-            if (connection is null)
-                return new PublishAck(false, $"connection failure: {failure}");
-            return await connection.PublishAsync(value, confirm, sent, cancellationToken);
+            (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
         }
         finally
         {
-            sent.TrySetResult();
-            lock (_gate)
-                _sends.Remove(sent.Task);
+            if (connection is null)
+                sent.TrySetResult();
         }
+        return connection is null
+            ? new PublishAck(false, $"connection failure: {failure}")
+            : await connection.PublishAsync(value, confirm, sent, cancellationToken);
     }
 }
