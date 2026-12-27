@@ -277,10 +277,11 @@ export function buildPromptPage(
 			thirty.disabled = scope === "session" && !view.groupAvailable;
 			thirty.title = thirty.disabled ? "Needs an agent tab group. Pick All agent sessions to keep it." : "";
 		}
-		rememberSelect.value = remember;
-		scopeSelect.value = scope;
-		scopeSelect.disabled = choice === "read";
-		rememberSelect.disabled = choice === "read";
+		const readOnly = choice === "read";
+		rememberSelect.value = readOnly ? "session" : remember;
+		scopeSelect.value = readOnly ? "session" : scope;
+		scopeSelect.disabled = readOnly;
+		rememberSelect.disabled = readOnly;
 		confirm.disabled = keptOnlyForGroup();
 		rule.textContent = ruleText();
 		showPreview();

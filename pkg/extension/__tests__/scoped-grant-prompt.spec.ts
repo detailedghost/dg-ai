@@ -299,6 +299,20 @@ describe("site prompt page", () => {
 		await page.close();
 	});
 
+	it("shows this session in both controls while read-only is selected and restores the earlier choice after", async () => {
+		const page = await openPrompt("site-allow", REQUEST);
+		const shown = () => ["#prompt-scope", "#prompt-remember"].map((id) => page.query<HTMLSelectElement>(id).value);
+		page.choose("#prompt-scope", "all");
+		page.choose("#prompt-remember", "30d");
+
+		page.card("read");
+		expect(shown()).toEqual(["session", "session"]);
+
+		page.card("allow");
+		expect(shown()).toEqual(["all", "30d"]);
+		await page.close();
+	});
+
 	it("sends a read answer even when the kept-for-group state would block a plain Allow", async () => {
 		const page = await openPrompt("site-allow", { ...REQUEST, groupAvailable: false });
 		page.card("read");
