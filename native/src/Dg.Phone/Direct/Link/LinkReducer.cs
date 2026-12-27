@@ -99,11 +99,12 @@ internal static class LinkReducer
         var isSame = state.Sid == close.Sid;
         if (!isSame && close.OffersUntil <= state.StaleUntil)
             return Stay(state);
-        state = state with
-        {
-            StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil),
-            IsRefused = true,
-        };
+        state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
+        if (close.IsEarlier && !(isSame && IsOfThisSession(state)))
+            return isSame && state.Phase == LinkPhase.Connecting
+                ? new(state with { Phase = LinkPhase.Unreachable }, [new DropSockets()])
+                : Stay(state);
+        state = state with { IsRefused = true };
         if (state.Phase == LinkPhase.Closed || (state.HoldsSlot && !isSame))
             return Stay(state);
         return new(
@@ -114,6 +115,10 @@ internal static class LinkReducer
             [.. Release(state), new RaiseChange(LinkPhase.Closed)]
         );
     }
+
+    /// <summary>False for a sid of the peer that never went live, because a relay can replay its offer too.</summary>
+    private static bool IsOfThisSession(DirectLinkState state) =>
+        state.OwnOffer || state.Phase is LinkPhase.Live or LinkPhase.Reset;
 
     /// <summary>The peer gets a close in each phase, because its own retries go on without one.</summary>
     private static LinkStep OnOptedOut(DirectLinkState state) =>

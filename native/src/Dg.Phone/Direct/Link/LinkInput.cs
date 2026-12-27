@@ -22,7 +22,8 @@ internal sealed record PeerOffered(
 internal sealed record PeerAnswered(string Sid, PeerTerms Peer, bool HasRoom) : ALinkInput;
 
 /// <param name="OffersUntil">The last expiry of the offers that the peer sent before this close.</param>
-internal sealed record PeerClosed(string Sid, long OffersUntil) : ALinkInput;
+/// <param name="IsEarlier">The peer closed before this side opted in or started, so a relay replays the close.</param>
+internal sealed record PeerClosed(string Sid, long OffersUntil, bool IsEarlier = false) : ALinkInput;
 
 internal sealed record LinkOpened(string Sid) : ALinkInput;
 

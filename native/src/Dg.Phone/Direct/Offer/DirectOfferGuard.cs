@@ -62,7 +62,7 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
             replays.Rumors.Add(rumor.Id, now);
             replays.Sids.Add(sidKey, now);
         }
-        offers.Offered(new DirectOffer(rumor.From, rumor.KeyId, rumor.WrapId, body));
+        offers.Offered(new DirectOffer(rumor.From, rumor.KeyId, rumor.WrapId, rumor.CreatedAt, body));
         return DirectVerdict.Accepted;
     }
 

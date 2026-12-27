@@ -372,6 +372,30 @@ public sealed class LinkReducerTests
         Assert.Equal(expected, Describe(LinkReducer.Reduce(state, end)));
     }
 
+    [Theory]
+    [InlineData("Idle", Other, false, "Idle:")]
+    [InlineData("Offered", Other, true, "Offered:aa")]
+    [InlineData("Connecting", Other, true, "Connecting:aa")]
+    [InlineData("Live", Other, true, "Live:aa")]
+    [InlineData("NoAnswer", Other, true, "NoAnswer:aa")]
+    [InlineData("Unreachable", Sid, false, "Unreachable:aa")]
+    [InlineData("Connecting", Sid, false, "Unreachable:aa drop")]
+    [InlineData("Connecting", Sid, true, "Closed!:aa drop raise(Closed)")]
+    [InlineData("Live", Sid, false, "Closed!:aa drop raise(Closed)")]
+    [InlineData("Reset", Sid, false, "Closed!:aa raise(Closed)")]
+    public void Reduce_CloseFromBeforeTheOptIn_RefusesOwnOffersOnlyForALinkOfThisSession(
+        string phase,
+        string sid,
+        bool own,
+        string expected
+    )
+    {
+        var step = LinkReducer.Reduce(In(phase, own), new PeerClosed(sid, 300, IsEarlier: true));
+
+        Assert.Equal(expected, Describe(step));
+        Assert.Equal(300, step.State.StaleUntil);
+    }
+
     [Fact]
     public void Reduce_OwnOfferAfterThePeerClosed_KeepsTheEarlierPeerOffersStale()
     {

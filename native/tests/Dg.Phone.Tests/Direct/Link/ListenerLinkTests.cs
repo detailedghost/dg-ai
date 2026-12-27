@@ -1519,6 +1519,38 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await LinkWire.OfferAsync(_pool, _a.Me, peer);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_CloseFromBeforeTheOptInIsReplayed_KeepsTheOfferAndTheRetries(bool isLateOptIn)
+    {
+        if (!isLateOptIn)
+            _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        if (isLateOptIn)
+        {
+            _a.Rig.Time.Advance(TimeSpan.FromSeconds(60));
+            _a.OptIn(_b.Me);
+            _a.Tick();
+        }
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        var close = Body(DirectOp.Close, NewSid(), Certificate().Fingerprint) with { Candidates = [] };
+
+        LinkWire.Send(_pool, _b.Me, _a.Me, close, ListenerRig.Start - (isLateOptIn ? 0 : 60));
+        await Task.Delay(300, Token);
+
+        Assert.Equal("offered", _a.StateOf(_b.Me));
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+        await LinkHost.UntilAsync(
+            () =>
+                LinkWire.Bodies(_pool, _a.Me, _b.Me).Exists(body => body.Op == DirectOp.Offer && body.Sid != offer.Sid),
+            "the next offer"
+        );
+    }
+
     [Fact]
     public async Task Run_NpubLeavesTheListAfterOnlyFailedSetups_SendsNoClose()
     {
