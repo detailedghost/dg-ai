@@ -34,7 +34,7 @@ public sealed class TrayConfigTests
     public void Parse_UnknownStyle_NamesKeyValuesAndLineTwo()
     {
         Assert.Equal(
-            "dg config: config.toml:2: tray.style must be dg or system, got \"native\". Next: run dg config edit, or dg config set tray.style <value>.",
+            "dg config: config.toml:2: tray.style must be dg or system, got \"native\". Next: run dg config edit.",
             Error("[tray]\nstyle = \"native\"\n")
         );
     }
@@ -43,10 +43,20 @@ public sealed class TrayConfigTests
     public void Parse_UnknownMotion_NamesKeyAndValues()
     {
         Assert.Equal(
-            "dg config: config.toml:2: tray.motion must be full or still, got \"slow\". Next: run dg config edit, or dg config set tray.motion <value>.",
+            "dg config: config.toml:2: tray.motion must be full or still, got \"slow\". Next: run dg config edit.",
             Error("[tray]\nmotion = \"slow\"\n")
         );
     }
+
+    [Theory]
+    [InlineData("[tray]\ncolor = \"red\"\n", "tray.color is not a dg config key. Next: run dg config edit.")]
+    [InlineData("tray = \"x\"\n", "tray must be a table, got \"x\". Next: run dg config edit.")]
+    [InlineData(
+        "[tray]\nstyle = \"{{resolve:secretsmanager:x}}\"\n",
+        "tray.style must not hold a {{resolve:...}} placeholder. Next: run dg config edit."
+    )]
+    public void Parse_BadTray_PointsToTheEditorOnly(string text, string expected) =>
+        Assert.EndsWith(expected, Error(text));
 
     [Theory]
     [InlineData("[tray]\nstyle = \"DG\"\n", "tray.style must be dg or system, got \"DG\"")]

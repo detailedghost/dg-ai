@@ -304,7 +304,7 @@ describe("tray keys", () => {
 
 	test("rejects a tray.style outside dg and system and names line 2", () => {
 		expect(message(["[tray]", 'style = "native"', ""])).toBe(
-			`dg config: ${file}:2: tray.style must be dg or system, got "native". Next: run dg config edit, or dg config set tray.style <value>.`,
+			`dg config: ${file}:2: tray.style must be dg or system, got "native". Next: run dg config edit.`,
 		);
 	});
 
@@ -318,12 +318,24 @@ describe("tray keys", () => {
 
 	test("rejects a tray.motion outside full and still", () => {
 		expect(message(["[tray]", 'motion = "slow"', ""])).toBe(
-			`dg config: ${file}:2: tray.motion must be full or still, got "slow". Next: run dg config edit, or dg config set tray.motion <value>.`,
+			`dg config: ${file}:2: tray.motion must be full or still, got "slow". Next: run dg config edit.`,
 		);
 	});
 
 	test("rejects a third tray key", () => {
-		expect(message(["[tray]", 'color = "red"', ""])).toContain("tray.color is not a dg config key.");
+		expect(message(["[tray]", 'color = "red"', ""])).toBe(
+			`dg config: ${file}:2: tray.color is not a dg config key. Next: run dg config edit.`,
+		);
+	});
+
+	test("points a tray value that is not a table to the editor", () => {
+		expect(message(['tray = "x"', ""])).toBe(`dg config: ${file}:1: tray must be a table, got "x". Next: run dg config edit.`);
+	});
+
+	test("points a tray placeholder to the editor", () => {
+		expect(message(["[tray]", 'style = "{{resolve:secretsmanager:x}}"', ""])).toBe(
+			`dg config: ${file}:2: tray.style must not hold a {{resolve:...}} placeholder. Next: run dg config edit.`,
+		);
 	});
 
 	test("rejects a tray value that is not a table", () => {

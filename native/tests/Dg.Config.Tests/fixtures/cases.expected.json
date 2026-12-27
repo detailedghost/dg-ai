@@ -366,7 +366,7 @@
 	{
 		"name": "get-tray-style-bad-value",
 		"stdout": "",
-		"stderr": "dg: dg config: <home>/config/config.toml:2: tray.style must be dg or system, got \"native\". Next: run dg config edit, or dg config set tray.style <value>.\n",
+		"stderr": "dg: dg config: <home>/config/config.toml:2: tray.style must be dg or system, got \"native\". Next: run dg config edit.\n",
 		"exit": 1,
 		"file": "[tray]\nstyle = \"native\"\n"
 	},

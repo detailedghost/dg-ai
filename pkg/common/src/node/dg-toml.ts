@@ -70,6 +70,10 @@ const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "p
 
 const NEXT_EDIT = "Next: run dg config edit, or dg config set";
 
+function nextEdit(key: string, target: string = key): string {
+	return key === "tray" || key.startsWith("tray.") ? "Next: run dg config edit." : `${NEXT_EDIT} ${target} <value>.`;
+}
+
 export function isRecord(value: unknown): value is Table {
 	return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
 }
@@ -144,7 +148,7 @@ function fail(where: Where, key: string, message: string): never {
 }
 
 function mustBe(where: Where, key: string, type: string, value: unknown): never {
-	fail(where, key, `${key} must be ${type}, got ${shown(value)}. ${NEXT_EDIT} ${key} <value>.`);
+	fail(where, key, `${key} must be ${type}, got ${shown(value)}. ${nextEdit(key)}`);
 }
 
 function mustBeSecretRef(where: Where, key: string): never {
@@ -158,7 +162,7 @@ function mustBeSecretRef(where: Where, key: string): never {
 function checkStrings(where: Where, key: string, value: unknown): void {
 	if (typeof value === "string") {
 		if (value.includes("{{resolve:"))
-			fail(where, key, `${key} must not hold a {{resolve:...}} placeholder. ${NEXT_EDIT} ${key} <value>.`);
+			fail(where, key, `${key} must not hold a {{resolve:...}} placeholder. ${nextEdit(key)}`);
 		return;
 	}
 	if (Array.isArray(value)) {
@@ -167,7 +171,7 @@ function checkStrings(where: Where, key: string, value: unknown): void {
 	}
 	if (!isRecord(value)) return;
 	for (const [name, item] of Object.entries(value)) {
-		if (UNSAFE_KEYS.has(name)) fail(where, `${key}.${name}`, `${key}.${name} is not an allowed key. ${NEXT_EDIT} ${key} <value>.`);
+		if (UNSAFE_KEYS.has(name)) fail(where, `${key}.${name}`, `${key}.${name} is not an allowed key. ${nextEdit(key)}`);
 		checkStrings(where, `${key}.${name}`, item);
 	}
 }
@@ -252,7 +256,7 @@ function rejectRetiredBrowser(where: Where, value: unknown): void {
 
 function onlyKeys(where: Where, key: string, value: Table, allowed: readonly string[]): void {
 	for (const name of Object.keys(value))
-		if (!allowed.includes(name)) fail(where, `${key}.${name}`, `${key}.${name} is not a dg config key. ${NEXT_EDIT} ${key}.<key> <value>.`);
+		if (!allowed.includes(name)) fail(where, `${key}.${name}`, `${key}.${name} is not a dg config key. ${nextEdit(key, `${key}.<key>`)}`);
 }
 
 function plugin(where: Where, key: string, value: unknown): PluginEntry {

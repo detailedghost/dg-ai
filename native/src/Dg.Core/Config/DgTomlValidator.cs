@@ -9,6 +9,11 @@ namespace Dg.Core.Config;
 internal static partial class DgTomlValidator
 {
     private const string NextEdit = "run dg config edit, or dg config set";
+
+    private static string NextFor(string key, string? target = null) =>
+        key == "tray" || key.StartsWith("tray.", StringComparison.Ordinal)
+            ? "run dg config edit."
+            : $"{NextEdit} {target ?? key} <value>.";
     private const int PhiSitesMax = 256;
 
     private static readonly string[] Sections =
@@ -112,7 +117,7 @@ internal static partial class DgTomlValidator
             where,
             key,
             $"{key} must be {type}, got {Shown(value)}.",
-            $"{NextEdit} {key} <value>."
+            NextFor(key)
         );
 
     private static DgException MustBeSecretRef(Where where, string key) =>
@@ -139,7 +144,7 @@ internal static partial class DgTomlValidator
                         where,
                         key,
                         $"{key} must not hold a {{{{resolve:...}}}} placeholder.",
-                        $"{NextEdit} {key} <value>."
+                        NextFor(key)
                     );
                 break;
             case TomlTable table:
@@ -150,7 +155,7 @@ internal static partial class DgTomlValidator
                             where,
                             $"{key}.{name}",
                             $"{key}.{name} is not an allowed key.",
-                            $"{NextEdit} {key} <value>."
+                            NextFor(key)
                         );
                     CheckStrings(where, $"{key}.{name}", item);
                 }
@@ -294,7 +299,7 @@ internal static partial class DgTomlValidator
                     where,
                     $"{key}.{name}",
                     $"{key}.{name} is not a dg config key.",
-                    $"{NextEdit} {key}.<key> <value>."
+                    NextFor(key, $"{key}.<key>")
                 );
     }
 
