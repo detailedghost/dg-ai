@@ -9,6 +9,7 @@ internal static class PhoneSchema
     private const FileShare Share = FileShare.ReadWrite | FileShare.Delete;
     internal const int BusyTimeoutMs = 5000;
     private const int SqliteBusy = 5;
+    private const int ProbeRetryMs = 500;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDir = PrivateFile | UnixFileMode.UserExecute;
 
@@ -20,7 +21,7 @@ internal static class PhoneSchema
     {
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
-        if (File.Exists(dbPath) && ProbeVersion(dbPath) is > Latest and var newer)
+        if (Present(RealPath(dbPath)) && ProbeVersion(dbPath) is > Latest and var newer)
             return new NewerSchema(newer);
         EnsurePrivate(dbPath, dir);
         var from = ProbeVersion(dbPath);
@@ -102,7 +103,35 @@ internal static class PhoneSchema
         return $"{prefix}{escaped}?immutable=1";
     }
 
+    private static bool Present(string dbPath)
+    {
+        if (File.Exists(dbPath))
+            return true;
+        try
+        {
+            File.GetAttributes(dbPath);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
+        return false;
+    }
+
     internal static long ProbeVersion(string dbPath)
+    {
+        var deadline = Environment.TickCount64 + ProbeRetryMs;
+        for (; ; )
+        {
+            try
+            {
+                return ReadVersion(dbPath);
+            }
+            catch (SqliteException) when (Environment.TickCount64 < deadline)
+            {
+                Thread.Sleep(10);
+            }
+        }
+    }
+
+    private static long ReadVersion(string dbPath)
     {
         var real = new FileInfo(dbPath).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
         var sidecars = File.Exists(real + "-wal") || File.Exists(real + "-shm");
@@ -116,15 +145,8 @@ internal static class PhoneSchema
                 DefaultTimeout = BusyTimeoutMs / 1000,
             }.ToString()
         );
-        try
-        {
-            probe.Open();
-            return Scalar(probe, "PRAGMA user_version");
-        }
-        catch (SqliteException)
-        {
-            return 0;
-        }
+        probe.Open();
+        return Scalar(probe, "PRAGMA user_version");
     }
 
     private static long RunStep(SqliteConnection connection, long version)

@@ -111,4 +111,46 @@ public sealed class PhoneSchemaProbeTests : IDisposable
         Assert.Equal(PhoneSchema.Latest, PhoneSchema.ProbeVersion(target));
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(target));
     }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Migrate_NewerDatabaseThatCannotBeRead_FailsAndKeepsTheModes()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "needs enforced Unix file modes");
+        SeedNewer();
+        var dirMode = (UnixFileMode)0b111_101_101;
+        File.SetUnixFileMode(_rig.DbPath, UnixFileMode.None);
+        File.SetUnixFileMode(_rig.Dir, dirMode);
+
+        Assert.Throws<SqliteException>(() => PhoneSchema.Migrate(_rig.DbPath, _rig.Dir));
+
+        Assert.Equal(UnixFileMode.None, File.GetUnixFileMode(_rig.DbPath));
+        Assert.Equal(dirMode, File.GetUnixFileMode(_rig.Dir));
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void Migrate_NewerDatabaseInAFolderThatCannotBeSearched_FailsAndKeepsTheModes()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "needs enforced Unix file modes");
+        SeedNewer();
+        var usable = File.GetUnixFileMode(_rig.Dir);
+        File.SetUnixFileMode(_rig.Dir, UnixFileMode.UserRead);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => PhoneSchema.Migrate(_rig.DbPath, _rig.Dir));
+
+            Assert.Equal(UnixFileMode.UserRead, File.GetUnixFileMode(_rig.Dir));
+        }
+        finally
+        {
+            File.SetUnixFileMode(_rig.Dir, usable);
+        }
+    }
+
+    private void SeedNewer()
+    {
+        using var newer = SchemaRig.Raw(_rig.DbPath, SqliteOpenMode.ReadWriteCreate);
+        SchemaRig.Exec(newer, "PRAGMA user_version = 11");
+    }
 }
