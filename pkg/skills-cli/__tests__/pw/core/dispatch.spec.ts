@@ -3,6 +3,9 @@ import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
 import evalSpec from "../../../src/pw/commands/eval/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import clickSpec from "../../../src/pw/commands/click/spec";
+import fillSpec from "../../../src/pw/commands/fill/spec";
+import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
 import { UsageError } from "../../../src/pw/core/args";
 import {
@@ -10,7 +13,7 @@ import {
 	describeError,
 	dispatch,
 } from "../../../src/pw/core/dispatch";
-import type { DaemonHandler, HandlerResult } from "../../../src/pw/core/spec";
+import type { CommandSpec, Ctx, DaemonHandler, HandlerResult, ParsedArgs } from "../../../src/pw/core/spec";
 import {
 	argsFor,
 	fakeCtx,
@@ -517,5 +520,152 @@ describe("dispatch in a Blood Browser session", () => {
 		let ran = false;
 		await dispatch(async () => ((ran = true), {}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, options());
 		expect(ran).toBe(true);
+	});
+});
+
+describe("dispatch fallback in a Blood Browser session", () => {
+	const DIRTY = (reason: string, dirtyVerb: string, verb: string) =>
+		`dg stayed in Blood Browser (${reason}): pw ${dirtyVerb} already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw ${verb} again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.`;
+	const blood = (state: DispatchOptions["state"] = {}) => options({ unguarded: true, blood: { fallback: true }, state });
+	const plain = (state: DispatchOptions["state"] = {}) => options({ unguarded: true, blood: { fallback: false }, state });
+	const chromium = (state: DispatchOptions["state"] = {}) => options({ state });
+	const failing = (message: string): DaemonHandler => async () => {
+		throw new Error(message);
+	};
+	const lastErrorLine = (text: string): string | undefined => {
+		const section = text.split("### Error\n")[1]?.split("\n### ")[0];
+		return section?.trimEnd().split("\n").at(-1);
+	};
+	const run = (handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, opts: DispatchOptions) =>
+		dispatch(handler, spec, args, ctx, opts);
+
+	test("a goto that passes with status 403 gives a 403 reason, no address and exit code 0", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await run(returning({ status: 403 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		expect(out.exitCode).toBe(0);
+		expect(out.fallback).toEqual({ reason: "the site answered 403" });
+	});
+
+	test("a goto with status 429 gives no fallback member", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a read verb that fails after a goto carries the address that the caller gave", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.exitCode).toBe(1);
+		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
+	});
+
+	test("a goto whose automatic snapshot times out gives the page script reason and keeps text and exit code", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.ariaSnapshot = async () => {
+			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
+		};
+		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, blood());
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("ariaSnapshot: Timeout 5000ms exceeded.");
+		expect(out.fallback?.reason).toBe("the page script failed");
+	});
+
+	test("a console line that holds a net error does not start a switch", async () => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { drain: () => [{ type: "error", text: "net::ERR_CONNECTION_REFUSED" }] });
+		const out = await run(returning({}), goto, argsFor(goto, "a.test"), ctx, blood());
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("state-load gives its reason, runs no handler and leaves the session clean", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state: DispatchOptions["state"] = {};
+		let ran = false;
+		const out = await run(async () => ((ran = true), {}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		expect(ran).toBe(false);
+		expect(out.fallback?.reason).toBe("state-load does not run in Blood Browser");
+		expect(state.dirty).toBeUndefined();
+	});
+
+	test("after a click, a failed goto adds the dirty line as the last line and gives no fallback", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
+		const out = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/"), goto, argsFor(goto, "http://127.0.0.1:1/"), ctx, blood(state));
+		expect(out.exitCode).toBe(1);
+		expect(out.fallback).toBeUndefined();
+		expect(lastErrorLine(out.text)).toBe(DIRTY("the page did not load: net::ERR_CONNECTION_REFUSED", "click", "goto"));
+	});
+
+	test("a click that crashes names click twice in the dirty line, runs once and gives no fallback", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let calls = 0;
+		const out = await run(async () => ((calls += 1), Promise.reject(new Error("click: Target crashed"))), clickSpec, argsFor(clickSpec, "e1"), ctx, blood());
+		expect(calls).toBe(1);
+		expect(out.fallback).toBeUndefined();
+		expect(lastErrorLine(out.text)).toBe(DIRTY("the page crashed", "click", "click"));
+	});
+
+	test("after a fill, state-load keeps its refusal first and the dirty line last, and adds no cookie", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), fillSpec, argsFor(fillSpec, "e1", "x"), ctx, blood(state));
+		const out = await run(returning({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		const lines = out.text.trimEnd().split("\n").filter((line) => line !== "");
+		expect(lines).toContain("pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.");
+		expect(lastErrorLine(out.text)).toBe(DIRTY("state-load does not run in Blood Browser", "fill", "state-load"));
+		expect(out.fallback).toBeUndefined();
+		expect(page.calls.filter((call) => call.startsWith("context.addCookies"))).toEqual([]);
+	});
+
+	test("after a click, a goto with status 403 gives the result of a chromium session", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
+		const out = await run(returning({ status: 403 }), goto, argsFor(goto, "a.test"), ctx, blood(state));
+		const sameState = {};
+		const sameCtx = fakeCtx(scratch.dir).ctx;
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), sameCtx, chromium(sameState));
+		const same = await run(returning({ status: 403 }), goto, argsFor(goto, "a.test"), sameCtx, chromium(sameState));
+		expect(out.exitCode).toBe(0);
+		expect(out.fallback).toBeUndefined();
+		expect(out.text).toBe(same.text);
+	});
+
+	test("a session opened without fallback adds no line and no member", async () => {
+		const failures: [DaemonHandler, CommandSpec, ParsedArgs][] = [
+			[failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec)],
+			[returning({ status: 403 }), goto, argsFor(goto, "a.test")],
+		];
+		for (const [handler, spec, args] of failures) {
+			const blooded = await run(handler, spec, args, fakeCtx(scratch.dir).ctx, plain());
+			const base = await run(handler, spec, args, fakeCtx(scratch.dir).ctx, chromium());
+			expect(blooded.fallback).toBeUndefined();
+			expect(blooded.text).toBe(base.text);
+			expect(blooded.exitCode).toBe(base.exitCode);
+		}
+	});
+
+	test("a chromium session gets no added line and no member for each failure of the table", async () => {
+		const cases: [DaemonHandler, CommandSpec, ParsedArgs][] = [
+			[failing("goto: net::ERR_CONNECTION_REFUSED at x"), goto, argsFor(goto, "a.test")],
+			[failing("goto: Timeout 60000ms exceeded."), goto, argsFor(goto, "a.test")],
+			[failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec)],
+			[failing("click: Target crashed"), clickSpec, argsFor(clickSpec, "e1")],
+			[returning({ status: 403 }), goto, argsFor(goto, "a.test")],
+		];
+		for (const [handler, spec, args] of cases) {
+			const out = await run(handler, spec, args, fakeCtx(scratch.dir).ctx, chromium());
+			expect(out.fallback).toBeUndefined();
+			expect(out.text).not.toContain("dg stayed in Blood Browser");
+		}
+	});
+
+	test("a verb that dg refuses before its handler does not mark the session dirty", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state: DispatchOptions["state"] = {};
+		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, options({ unguarded: true, blood: { fallback: true }, phiSites: ["https://other.org"], state }));
+		expect(state.dirty).toBeUndefined();
 	});
 });

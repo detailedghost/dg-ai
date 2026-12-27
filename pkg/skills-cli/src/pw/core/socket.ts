@@ -9,13 +9,19 @@ export type RunParams = {
 	snapshotDepth?: number;
 };
 
+export type DaemonResult = {
+	text: string;
+	exitCode: number;
+	fallback?: { reason: string; address?: string };
+};
+
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
 	| { id: string; method: "ping" };
 
 export type DaemonResponse =
-	| { id: string; result: { text: string; exitCode: number } }
+	| { id: string; result: DaemonResult }
 	| { id: string; error: string };
 
 const DEFAULT_TIMEOUT_MS = 120_000;

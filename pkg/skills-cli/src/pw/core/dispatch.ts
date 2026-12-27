@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
+import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -25,9 +26,10 @@ import type {
 	HandlerResult,
 	ParsedArgs,
 } from "./spec";
+import type { DaemonResult } from "./socket";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -50,7 +52,37 @@ export type DispatchOptions = VerbGate & {
 	envDepth?: number;
 };
 
-export type Dispatched = { text: string; exitCode: number };
+export type Dispatched = DaemonResult;
+
+type Verdict = { line?: string; fallback?: Dispatched["fallback"] };
+
+const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).includes(verb);
+
+function bloodVerdict(
+	spec: CommandSpec,
+	args: ParsedArgs,
+	options: DispatchOptions,
+	handlerError: string | undefined,
+	snapshotError: string | undefined,
+	status: number | undefined,
+): Verdict {
+	if (!options.blood?.fallback) return {};
+	const { state } = options;
+	const verb = spec.name;
+	const reason = failureOf(verb, handlerError, snapshotError, status);
+	if (reason === undefined) {
+		if (verb === "goto") state.address = args.positionals[0];
+		return {};
+	}
+	if (state.dirty !== undefined) {
+		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
+		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
+	}
+	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
+}
+
+const withLine = (error: string | undefined, verdict: Verdict): string | undefined =>
+	error !== undefined && verdict.line !== undefined ? `${error}\n${verdict.line}` : error;
 
 const ERROR_LINES = 12;
 const ERROR_LINE_MAX = 300;
@@ -229,8 +261,14 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
-	if (options.blood && spec.name === "state-load")
-		return { text: render({ error: BLOOD_STATE_LOAD_ERROR }, options), exitCode: 1 };
+	if (options.blood && spec.name === "state-load") {
+		const verdict = bloodVerdict(spec, args, options, undefined, undefined, undefined);
+		return {
+			text: render({ error: withLine(BLOOD_STATE_LOAD_ERROR, verdict) }, options),
+			exitCode: 1,
+			...(verdict.fallback ? { fallback: verdict.fallback } : {}),
+		};
+	}
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
 	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());
@@ -239,6 +277,7 @@ async function dispatchVerb(
 	const hiddenBefore = hiddenOf(ctx, options);
 	const refusedLookup = hiddenBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
+	if (options.blood?.fallback && !isClean(spec.name)) options.state.dirty ??= spec.name;
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -257,6 +296,7 @@ async function dispatchVerb(
 				: JSON.stringify(outcome.result, null, 2);
 	}
 
+	let snapshotError: string | undefined;
 	const page = currentPage(ctx);
 	if (page) {
 		const modalOf = (listed: string | undefined) => {
@@ -265,7 +305,9 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+			const verdict = bloodVerdict(spec, args, options, outcome.error, undefined, outcome.status);
+			parts.error = withLine(parts.error, verdict);
+			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -278,7 +320,8 @@ async function dispatchVerb(
 			if (!outcome.error && !ctx.restricted && !newTabBefore && !hiddenOf(ctx, options))
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			parts.error = describeError(error);
+			snapshotError = describeError(error);
+			parts.error = snapshotError;
 			parts.snapshot = undefined;
 		}
 		const header = await headerOf(ctx, page, options.phiSites);
@@ -293,5 +336,7 @@ async function dispatchVerb(
 		parts.modal = modalOf(listed);
 	}
 
-	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+	const verdict = bloodVerdict(spec, args, options, outcome.error, snapshotError, outcome.status);
+	parts.error = withLine(parts.error, verdict);
+	return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 }
