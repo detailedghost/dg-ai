@@ -21,7 +21,6 @@ internal sealed class TextWrapSender(
         if (await AcquireAsync(cancellationToken).ConfigureAwait(false) is { } client)
         {
             LocalReply? reply = null;
-            var ambiguous = false;
             using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stalled.Token);
             try
             {
@@ -48,10 +47,9 @@ internal sealed class TextWrapSender(
             }
             finally
             {
-                ambiguous = reply is null ? client.RequestWritten : reply is { Ok: false, Error: LocalProtocol.PublishFailed };
                 if (reply is null)
                 {
-                    _down |= client.RequestWritten;
+                    _down = true;
                     await client.DisposeAsync().ConfigureAwait(false);
                 }
                 else
@@ -59,8 +57,6 @@ internal sealed class TextWrapSender(
             }
             if (reply is { Ok: true, Via: { } via, Results: { } results })
                 return new WrapOutcome(via, Report(results));
-            if (ambiguous)
-                return NotConfirmed(request);
         }
         return await router.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
@@ -82,15 +78,6 @@ internal sealed class TextWrapSender(
         if (opened is null)
             _down = true;
         return opened;
-    }
-
-    private static WrapOutcome NotConfirmed(WrapRequest request)
-    {
-        IReadOnlyList<string> relays = request.CardRelays.Count > 0 ? request.CardRelays : ["listener"];
-        return new WrapOutcome(
-            RouteVia.Relay,
-            new PublishReport([], [.. relays], [], [.. relays.Select(static r => new RelayResult(r, RelayStatus.Unconfirmed, "not confirmed"))])
-        );
     }
 
     private static PublishReport Report(List<RelayOutcome> outcomes)

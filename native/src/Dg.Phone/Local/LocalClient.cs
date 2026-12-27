@@ -58,8 +58,6 @@ internal sealed class LocalClient : IAsyncDisposable
         return null;
     }
 
-    public bool RequestWritten { get; private set; }
-
     public async ValueTask<LocalReply?> PublishAsync(NostrEvent value, string to, IReadOnlyList<string> relays, string mode, long? confirmMs, CancellationToken ct) =>
         await TryCallAsync(
             new LocalRequest
@@ -168,7 +166,6 @@ internal sealed class LocalClient : IAsyncDisposable
     /// <summary>Closes the connection when a sent request gets no clear answer.</summary>
     private async ValueTask<(uint Id, LocalReply? Reply)> ExchangeAsync(LocalRequest request, CancellationToken ct)
     {
-        RequestWritten = false;
         var id = ++_next;
         var payload = LocalJson.Write(request);
         if (payload.Length > LocalProtocol.MaxFrameBytes)
@@ -177,7 +174,6 @@ internal sealed class LocalClient : IAsyncDisposable
         try
         {
             await _connection.WriteAsync(FrameFlags.None, id, payload, ct).ConfigureAwait(false);
-            RequestWritten = true;
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
             {
                 if (frame.Header.RequestId != id || !frame.IsJson(FrameFlags.Response))

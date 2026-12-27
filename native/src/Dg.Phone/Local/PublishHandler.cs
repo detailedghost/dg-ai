@@ -27,7 +27,7 @@ internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<strin
         }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
         {
-            return Refuse(LocalProtocol.PublishFailed);
+            return Refuse("publish-failed");
         }
     }
 

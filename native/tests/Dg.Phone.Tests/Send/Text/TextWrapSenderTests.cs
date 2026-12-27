@@ -19,7 +19,7 @@ public sealed class TextWrapSenderTests
         Assert.Equal(LocalProtocol.PublishLimit, new TextSeams().ListenerLimit);
 
     [Fact]
-    public async Task SendAsync_ListenerDropsARequestItRead_LaterWrapsGoToTheRouter()
+    public async Task SendAsync_ListenerDropsARequestItRead_SendsThatWrapAndLaterOnesOnItsOwnRelays()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         var root = Directory.CreateTempSubdirectory("dgs").FullName;
@@ -55,11 +55,10 @@ public sealed class TextWrapSenderTests
             var first = sender.SendAsync(request, Ct).AsTask();
             await served.ReadAsync(Ct);
             await served.DisposeAsync();
-            var lost = await first.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            await first.WaitAsync(TimeSpan.FromSeconds(5), Ct);
             await sender.SendAsync(request, Ct);
 
-            Assert.Equal(["wss://card.example"], lost.Report.Unconfirmed);
-            Assert.Single(routed);
+            Assert.Equal([request, request], routed);
             Assert.Equal(0, connects);
         }
         finally

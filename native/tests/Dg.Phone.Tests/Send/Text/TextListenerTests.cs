@@ -100,7 +100,7 @@ public sealed class TextListenerTests
     }
 
     [Fact]
-    public async Task Run_SocketClosesBeforeTheRequestIsWritten_PublishesTheSameWrapOnceAndWritesOneOutRow()
+    public async Task Run_SocketClosesBeforeTheAnswer_PublishesTheSameWrapOnceAndWritesOneOutRow()
     {
         await using var relay = new FakeRelay();
         using var rig = new TextRig();
@@ -199,7 +199,7 @@ public sealed class TextListenerTests
     }
 
     [Fact]
-    public async Task Run_ListenerStallsAfterTheHandshake_ReportsNotConfirmedAndDoesNotSendAgain()
+    public async Task Run_ListenerStallsAfterTheHandshake_PublishesTheSameWrapItself()
     {
         await using var relay = new FakeRelay { Ok = OkMode.Silent };
         using var rig = new TextRig();
@@ -212,9 +212,24 @@ public sealed class TextListenerTests
 
         Assert.Equal(0, run.Exit);
         var report = System.Text.Json.Nodes.JsonNode.Parse(run.Stdout)!;
-        Assert.Equal([relay.Url], report["relays_unconfirmed"]!.AsArray().Select(n => n!.GetValue<string>()));
-        Assert.Empty(report["relays_ok"]!.AsArray());
-        Assert.Empty(pool.Published);
+        Assert.Equal([relay.Url], report["relays_ok"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal([(relay.Url, report["id"]!.GetValue<string>())], pool.Published.ToArray());
+        Assert.Single(rig.Rows());
+    }
+
+    [Fact]
+    public async Task Run_ListenerCannotPublish_PublishesTheSameWrapItself()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://card.example");
+        await using var host = new Host(rig, "wss://own.example", new UnusedPool());
+        var pool = new ScriptedPool(TimeProvider.System);
+
+        var run = await rig.RunAsync(rig.Seams(pool, host.ConnectAsync), "+velora", "hi");
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal(["wss://card.example", "wss://own.example"], pool.Published.Select(p => p.Relay).Order(StringComparer.Ordinal));
         Assert.Single(rig.Rows());
     }
 
@@ -320,7 +335,7 @@ public sealed class TextListenerTests
             "hello"
         );
 
-        Assert.Equal(1, run.Exit);
+        Assert.Equal(0, run.Exit);
         Assert.True(stall.Publishes <= RoomFanoutWidth, $"{stall.Publishes} wraps reached the stalled listener");
     }
 
