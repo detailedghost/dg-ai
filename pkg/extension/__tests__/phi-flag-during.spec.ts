@@ -5,6 +5,7 @@ import { createSharedGrants } from "@/lib/background/grant-store";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createWebMcpGrants } from "@/lib/background/webmcp-approval";
+import { STOPPED_SCRIPTS_KEY } from "@/lib/background/webmcp-scripts";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -700,6 +701,20 @@ describe("a revoke while a request runs", () => {
 		expect(filled).toHaveLength(3);
 	});
 
+	it.each([
+		["an unmask", { verb: "unmask", minutes: 5 }],
+		["real input", { verb: "click", at: [10, 10], trusted: true }],
+		["a password fill in a frame", PASSWORD],
+	])("just before the question for %s asks nothing", async (_name, request) => {
+		let asked = 0;
+		let revoke = () => undefined as void;
+		const { h } = await framed({ onAsk: () => void asked++, afterCheck: () => revoke() });
+		revoke = () => void h.control.dropSite(SITE);
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect(asked).toBe(0);
+	});
+
 	it("ends an unmask that was approved before", async () => {
 		const h = harness({ onScript: ({ func }) => (func === "pwExtPageAction" ? { tree: "- text: alpha@example.test", text: "alpha@example.test" } : undefined) });
 		await h.control.allow(SESSION, SITE);
@@ -845,6 +860,62 @@ describe("a revoke while a request runs", () => {
 		await h.control.allow(SESSION, SITE);
 
 		expect(textOf(await h.run({ verb: "screenshot" }))).toBe(REVOKED);
+	});
+
+	it("while the window comes to the front runs nothing on the page for a screenshot", async () => {
+		const ran: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "top" }],
+			onScript: ({ func }) => void ran.push(func),
+		});
+		await h.control.allow(SESSION, SITE);
+		h.fake.api.windows.update = async () => h.control.dropSite(SITE);
+
+		expect(textOf(await h.run({ verb: "screenshot" }))).toBe(REVOKED);
+		expect(ran).not.toContain("nextFrame");
+	});
+
+	it("while the stopped scripts are read does not ask the page when it started", async () => {
+		const ran: string[] = [];
+		const h: ReturnType<typeof harness> = harness({ onScript: ({ func }) => void ran.push(func) });
+		mailTab(h);
+		const { get } = h.fake.api.storage.local as { get(key: unknown): Promise<Record<string, unknown>> };
+		Object.assign(h.fake.api.storage.local as object, {
+			get: async (key: unknown) => {
+				if (!Array.isArray(key)) return get(key);
+				void h.control.dropSite("https://live.com");
+				return { [STOPPED_SCRIPTS_KEY]: [{ matches: ["https://outlook.live.com/*"], stoppedAt: 5 }] };
+			},
+		});
+
+		expect(textOf(await h.run({ verb: "call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
+		expect(ran).not.toContain("pwExtDocumentStart");
+	});
+
+	it.each(["autoDiscardable", "group", "record", "select"])("of the address of new at the step %s closes the new tab", async (step) => {
+		const h = harness();
+		await h.control.allow(SESSION, "https://next.test");
+		const { tabs, storage } = h.fake.api;
+		const { update, group } = tabs;
+		const { set } = storage.session;
+		const revoke = () => void h.control.dropSite("https://next.test");
+		let records = 0;
+		tabs.update = (async (id: number, props: { autoDiscardable?: boolean }) => {
+			if (step === "autoDiscardable" && props.autoDiscardable === false) revoke();
+			return update(id, props);
+		}) as typeof update;
+		tabs.group = (async (...at: Parameters<typeof group>) => {
+			if (step === "group") revoke();
+			return group(...at);
+		}) as typeof group;
+		storage.session.set = async (items) => {
+			await set(items);
+			if (JSON.stringify(items).includes("openedTabIds") && ++records === (step === "record" ? 1 : 2) && ["record", "select"].includes(step)) revoke();
+		};
+
+		expect(textOf(await h.run({ verb: "new", url: "https://next.test/" }))).toBe(REVOKED);
+		expect([...h.fake.tabs.values()].map(({ url }) => url)).toEqual([`${SITE}/home`]);
+		expect(h.fake.record(SESSION)?.selectedTabId).toBe(TAB);
 	});
 
 	it("of the address of new while the tab joins the group does not select the tab", async () => {

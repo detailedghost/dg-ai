@@ -278,6 +278,7 @@ export async function requestWebMcpApproval({
 	if (sharedBy.length > 0) return { answer: "allow", sharedBy };
 	if (await remembered.has(grant, groupKey)) return { answer: "allow" };
 	return grants.once(sessionId, grant, stale, async () => {
+		if (stale()) return { answer: "closed" };
 		const { answer, reason, scope: reach, remember } = await ask();
 		if (answer !== "allow") return { answer, ...(reason === undefined ? {} : { reason }) };
 		await grants.add(sessionId, grant, stale);

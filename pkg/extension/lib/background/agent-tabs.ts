@@ -618,7 +618,7 @@ export function createAgentTabs({
 			sessionId: string;
 			agentIdentity: string;
 			url: string;
-			/** Checked inside the lock; a true answer opens nothing. */
+			/** Checked inside the lock; a true answer opens nothing, or closes the tab that was just made. */
 			canceled?: () => boolean;
 		}): Promise<{ tabId: number; recoveredTabIds: number[] }> {
 			return locked(async () => {
@@ -643,6 +643,7 @@ export function createAgentTabs({
 				try {
 					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					await api.tabs.update(tabId, { autoDiscardable: false });
+					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					const joined = await joinGroup({
 						record,
 						groupWindow,
@@ -651,6 +652,7 @@ export function createAgentTabs({
 						tabId,
 						windowId: tab.windowId,
 					});
+					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					await write({
 						...joined,
 						lastActiveAt: now(),

@@ -617,6 +617,23 @@ describe("remember for 30 days", () => {
 	});
 
 	it.each([
+		["the tool", (s: ReturnType<typeof setup>) => s.grants.revoking({ site: SITE, tool: "dg_outlook_move" }, async () => undefined)],
+		["the site", () => undefined],
+	])("asks nothing when %s is revoked while the grants are read", async (name, revoke) => {
+		const s = setup("allow");
+		let revoked = false;
+		const { list } = s.shared;
+		s.shared.list = async () => {
+			await revoke(s);
+			revoked = name === "the site";
+			return list();
+		};
+
+		expect(await s.ask({ ...move, revoked: () => revoked })).toBe("closed");
+		expect(s.requests).toEqual([]);
+	});
+
+	it.each([
 		["session", { scope: "session" }],
 		["shared", { scope: "all" }],
 		["30-day", { scope: "all", remember: true }],
