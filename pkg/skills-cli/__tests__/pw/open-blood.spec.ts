@@ -348,3 +348,46 @@ describe("the Chromium finders never return Blood Browser", () => {
 		expect(process.env["DG_PW_BLOOD"]).toBe("0");
 	});
 });
+
+describe("DG_BROWSER on Blood Browser", () => {
+	const OVERRIDE =
+		"dg: DG_BROWSER points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset DG_BROWSER.";
+	const bloodFile = (): string => {
+		const dir = tempDir("blood-override-");
+		const file = path.join(dir, "blood-browser");
+		writeFileSync(file, "#!/bin/sh\necho 'blood-browser 0.1.1'\n");
+		chmodSync(file, 0o755);
+		return file;
+	};
+
+	test("pw open with no --browser stops with the override text, starts no daemon and makes no profile directory", async () => {
+		process.env["DG_BROWSER"] = bloodFile();
+		const { deps, launched } = harness({ pickLaunch: () => pickLaunch() });
+		const error = await runOpen(argsFor(spec, URL), clientEnv(), deps).catch((caught: unknown) => caught);
+		expect(error).toMatchObject({ message: OVERRIDE, exitCode: 1 });
+		expect(launched).toEqual([]);
+		expect(existsSync(path.join(process.env["XDG_CACHE_HOME"] as string, "playwright-cli", "profiles"))).toBe(false);
+	});
+
+	test("pw open --browser=blood with both variables set starts one daemon and prints no override text", async () => {
+		const file = bloodFile();
+		process.env["DG_BROWSER"] = file;
+		process.env["DG_BLOOD_BROWSER"] = file;
+		const { deps, launched } = harness({ pickLaunch: () => pickLaunch() });
+		const env = clientEnv();
+		try {
+			expect(await runOpen(argsFor(spec, "--browser=blood", "--headless", URL), env, deps)).toBe(0);
+		} finally {
+			delete process.env["DG_BLOOD_BROWSER"];
+		}
+		expect(launched).toHaveLength(1);
+		expect(env.stderr.join("\n")).not.toContain("points at Blood Browser");
+	});
+
+	test("pw list returns 0 because the check of each call does not throw", async () => {
+		process.env["DG_BROWSER"] = bloodFile();
+		const env = clientEnv();
+		expect(await main(["list"], env)).toBe(0);
+		expect(env.stderr).toEqual([]);
+	});
+});

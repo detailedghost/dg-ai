@@ -1,10 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
 	BrowserMissingError,
 	chromiumExecutable,
 	pickLaunch,
 } from "../src/pw/core/browser";
 import {
+	assertBrowserPath,
+	browserOverride,
 	type FinderSeams,
 	findInstalledChromium,
 	PATH_CANDIDATES,
@@ -153,5 +158,63 @@ describe("BrowserMissingError", () => {
 		const message = new BrowserMissingError().message;
 		for (const name of ["Chrome", "Edge", ...PATH_CANDIDATES]) expect(message).toContain(name);
 		expect(message.indexOf("DG_VERIFY_BROWSER")).toBeLessThan(message.indexOf("install-browser"));
+	});
+});
+
+describe("a variable that points at Blood Browser", () => {
+	const root = mkdtempSync(path.join(tmpdir(), "find-blood-"));
+	afterAll(() => rmSync(root, { recursive: true, force: true }));
+	const file = (...parts: string[]): string => {
+		const target = path.join(root, ...parts);
+		mkdirSync(path.dirname(target), { recursive: true });
+		writeFileSync(target, "#!/bin/sh\n");
+		return target;
+	};
+	const text = (variable: string) =>
+		`dg: ${variable} points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset ${variable}.`;
+
+	test("browserOverride throws the override text for the file name blood-browser", () => {
+		const blood = file("x", "blood-browser");
+		expect(() => browserOverride({ DG_BROWSER: blood })).toThrow(text("DG_BROWSER"));
+		expect(() => browserOverride({ DG_BROWSER: blood })).toThrow(expect.objectContaining({ exitCode: 1 }) as never);
+	});
+
+	test("names DG_VERIFY_BROWSER when only that variable holds the path", () => {
+		const blood = file("v", "blood-browser");
+		expect(() => browserOverride({ DG_VERIFY_BROWSER: blood })).toThrow(text("DG_VERIFY_BROWSER"));
+	});
+
+	test("recognizes a link with another name that resolves to blood-browser", () => {
+		const target = file("y", "blood-browser");
+		const link = path.join(root, "x2", "chromium");
+		mkdirSync(path.dirname(link), { recursive: true });
+		symlinkSync(target, link);
+		expect(() => browserOverride({ DG_BROWSER: link })).toThrow(text("DG_BROWSER"));
+	});
+
+	test("does not take a regular file named chromium", () => {
+		const chromium = file("z", "chromium");
+		expect(browserOverride({ DG_BROWSER: chromium })).toBe(chromium);
+	});
+
+	test("does not take a file whose name only starts with blood-browser", () => {
+		const notes = file("n", "blood-browser-notes");
+		expect(browserOverride({ DG_BROWSER: notes })).toBe(notes);
+	});
+
+	test("does not take a path with no file", () => {
+		const missing = path.join(root, "none", "blood-browser");
+		expect(browserOverride({ DG_BROWSER: missing })).toBe(missing);
+	});
+
+	test("findInstalledChromium and pickLaunch refuse it too", () => {
+		const blood = file("p", "blood-browser");
+		expect(() => findInstalledChromium(seams({ env: { DG_BROWSER: blood } }))).toThrow(text("DG_BROWSER"));
+		expect(() => pickLaunch({ override: () => browserOverride({ DG_BROWSER: blood }), system: () => false, downloaded: () => null })).toThrow(text("DG_BROWSER"));
+	});
+
+	test("assertBrowserPath does not throw, so a call that reads no launch path keeps working", () => {
+		const blood = file("q", "blood-browser");
+		expect(() => assertBrowserPath({ DG_BROWSER: blood })).not.toThrow();
 	});
 });

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { DgCliError } from "@dg/common";
 import { PW_MODES } from "@dg/common/node";
@@ -69,11 +69,26 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 		);
 }
 
+function isBloodBrowser(file: string): boolean {
+	try {
+		return path.basename(realpathSync(file)) === "blood-browser";
+	} catch {
+		return false;
+	}
+}
+
 export function browserOverride(
 	env: Record<string, string | undefined> = process.env,
 ): string | null {
 	assertBrowserPath(env);
-	return env["DG_BROWSER"] || env["DG_VERIFY_BROWSER"] || null;
+	const variable = env["DG_BROWSER"] ? "DG_BROWSER" : "DG_VERIFY_BROWSER";
+	const value = env[variable];
+	if (!value) return null;
+	if (isBloodBrowser(value))
+		throw new DgCliError(
+			`dg: ${variable} points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset ${variable}.`,
+		);
+	return value;
 }
 
 function appPaths(seams: FinderSeams): string[] {
