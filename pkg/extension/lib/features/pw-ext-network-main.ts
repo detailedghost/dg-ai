@@ -68,7 +68,8 @@ export function pwExtNetwork(
 			wrap(): void;
 			unwrap(): void;
 			seal(on: boolean): void;
-			unseal(): void;
+			/** Missing in a slot from an older build. */
+			unseal?(): void;
 			hidden(): string[];
 			sealedGet(name: string): string | undefined;
 			agentFetch(request: PwExtAgentFetch): Promise<PwExtNetworkResult>;
@@ -605,7 +606,13 @@ export function pwExtNetwork(
 		}
 		if (!slot.active) slot.wrap();
 		if ((action.kind === "install" && action.seal) || action.kind === "seal") slot.seal(true);
-		if (action.kind === "unseal") slot.unseal();
+		if (action.kind === "unseal") {
+			if (slot.unseal) slot.unseal();
+			else {
+				slot.entries.length = 0;
+				slot.seal(false);
+			}
+		}
 		if (action.kind === "sealed-get") {
 			const value = slot.sealedGet(action.name);
 			return value === undefined ? { missing: true } : { value };

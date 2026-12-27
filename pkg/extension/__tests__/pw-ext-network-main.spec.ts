@@ -336,6 +336,23 @@ describe("sealed sign-in headers, agent fetch and storage", () => {
 		expect(JSON.stringify(read(true))).not.toContain(MARKER);
 	});
 
+	it("forgets the sign-in header on an unseal of a slot from the build before unseal", async () => {
+		pwExtNetwork({ kind: "install", seal: true });
+		const slot = (window as unknown as Record<symbol, { unseal?: () => void }>)[Symbol.for("dg.pwExt.network")];
+		delete slot?.unseal;
+		await signIn();
+		await page().fetch(`/echo?code=${MARKER}`);
+		await settle();
+
+		expect(pwExtNetwork({ kind: "unseal" })).toEqual({ entries: [] });
+		await signIn();
+		await settle();
+		pwExtNetwork({ kind: "seal" });
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+	});
+
 	it("keeps the captured requests on an unseal of a page that was never sealed", async () => {
 		pwExtNetwork({ kind: "install" });
 		await page().fetch("/x");
