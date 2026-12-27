@@ -41,12 +41,12 @@ export function failureOf(
 	const snapshotError = firstLine(rawSnapshotError);
 	const errors = [error, snapshotError];
 	if (errors.some((text) => text?.includes("has been closed"))) return undefined;
+	if (verb === "goto" && status === 429) return undefined;
 	if (verb === "goto" && error !== undefined) {
 		const code = NET_ERROR.exec(error)?.[1];
 		if (code) return `the page did not load: ${code}`;
 		if (TIMEOUT.test(error)) return "the page did not load: timeout";
 	}
-	if (verb === "goto" && error === undefined && status === 429) return undefined;
 	if (errors.some((text) => text?.includes("Page memory limit exceeded"))) return "the page script failed";
 	if (snapshotError !== undefined && TIMEOUT.test(snapshotError)) return "the page script failed";
 	if (error !== undefined && READ_VERBS.includes(verb) && TIMEOUT.test(error)) return "the page script failed";

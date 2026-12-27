@@ -9,6 +9,7 @@ import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
 import { UsageError } from "../../../src/pw/core/args";
+import { HttpStatusError } from "../../../src/pw/core/http-status";
 import {
 	type DispatchOptions,
 	describeError,
@@ -654,13 +655,46 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
 	});
 
-	test("a failed goto clears an earlier 429 limit", async () => {
+	test("a goto that fails with an unknown error after a 429 goto keeps the limit and the 429 address, so a failed snapshot gives no fallback", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
 		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		await run(failing("goto: Protocol error (Page.navigate): Cannot navigate to invalid URL"), goto, argsFor(goto, "bad"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		expect(out.fallback?.reason).toBe("the page script failed");
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a goto that times out after a 429 answer gives no fallback, and a later read failure gives none either", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		const timedOut: DaemonHandler = async () => {
+			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 429);
+		};
+		const first = await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(first.exitCode).toBe(1);
+		expect(first.fallback).toBeUndefined();
+		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(later.fallback).toBeUndefined();
+	});
+
+	test("a goto that times out after a 429 answer keeps the earlier good address out of the limit", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const timedOut: DaemonHandler = async () => {
+			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 429);
+		};
+		await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		expect(state).toMatchObject({ limited: true, address: "http://127.0.0.1:1/a" });
+	});
+
+	test("a goto that times out after a 500 answer still gives the timeout reason", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const timedOut: DaemonHandler = async () => {
+			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 500);
+		};
+		const out = await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		expect(out.fallback).toEqual({ reason: "the page did not load: timeout" });
 	});
 
 	test("a goto that loads but whose snapshot fails with an unknown error still becomes the address", async () => {

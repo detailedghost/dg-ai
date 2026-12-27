@@ -78,6 +78,12 @@ describe("failureOf", () => {
 			expect(failureOf(verb, undefined, "ariaSnapshot: Target crashed", undefined)).toBe("the page crashed");
 	});
 
+	test("gives nothing for a goto that failed after a 429 answer, and keeps the reason for other statuses", () => {
+		expect(failureOf("goto", "page.goto: Timeout 30000ms exceeded.", undefined, 429)).toBeUndefined();
+		expect(failureOf("goto", "page.goto: net::ERR_ABORTED at http://a.test/", undefined, 429)).toBeUndefined();
+		expect(failureOf("goto", "page.goto: Timeout 30000ms exceeded.", undefined, 500)).toBe("the page did not load: timeout");
+	});
+
 	test("gives nothing for a 429 goto, whatever the automatic snapshot says", () => {
 		expect(failureOf("goto", undefined, "ariaSnapshot: Timeout 5000ms exceeded.", 429)).toBeUndefined();
 		expect(failureOf("goto", undefined, "ariaSnapshot: RangeError: Page memory limit exceeded", 429)).toBeUndefined();

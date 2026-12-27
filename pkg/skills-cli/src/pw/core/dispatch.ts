@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
+import { statusOf } from "./http-status";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -70,10 +71,10 @@ function bloodVerdict(
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
-	if (verb === "goto") {
-		state.limited = handlerError === undefined && status === 429;
-		if (handlerError === undefined) state.address = args.positionals[0];
-	}
+	if (verb === "goto" && handlerError === undefined) {
+		state.limited = status === 429;
+		state.address = args.positionals[0];
+	} else if (verb === "goto" && status === 429) state.limited = true;
 	if (reason === undefined || (state.limited && verb !== "goto" && verb !== "state-load")) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
@@ -284,7 +285,7 @@ async function dispatchVerb(
 		outcome = await runHandler(handler, ctx, args);
 	} catch (error) {
 		if (error instanceof UsageError) throw error;
-		outcome = { error: describeError(error) };
+		outcome = { error: describeError(error), status: statusOf(error) };
 	}
 
 	const listed = hiddenBefore ?? hiddenOf(ctx, options);

@@ -150,8 +150,32 @@ export class FakePage {
 		this.locators.set(selector, new FakeLocator(selector, 0));
 	}
 
+	readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
+	gotoError: Error | undefined;
+	gotoEmits: unknown[] = [];
+
+	on(event: string, listener: (payload: unknown) => void): this {
+		const set = this.listeners.get(event) ?? new Set();
+		set.add(listener);
+		this.listeners.set(event, set);
+		return this;
+	}
+
+	off(event: string, listener: (payload: unknown) => void): this {
+		this.listeners.get(event)?.delete(listener);
+		return this;
+	}
+
+	mainFrame(): unknown {
+		return this.main;
+	}
+
+	readonly main = {};
+
 	async goto(url: string, options?: unknown): Promise<void> {
 		this.calls.push(`goto ${url} ${JSON.stringify(options)}`);
+		for (const payload of this.gotoEmits) for (const listener of this.listeners.get("response") ?? []) listener(payload);
+		if (this.gotoError) throw this.gotoError;
 	}
 
 	readonly evaluateArgs: unknown[] = [];
