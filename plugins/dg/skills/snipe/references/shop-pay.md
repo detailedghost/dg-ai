@@ -29,7 +29,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 3. `review.ready` needs the entries `address` and `card`. `review.item.target` must match each line of the order, so that a second line stops the run. The text of `review.quantity` must be `1`, alone or as in `Quantity: 1`, `Qty 1`, `x1`, `1 ×` and `1 item`. With another word there, pick a target that has only the number.
 4. `text` is the whole text of that line: the name, then the size or color, in the order of the page. Case, spaces, hyphens and separators do not count, except between digits. Pick a target with no price and no quantity in it. Shop Pay does not show the variant number, so this text is the check of the size.
 5. Test each target with `dg pw --ext count <target>`. It must match exactly one element with a text of at most 80 characters. dg also counts hidden elements, so pick a target that a person can see. `getByRole` skips hidden ones, but only `ready` and `confirmation` can have a `getBy` target.
-6. The targets of the item, the quantity and the total are CSS selectors. dg reads the text of the element there, so the element can have no `aria-label`, `aria-labelledby`, `alt`, `title` or `placeholder`, and no `<label>` for it or around it. Such a name can differ from the text, and the run then stops. Pick the element inside it that has only the text.
+6. The targets of the item, the quantity and the total are CSS selectors. The element can have no `aria-label`, `aria-labelledby`, `alt`, `title` or `placeholder` and no `<label>`, because that name can differ from the text, and the run then stops.
 
 ## A run
 
@@ -40,7 +40,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or until the reads end after some seconds. Then it compares the total with `--max-total`.
 4. It ends as `pay-by-hand`. Tell the person at once: the order is NOT placed, the total, and that they must check the item and the total on the page and then click Pay. dg does not know if a text on the page is covered.
 
-After the link opened, each other end says that dg does not know if the order is placed, because the person can pay while dg reads the page. Tell them to check their orders first.
+Each other end after the link says that dg does not know if the order is placed, because the person can pay at any time. They must check their orders first.
 
 With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the same variant under another product name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Tell the person that.
 

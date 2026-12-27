@@ -659,6 +659,32 @@ describe("the way to Shop Pay", () => {
 		expect(linkOpens()).toEqual([]);
 	});
 
+	test.each<[string, string | undefined]>([["count", "#security-code"], ["fetch", undefined], ["tabs", undefined]])("a challenge title that only a %s reply has stops the run", async (wanted, target) => {
+		fake.titleNext(wanted, "Just a moment...", target);
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a confirmation that shows after the look at the item page and moves on is seen", async () => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step !== 1 || verb !== "current") return;
+			step = 2;
+			fake.leave(`${FAKE_ORIGIN}/done/thank-you`);
+		}, (verb, target) => {
+			if (verb === "open" && target?.includes("/cart/")) {
+				fake.leave(DIRECT_ITEM);
+				step = 1;
+			} else if (step === 2 && (target === "#confirmation" || verb === "selection")) {
+				step = 3;
+				fake.leave(PAY_PAGE);
+			}
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	});
+
 	test("a challenge page that shows for one moment in place of the start page of Shop Pay stops the run", async () => {
 		let step = 0;
 		const { result } = await run({}, () => {}, (verb, url) => {

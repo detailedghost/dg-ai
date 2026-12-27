@@ -180,12 +180,16 @@ export function tabAddress(text: string, tab: string): string | undefined | null
 	return url !== undefined && URL.canParse(url) ? url : undefined;
 }
 
+/** The title of one tab in a `tabs` reply, with its address when it has one. */
+export const tabTitle = (text: string, tab: string): string => text.split("\n").map((line) => TAB_ROW.exec(line)).find((row) => row?.[1] === tab)?.[2] ?? "";
+
 /** The tab that an `open` or a `new` reply names. */
 export const openedTab = (text: string): string | undefined => /^Opened .+ in tab (\d+)$/m.exec(text)?.[1];
 
-/** The page address that a reply names. In a `count` reply it stands after the matches. */
-export function pageUrl(text: string): string | undefined {
+/** The page address and title that a reply names. In a `count` reply they stand after the matches. */
+export function pageOf(text: string): { address: string | undefined; title: string } {
 	const lines = text.split("\n");
 	const head = lines[0] === "### Page" ? 0 : lines.lastIndexOf("### Page");
-	return head < 0 ? undefined : /^- Page URL: (.+)$/.exec(lines[head + 1] ?? "")?.[1];
+	const [url, title] = head < 0 ? [] : lines.slice(head + 1, head + 3);
+	return { address: /^- Page URL: (.+)$/.exec(url ?? "")?.[1], title: /^- Page Title: (.*)$/.exec(title ?? "")?.[1] ?? "" };
 }

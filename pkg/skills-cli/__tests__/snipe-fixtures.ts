@@ -174,6 +174,7 @@ export type FakeExt = {
 	loseTab(): void;
 	movePath(address: string): void;
 	redraw(target: string, text: string): void;
+	titleNext(verb: string, title: string, target?: string): void;
 	text(target: string): string;
 	swap(target: string, html: string): void;
 	add(html: string): void;
@@ -272,6 +273,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let denied = false;
 	let phiFlagged = false;
 	let lagReplies = 0;
+	let titled: { verb: string; title: string; target: string | undefined } | undefined;
 	let lagOpens = 0;
 	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
@@ -491,7 +493,13 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			if (stopped) reply = bad(STOPPED_TEXT);
 			else if (denied) reply = bad(DENIED_TEXT);
 			else if (queued !== undefined) reply = bad(queued);
-			else reply = answer(request);
+			else if (titled?.verb === request.verb && titled.target === request.target) {
+				const before = doc.title;
+				doc.title = titled.title;
+				titled = undefined;
+				reply = answer(request);
+				doc.title = before;
+			} else reply = answer(request);
 			if (swallowed.delete(request.verb))
 				return new Promise((_, reject) => {
 					pending.push(reject);
@@ -540,6 +548,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			navigate(target);
 		},
 		text: (target) => doc.querySelector(target)?.textContent ?? "",
+		titleNext(verb, title, target) {
+			titled = { verb, title, target };
+		},
 		redraw(target, text) {
 			for (const el of Array.from(doc.querySelectorAll(target))) el.textContent = text;
 		},
