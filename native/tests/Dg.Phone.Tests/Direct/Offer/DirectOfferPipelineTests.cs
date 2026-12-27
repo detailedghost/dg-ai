@@ -147,6 +147,19 @@ public sealed class DirectOfferPipelineTests : IDisposable
     }
 
     [Fact]
+    public void AdmitLive_ContactRemovedWithoutAnEpochBump_IsDropped()
+    {
+        var pipeline = Pipeline();
+        _rig.Db.RemoveContact(NpubCodec.FromHex(DirectFixtures.Top("contact")));
+
+        var verdict = Live(pipeline, "offer");
+
+        Assert.Equal(LiveVerdict.Stranger, verdict);
+        Assert.Empty(_seen);
+        Assert.Equal([DropLine], _logs);
+    }
+
+    [Fact]
     public void AdmitLive_SixMinutesOld_IsDropped()
     {
         var verdict = Live(Pipeline(), "offer", DirectFixtures.RumorAt("offer") + 360);

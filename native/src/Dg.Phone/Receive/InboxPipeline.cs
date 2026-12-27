@@ -29,8 +29,8 @@ public sealed partial class InboxPipeline : IInboxPipeline
         _presence = options.Presence;
         _directGuard = options.DirectOffers is { } offers ? new DirectOfferGuard(offers) : null;
         _log = options.Log ?? WriteStderr;
-        _gate = Gate.From(_db);
         _epoch = PhoneStore.ReadAdmissionEpoch(_db);
+        _gate = Gate.From(_db);
     }
 
     public ICatchUpSession BeginCatchUp()
@@ -46,10 +46,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
         lock (_state)
         {
             var result = Classifier.Classify(wrap, keys, CachedGate(), now);
-            if (
-                result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer)
-                || result is ClassifiedDirectOffer { Offer.FromContact: false }
-            )
+            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer))
                 result = Classifier.Classify(wrap, keys, RereadGate(), now);
             switch (result)
             {
@@ -114,8 +111,10 @@ public sealed partial class InboxPipeline : IInboxPipeline
             _background.Run(() => rosters.HandleIncomingAsync(control, CancellationToken.None));
     }
 
-    private LiveVerdict OnDirectOffer(DirectRumor offer, long now)
+    private LiveVerdict OnDirectOffer(DirectRumor classified, long now)
     {
+        var npub = NpubCodec.FromHex(classified.From);
+        var offer = classified with { FromContact = PhoneStore.FindContactByNpub(_db, npub) is not null };
         var verdict = _directGuard?.Admit(offer, now) ?? DirectVerdict.NotContact;
         if (verdict == DirectVerdict.Accepted)
             return LiveVerdict.Known;
