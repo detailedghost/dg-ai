@@ -23,7 +23,7 @@ coreutils. Stop is the plain stop. It has no `--force`.
 | --- | --- |
 | `label` | One line of plain text for polybar |
 | `waybar` | One line of JSON for waybar: `text`, `tooltip`, `class` |
-| `menu` | Opens a menu with the state, Start or Stop, and the jobs |
+| `menu` | Opens a menu with the state, Start or Stop, and the jobs. Job lines start with two spaces, so job text cannot pass for Start or Stop. |
 
 ## States
 
@@ -59,8 +59,8 @@ the second path matters.
 ## Poll cost
 
 Each `label` poll in the `on` state starts two `dg` processes. Each `waybar` poll
-in the `on` state starts three. The count comes from the JSON list, so a job
-source path with a newline cannot add to it. Each poll in the `off`
+in the `on` state starts three. The menu starts two. The count comes from the JSON list, so a
+job source path with a newline cannot add to it. Each poll in the `off`
 and `stuck` states starts one. One measured run on a 2020 laptop:
 
 | Command | Native `dg` | Bun `dg` |

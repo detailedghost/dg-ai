@@ -107,14 +107,21 @@ collect_jobs() {
 	jobs_count=""
 	jobs_error=""
 	: >"$work/jobs"
-	if [ "${1:-}" = text ]; then
+	case $1 in
+	list | both)
 		run "$TIMEOUT_SECS" job list
 		job_listed || return 0
 		cp "$work/out" "$work/jobs"
-	fi
+		;;
+	esac
+	[ "$1" != list ] || return 0
 	run "$TIMEOUT_SECS" job list --json
 	job_listed || return 0
 	jobs_count=$(awk '{ n += gsub(/[{,]"name":/, "&") } END { print n + 0 }' "$work/out")
+}
+
+indent() {
+	sed -e 's/^/  /'
 }
 
 markup_escape() {
@@ -131,7 +138,7 @@ cmd_label() {
 	collect_state
 	text="dg $state"
 	if [ "$state" = on ]; then
-		collect_jobs
+		collect_jobs count
 		text="dg on $jobs_count"
 	fi
 	printf '%s\n' "$text"
@@ -147,7 +154,7 @@ cmd_waybar() {
 	{
 		printf '%s\n' "$detail"
 		if [ "$state" = on ]; then
-			collect_jobs text
+			collect_jobs both
 			[ "$jobs_count" = 0 ] || text="$jobs_count"
 			if [ -n "$jobs_error" ]; then
 				printf '%s\n' "$jobs_error"
@@ -187,12 +194,12 @@ cmd_menu() {
 		off) printf 'Start daemon\n' ;;
 		esac
 		if [ "$state" = on ] || [ "$state" = off ]; then
-			collect_jobs text
+			collect_jobs list
 			printf -- '--- jobs ---\n'
 			if [ -n "$jobs_error" ]; then
-				printf '%s\n' "$jobs_error"
+				printf '%s\n' "$jobs_error" | indent
 			else
-				cat "$work/jobs"
+				indent <"$work/jobs"
 			fi
 		fi
 	} >"$work/menu"

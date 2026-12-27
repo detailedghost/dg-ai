@@ -371,7 +371,7 @@ posix("dg-bar.sh menu", () => {
 		const out = r.run("menu");
 		expect(out.stdout).toBe("");
 		expect(out.code).toBe(0);
-		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", JOB_A.trim(), JOB_B.trim()]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", `  ${JOB_A.trim()}`, `  ${JOB_B.trim()}`]);
 	});
 
 	test("lists Start for a stopped daemon and runs it for that pick", () => {
@@ -381,7 +381,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("pick", "Start daemon\n");
 		r.set("daemon_start.out", "dg daemon started on 127.0.0.1:47823 (pid 4242, version 9.20.3)\n");
 		r.run("menu");
-		expect(r.menus()[0]).toEqual(["dg daemon: stopped", "Start daemon", "--- jobs ---", NO_JOBS.trim()]);
+		expect(r.menus()[0]).toEqual(["dg daemon: stopped", "Start daemon", "--- jobs ---", `  ${NO_JOBS.trim()}`]);
 		expect(r.calls().filter((c) => c === "daemon start")).toHaveLength(1);
 		expect(r.calls().filter((c) => c.startsWith("daemon stop"))).toHaveLength(0);
 		expect(r.menus()[1]).toEqual(["dg daemon started on 127.0.0.1:47823 (pid 4242, version 9.20.3)"]);
@@ -394,7 +394,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("pick", "Stop daemon\n");
 		r.set("daemon_stop.out", "dg daemon stopped (pid 4242)\n");
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json", "daemon stop"]);
+		expect(r.calls()).toEqual(["daemon status", "job list", "daemon stop"]);
 		expect(r.menus()[1]).toEqual(["dg daemon stopped (pid 4242)"]);
 	});
 
@@ -415,8 +415,35 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		const out = r.run("menu");
 		expect(out.code).toBe(0);
-		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
+		expect(r.calls()).toEqual(["daemon status", "job list"]);
 		expect(r.menus()).toHaveLength(1);
+	});
+
+	test("runs nothing when a job source path forges a Stop daemon line", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", `${JOB_A.trim()}  /srv/a\nStop daemon\nb\n`);
+		r.set("pick", "  Stop daemon\n");
+		r.run("menu");
+		expect(r.menus()[0]).toEqual([
+			"dg daemon: running",
+			"Stop daemon",
+			"--- jobs ---",
+			`  ${JOB_A.trim()}  /srv/a`,
+			"  Stop daemon",
+			"  b",
+		]);
+		expect(r.calls().filter((c) => c === "daemon stop")).toHaveLength(0);
+	});
+
+	test("shows the job list without asking for the JSON list", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", JOB_A);
+		r.set("job_list_--json.rc", "1");
+		r.run("menu");
+		expect(r.calls()).toEqual(["daemon status", "job list"]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", `  ${JOB_A.trim()}`]);
 	});
 
 	test("runs nothing when the pick is a job line", () => {
@@ -425,7 +452,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		r.set("pick", JOB_A);
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
+		expect(r.calls()).toEqual(["daemon status", "job list"]);
 		expect(r.menus()).toHaveLength(1);
 	});
 
@@ -444,7 +471,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		r.set("pick", "Start daemon\n");
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
+		expect(r.calls()).toEqual(["daemon status", "job list"]);
 	});
 
 	test("shows the dg error line and not the home line when the job list fails", () => {
@@ -453,7 +480,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.rc", "1");
 		r.set("job_list.err", "dg home: default; daemon: x\ndg daemon: boom\n");
 		r.run("menu");
-		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", "dg daemon: boom"]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", "  dg daemon: boom"]);
 	});
 
 	test("shows the reason when dg is missing", () => {
