@@ -116,18 +116,13 @@ internal static class LinkReducer
         );
     }
 
+    /// <summary>The peer gets a close in each phase, because its own retries go on without one.</summary>
     private static LinkStep OnOptedOut(DirectLinkState state) =>
         state.Phase switch
         {
-            LinkPhase.Idle or LinkPhase.Closed => Stay(state),
-            LinkPhase.Offered or LinkPhase.Connecting or LinkPhase.Live => Close(state),
-            _ => new(
-                state with
-                {
-                    Phase = LinkPhase.Closed,
-                },
-                [new RaiseChange(LinkPhase.Closed)]
-            ),
+            LinkPhase.Idle => Stay(state),
+            LinkPhase.Closed => new(state, [new SendClose(state.Sid)]),
+            _ => Close(state),
         };
 
     private static LinkStep Offer(DirectLinkState state, OfferTerms terms) =>
@@ -142,7 +137,7 @@ internal static class LinkReducer
             {
                 Phase = LinkPhase.Closed,
             },
-            [new SendClose(state.Sid), new DropSockets(), new RaiseChange(LinkPhase.Closed)]
+            [new SendClose(state.Sid), .. Release(state), new RaiseChange(LinkPhase.Closed)]
         );
 
     private static ALinkEffect[] Release(DirectLinkState state) =>

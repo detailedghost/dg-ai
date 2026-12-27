@@ -164,10 +164,10 @@ public sealed class LinkReducerTests
     [InlineData("Offered", "Closed:aa close(aa) drop raise(Closed)")]
     [InlineData("Connecting", "Closed:aa close(aa) drop raise(Closed)")]
     [InlineData("Live", "Closed:aa close(aa) drop raise(Closed)")]
-    [InlineData("Reset", "Closed:aa raise(Closed)")]
-    [InlineData("Closed", "Closed:aa")]
-    [InlineData("Unreachable", "Closed:aa raise(Closed)")]
-    [InlineData("NoAnswer", "Closed:aa raise(Closed)")]
+    [InlineData("Reset", "Closed:aa close(aa) raise(Closed)")]
+    [InlineData("Closed", "Closed:aa close(aa)")]
+    [InlineData("Unreachable", "Closed:aa close(aa) raise(Closed)")]
+    [InlineData("NoAnswer", "Closed:aa close(aa) raise(Closed)")]
     public void Reduce_OptedOut_GivesOneStateAndEffects(string phase, string expected) =>
         Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new OptedOut())));
 

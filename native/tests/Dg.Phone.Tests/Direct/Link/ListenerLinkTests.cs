@@ -690,6 +690,59 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Single(LinkWire.Bodies(_pool, _a.Me, peers[8]), static body => body.Op == DirectOp.Offer);
     }
 
+    [Theory]
+    [InlineData("unreachable")]
+    [InlineData("reset")]
+    public async Task Run_NpubLeavesTheListDuringTheBackoff_ThePeerGetsAClose(string phase)
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        if (phase == "reset")
+        {
+            var stack = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+            await _a.UntilStateAsync(peer, "live");
+            await stack.DisposeAsync();
+        }
+        else
+        {
+            _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+        }
+        await _a.UntilStateAsync(peer, phase);
+
+        _a.OptIn();
+        _a.Tick();
+
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, peer).Exists(body => body.Op == DirectOp.Close && body.Sid == offer.Sid),
+            "the close"
+        );
+        Assert.Empty(_a.Links.States());
+        Assert.Equal(0, _a.Network.Open);
+    }
+
+    [Fact]
+    public async Task Run_NpubLeavesTheListAfterItsKeyIsGone_SendsNoClose()
+    {
+        PhoneDbHarness.SeedKey(_a.Rig.Db, "extra", ListenerRig.Start);
+        var extra = Person.New();
+        _a.Rig.Keys.Set("extra", extra.Secret);
+        PhoneStore.SetContactKeyId(_a.Rig.Db, _b.Me.Npub, "extra");
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, extra, _b.Me);
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+
+        _a.Rig.Keys.Set("extra", Person.New().Secret);
+        _a.Tick();
+        await Task.Delay(200, Token);
+        _a.OptIn();
+        _a.Tick();
+        await LinkHost.UntilAsync(() => _a.Links.States().Count == 0, "the opt-out");
+        await Task.Delay(200, Token);
+
+        Assert.DoesNotContain(LinkWire.Bodies(_pool, extra, _b.Me), static body => body.Op == DirectOp.Close);
+    }
+
     [Fact]
     public async Task Offer_AnOfferIsOpen_KeepsItsSid()
     {

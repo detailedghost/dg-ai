@@ -267,13 +267,16 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         _offered.IntersectWith(optedIn);
         foreach (var entry in _entries.Values.ToArray())
         {
+            var isKeyGone = entry.Peer is { } peer && !HoldsKey(peer.Key);
+            if (isKeyGone && entry.Attempt is null)
+                entry.Peer = null;
             if (!optedIn.Contains(entry.Npub))
             {
                 Step(entry, new OptedOut());
                 lock (_gate)
                     _entries.Remove(entry.Npub);
             }
-            else if (entry.Attempt is not null && !HoldsKey(entry.Peer!.Key))
+            else if (isKeyGone && entry.Attempt is not null)
             {
                 Step(entry, new OptedOut());
                 _offered.Remove(entry.Npub);
@@ -422,6 +425,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 Send(entry, DirectOp.Answer, answer.Terms);
                 entry.Attempt!.Connect(answer.Peer);
                 break;
+            case SendClose when entry.Peer is null:
+                break;
             case SendClose close:
                 entry.LastExp = Math.Max(Now() + OfferSeconds, entry.LastExp);
                 Send(
@@ -434,7 +439,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 entry.Attempt!.Connect(connect.Peer);
                 break;
             case DropSockets:
-                entry.Peer = null;
                 if (entry.Attempt is not { } attempt)
                     break;
                 lock (_gate)
@@ -453,8 +457,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
     private void Open(Entry entry, string sid, LinkPeer peer)
     {
-        entry.Peer = peer;
         var certificate = LinkCertificate.Create(_o.Time);
+        entry.Peer = peer;
+        entry.Fingerprint = certificate.Fingerprint;
         try
         {
             var attempt = new LinkAttempt(
@@ -489,15 +494,14 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private void Send(Entry entry, DirectOp op, OfferTerms terms)
     {
         var peer = entry.Peer!;
-        var attempt = entry.Attempt!;
         var body = DirectBodyCodec.Encode(
             new DirectBody(
                 op,
                 terms.Sid,
                 terms.Exp,
-                attempt.Fingerprint,
+                entry.Fingerprint,
                 T0: null,
-                op == DirectOp.Close ? [] : attempt.Candidates
+                op == DirectOp.Close ? [] : entry.Attempt!.Candidates
             )
         );
         _work.Run(async () =>
@@ -582,7 +586,10 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
         public LinkAttempt? Attempt { get; set; }
 
+        /// <summary>The peer of the last attempt. It stays after the attempt, so an opt-out can still send a close.</summary>
         public LinkPeer? Peer { get; set; }
+
+        public string Fingerprint { get; set; } = "";
 
         public RateWindow Sent { get; } = RateWindow.OfOneMinute();
 
