@@ -953,6 +953,51 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await LinkWire.OfferAsync(_pool, extra, _b.Me);
     }
 
+    private void MoveToRelay(Person peer, string relay)
+    {
+        var contact = PhoneStore.FindContactByNpub(_a.Rig.Db, peer.Npub)!;
+        PhoneStore.AddContact(_a.Rig.Db, contact with { Relays = [relay] });
+    }
+
+    [Fact]
+    public async Task Refresh_ContactMovesAtTheOfferLimit_EndsTheOldOfferAndOffersLater()
+    {
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        List<DirectBody> Offers() => LinkWire.Bodies(_pool, _a.Me, _b.Me);
+        await LinkHost.UntilAsync(() => Offers().Count == 1, "the first offer");
+        for (var sent = 2; sent <= RateWindow.MinuteCap; sent++)
+        {
+            MoveToRelay(_b.Me, $"wss://relay-{sent}.example");
+            _a.Links.Refresh();
+            await LinkHost.UntilAsync(() => Offers().Count == sent, $"offer {sent}");
+        }
+
+        MoveToRelay(_b.Me, "wss://last.example");
+        _a.Links.Refresh();
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Answer, Offers()[^1].Sid, Certificate().Fingerprint), ListenerRig.Start);
+        await Task.Delay(200, Token);
+        Assert.Equal("no-answer", _a.StateOf(_b.Me));
+
+        _a.Rig.Time.Advance(TimeSpan.FromMinutes(1));
+        _a.Links.Refresh();
+        await LinkHost.UntilAsync(() => Offers().Count == RateWindow.MinuteCap + 1, "the offer to the last relay");
+    }
+
+    [Fact]
+    public async Task Run_AnswerArrivesAfterTheContactMovedAndBeforeTheRefresh_IsIgnored()
+    {
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        MoveToRelay(_b.Me, "wss://other.example");
+
+        LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Answer, offer.Sid, Certificate().Fingerprint), ListenerRig.Start);
+
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+    }
+
     [Fact]
     public async Task Run_OptOutAndOptInWithinOneSecond_LinksAgain()
     {

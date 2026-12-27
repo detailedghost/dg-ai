@@ -112,7 +112,11 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (_applied && IsOptedIn(npub))
             Post(() =>
             {
-                if (!HoldsValidOffer(npub) && TryOffer(npub))
+                if (HoldsValidOffer(npub))
+                    return;
+                if (_entries.TryGetValue(npub, out var entry))
+                    EndMovedOffer(entry);
+                if (TryOffer(npub))
                     _offered.Add(npub);
             });
     }
@@ -320,7 +324,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         entry.RetryAt = 0;
     }
 
-    /// <summary>A removed contact keeps its last known relays. An offer to an earlier key or relay is replaced.</summary>
+    /// <summary>A removed contact keeps its last known relays. An offer to an earlier key or relay ends.</summary>
     private void ReadContact(Entry entry)
     {
         if (PhoneStore.FindContactByNpub(_o.Db, entry.Npub) is not { } contact)
@@ -329,8 +333,19 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         var isMoved =
             contact.KeyId != entry.Peer!.ContactKeyId
             || !RelayLists.Same(entry.CloseRelays, entry.Peer.Relays);
-        if (isMoved && entry.State.Phase == LinkPhase.Offered)
-            _offered.Remove(entry.Npub);
+        if (isMoved)
+            EndMovedOffer(entry);
+    }
+
+    /// <summary>The peer can no longer answer the offer, also when no new offer can go out yet.</summary>
+    private void EndMovedOffer(Entry entry)
+    {
+        if (entry.State.Phase != LinkPhase.Offered)
+            return;
+        var failures = entry.Failures;
+        Step(entry, new OfferExpired(entry.State.Sid));
+        entry.Failures = failures;
+        entry.RetryAt = 0;
     }
 
     private bool HoldsValidOffer(string npub) =>
@@ -410,6 +425,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     ),
                     peer
                 );
+                break;
+            case DirectOp.Answer when !HoldsValidOffer(npub):
+                EndMovedOffer(entry);
                 break;
             case DirectOp.Answer:
                 Step(entry, new PeerAnswered(body.Sid, terms, HasRoom(entry)));
