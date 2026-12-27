@@ -338,6 +338,7 @@ describe("site grants by scope and duration", () => {
 		});
 		const shared = createSharedGrants({ storage: base.storage });
 		const groups = new Map<string, string>();
+		const boundTo = new Map<string, string>();
 		let groupKeyCalls = 0;
 		const grants = {
 			shared,
@@ -355,7 +356,7 @@ describe("site grants by scope and duration", () => {
 				return base.control.allow(sessionId, siteKey);
 			},
 			removeSite: base.control.removeSite,
-			phiGroupKey: base.control.phiGroupKey,
+			phiGroupKey: async (sessionId: string) => boundTo.get(sessionId) ?? groups.get(sessionId),
 			groupHeld: base.control.groupHeld,
 		};
 		const allow = createSiteAllow({
@@ -374,7 +375,7 @@ describe("site grants by scope and duration", () => {
 			return pending;
 		};
 		const opened = () => ids;
-		return { ...base, allow, groups, clock, remembered, shared, ask, opened };
+		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened };
 	}
 
 	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
@@ -410,6 +411,38 @@ describe("site grants by scope and duration", () => {
 		await s.remembered.add({ scope: "all", site: SITE, phi: true });
 		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`, {})).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 		expect(reads).toBe(2);
+	});
+
+	it("keeps a remembered PHI grant of the group after a reload cleared the live binding, and gives no site back", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "group", groupKey: "folder-claude", site: SITE, phi: true });
+		s.boundTo.set("s1", "folder-claude");
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(1);
+	});
+
+	it("reports one failure and leaves none unhandled when both grant lookups fail", async () => {
+		const s = grantSetup();
+		const loose: unknown[] = [];
+		const listen = (reason: unknown) => void loose.push(reason);
+		process.on("unhandledRejection", listen);
+		s.remembered.read = async () => {
+			throw new Error("local storage is unavailable");
+		};
+		s.shared.find = async () => {
+			await settle();
+			throw new Error("session storage is unavailable");
+		};
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toThrow("storage is unavailable");
+		await settle();
+		process.off("unhandledRejection", listen);
+
+		expect(loose).toEqual([]);
 	});
 
 	it("this session for 30 days: sessions with the same group key skip the prompt, others do not", async () => {

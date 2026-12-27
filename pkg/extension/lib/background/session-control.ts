@@ -151,9 +151,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				const gone = (await scanStopped()).filter(({ sessionId, stoppedAt }) => stopExpired(stoppedAt) && !listed.has(sessionId));
 				await Promise.all(gone.map(({ sessionId }) => storage.session.remove(stoppedKey(sessionId))));
 				await pruneEnded(listed);
-				for (const [key, held] of Object.entries((await storage.local?.get(null)) ?? {}))
-					if (key.startsWith(PHI_GROUP_PREFIX) && !listed.has(key.slice(PHI_GROUP_PREFIX.length)) && stopExpired(phiGroupOf(held)?.at ?? 0))
-						await storage.local?.remove(key);
+				for (const [key, held] of Object.entries((await storage.local?.get(null)) ?? {})) {
+					const sessionId = key.slice(PHI_GROUP_PREFIX.length);
+					if (!key.startsWith(PHI_GROUP_PREFIX) || listed.has(sessionId) || !stopExpired(phiGroupOf(held)?.at ?? 0)) continue;
+					await storage.session.remove(sessionKeyKey(sessionId));
+					await storage.local?.remove(key);
+				}
 			});
 		},
 

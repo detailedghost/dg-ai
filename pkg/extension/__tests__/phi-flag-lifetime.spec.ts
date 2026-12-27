@@ -326,6 +326,23 @@ describe("old PHI flags are swept", () => {
 		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
 	});
 
+	it("removes a group flag a day after the daemon lost the last session of its key", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		const { siteAllow, control } = rig;
+		await control.adoptSites(SESSION, "group-key");
+		await flagAsPhi(rig);
+		for (const key of await localKeysOf(fake, "pwExtPhiGroup:")) await localOf(fake).set({ [key]: { groupKey: "group-key", at: Date.now() - 2 * DAY } });
+
+		await control.releaseGone(new Set([SESSION]));
+		await siteAllow.releaseGone(new Set(), new Set());
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+
+		await control.releaseGone(new Set());
+		await siteAllow.releaseGone(new Set(), new Set());
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+
 	it("removes no group flag when the keys that can come back are not known", async () => {
 		const fake = browser();
 		const rig = boot(fake);

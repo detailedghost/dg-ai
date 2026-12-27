@@ -222,21 +222,18 @@ export function createSiteAllow({
 		return { answer };
 	}
 
-	async function grantedBefore(sessionId: string, siteKey: string, pass: CapturePass = {}): Promise<{ phi: boolean } | undefined> {
+	async function grantedBefore(siteKey: string, groupKey: string | undefined, pass: CapturePass = {}): Promise<{ phi: boolean } | undefined> {
 		if (!grants) return undefined;
-		const groupKey = await grants.groupKeyOf(sessionId);
 		pass.remembered ??= grants.remembered.read();
-		const found = [
-			await grants.shared.find({ kind: "site", site: siteKey }),
-			(await pass.remembered)({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) }),
-		].filter((grant) => grant !== undefined);
+		const [shared, remembered] = await Promise.all([grants.shared.find({ kind: "site", site: siteKey }), pass.remembered]);
+		const found = [shared, remembered({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) })].filter((grant) => grant !== undefined);
 		return found.length === 0 ? undefined : { phi: found.some((grant) => grant.phi === true) };
 	}
 
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
 		const epoch = epochOf(request.sessionId);
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
-		const granted = await grantedBefore(request.sessionId, request.siteKey);
+		const granted = await grantedBefore(request.siteKey, await grants?.groupKeyOf(request.sessionId));
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, epoch) };
 		const key = `${request.sessionId}\n${request.siteKey}\n${epoch}`;
 		let held = asking.get(key);
@@ -256,7 +253,7 @@ export function createSiteAllow({
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass?: CapturePass): Promise<void> {
 			const { key } = siteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await grantedBefore(sessionId, key, pass))?.phi === true)
+			if ((await isFlagged(sessionId, key)) || (await grantedBefore(key, await control.phiGroupKey(sessionId), pass))?.phi === true)
 				throw new PhiCaptureRefusedError(key);
 		},
 
