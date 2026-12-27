@@ -61,9 +61,9 @@ function boot(fake: FakeBrowser, { clock = () => Date.now() }: { clock?: () => n
 		control,
 		siteAllow,
 	});
-	const tabs = async (sessionId = SESSION) => {
+	const run = async (request: Record<string, unknown>, sessionId = SESSION) => {
 		const result = await handler({
-			request: { verb: "tabs" },
+			request,
 			timeoutMs: 60_000,
 			signal: new AbortController().signal,
 			progress: () => undefined,
@@ -71,7 +71,8 @@ function boot(fake: FakeBrowser, { clock = () => Date.now() }: { clock?: () => n
 		} as never);
 		return result.ok ? result.data.text : result.error;
 	};
-	return { agentTabs, control, siteAllow, tabs, lock, issued };
+	const tabs = (sessionId = SESSION) => run({ verb: "tabs" }, sessionId);
+	return { agentTabs, control, siteAllow, tabs, run, stop: handler.stop, lock, issued };
 }
 
 async function flagAsPhi({ siteAllow, issued }: Pick<ReturnType<typeof boot>, "siteAllow" | "issued">, sessionId = SESSION) {
@@ -353,6 +354,42 @@ describe("old PHI flags are swept", () => {
 		await siteAllow.releaseGone(new Set([SESSION]));
 
 		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+	});
+
+	it.each([
+		["one kept group", { verb: "close", keptKey: "kept-group-1" }],
+		["every kept group", { verb: "close", keptAll: true }],
+	])("removes the group flag when the CLI closes %s", async (_name, request) => {
+		const fake = browser();
+		const rig = boot(fake);
+		await rig.agentTabs.bind({ sessionId: "ended", agentIdentity: "claude", groupKey: "kept-group-1", groupLabel: "claude · kept" });
+		await rig.agentTabs.open({ sessionId: "ended", agentIdentity: "claude", url: `${SITE}/kept` });
+		await rig.control.adoptSites("ended", "kept-group-1");
+		await flagAsPhi(rig, "ended");
+		await rig.agentTabs.forget({ sessionId: "ended" });
+		await rig.siteAllow.forget("ended");
+		await rig.control.forget("ended");
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+
+		expect(await rig.run(request)).toContain("1 kept group");
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toEqual([]);
+	});
+
+	it.each([
+		["removes the group flag", [], 0],
+		["keeps the group flag for another live session", ["session-2"], 1],
+	] as const)("a Stop that closes the group %s", async (_name, others, left) => {
+		const fake = browser();
+		const rig = boot(fake);
+		await rig.agentTabs.bind({ sessionId: "stopped", agentIdentity: "claude", groupKey: "stop-group-1", groupLabel: "claude · stop" });
+		await rig.agentTabs.open({ sessionId: "stopped", agentIdentity: "claude", url: `${SITE}/stop` });
+		for (const sessionId of ["stopped", ...others]) await rig.control.adoptSites(sessionId, "stop-group-1");
+		await flagAsPhi(rig, "stopped");
+
+		await rig.stop("stopped");
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(left);
 	});
 
 	it("removes the flags of one group key when that group is gone for good", async () => {

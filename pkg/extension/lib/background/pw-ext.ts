@@ -839,7 +839,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget">>;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -998,7 +998,7 @@ export function createPwExtHandler({
 		if (by === "stop" && (await closeGroupOnStop().catch(() => true))) {
 			try {
 				const { groupKey } = await agentTabs.closeGroup({ sessionId });
-				if (groupKey !== undefined) await control.dropKeptSites(groupKey);
+				if (groupKey !== undefined) await Promise.all([control.dropKeptSites(groupKey), siteAllow?.dropGroup?.(groupKey, sessionId)]);
 			} catch {}
 		}
 		await Promise.allSettled([
@@ -3216,7 +3216,7 @@ export function createPwExtHandler({
 			for (const groupKey of keys) {
 				if (signal.aborted) return CANCELED;
 				const outcome = await agentTabs.closeParked({ groupKey, canceled: () => signal.aborted });
-				if (outcome.removed) await control.dropKeptSites(groupKey);
+				if (outcome.removed) await Promise.all([control.dropKeptSites(groupKey), siteAllow?.dropGroup?.(groupKey)]);
 				closed += outcome.closed;
 			}
 			return ok(
