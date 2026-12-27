@@ -28,6 +28,7 @@ export const GRANT_PREFIX = "phone-friend";
 const KEY_LOCK_FILE = "number-key.lock";
 const KEY_CONFLICT_WARNED = "key_conflict_warned";
 const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
+const keyStorePending = (id: string): string => `key_store_pending:${id}`;
 
 export function defaultKeyClients(paths: DgPaths, session?: string): Omit<KeyDeps, "paths" | "db"> {
 	return {
@@ -144,6 +145,27 @@ export async function cleanUpOrphan(client: KeyClient, name: string, ownValue: s
 	} catch {}
 }
 
+/** The held secret when an earlier run made it and stopped before it saved a key row; its public key is in `settings`. */
+function unfinishedKey(db: PhoneDb, id: string, held: string | undefined): Uint8Array | undefined {
+	const pending = db.get<string>(keyStorePending(id));
+	if (pending === undefined || held === undefined) return undefined;
+	try {
+		const decoded = nip19.decode(held.trim());
+		return decoded.type === "nsec" && getPublicKey(decoded.data) === pending ? decoded.data : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+async function resumeKey(deps: KeyDeps, id: string, client: KeyClient): Promise<Uint8Array | undefined> {
+	if (deps.db.get(keyStorePending(id)) === undefined) return undefined;
+	try {
+		return unfinishedKey(deps.db, id, (await client.get(keyName(id)))?.value);
+	} catch {
+		return undefined;
+	}
+}
+
 function holdsSameKey(value: string, sk: Uint8Array): boolean {
 	try {
 		const decoded = nip19.decode(value.trim());
@@ -167,7 +189,11 @@ async function putInStore(
 	const nsec = nip19.nsecEncode(sk);
 	let wrote = false;
 	try {
-		const held = await client.get(name);
+		let held = await client.get(name);
+		if (held && !holdsSameKey(held.value, sk) && unfinishedKey(deps.db, id, held.value)) {
+			await client.delete(name);
+			held = undefined;
+		}
 		if (held && !holdsSameKey(held.value, sk)) {
 			if (takeKeyConflictWarning(deps.db, id)) {
 				process.stderr.write(
@@ -177,12 +203,16 @@ async function putInStore(
 			return false;
 		}
 		if (!held) {
+			if (created) deps.db.set(keyStorePending(id), getPublicKey(sk));
 			wrote = true;
 			await client.set(name, nsec, { createdBy: "dg phone" });
 		}
 		await client.grant(GRANT_PREFIX);
 		if (!Buffer.from(await readStore(deps, id)).equals(Buffer.from(sk))) return false;
-		if (markKeyInStore(deps.db, id, sk)) return true;
+		if (markKeyInStore(deps.db, id, sk)) {
+			deps.db.unset(keyStorePending(id));
+			return true;
+		}
 		if (wrote && created) await cleanUpOrphan(client, name, nsec);
 		return false;
 	} catch (err) {
@@ -201,7 +231,7 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 		if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
 		return existing;
 	}
-	const sk = generateSecretKey();
+	const sk = (client && (await resumeKey(deps, id, client))) ?? generateSecretKey();
 	if (client && (await putInStore(deps, id, client, sk, true))) return { sk, mode: "store" };
 	const created = createFileKey(deps.db, id, sk);
 	if (created) return { sk: created, mode: "file" };

@@ -36,6 +36,7 @@ public static class PhoneStore
     internal const string DirectLinksSetting = "direct_links";
     private const string KeyConflictWarnedSetting = "key_conflict_warned";
     private const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
+    private const string KeyStorePendingPrefix = "key_store_pending:";
     private const string NumberSetting = "number";
     private const string RelaysSetting = "relays";
     private const string NumberKeySetting = "number_key";
@@ -173,6 +174,25 @@ public static class PhoneStore
         {
             return false;
         }
+    }
+
+    public static string? ReadUnfinishedKey(PhoneDb db, string id)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return SettingsJson.ReadString(db.GetJson(KeyStorePendingPrefix + id));
+    }
+
+    public static void SaveUnfinishedKey(PhoneDb db, string id, string pubkey)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        db.SetJson(KeyStorePendingPrefix + id, SettingsJson.Quote(pubkey));
+    }
+
+    public static void ClearUnfinishedKey(PhoneDb db, string id)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        if (db.GetJson(KeyStorePendingPrefix + id) is { } saved)
+            db.DeleteJson(KeyStorePendingPrefix + id, saved);
     }
 
     public static bool TakeKeyConflictWarning(PhoneDb db, string id)

@@ -93,8 +93,12 @@ public sealed class KeyEnsurerTests : IDisposable
             _refuseRead = RefuseNextReadAfterSet;
         }
 
+        public CancellationTokenSource? CancelAfterSet { get; set; }
+
         public ValueTask GrantAsync(string prefix, CancellationToken cancellationToken)
         {
+            CancelAfterSet?.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
             Calls.Add($"grant {prefix}");
             return ValueTask.CompletedTask;
         }
@@ -416,6 +420,49 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.Empty(_errors);
         Assert.Null(_db.GetKey(Id)!.Nsec);
         Assert.Equal(1, _db.GetKey(Id)!.InStore);
+    }
+
+    private async Task<string> CancelAfterStoreWriteAsync()
+    {
+        using var stop = new CancellationTokenSource();
+        _vault.Session = true;
+        _vault.CancelAfterSet = stop;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await _ensurer.EnsureAsync(Id, stop.Token));
+        _vault.CancelAfterSet = null;
+        _vault.Calls.Clear();
+        Assert.Null(_db.GetKey(Id));
+        return _vault.Values[Name];
+    }
+
+    [Fact]
+    public async Task EnsureAsync_EarlierCallCanceledAfterTheStoreWrite_UsesTheStoredKey()
+    {
+        var stored = await CancelAfterStoreWriteAsync();
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(stored, _vault.Values[Name]);
+        Assert.DoesNotContain(_vault.Calls, static call => call.StartsWith("set", StringComparison.Ordinal));
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+        Assert.Empty(_errors);
+        Assert.Null(_db.GetJson("key_store_pending:" + Id));
+    }
+
+    [Fact]
+    public async Task EnsureAsync_FileKeyMadeAfterACanceledCall_ReplacesTheUnusedStoredKey()
+    {
+        var stored = await CancelAfterStoreWriteAsync();
+        _vault.Session = false;
+        var file = await FileKeyAsync();
+        _vault.Session = true;
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(stored, file);
+        Assert.Equal(file, _vault.Values[Name]);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+        Assert.Empty(_errors);
+        Assert.Null(_db.GetJson("key_store_pending:" + Id));
     }
 
     [Fact]

@@ -79,7 +79,7 @@ internal sealed class KeyEnsurer(
             return session && await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken)
                 ? existing with { Mode = KeyStoreMode.Store }
                 : existing;
-        var secret = NewSecret();
+        var secret = (session ? await ResumeAsync(id, cancellationToken) : null) ?? NewSecret();
         return session && await PutInStoreAsync(id, secret, created: true, cancellationToken)
             ? new LoadedKey(secret, KeyStoreMode.Store)
             : await MakeFileKeyAsync(id, secret, cancellationToken);
@@ -105,6 +105,11 @@ internal sealed class KeyEnsurer(
         try
         {
             var held = await vault.GetAsync(name, cancellationToken);
+            if (held is not null && !HoldsSameKey(held, secret) && UnfinishedKey(id, held) is not null)
+            {
+                await vault.DeleteAsync(name, cancellationToken);
+                held = null;
+            }
             if (held is not null && !HoldsSameKey(held, secret))
             {
                 if (PhoneStore.TakeKeyConflictWarning(db, id))
@@ -115,6 +120,8 @@ internal sealed class KeyEnsurer(
             }
             if (held is null)
             {
+                if (created)
+                    PhoneStore.SaveUnfinishedKey(db, id, PublicKey(secret));
                 wrote = true;
                 await vault.SetAsync(name, nsec, cancellationToken);
             }
@@ -123,7 +130,10 @@ internal sealed class KeyEnsurer(
             if (!CryptographicOperations.FixedTimeEquals(stored, secret))
                 return false;
             if (PhoneStore.MarkKeyInStore(db, id, secret))
+            {
+                PhoneStore.ClearUnfinishedKey(db, id);
                 return true;
+            }
             if (wrote && created)
                 await CleanUpOrphanAsync(name, nsec, cancellationToken);
             return false;
@@ -138,6 +148,40 @@ internal sealed class KeyEnsurer(
             return false;
         }
     }
+
+    private async ValueTask<byte[]?> ResumeAsync(string id, CancellationToken cancellationToken)
+    {
+        if (PhoneStore.ReadUnfinishedKey(db, id) is null)
+            return null;
+        try
+        {
+            return await vault.GetAsync(KeyStore.CredentialName(id), cancellationToken) is { } held
+                ? UnfinishedKey(id, held)
+                : null;
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The held secret when an earlier call made it and stopped before it saved a key row.</summary>
+    private byte[]? UnfinishedKey(string id, string held)
+    {
+        if (PhoneStore.ReadUnfinishedKey(db, id) is not { } pending)
+            return null;
+        try
+        {
+            var secret = Nip19.DecodeNsec(held.Trim());
+            return PublicKey(secret) == pending ? secret : null;
+        }
+        catch (NostrCryptoException)
+        {
+            return null;
+        }
+    }
+
+    private static string PublicKey(byte[] secret) => Convert.ToHexStringLower(Schnorr.GetPublicKey(secret));
 
     private static bool HoldsSameKey(string held, byte[] secret)
     {

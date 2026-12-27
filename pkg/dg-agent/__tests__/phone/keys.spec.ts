@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
@@ -271,6 +271,54 @@ describe("ensureKey", () => {
 		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
 		expect(store.get(KEY_NAME)).toBe(other);
 		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	function killAfterStoreWrite(): string {
+		const storeFile = join(home, "store.txt");
+		const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "key-child.ts"), home, storeFile]);
+		expect(child.exitCode).not.toBe(0);
+		const stored = readFileSync(storeFile, "utf8");
+		store.set(KEY_NAME, stored);
+		expect(db.getKey("default")).toBeUndefined();
+		return stored;
+	}
+
+	it("uses the stored key when a killed process never saved that it made it", async () => {
+		const stored = killAfterStoreWrite();
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { sk, mode } = await ensureKey(deps({ session: true }), "default");
+
+			expect(mode).toBe("store");
+			expect(stored).toBe(nip19.nsecEncode(sk));
+			expect(stderr.mock.calls).toEqual([]);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
+		expect(db.get("key_store_pending:default")).toBeUndefined();
+	});
+
+	it("replaces the unused stored key of a killed process with the file key made after it", async () => {
+		const stored = killAfterStoreWrite();
+		const file = await ensureKey(deps(), "default");
+		expect(file.mode).toBe("file");
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const moved = await ensureKey(deps({ session: true }), "default");
+
+			expect(moved.mode).toBe("store");
+			expect(Buffer.from(moved.sk).equals(Buffer.from(file.sk))).toBe(true);
+			expect(stderr.mock.calls).toEqual([]);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(file.sk));
+		expect(store.get(KEY_NAME)).not.toBe(stored);
+		expect(db.get("key_store_pending:default")).toBeUndefined();
 	});
 
 	it("prints the key conflict line once for each home across two calls", async () => {
