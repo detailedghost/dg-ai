@@ -191,7 +191,7 @@ Maintainers follow the [post-merge cutover](docs/DEVELOPER.md#manual-post-merge-
 
 - [Jobs](docs/jobs-and-services.md)
 
-- [Bar module for polybar and waybar](docs/tray.md)
+- [Bar module for polybar and waybar](docs/bar-module.md)
 
 - [Service API v1 (provisional)](docs/service-api.md)
 

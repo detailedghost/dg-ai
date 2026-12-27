@@ -65,7 +65,7 @@ and `stuck` states starts one. One measured run on a 2020 laptop:
 | `dg daemon status` | 6.6 ms, 16 MB peak | 39 ms, 36 MB peak |
 | `dg job list` | 55 ms, 26 MB peak | 56 ms, 41 MB peak |
 
-Use `interval = 30`, as in the samples. An old CPU runs the Bun `dg` more slowly.
+Use `interval = 5`, as in the samples. An old CPU runs the Bun `dg` more slowly.
 If `time dg daemon status` takes more than 300 ms there, use 60 or more. A
 state change shows at the next poll.
 
@@ -86,7 +86,7 @@ module, then add `dg` to `modules-right`.
 [module/dg]
 type = custom/script
 exec = ~/.config/polybar/scripts/dg-bar.sh label
-interval = 30
+interval = 5
 click-left = ~/.config/polybar/scripts/dg-bar.sh menu
 format-fail = <label-fail>
 label-fail = %output%
@@ -108,7 +108,7 @@ has no `dmenu`. Use a Wayland menu that reads stdin, such as `fuzzel --dmenu`,
   "exec": "~/.config/waybar/scripts/dg-bar.sh waybar",
   "return-type": "json",
   "format": "{}",
-  "interval": 30,
+  "interval": 5,
   "tooltip": true,
   "on-click": "DG_BAR_MENU='fuzzel --dmenu' ~/.config/waybar/scripts/dg-bar.sh menu"
 }
