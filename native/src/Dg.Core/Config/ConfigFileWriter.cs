@@ -16,7 +16,7 @@ public static class ConfigFileWriter
         try
         {
             return InstallLock.With(
-                Path.GetDirectoryName(path)!,
+                Path.GetDirectoryName(TargetOf(path))!,
                 () =>
                 {
                     if ((File.Exists(path) ? File.ReadAllText(path) : "") != before)
@@ -39,7 +39,7 @@ public static class ConfigFileWriter
             throw new ConfigRefusedException(
                 $"dg config: this change removes or narrows the PHI site {dropped}, and dg does not do that for an agent. Next: the person edits config.toml."
             );
-        var target = File.Exists(path) ? new FileInfo(path).ResolveLinkTarget(true)?.FullName ?? path : path;
+        var target = TargetOf(path);
         var mode = OperatingSystem.IsWindows() ? OwnerOnly : File.Exists(target) ? File.GetUnixFileMode(target) : OwnerOnly;
         var temp = $"{target}.{Environment.ProcessId}.tmp";
         try
@@ -58,6 +58,8 @@ public static class ConfigFileWriter
             File.Delete(temp);
         }
     }
+
+    private static string TargetOf(string path) => File.Exists(path) ? new FileInfo(path).ResolveLinkTarget(true)?.FullName ?? path : path;
 
     private static string? DroppedPhiSite(string path, string text)
     {

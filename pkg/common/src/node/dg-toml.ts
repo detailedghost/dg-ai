@@ -6,7 +6,7 @@ import { CREDENTIAL_NAME_PATTERN } from "../credentials-format";
 import { DgCliError } from "../errors";
 import { isSiteKey, PHI_SITES_MAX, phiSitesDropped } from "../phi-sites";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
-import { withinRoot, writeFilePreserving } from "./fs";
+import { withinRoot, writeFilePreserving, writeTarget } from "./fs";
 import { withInstallLockSync } from "./install-lock";
 
 type Env = Record<string, string | undefined>;
@@ -570,7 +570,7 @@ function withConfigLock<T>(file: string, fn: () => T): T {
 	let entered = false;
 	try {
 		return withInstallLockSync(
-			dirname(file),
+			dirname(writeTarget(file)),
 			() => {
 				entered = true;
 				return fn();

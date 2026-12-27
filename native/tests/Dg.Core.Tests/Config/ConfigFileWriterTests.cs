@@ -56,6 +56,26 @@ public sealed class ConfigFileWriterTests : IDisposable
     }
 
     [Fact]
+    public void Write_ThroughALink_WaitsForTheLockBesideTheRealFile()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");
+        const string before = "[pw]\nphi_sites = [\"https://a.test\"]\n";
+        var real = Directory.CreateDirectory(Path.Combine(_home, "real")).FullName;
+        var linked = Directory.CreateDirectory(Path.Combine(_home, "linked")).FullName;
+        var file = Path.Combine(real, "config.toml");
+        var link = Path.Combine(linked, "config.toml");
+        File.WriteAllText(file, before);
+        File.CreateSymbolicLink(link, file);
+        File.WriteAllText(Path.Combine(real, ".config.lock"), $"{Environment.ProcessId}:");
+
+        var refused = Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.TryReplace(link, before, before + "[install]\ncli_only = true\n"));
+
+        Assert.Contains(Path.Combine(real, ".config.lock"), refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal([link], Directory.GetFileSystemEntries(linked));
+    }
+
+    [Fact]
     public void Write_WhenNoFileExists_WritesIt()
     {
         var file = Path.Combine(_home, "config.toml");

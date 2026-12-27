@@ -323,6 +323,20 @@ describe("writeDgToml", () => {
 			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test"]);
 		});
 
+		test("a write through a link waits for the lock beside the real file", () => {
+			const linked = join(home, "linked");
+			mkdirSync(linked);
+			symlinkSync(file, join(linked, "config.toml"));
+			const lock = join(home, "config", ".config.lock");
+			writeFileSync(lock, `${process.pid}:`);
+
+			const error = caught(() => writeDgTomlDoc({ pw: { phi_sites: ["https://a.test", "https://b.test"] }, install: { cli_only: true } }, join(linked, "config.toml")));
+
+			expect(error.message).toContain(`${lock} is held`);
+			expect(readDgToml(env).install.cli_only).toBe(false);
+			expect(readdirSync(linked)).toEqual(["config.toml"]);
+		}, 15_000);
+
 		describe("a site that another dg process adds while the write waits for it", () => {
 			const addsWhileHeld = async () => {
 				const script = join(home, "hold.ts");
