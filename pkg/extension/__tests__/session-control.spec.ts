@@ -25,6 +25,24 @@ describe("session control", () => {
 		expect(await restarted.allowed("s1", "https://app.example.test")).toBe(false);
 	});
 
+	it("reports a group key that was not kept, and binds nothing", async () => {
+		const storage = memoryStorage();
+		storage.local.set = async () => Promise.reject(new Error("fake quota"));
+		const control = createSessionControl({ storage });
+
+		await expect(control.adoptSites("s1", "g1")).rejects.toThrow("fake quota");
+		expect(await control.groupKey("s1")).toBeUndefined();
+	});
+
+	it("reports a site that could not be taken back", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", "https://app.example.test");
+		storage.session.set = async () => Promise.reject(new Error("fake quota"));
+
+		await expect(control.removeSite("s1", "https://app.example.test")).rejects.toThrow("fake quota");
+	});
+
 	it("refuses every grant of a session whose last-tab end survived a browser restart", async () => {
 		const storage = memoryStorage();
 		await createSessionControl({ storage }).stop("s1", "last-tab");

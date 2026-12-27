@@ -223,9 +223,9 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes one site from one session's allowlist. */
+		/** Removes one site from one session's allowlist; it rejects when the site stays. */
 		removeSite(sessionId: string, site: string): Promise<void> {
-			return enqueue(async () => {
+			return exclusive(async () => {
 				const held = await sites(sessionId);
 				if (held.includes(site)) await storage.session.set({ [sitesKey(sessionId)]: held.filter((entry) => entry !== site) });
 			});
@@ -319,11 +319,11 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return revoke(undefined, drop, forgetGrants);
 		},
 
-		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */
+		/** Ties the session to its group key and adds the key's kept sites to its allowlist. It rejects when the key was not kept, because the PHI flags of the group are found by it. */
 		adoptSites(sessionId: string, groupKey: string): Promise<void> {
-			return enqueue(async () => {
-				await storage.session.set({ [sessionKeyKey(sessionId)]: groupKey });
+			return exclusive(async () => {
 				await storage.local?.set({ [phiGroupKeyKey(sessionId)]: { groupKey, at: Date.now() } });
+				await storage.session.set({ [sessionKeyKey(sessionId)]: groupKey });
 				if (await readStopped(sessionId)) return;
 				const stored = ((await storage.local?.get(groupSitesKey(groupKey))) ?? {})[groupSitesKey(groupKey)];
 				const listed = (stored as Partial<KeptSites> | undefined)?.sites;

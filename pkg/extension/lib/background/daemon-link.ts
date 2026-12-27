@@ -716,21 +716,23 @@ export function registerDaemonLink(
 
 	const pendingForgets = new Set<Promise<unknown>>();
 
+	/** Keeps the group key of the session, by which the PHI flags of the group are found; it rejects when it cannot. */
+	async function keepGroupKey({ sessionId, groupKey, groupLabel }: SessionAdopt["bootstrap"]): Promise<void> {
+		if (groupKey === undefined || groupLabel === undefined) return;
+		await Promise.allSettled([...pendingForgets]);
+		await sessionControl.adoptSites(sessionId, groupKey);
+	}
+
 	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<boolean> {
 		const { sessionId, groupKey, groupLabel } = bootstrap;
 		if (groupKey === undefined || groupLabel === undefined) return false;
-		await Promise.allSettled([...pendingForgets]);
 		const tabIds = await agentTabs.bind({
 			sessionId,
 			agentIdentity: agentDisplayName(bootstrap),
 			groupKey,
 			groupLabel,
 		});
-		try {
-			await sessionControl.adoptSites(sessionId, groupKey);
-		} finally {
-			pwExtRelay.adopted(tabIds);
-		}
+		pwExtRelay.adopted(tabIds);
 		return true;
 	}
 
@@ -819,6 +821,7 @@ export function registerDaemonLink(
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
 			const ended = (await sessionControl.stopped(sessionId)) && (await sessionControl.endedBy(sessionId)) === "last-tab";
+			if (!ended) await keepGroupKey(bootstrap);
 			const bound =
 				!ended &&
 				(await bindGroup(bootstrap).catch((error: unknown) => {
