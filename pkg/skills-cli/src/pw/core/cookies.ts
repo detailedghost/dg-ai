@@ -52,8 +52,22 @@ export function createSharedLogins() {
 			}
 		}
 		if (back.size === 0) return;
+		const copies = [...back].map(([key, { cookie, entry }]) => ({ key, tracked: { entry, name: cookie.name, domain: cookie.domain, path: cookie.path } }));
+		for (const { key, tracked } of copies) restored.set(key, tracked);
 		await context.addCookies([...back.values()].map(({ cookie }) => cookie));
-		for (const [key, { cookie, entry }] of back) restored.set(key, { entry, name: cookie.name, domain: cookie.domain, path: cookie.path });
+		const late = copies.filter(({ key }) => !restored.has(key));
+		if (late.length === 0) return;
+		doomed.push(...late.map(({ tracked }) => tracked));
+		await flush(context);
+	}
+
+	async function flush(context: BrowserContext): Promise<void> {
+		const gone = doomed;
+		doomed = [];
+		const failed: Tracked[] = [];
+		await Promise.all(gone.map((tracked) => context.clearCookies({ name: tracked.name, domain: tracked.domain, path: tracked.path }).catch(() => void failed.push(tracked))));
+		doomed.push(...failed);
+		if (failed.length > 0) throw new Error("a restored login could not be removed");
 	}
 
 	const end = (matches: (entry: string, host: string) => boolean): void => {
@@ -90,14 +104,7 @@ export function createSharedLogins() {
 			await restore(context, [...held.values()], sites);
 		},
 		reapply: (context: BrowserContext, cookies: readonly Cookie[], sites: readonly string[]): Promise<void> => restore(context, cookies, sites),
-		async flush(context: BrowserContext): Promise<void> {
-			const gone = doomed;
-			doomed = [];
-			const failed: Tracked[] = [];
-			await Promise.all(gone.map((tracked) => context.clearCookies({ name: tracked.name, domain: tracked.domain, path: tracked.path }).catch(() => void failed.push(tracked))));
-			doomed.push(...failed);
-			if (failed.length > 0) throw new Error("a restored login could not be removed");
-		},
+		flush,
 	};
 }
 

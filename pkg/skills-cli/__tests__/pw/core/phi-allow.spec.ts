@@ -462,6 +462,54 @@ describe("shared logins", () => {
 		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 	});
 
+	describe("an approval that ends while the browser writes the copy", () => {
+		async function writing() {
+			const { jar, logins } = await cleared();
+			const add = jar.context.addCookies.bind(jar.context);
+			let land = (): void => undefined;
+			const landed = new Promise<void>((resolve) => (land = resolve));
+			Object.assign(jar.context, { addCookies: async (added: Cookie[]) => (await landed, add(added as never)) });
+			const work = logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+			return { jar, logins, work, land };
+		}
+		const COPY = { name: "sso", domain: PORTAL_HOST, path: "/" };
+
+		test("leaves no copy in the browser", async () => {
+			const { jar, logins, work, land } = await writing();
+			expect(logins.isRestored(COPY)).toBe(true);
+			logins.revokePair(EHR, PORTAL_HOST);
+			await logins.flush(jar.context);
+			land();
+			await work;
+			expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+			expect(logins.isRestored(COPY)).toBe(false);
+		});
+
+		test("keeps the copy of another host", async () => {
+			const { jar, logins, work, land } = await writing();
+			const third = logins.approve(jar.context, EHR, "third.clinic.example", [EHR]);
+			logins.revokePair(EHR, PORTAL_HOST);
+			await logins.flush(jar.context);
+			land();
+			await Promise.all([work, third]);
+			expect(names(jar)).toEqual(["own@ehr.clinic.example", "sso@third.clinic.example"]);
+		});
+
+		test("reports a delete that fails, hides the copy, and deletes it on the next flush", async () => {
+			const { jar, logins, work, land } = await writing();
+			const clear = jar.context.clearCookies;
+			logins.revokePair(EHR, PORTAL_HOST);
+			await logins.flush(jar.context);
+			Object.assign(jar.context, { clearCookies: async () => Promise.reject(new Error("busy")) });
+			land();
+			await expect(work).rejects.toThrow("could not be removed");
+			expect(logins.isRestored(COPY)).toBe(true);
+			Object.assign(jar.context, { clearCookies: clear });
+			await logins.flush(jar.context);
+			expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+		});
+	});
+
 	test("a restored login is hidden from cookie reads", async () => {
 		const { jar, logins } = await cleared();
 		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
