@@ -64,6 +64,7 @@ const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}$
 const GROUP_PHI_PREFIX = "agentGroupPhi:";
 const groupPhiPrefix = (groupKey: string) => `${GROUP_PHI_PREFIX}${groupKey}:`;
 const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${siteKey}`;
+const groupKeyOf = (flag: string) => flag.slice(GROUP_PHI_PREFIX.length).replace(/:https?:\/\/[^/]*$/, "");
 const stampedAt = (held: unknown): number | undefined => {
 	const at = (held as { at?: unknown } | null | undefined)?.at;
 	return typeof at === "number" && Number.isFinite(at) ? at : undefined;
@@ -90,6 +91,7 @@ export function createSiteAllow({
 	now?: () => number;
 }) {
 	const pending = new Map<string, Pending>();
+	let admitting: Promise<unknown> = Promise.resolve();
 	const asking = new Map<string, Promise<SiteAllowAnswer>>();
 	const epochs = new Map<string, number>();
 	let revokedAll = 0;
@@ -169,7 +171,14 @@ export function createSiteAllow({
 		if (groupKey !== undefined) await storage.local.remove(groupPhiKey(groupKey, siteKey));
 	}
 
-	async function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
+	/** One admission at a time, so a failed one takes back only the group flag that it wrote. */
+	function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
+		const admitted = admitting.then(() => admitNow(sessionId, siteKey, phi, epoch));
+		admitting = admitted.catch(() => undefined);
+		return admitted;
+	}
+
+	async function admitNow(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
 		const flagged = phi && (await isFlagged(sessionId, siteKey));
 		if (phi) await mark(sessionId, siteKey);
 		let allowed = false;
@@ -278,6 +287,7 @@ export function createSiteAllow({
 				}
 				if (group) {
 					if (groupKeys === undefined || [...groupKeys].some((groupKey) => key.startsWith(groupPhiPrefix(groupKey)))) continue;
+					if (await control.groupHeld(groupKeyOf(key))) continue;
 				} else {
 					const rest = key.slice(PHI_PREFIX.length);
 					if (at - (stampedAt(value) as number) <= STOP_TTL_MS || listed.has(rest.slice(0, rest.indexOf(":")))) continue;

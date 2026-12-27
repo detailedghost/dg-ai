@@ -148,6 +148,45 @@ describe("a PHI flag that arrives while a request runs", () => {
 		expect(ran).not.toContain("pwExtPageAction");
 	});
 
+	it.each([2, 3, 4])("sends no request of fetch when the flag arrives after check %d", async (at) => {
+		const kinds: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => void (call === at && h.flagged.push(SITE)),
+			onScript: ({ func, args }) => (func === "pwExtNetwork" ? void kinds.push((args[0] as { kind: string }).kind) : undefined),
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "fetch", url: "/api/save", method: "POST" }))).toBe(FLAGGED);
+		expect(kinds).not.toContain("fetch");
+	});
+
+	it("sends no request of fetch when the flag arrives in the last wait before the send", async () => {
+		const kinds: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func, args }) => {
+				if (func === "pwExtNetwork") kinds.push((args[0] as { kind: string }).kind);
+				else if (kinds.includes("seal")) h.flagged.push(SITE);
+				return undefined;
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "fetch", url: "/api/save", method: "POST" }))).toBe(FLAGGED);
+		expect(kinds).not.toContain("fetch");
+	});
+
+	it("clicks nothing by text when the flag arrives between the lookup check and the run", async () => {
+		const ran: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => void (call === 1 && h.flagged.push(SITE)),
+			onScript: (call) => void ran.push(call.func),
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect((await h.run({ verb: "click", target: "getByText('Alpha')" })).ok).toBe(false);
+		expect(ran).not.toContain("pwExtPageAction");
+	});
+
 	it("drops the key count of a storage write when the flag arrived while it ran", async () => {
 		const h: ReturnType<typeof harness> = harness({
 			onScript: (call) => {
@@ -353,6 +392,24 @@ describe("a revoke while the values approval is open", () => {
 		expect(textOf(result)).toBe("The site was revoked while the approval was open; nothing was read. Retry.");
 		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(false);
 		expect(kinds).toEqual([]);
+	});
+
+	it("just after the answer reads nothing", async () => {
+		const kinds: unknown[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func, args }) => (func === "pwExtNetwork" ? void kinds.push((args[0] as { kind: string }).kind) : undefined),
+		});
+		await h.control.allow(SESSION, SITE);
+		const allowValues = h.control.allowValues;
+		h.control.allowValues = async (sessionId, site) => {
+			await allowValues(sessionId, site);
+			await h.control.dropSite(SITE);
+		};
+
+		const result = await h.run({ verb: "network", values: true });
+
+		expect(textOf(result)).toBe("The site was revoked while the approval was open; nothing was read. Retry.");
+		expect(kinds).not.toContain("read");
 	});
 
 	it.each([

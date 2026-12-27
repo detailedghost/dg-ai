@@ -177,6 +177,28 @@ describe("the session PHI flag outlives the browser's session storage", () => {
 		await expect(second.siteAllow.assertCaptureAllowed("session-2", `${PHI}/records/12345`)).rejects.toThrow("flagged as PHI");
 	});
 
+	it.each(["the first", "the second"])("keeps the group flag when two sessions of the group are flagged at once and %s one fails", async (which) => {
+		const fake = browser();
+		const rig = boot(fake);
+		const sessions = [SESSION, "session-2"];
+		for (const sessionId of sessions) await rig.control.adoptSites(sessionId, "group-key");
+		const failing = sessions[which === "the first" ? 0 : 1];
+		const allow = rig.control.allow;
+		rig.control.allow = async (sessionId, site) => {
+			if (sessionId !== failing) return allow(sessionId, site);
+			for (let turn = 0; turn < 5; turn++) await tick();
+			throw new Error("storage is unavailable");
+		};
+
+		const asked = sessions.map((sessionId) => rig.siteAllow.requestSiteAllow({ sessionId, siteKey: PHI_SITE }));
+		await tick();
+		for (const id of rig.issued) rig.siteAllow.answer(id, PHI_ANSWER);
+		const settled = await Promise.allSettled(asked);
+
+		expect(settled.map((entry) => entry.status).sort()).toEqual(["fulfilled", "rejected"]);
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+	});
+
 	it("keeps the group flag for a session that adopted the group before a reload cleared its binding", async () => {
 		const fake = browser();
 		const first = boot(fake);
@@ -280,12 +302,24 @@ describe("old PHI flags are swept", () => {
 		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
 	});
 
+	it("keeps the group flag of a session that joined after the sweep listed the group keys", async () => {
+		const fake = browser();
+		const rig = boot(fake);
+		await rig.control.adoptSites(SESSION, "new-key");
+		await flagAsPhi(rig);
+
+		await rig.siteAllow.releaseGone(new Set(), new Set());
+
+		expect(await localKeysOf(fake, "agentGroupPhi:")).toHaveLength(1);
+	});
+
 	it("removes a group flag when no parked group and no live session holds its key", async () => {
 		const fake = browser();
 		const rig = boot(fake);
 		const { siteAllow, control } = rig;
 		await control.adoptSites(SESSION, "group-key");
 		await flagAsPhi(rig);
+		await control.forget(SESSION);
 
 		await siteAllow.releaseGone(new Set([SESSION]), new Set(["other-key"]));
 

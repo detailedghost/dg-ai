@@ -159,7 +159,13 @@ import {
 	PW_EXT_PRIVATE_ERROR,
 } from "./tab-guards";
 
-type LiveTab = BrowserTab & { id: number; signal?: AbortSignal; sessionId?: string };
+type LiveTab = BrowserTab & {
+	id: number;
+	signal?: AbortSignal;
+	sessionId?: string;
+	/** False once the page is hidden from the agent; each injection asks it last. Unset for a page that was hidden when the request began. */
+	stillOpen?: () => Promise<boolean>;
+};
 const STOPPED_WORK = "The request was canceled before it ran.";
 
 type TabEvent<T> = {
@@ -914,9 +920,10 @@ export function createPwExtHandler({
 			(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })) && !(await isStopped(context.sessionId));
 		const groupKey = await control.groupKey(context.sessionId);
 		const key = `values\n${context.sessionId}\n${site}`;
+		const revokes = control.revokesOf(site, groupKey);
+		const revoked = () => control.revokesOf(site, groupKey) !== revokes;
 		let pending = asking.get(key);
 		if (!pending) {
-			const revokes = control.revokesOf(site, groupKey);
 			pending = (async () => {
 				const choice = await (approvals ?? browserApprovals()).ask({
 					title: "Let the agent see values and use your sign-in on this site?",
@@ -933,7 +940,7 @@ export function createPwExtHandler({
 					],
 				});
 				const owned = choice.answer === "allow" && (await ownsLive());
-				if (control.revokesOf(site, groupKey) !== revokes) return { ...choice, revoked: true };
+				if (revoked()) return { ...choice, revoked: true };
 				if (owned) await control.allowValues(context.sessionId, site);
 				return choice;
 			})();
@@ -943,12 +950,12 @@ export function createPwExtHandler({
 		const choice = await pending;
 		if (signal?.aborted) return CANCELED;
 		if (choice.answer !== "allow") return { ok: false, error: withReason(valuesRefused(choice.answer, site), choice) };
-		if (choice.revoked) return { ok: false, error: "The site was revoked while the approval was open; nothing was read. Retry." };
 		if (!(await ownsLive()))
 			return { ok: false, error: "The tab left the agent's group while the approval was open; nothing was read." };
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
+		if (choice.revoked || revoked()) return { ok: false, error: "The site was revoked while the approval was open; nothing was read. Retry." };
 		await inMain(tab, pwExtNetwork as never, [{ kind: "seal" }, tab.url, tab.groupId ?? -1]).catch(() => undefined);
 		return undefined;
 	}
@@ -1191,6 +1198,7 @@ export function createPwExtHandler({
 		secrets: string[],
 		guard: InjectGuard,
 	): Promise<PwExtPageResult> {
+		let heldError = UNMASK_ENDED;
 		const injected = await guardedInject(
 			{ tabs: api.tabs, agentTabs },
 			{
@@ -1199,15 +1207,19 @@ export function createPwExtHandler({
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.url === undefined ? {} : { url: tab.url }),
 				...(tab.signal ? { signal: tab.signal } : {}),
-				...(guard.grant
-					? {
-							holds: async () =>
-								(guard.grant?.frameUrl === undefined
-									? await grants.active(guard.sessionId, tab)
-									: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: tab.groupId })) !== undefined,
-							heldError: UNMASK_ENDED,
-						}
-					: {}),
+				holds: async () => {
+					if (tab.stillOpen && !(await tab.stillOpen())) {
+						heldError = PHI_FLAGGED_DURING;
+						return false;
+					}
+					if (!guard.grant) return true;
+					const grant =
+						guard.grant.frameUrl === undefined
+							? await grants.active(guard.sessionId, tab)
+							: await grants.activeFrame(guard.sessionId, { url: guard.grant.frameUrl, groupId: tab.groupId });
+					return grant !== undefined;
+				},
+				heldError: () => heldError,
 			},
 			() => {
 				const nonce = action.kind === "pick" ? crypto.randomUUID() : undefined;
@@ -1996,6 +2008,7 @@ export function createPwExtHandler({
 				...(tab.sessionId === undefined ? {} : { sessionId: tab.sessionId }),
 				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.signal ? { signal: tab.signal } : {}),
+				...(tab.stillOpen ? { holds: tab.stillOpen, heldError: PHI_FLAGGED_DURING } : {}),
 			},
 			() => api.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func, args }),
 		);
@@ -2109,6 +2122,7 @@ export function createPwExtHandler({
 		const hiddenBefore = await hides();
 		if (hiddenBefore && readsPage) throw new Refusal(PHI_FLAGGED_DURING);
 		if (hiddenBefore) refuseLookup(request);
+		else tab.stillOpen = async () => !(await hides());
 		const filling = request.verb === "fill" && request.secret ? (request.value as string) : undefined;
 		const hold = filling === undefined ? undefined : holdFill(context.sessionId, filling);
 		let dropped = false;
@@ -2120,7 +2134,7 @@ export function createPwExtHandler({
 				dropped = true;
 				if (reserved === "added" && hold?.alone()) await grants.release(context.sessionId, filling as string);
 			};
-			result = await perform(request, tab, context, signal, grant, release);
+			result = await perform(request, tab, context, signal, grant, release, hiddenBefore);
 		} finally {
 			hold?.done(!dropped);
 		}
@@ -2149,6 +2163,7 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 		grant: UnmaskGrant | undefined,
 		release: () => Promise<void>,
+		phi: boolean,
 	): Promise<PwExtResult> {
 		const unmasked = grant !== undefined;
 		const secrets = await grants.secrets(context.sessionId);
@@ -2157,7 +2172,6 @@ export function createPwExtHandler({
 			await release();
 			return CANCELED;
 		}
-		const phi = await hidesPage(tab.url, context.sessionId, context.phiSites);
 		const flaggedMeanwhile = async (): Promise<PwExtResult | undefined> =>
 			!phi && (await isPhi(tab, context)) ? { ok: false, error: PHI_FLAGGED_DURING } : undefined;
 		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await flaggedMeanwhile());
@@ -3016,6 +3030,7 @@ export function createPwExtHandler({
 			return { ok: false, error: `The page changed while the approval was open; ${tool} did not run. Retry.` };
 		await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
+		tab.stillOpen = async () => !(await isPhi(tab, context));
 		const called = webMcpResult(
 			await inMain(tab, pwExtWebMcp as never, [
 				{ kind: "call", tool, args: request.args, timeoutMs: TOOL_TIMEOUT_MS },
