@@ -60,6 +60,7 @@ public static class DirectBodyCodec
         }
     }
 
+    /// <exception cref="ArgumentException">The body breaks a wire limit that <see cref="Parse"/> enforces.</exception>
     public static string Encode(DirectBody body)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -91,7 +92,10 @@ public static class DirectBodyCodec
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+        var text = Encoding.UTF8.GetString(buffer.WrittenSpan);
+        if (Parse(text).Body is not { } sent || !sent.Candidates.SequenceEqual(body.Candidates))
+            throw new ArgumentException("A peer would refuse this direct body or drop a candidate.", nameof(body));
+        return text;
     }
 
     private static DirectParse Read(ReadOnlySpan<byte> utf8)

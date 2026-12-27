@@ -27,6 +27,46 @@ public sealed class DirectBodyCodecTests
         Assert.Equal(golden, DirectBodyCodec.Encode(parsed.Body!));
     }
 
+    public static TheoryData<string> UnsendableBodies =>
+        ["too-many-candidates", "short-sid", "upper-sid", "bad-fp", "negative-t0", "loopback-candidate", "port-zero"];
+
+    [Theory]
+    [MemberData(nameof(UnsendableBodies))]
+    public void Encode_BodyThatAPeerRefuses_Throws(string name)
+    {
+        var good = DirectBodyCodec.Parse(DirectFixtures.Body("offer")).Body!;
+        var body = name switch
+        {
+            "too-many-candidates" => good with { Candidates = [.. Enumerable.Repeat(good.Candidates[0], 9)] },
+            "short-sid" => good with { Sid = "abcd" },
+            "upper-sid" => good with { Sid = good.Sid.ToUpperInvariant() + "AB" },
+            "bad-fp" => good with { Fp = "abcd" },
+            "negative-t0" => good with { T0 = -1 },
+            "loopback-candidate" => good with { Candidates = [CandidateAt("127.0.0.1:4040")] },
+            "port-zero" => good with { Candidates = [CandidateAt("10.0.0.5:0")] },
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+
+        var error = Assert.Throws<ArgumentException>(() => DirectBodyCodec.Encode(body));
+
+        Assert.Equal("body", error.ParamName);
+        Assert.DoesNotContain(good.Sid, error.Message);
+    }
+
+    [Fact]
+    public void Encode_EightCandidates_RoundTrips()
+    {
+        var good = DirectBodyCodec.Parse(DirectFixtures.Body("offer")).Body!;
+        var body = good with { Candidates = [.. Enumerable.Repeat(good.Candidates[1], 8)] };
+
+        var again = DirectBodyCodec.Parse(DirectBodyCodec.Encode(body)).Body!;
+
+        Assert.Equal(body.Candidates, again.Candidates);
+    }
+
+    private static DirectCandidate CandidateAt(string endpoint) =>
+        new(DirectTransport.Tcp, DirectKind.Lan, IPEndPoint.Parse(endpoint));
+
     [Fact]
     public void Parse_GoldenOffer_ReadsEveryField()
     {
