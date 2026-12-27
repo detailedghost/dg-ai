@@ -68,8 +68,7 @@ export function pwExtNetwork(
 			wrap(): void;
 			unwrap(): void;
 			seal(on: boolean): void;
-			/** Missing in a slot from an older build. */
-			unseal?(): void;
+			unseal(): void;
 			hidden(): string[];
 			sealedGet(name: string): string | undefined;
 			agentFetch(request: PwExtAgentFetch): Promise<PwExtNetworkResult>;
@@ -127,8 +126,10 @@ export function pwExtNetwork(
 		const KEY = Symbol.for("dg.pwExt.network");
 		const win = document.defaultView as unknown as Window & typeof globalThis & Record<symbol, unknown>;
 		let slot = (win[KEY] ?? undefined) as Slot | undefined;
-		if (slot !== undefined && typeof slot.hidden !== "function")
+		if (slot !== undefined && typeof slot.unseal !== "function") {
+			slot.unwrap();
 			return { error: "This page has network capture from an older extension build. Reload the page to use this one." };
+		}
 		if (slot === undefined && action.kind !== "install") return action.kind === "clear" ? { cleared: 0 } : { entries: [] };
 		if (slot === undefined) {
 			const nativeFetch = win.fetch;
@@ -590,10 +591,11 @@ export function pwExtNetwork(
 					return { value: raw };
 				},
 			};
+			win.addEventListener("pagehide", () => fresh.unseal(), true);
 			Object.defineProperty(win, KEY, { value: fresh, configurable: false });
 			slot = fresh;
 		}
-		if (action.kind === "remove" || (action.kind === "unseal" && !slot.unseal)) slot.unwrap();
+		if (action.kind === "remove") slot.unwrap();
 		if (slot.removed)
 			return action.kind !== "install" && action.kind !== "remove"
 				? {
@@ -608,7 +610,7 @@ export function pwExtNetwork(
 		}
 		if (!slot.active) slot.wrap();
 		if ((action.kind === "install" && action.seal) || action.kind === "seal") slot.seal(true);
-		if (action.kind === "unseal") slot.unseal?.();
+		if (action.kind === "unseal") slot.unseal();
 		if (action.kind === "sealed-get") {
 			const value = slot.sealedGet(action.name);
 			return value === undefined ? { missing: true } : { value };
