@@ -361,7 +361,7 @@ describe("the Shop Pay page", () => {
 		["1", true],
 		["Quantity: 1", true],
 		["Qty. 1", true],
-		["Quantité 1", true],
+		["QTY 1", true],
 		["x1", true],
 		["× 1", true],
 		["1 ×", true],
@@ -373,6 +373,9 @@ describe("the Shop Pay page", () => {
 		["1 dozen", false],
 		["1 pair", false],
 		["Pack of 1", false],
+		["Size 1", false],
+		["Limit 1", false],
+		["Remaining: 1", false],
 		["1.", false],
 		["#1", false],
 		["11", false],
@@ -768,6 +771,23 @@ describe("a timed run", () => {
 			if (fake.url() === orders && !["tabs", "new"].includes(verb)) read.push(verb);
 			if (used || fake.url() !== `${PAY_ORIGIN}/` || verb !== "tabs") return;
 			used = true;
+			fake.movePath(orders);
+		});
+		expect(used).toBe(true);
+		expect(read).toEqual([]);
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("a page of Shop Pay that the person opens while the start page is read gets no read", async () => {
+		const orders = `${PAY_ORIGIN}/orders`;
+		let used = false;
+		const read: string[] = [];
+		const { result } = await run({}, (verb) => {
+			if (fake.url() === orders && !["tabs", "new"].includes(verb)) read.push(verb);
+			if (used || fake.url() !== `${PAY_ORIGIN}/` || verb !== "selection") return;
+			used = true;
+			fake.failNext("selection", MOVED);
 			fake.movePath(orders);
 		});
 		expect(used).toBe(true);

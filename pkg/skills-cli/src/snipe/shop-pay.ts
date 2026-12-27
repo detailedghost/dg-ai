@@ -67,6 +67,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const linkStep: StepResult = { page: "direct", name: "checkout link", verb: "open", result: "not-reached" };
 	const orderSteps = [...review.ready.map(({ name }) => name), "item", "quantity"].map((name): StepResult => ({ page: "review", name, verb: "check", result: "not-reached" }));
 	let stage: Stage | "home" = "item";
+	/** The start page of Shop Pay, once it shows. After that no other page there is read in the preparation. */
+	let homePage: string | undefined;
 	let where: Where = { page: null, step: null };
 	let firedAt: Date | null = null;
 	let report: OrderReport | null = null;
@@ -105,7 +107,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (address === null) throw new Stop("no-tab");
 			shownAt = address;
 			looks.add(address ?? "");
-			const field = stage === "home" ? (originOf(address ?? "") === identity.payOrigin ? undefined : "shop") : strangeField(identity, stage, address);
+			const field = stage === "home" ? (homePage === undefined ? originOf(address ?? "") === identity.payOrigin : address === homePage) ? undefined : "shop" : strangeField(identity, stage, address);
 			checked = field === undefined ? { at: time(), sends: before } : undefined;
 			strange = field;
 			return address;
@@ -191,7 +193,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
 	};
 
-	let homePage: string | undefined;
 	/** False when the person closed the tab of the run or uses it for another page. */
 	const ownsTab = async (): Promise<boolean> => {
 		try {
@@ -228,6 +229,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. Another page of Shop Pay can be one that the person opened, so it is not read and not replaced. */
 	const visitShopPay = async (): Promise<void> => {
+		homePage = undefined;
 		await openPage(`${identity.payOrigin}/`, "home");
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
@@ -236,7 +238,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				if (CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
 				if (pathOf(address) !== "/") return deps.log(NO_START_PAGE);
 				homePage = address;
-				return clearPage();
+				return clearPage().catch((error: unknown) => {
+					if (!(error instanceof Elsewhere)) throw error;
+					deps.log(NO_START_PAGE);
+				});
 			}
 			if (time() >= deadline) return deps.log(NO_START_PAGE);
 			before = address;

@@ -33,8 +33,8 @@ export type OrderFacts = {
 	wanted: string;
 };
 
-/** True for `1`, alone or as in `Quantity: 1`, `x1` and `1 item`. Another word or sign can give the 1 another meaning. */
-export const isOneUnit = (shown: string): boolean => /^(?:\p{L}+\.?\s*:?\s*)?×?\s*1(?:\s*[x×]|\s+items?)?$/iu.test(shown.trim());
+/** True for `1`, alone or as in `Quantity: 1`, `Qty 1`, `x1` and `1 item`. Each other word or sign can give the 1 another meaning. */
+export const isOneUnit = (shown: string): boolean => /^(?:(?:quantity|qty\.?)\s*:?\s*)?[x×]?\s*1(?:\s*[x×]|\s+item)?$/i.test(shown.trim());
 
 /** What the Shop Pay page must show in each run, also in a test drive. */
 export const ORDER_CHECKS: readonly Check<OrderFacts>[] = [
