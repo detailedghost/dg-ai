@@ -110,25 +110,18 @@ public sealed class ListenerPublishTests
     [Theory]
     [InlineData("wss://card.example/ws?b=2&a=1", "wss://card.example/ws?b=2&a=1")]
     [InlineData("WSS://Card.Example/", "wss://card.example")]
-    public async Task HandleAsync_CardRelay_ReachesTheRouterInTheBunCanonicalForm(string given, string expected)
+    [InlineData("wss://card.example/chat//", "wss://card.example/chat/")]
+    public async Task PublishAsync_CardRelay_GoesToTheSameUrlAsASendWithNoListener(string given, string expected)
     {
         var (wrap, to, _) = Wrap();
-        List<WrapRequest> seen = [];
-        var handler = new PublishHandler(new WrapRouter([new Capture(seen)]), () => [], () => 30_000);
+        var pool = new ScriptedPool(TimeProvider.System);
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
 
-        await handler.HandleAsync(
-            new LocalRequest
-            {
-                Op = LocalProtocol.PublishOp,
-                Event = wrap,
-                To = to,
-                Relays = [given],
-                Mode = LocalProtocol.Full,
-            },
-            Ct
-        );
+        var reply = await client.PublishAsync(wrap, to, [given], LocalProtocol.Full, 10_000, Ct);
 
-        Assert.Equal([expected], Assert.Single(seen).CardRelays);
+        Assert.Equal([expected], reply!.Results!.Select(r => r.Relay));
+        Assert.Equal([expected], SendRelays.PublishRelaySet([], [given], []));
     }
 
     [Theory]
