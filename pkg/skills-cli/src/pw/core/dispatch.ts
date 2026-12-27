@@ -1,8 +1,7 @@
-import { readdirSync, statSync } from "node:fs";
-import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
+import { trackWrites } from "./files";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -48,6 +47,8 @@ export type DispatchOptions = VerbGate & {
 	envDepth?: number;
 	/** Runs after the verb and before the reply; true drops the reply because an allowance ended while the verb ran. */
 	afterVerb?: () => Promise<boolean>;
+	/** False once an allowance ended since the verb started; a file write that comes later is then refused. */
+	stillAllowed?: () => boolean;
 };
 
 export type Dispatched = { text: string; exitCode: number };
@@ -182,18 +183,6 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
-function outputFiles(dir: string): Map<string, number> {
-	try {
-		return new Map(readdirSync(dir).map((name) => [name, statSync(path.join(dir, name)).mtimeMs]));
-	} catch {
-		return new Map();
-	}
-}
-
-function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] {
-	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
-}
-
 function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
 		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
@@ -201,6 +190,9 @@ function staleAfterVerb(options: DispatchOptions): string | undefined {
 		return CONFIG_ERROR(error instanceof Error ? error.message : String(error));
 	}
 }
+
+export const DELETED_NOTE = "The files that it wrote are deleted, and a file that it replaced has its old content back.";
+export const UNDELETED_NOTE = (files: readonly string[]): string => `dg could not undo ${files.join(", ")}; the file can hold a listed page, so delete it.`;
 
 /** Runs a verb. When a host joined the list while it ran and this browser has no block for it, the reply is dropped, because the verb may have read that host. */
 export async function dispatch(
@@ -210,14 +202,25 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const before = outputFiles(ctx.outputDir);
-	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	const dropped = options.afterVerb ? await options.afterVerb() : false;
-	const stale = staleAfterVerb(options) ?? (dropped ? ENDED_ERROR : undefined);
-	if (!stale) return result;
-	const saved = savedSince(ctx.outputDir, before);
-	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
-	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
+	const journal = trackWrites(options.stillAllowed);
+	const mark = ctx.events.downloadMark();
+	let result: Dispatched;
+	try {
+		result = await journal.run(() => dispatchVerb(handler, spec, args, ctx, options));
+	} catch (error) {
+		journal.keep();
+		throw error;
+	}
+	const ended = options.afterVerb ? await options.afterVerb() : false;
+	const dropped = ended ? ENDED_ERROR : staleAfterVerb(options);
+	if (dropped === undefined) {
+		journal.keep();
+		return result;
+	}
+	const { undone, left } = journal.undo();
+	left.push(...ctx.events.dropDownloads(mark));
+	const note = left.length > 0 ? ` ${UNDELETED_NOTE(left)}` : undone > 0 ? ` ${DELETED_NOTE}` : "";
+	return { text: render({ error: `${dropped}${note}` }, options), exitCode: 1 };
 }
 
 async function dispatchVerb(

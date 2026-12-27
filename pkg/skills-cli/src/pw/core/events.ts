@@ -41,6 +41,10 @@ export type Events = {
 	watchDialog(page: Page): DialogWatch;
 	guardDownloads(listed: (url: string) => boolean): void;
 	purgeDownloads(): void;
+	/** The count of saved downloads, to give to `dropDownloads` later. */
+	downloadMark(): number;
+	/** Deletes each download saved after the mark, and each one that is still running. It returns the files that it could not delete. */
+	dropDownloads(mark: number): string[];
 };
 
 type Tab = {
@@ -91,7 +95,9 @@ export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [p
 export function attach(context: BrowserContext, outputDir: string): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let listed: (url: string) => boolean = () => false;
-	let saved: { file: string; url: string; page: Page }[] = [];
+	let saved: { file: string; url: string; page: Page; at: number }[] = [];
+	let savedCount = 0;
+	let drops = 0;
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -124,6 +130,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		download: Download,
 	): Promise<void> => {
 		const tab = tabFor(page);
+		const startedAt = drops;
 		const name = download.suggestedFilename();
 		try {
 			if (listed(download.url())) {
@@ -137,12 +144,13 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			);
 			await download.saveAs(file);
 			restrictFile(file);
-			if (listed(download.url())) {
+			if (listed(download.url()) || drops !== startedAt) {
 				rmSync(file, { force: true });
 				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 				return;
 			}
-			saved.push({ file, url: download.url(), page });
+			savedCount += 1;
+			saved.push({ file, url: download.url(), page, at: savedCount });
 			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
 			push(
@@ -257,6 +265,22 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 			}
+		},
+		downloadMark: () => savedCount,
+		dropDownloads(mark) {
+			drops += 1;
+			const gone = saved.filter((entry) => entry.at > mark);
+			saved = saved.filter((entry) => entry.at <= mark);
+			return gone.flatMap(({ file, page }) => {
+				const tab = tabFor(page);
+				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
+				try {
+					rmSync(file, { force: true });
+					return [];
+				} catch {
+					return [file];
+				}
+			});
 		},
 		watchDialog(page) {
 			const tab = tabFor(page);

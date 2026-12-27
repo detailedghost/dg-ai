@@ -1,5 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	chmodSync,
+	copyFileSync,
+	existsSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
@@ -23,11 +27,70 @@ export async function readInput(cwd: string, file: string): Promise<string> {
 	return handle.text();
 }
 
+export const DROPPED_WRITE_ERROR = "The reply of this verb was dropped, so it writes no file.";
+
+type Journal = { open: boolean; valid(): boolean; made: Set<string>; replaced: Map<string, string> };
+const journals = new AsyncLocalStorage<Journal>();
+
+/** Notes a file that the running verb is about to write, and keeps the old content of one that exists. */
+function claim(file: string): void {
+	const journal = journals.getStore();
+	if (!journal) return;
+	if (!journal.open || !journal.valid()) throw new Error(DROPPED_WRITE_ERROR);
+	if (journal.made.has(file) || journal.replaced.has(file)) return;
+	if (!existsSync(file)) return void journal.made.add(file);
+	const backup = stagingPathFor(file);
+	try {
+		linkSync(file, backup);
+	} catch {
+		copyFileSync(file, backup);
+	}
+	journal.replaced.set(file, backup);
+}
+
+export type WriteJournal = {
+	run<T>(work: () => Promise<T>): Promise<T>;
+	keep(): void;
+	/** Deletes each file that the verb made, puts back each file that it replaced, and refuses a write that comes later. It returns the count and the files that it could not undo. */
+	undo(): { undone: number; left: string[] };
+};
+
+export function trackWrites(valid: () => boolean = () => true): WriteJournal {
+	const journal: Journal = { open: true, valid, made: new Set(), replaced: new Map() };
+	const forgetBackup = (backup: string): void => rmSync(path.dirname(backup), { recursive: true, force: true });
+	return {
+		run: (work) => journals.run(journal, work),
+		keep() {
+			for (const backup of journal.replaced.values()) forgetBackup(backup);
+			journal.replaced.clear();
+		},
+		undo() {
+			journal.open = false;
+			const left: string[] = [];
+			const attempt = (file: string, undo: () => void): void => {
+				try {
+					undo();
+				} catch {
+					left.push(file);
+				}
+			};
+			for (const file of journal.made) attempt(file, () => rmSync(file, { force: true }));
+			for (const [file, backup] of journal.replaced)
+				attempt(file, () => {
+					renameSync(backup, file);
+					forgetBackup(backup);
+				});
+			return { undone: journal.made.size + journal.replaced.size - left.length, left };
+		},
+	};
+}
+
 export function restrictFile(file: string): void {
 	chmodSync(file, 0o600);
 }
 
 export function writePrivate(file: string, data: string): void {
+	claim(file);
 	writeFileAtomic(file, data, 0o600);
 	restrictFile(file);
 }
@@ -43,6 +106,7 @@ export function stagingPathFor(file: string): string {
 /** Sets 0600 on a staged file, renames it over the target, and removes its staging dir. */
 export function publishStaged(staging: string, file: string): void {
 	try {
+		claim(file);
 		restrictFile(staging);
 		renameSync(staging, file);
 	} finally {

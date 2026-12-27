@@ -18,18 +18,37 @@ export const RESTRICTED_HEADERS: readonly string[] = [
 	"x-pm-locale",
 ];
 
-/** Request headers that can carry a login; a session with a listed site never lists them. */
-export const LOGIN_HEADERS: readonly string[] = ["cookie", "cookie2", "authorization", "proxy-authorization"];
+/** The only request headers whose value a session with a listed site shows; a login can be in any other header. */
+export const SHOWN_HEADERS: readonly string[] = [
+	"accept",
+	"accept-encoding",
+	"accept-language",
+	"cache-control",
+	"content-length",
+	"content-type",
+	"pragma",
+	"sec-ch-ua",
+	"sec-ch-ua-mobile",
+	"sec-ch-ua-platform",
+	"sec-fetch-dest",
+	"sec-fetch-mode",
+	"sec-fetch-site",
+	"sec-fetch-user",
+	"upgrade-insecure-requests",
+	"user-agent",
+];
+
+export const HIDDEN_VALUE = "(hidden: a site is on the PHI list)";
 
 export const LOGIN_PARTS_NOTICE =
-	"Request headers that carry a login (cookie, authorization, proxy-authorization) and request bodies are withheld while [pw] phi_sites is not empty.";
+	"Request bodies, and the values of request headers that can carry a login, are withheld while [pw] phi_sites is not empty.";
 
 export function renderRequest(
 	request: Request,
 	withBody: boolean,
 	withHeaders: boolean,
 	allowHeaders?: readonly string[],
-	denyHeaders: readonly string[] = [],
+	shownValues?: readonly string[],
 ): string {
 	const response = request.existingResponse();
 	let text = `[${request.method().toUpperCase()}] ${request.url()}`;
@@ -38,8 +57,8 @@ export function renderRequest(
 		text += ` => [FAILED] ${request.failure()?.errorText ?? "Unknown error"}`;
 	if (withHeaders) {
 		const headers = Object.entries(request.headers())
-			.filter(([name]) => (!allowHeaders || allowHeaders.includes(name)) && !denyHeaders.includes(name.toLowerCase()))
-			.map(([name, value]) => `    ${name}: ${value}`);
+			.filter(([name]) => !allowHeaders || allowHeaders.includes(name))
+			.map(([name, value]) => `    ${name}: ${!shownValues || shownValues.includes(name.toLowerCase()) ? value : HIDDEN_VALUE}`);
 		if (headers.length > 0)
 			text += `\n  Request headers:\n${headers.join("\n")}`;
 	}
@@ -81,7 +100,7 @@ const network: DaemonHandler = async (ctx, args) => {
 				!ctx.restricted && args.flags["request-body"] === true,
 				args.flags["request-headers"] === true,
 				ctx.restricted ? RESTRICTED_HEADERS : undefined,
-				listed ? LOGIN_HEADERS : [],
+				listed && !ctx.restricted ? SHOWN_HEADERS : undefined,
 			),
 		);
 	if (args.flags["clear"] === true) ctx.events.clearRequests(page);

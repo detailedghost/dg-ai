@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "bun:test";
+import { writePrivate } from "../../../src/pw/core/files";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import attach from "../../../src/pw/commands/attach/run";
 import attachSpec from "../../../src/pw/commands/attach/spec";
@@ -120,11 +121,11 @@ describe("an address that dg's own browser would open", () => {
 		expect(out.text).not.toContain("PHI-BODY");
 	});
 
-	test("names a file that the verb saved before the stale-list error", async () => {
+	test("deletes a file that the verb saved before the stale-list error", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(
 			async () => {
-				writeFileSync(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
+				writePrivate(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
 				return { result: "PHI-BODY" };
 			},
 			goto,
@@ -133,7 +134,7 @@ describe("an address that dg's own browser would open", () => {
 			options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }),
 		);
 		expect(out.text).toContain("close this browser and open it again");
-		expect(out.text).toContain("shot-1.png");
+		expect(existsSync(path.join(scratch.dir, "shot-1.png"))).toBe(false);
 		expect(out.text).not.toContain("PHI-BODY");
 	});
 
