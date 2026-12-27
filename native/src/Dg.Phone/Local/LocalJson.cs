@@ -23,6 +23,16 @@ internal static class LocalJson
     public static LocalRequest? ReadRequest(ReadOnlySpan<byte> payload) =>
         JsonSerializer.Deserialize(payload, LocalJsonContext.Default.LocalRequest);
 
+    /// <summary>Null when the reply has a broken entry in one of its lists.</summary>
     public static LocalReply? ReadReply(ReadOnlySpan<byte> payload) =>
-        JsonSerializer.Deserialize(payload, LocalJsonContext.Default.LocalReply);
+        JsonSerializer.Deserialize(payload, LocalJsonContext.Default.LocalReply) is { } reply
+        && (reply.Results?.TrueForAll(IsWhole) ?? true)
+        && (reply.Links?.TrueForAll(IsWhole) ?? true)
+            ? reply
+            : null;
+
+    private static bool IsWhole(RelayOutcome? outcome) =>
+        outcome is { Relay: not null, Status: RelayOutcome.Ok or RelayOutcome.Unconfirmed or RelayOutcome.Rejected };
+
+    private static bool IsWhole(LinkState? link) => link is { Peer: not null, State: not null };
 }

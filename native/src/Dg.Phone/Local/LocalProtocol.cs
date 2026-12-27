@@ -50,7 +50,12 @@ internal sealed record LocalRequest
     public long? ConfirmMs { get; init; }
 }
 
-internal sealed record RelayOutcome(string Relay, string Status, string? Reason);
+internal sealed record RelayOutcome(string Relay, string Status, string? Reason)
+{
+    public const string Ok = "ok";
+    public const string Unconfirmed = "unconfirmed";
+    public const string Rejected = "rejected";
+}
 
 internal sealed record LinkState(string Peer, string State);
 

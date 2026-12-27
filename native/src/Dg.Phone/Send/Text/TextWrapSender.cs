@@ -91,11 +91,11 @@ internal sealed class TextWrapSender(
             var reason = outcome.Reason ?? "";
             switch (outcome.Status)
             {
-                case "ok":
+                case RelayOutcome.Ok:
                     ok.Add(outcome.Relay);
                     results.Add(new RelayResult(outcome.Relay, RelayStatus.Ok));
                     break;
-                case "unconfirmed":
+                case RelayOutcome.Unconfirmed:
                     unconfirmed.Add(outcome.Relay);
                     results.Add(new RelayResult(outcome.Relay, RelayStatus.Unconfirmed, reason));
                     break;

@@ -7,7 +7,6 @@ namespace Dg.Phone.Local;
 
 internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<string>> ownRelays, Func<long> confirmMs)
 {
-    private const string Unconfirmed = "unconfirmed";
     private static readonly string LongestReason = new('\uffff', RelayPublisher.ReasonLimit);
 
     public async ValueTask<LocalReply> HandleAsync(LocalRequest request, CancellationToken ct)
@@ -60,7 +59,7 @@ internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<strin
 
     private static bool ReplyFits(IReadOnlyList<string> relays)
     {
-        List<RelayOutcome> longest = [.. relays.Select(relay => new RelayOutcome(relay, Unconfirmed, LongestReason))];
+        List<RelayOutcome> longest = [.. relays.Select(relay => new RelayOutcome(relay, RelayOutcome.Unconfirmed, LongestReason))];
         return LocalJson.Write(Served(RouteVia.Relay, longest)).Length <= LocalProtocol.MaxFrameBytes;
     }
 
@@ -94,8 +93,8 @@ internal sealed class PublishHandler(WrapRouter router, Func<IReadOnlyList<strin
     private static string Status(RelayStatus status) =>
         status switch
         {
-            RelayStatus.Ok => "ok",
-            RelayStatus.Unconfirmed => Unconfirmed,
-            _ => "rejected",
+            RelayStatus.Ok => RelayOutcome.Ok,
+            RelayStatus.Unconfirmed => RelayOutcome.Unconfirmed,
+            _ => RelayOutcome.Rejected,
         };
 }

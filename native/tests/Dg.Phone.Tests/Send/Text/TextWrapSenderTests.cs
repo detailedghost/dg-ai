@@ -26,16 +26,7 @@ public sealed class TextWrapSenderTests
         try
         {
             await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
-            var connecting = LocalClient.ConnectAsync(root, Ct).AsTask();
-            var served = new LocalConnection(await server.AcceptAsync(Ct));
-            var hello = (await served.ReadAsync(Ct))!.Value;
-            await served.WriteAsync(
-                FrameFlags.Response,
-                hello.Header.RequestId,
-                LocalJson.Write(new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version }),
-                Ct
-            );
-            var client = await connecting;
+            var (client, served) = await ConnectAsync(root, server);
             var connects = 0;
             List<WrapRequest> routed = [];
             await using var sender = new TextWrapSender(
@@ -65,6 +56,83 @@ public sealed class TextWrapSenderTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{\"status\":\"ok\"}]")]
+    [InlineData("[{\"relay\":\"wss://card.example\"}]")]
+    [InlineData("[{\"relay\":\"wss://card.example\",\"status\":\"maybe\"}]")]
+    [InlineData("[{\"relay\":\"wss://card.example\",\"status\":\"ok\"},null]")]
+    public async Task SendAsync_ListenerAnswersWithABrokenResult_SendsTheWrapOnItsOwnRelays(string results)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var _ = served;
+            List<WrapRequest> routed = [];
+            await using var sender = new TextWrapSender(
+                client,
+                static _ => ValueTask.FromResult<LocalClient?>(null),
+                new WrapRouter([new Capture(routed)]),
+                LocalProtocol.PublishLimit,
+                10_000
+            );
+            var request = new WrapRequest(TestKeys.Wrap(TestKeys.New("to"), "hi", 1_800_000_000), "npub", ["wss://card.example"], true);
+
+            var sending = sender.SendAsync(request, Ct).AsTask();
+            await AnswerAsync(served, $"{{\"op\":\"publish\",\"ok\":true,\"via\":\"relay\",\"results\":{results}}}");
+            await sending.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+            Assert.Equal([request], routed);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{\"peer\":\"npub\"}]")]
+    [InlineData("[{\"state\":\"up\"}]")]
+    public async Task LinksAsync_ListenerAnswersWithABrokenLink_GivesNoLinks(string links)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var _ = served;
+            await using var __ = client;
+
+            var asking = client.LinksAsync(Ct).AsTask();
+            await AnswerAsync(served, $"{{\"op\":\"links\",\"ok\":true,\"links\":{links}}}");
+
+            Assert.Null(await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static async Task<(LocalClient Client, LocalConnection Served)> ConnectAsync(string root, IpcUnixServer server)
+    {
+        var connecting = LocalClient.ConnectAsync(root, Ct).AsTask();
+        var served = new LocalConnection(await server.AcceptAsync(Ct));
+        await AnswerAsync(served, $"{{\"op\":\"hello\",\"ok\":true,\"protocol\":{LocalProtocol.Version}}}");
+        return ((await connecting)!, served);
+    }
+
+    private static async Task AnswerAsync(LocalConnection served, string json)
+    {
+        var asked = (await served.ReadAsync(Ct))!.Value;
+        await served.WriteAsync(FrameFlags.Response, asked.Header.RequestId, System.Text.Encoding.UTF8.GetBytes(json), Ct);
     }
 
     private sealed class Capture(List<WrapRequest> seen) : IWrapRoute
