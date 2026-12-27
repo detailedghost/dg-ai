@@ -82,8 +82,12 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
     public bool IsBroken { get; set; }
 
+    public Func<IReadOnlyList<IPAddress>>? AddressSource { get; set; }
+
     public IReadOnlyList<IPAddress> Addresses()
     {
+        if (AddressSource is { } source)
+            return source();
         if (IsBroken)
             throw new InvalidOperationException("no interfaces");
         lock (_gate)

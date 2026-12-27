@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Dg.Phone.Direct;
@@ -1477,6 +1478,61 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.Tick();
 
         await _a.UntilStateAsync(peer, "offered");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_NoOwnAddress_SendsNoOfferAndOffersAfterTheBackoffWhenOneReturns(bool isFault)
+    {
+        _a.OptIn(_b.Me);
+        _a.Network.AddressSource = isFault ? static () => throw new NetworkInformationException() : static () => [];
+        await _a.StartAsync();
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        Assert.Empty(LinkWire.Bodies(_pool, _a.Me, _b.Me));
+
+        _a.Network.AddressSource = null;
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        Assert.Single(offer.Candidates);
+    }
+
+    [Fact]
+    public async Task Run_NoOwnAddressWhenThePeerOffers_SendsNoAnswerAndOffersAfterTheBackoff()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        _a.OptIn(peer);
+        _a.Network.AddressSource = static () => [];
+        await _a.StartAsync();
+        await _a.UntilStateAsync(peer, "no-answer");
+
+        LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+
+        await _a.UntilStateAsync(peer, "unreachable");
+        Assert.Empty(LinkWire.Bodies(_pool, _a.Me, peer));
+        _a.Network.AddressSource = null;
+        _a.Rig.Time.Advance(DirectLinks.RetryBase * 2);
+        _a.Tick();
+        await LinkWire.OfferAsync(_pool, _a.Me, peer);
+    }
+
+    [Fact]
+    public async Task Run_NpubLeavesTheListAfterOnlyFailedSetups_SendsNoClose()
+    {
+        _a.OptIn(_b.Me);
+        _a.Network.IsBroken = true;
+        await _a.StartAsync();
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+
+        _a.OptIn();
+        _a.Tick();
+        await LinkHost.UntilAsync(() => _a.Links.States().Count == 0, "the opt-out");
+        await Task.Delay(200, Token);
+
+        Assert.Empty(LinkWire.Bodies(_pool, _a.Me, _b.Me));
     }
 
     [Fact]

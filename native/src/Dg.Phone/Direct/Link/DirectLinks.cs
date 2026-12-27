@@ -506,9 +506,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private void Open(Entry entry, string sid, LinkPeer peer)
     {
         var certificate = LinkCertificate.Create(_o.Time);
-        entry.Peer = peer;
-        entry.CloseRelays = peer.Relays;
-        entry.Fingerprint = certificate.Fingerprint;
         try
         {
             var attempt = new LinkAttempt(
@@ -532,6 +529,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             );
             lock (_gate)
                 entry.Attempt = attempt;
+            entry.Peer = peer;
+            entry.CloseRelays = peer.Relays;
+            entry.Fingerprint = certificate.Fingerprint;
         }
         catch
         {

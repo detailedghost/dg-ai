@@ -45,7 +45,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
     {
         _o = options;
         List<DirectCandidate> candidates = [];
-        foreach (var address in AddressesOf(options.Network))
+        foreach (var address in options.Network.Addresses())
         {
             var endpoint = new IPEndPoint(address, DialOnlyPort);
             try
@@ -57,6 +57,8 @@ internal sealed class LinkAttempt : IAsyncDisposable
             catch (Exception e) when (e is not OutOfMemoryException) { }
             candidates.Add(new DirectCandidate(DirectTransport.Tcp, DirectKind.Lan, endpoint));
         }
+        if (candidates.Count == 0)
+            throw new SocketException((int)SocketError.NetworkUnreachable);
         Candidates = candidates;
         _expiry = Time.CreateTimer(
             _ => _o.Report(new OfferExpired(_o.Sid)),
@@ -97,18 +99,6 @@ internal sealed class LinkAttempt : IAsyncDisposable
         Stop();
         await _work.ConfigureAwait(false);
         _o.Link.Certificate.Dispose();
-    }
-
-    private static IReadOnlyList<IPAddress> AddressesOf(ILinkNetwork network)
-    {
-        try
-        {
-            return network.Addresses();
-        }
-        catch (NetworkInformationException)
-        {
-            return [];
-        }
     }
 
     private async Task RunAsync(PeerTerms peer)
