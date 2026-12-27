@@ -21,7 +21,7 @@ Related: [ADR 0074](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-a
 - A direct run gets a driver with seven verbs: `new`, `open`, `tabs`, `current`, `selection`, `count` and `fetch`. None of them acts on an element, and the driver refuses each other verb. The recipe has no key for a pay button. So no path of the run can click one.
 - `fetch` reads only paths of the open shop: the cart and the product file. A click recipe still never sends it.
 - The total counts when two reads after each other show the same order. A total over `--max-total`, another item and a total that dg cannot read each have their own reason. The end message always says that the order is NOT placed, except when the page shows a confirmation.
-- A run with `--max-total` saves the order record `handed-off` before it opens the link, because the person can pay in that page. It blocks a later direct run for the product until `--allow-repeat`.
+- A run with `--max-total` saves the order record `handed-off` before it opens the link, because the person can pay in that page. It blocks each later direct run for the product until `--allow-repeat`, also a test drive, because that opens a checkout too. A test drive and a run with no limit save no record.
 - The test drive rule of ADR 0074 (HL-4) also holds here, although dg does not buy. The text of the item is not part of the proof.
 
 **Notice**

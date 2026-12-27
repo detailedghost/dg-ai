@@ -292,7 +292,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				stage = "pay";
 				return true;
 			}
-			if (address !== undefined && originOf(address) !== identity.payOrigin) await clearPage();
+			if (address !== undefined && originOf(address) !== identity.payOrigin) {
+				await clearPage();
+				if ((id !== undefined || time() >= deadline) && (await count(review.confirmation)).matches > 0) throw new Stop("already-ordered");
+			}
 			if (time() >= deadline) {
 				if (id !== undefined || address === undefined || originOf(address) === identity.payOrigin) return false;
 				throw new Stop("stuck");
@@ -315,16 +318,19 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			}
 		}
 	};
+	/** Reads the order once. A read that came from another page makes the whole read strange. */
 	const orderFacts = async (): Promise<OrderFacts> => {
+		looks.clear();
 		const targets = [...review.ready.map(({ target }) => target), review.item.target, review.quantity, review.total.target];
 		const [, confirmation, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearPage(), count(review.confirmation), count(PROMPTS), ...targets.map(count)]);
 		const texts = seen.map(({ matches, label }) => (matches === 1 && isWhole(label) ? label : undefined));
 		const ready = texts.slice(0, review.ready.length);
 		const [item, quantity, sum] = texts.slice(review.ready.length);
 		const address = await look();
-		if (confirmation?.matches && strange === undefined) throw new Stop("already-ordered");
+		const other = [...looks].map((shown) => strangeField(identity, "pay", shown)).find((field) => field !== undefined);
+		if (confirmation?.matches && other === undefined) throw new Stop("already-ordered");
 		return {
-			strange: strange ?? null,
+			strange: other ?? null,
 			address,
 			ready,
 			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],

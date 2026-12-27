@@ -243,6 +243,18 @@ describe("the Shop Pay page", () => {
 		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
 	});
 
+	test("a page of another checkout that only the reads see gives no order and no proof", async () => {
+		await use(directRecipe(), false);
+		const other = PAY_PAGE.replace("example1", "example2");
+		let reading = false;
+		const { result } = await run(TEST_DRIVE, (verb, target) => {
+			if (verb === "count" && target === "#confirmation") reading = true;
+			if (reading) fake.movePath(verb === "tabs" ? PAY_PAGE : other);
+		});
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
 	test.each([3, 11, 0])("a quantity target that also matches a quantity of %d stops the run", async (quantity) => {
 		await use(directRecipe({}, { quantity: ".pay-qty" }));
 		arm({ pay: { quantity } });
@@ -298,6 +310,13 @@ describe("the way to Shop Pay", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "at-review", reason: "payment-page", checkout: null });
 		expect(texts[0]).toBe(`snipe fake-shop: at-review (payment-page). The order is NOT placed.${OPEN_CHECKOUT}`);
+	});
+
+	test.each(["/checkouts/cn/example1/thank-you", "/done/thank-you"])("a confirmation on the page %s of the shop is not called an order that is not placed", async (checkoutTo) => {
+		arm({ checkoutTo });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(texts[0]).not.toContain("NOT placed");
 	});
 
 	test("a Shop Pay address with no checkout id gets no page read ", async () => {
@@ -432,6 +451,13 @@ describe("the order record", () => {
 		arm();
 		expect(await refusal({ item: DIRECT_ITEM.replace("/products/", "/collections/new/products/") })).toContain("An order record exists for this item (handed-off, 2027-01-15).");
 		expect((await run({ allowRepeat: true })).result.reason).toBe("pay-by-hand");
+	});
+
+	test.each([{ stopAtReview: true }, { maxTotal: undefined }])("the next run with %p opens no second checkout either", async (extra) => {
+		await run();
+		arm();
+		expect(await refusal(extra)).toContain("An order record exists for this item (handed-off, 2027-01-15).");
+		expect((await run({ dryRun: true })).result.status).toBe("dry-run-passed");
 	});
 });
 

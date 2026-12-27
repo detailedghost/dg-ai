@@ -86,6 +86,10 @@ function startTime(text: unknown, now: Date): Date | undefined {
 	return at;
 }
 
+function refuseRepeat(standing: OrderRecord): never {
+	throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
+}
+
 async function runShop(shop: string | undefined, options: SnipeOptions, deps: SnipeDeps, env: Record<string, string | undefined>, paths: DgPaths, write: (text: string) => void): Promise<number> {
 	const now = deps.now ?? (() => new Date());
 	if (options.ext !== true) throw new DgCliError("dg snipe run drives your real browser. Pass --ext.");
@@ -122,9 +126,12 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 			const state = readState(paths);
 			if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
 				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
-			const standing = options.find !== undefined || allowRepeat ? undefined : isDirect(recipe) ? standingProduct(state, key) : standingOrder(state, key);
-			if (standing)
-				throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
+			const standing = options.find !== undefined || allowRepeat || isDirect(recipe) ? undefined : standingOrder(state, key);
+			if (standing) refuseRepeat(standing);
+		}
+		if (isDirect(recipe) && mode !== "dry-run" && !allowRepeat) {
+			const standing = standingProduct(readState(paths), key);
+			if (standing) refuseRepeat(standing);
 		}
 		const request = { item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) } as const;
 		const shared = {
