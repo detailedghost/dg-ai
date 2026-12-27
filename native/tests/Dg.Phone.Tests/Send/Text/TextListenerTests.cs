@@ -384,19 +384,42 @@ public sealed class TextListenerTests
             folder.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     }
 
-    [Fact]
-    public async Task Run_SavingTheRowFails_PrintsTheJsonThenOneStderrLineAndExitsOne()
+    [Theory]
+    [InlineData("ABORT, 'no'")]
+    [InlineData("IGNORE")]
+    public async Task Run_SavingTheRowFails_PrintsTheJsonThenOneStderrLineAndExitsOne(string raise)
     {
         using var rig = new TextRig();
         rig.SetRelays("wss://own.example");
         rig.AddContact("velora", PeerSecret, "wss://a.example");
-        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, "CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END");
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, $"CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE({raise}); END");
 
         var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), "+velora", "hi");
 
         Assert.Equal(1, run.Exit);
         Assert.StartsWith("{\"handle\":\"+velora\"", run.Stdout);
         Assert.Equal("dg agent: the message was sent but could not be saved\n", run.Stderr);
+    }
+
+    [Fact]
+    public async Task Run_TheListenerSavedTheRowFirst_ExitsZero()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(
+            rig.Db.Connection,
+            """
+            CREATE TRIGGER saved_first BEFORE INSERT ON messages BEGIN
+                INSERT INTO messages (id, direction, ts, sender, contact, text, received_at)
+                VALUES (NEW.id, NEW.direction, NEW.ts, NEW.sender, NEW.contact, NEW.text, NEW.received_at);
+            END
+            """
+        );
+
+        var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), "+velora", "hi");
+
+        Assert.Equal((0, ""), (run.Exit, run.Stderr));
     }
 
     [Fact]

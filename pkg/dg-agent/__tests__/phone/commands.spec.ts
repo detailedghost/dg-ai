@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -124,9 +124,9 @@ function addTestContact(db: PhoneDb, overrides: Partial<ContactRecord> = {}): Co
 	return record;
 }
 
-function blockMessageRows(db: PhoneDb): void {
+function blockMessageRows(db: PhoneDb, raise = "ABORT, 'no'"): void {
 	(db as unknown as { db: Database }).db.run(
-		"CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END",
+		`CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(${raise}); END`,
 	);
 }
 
@@ -747,11 +747,30 @@ describe("text", () => {
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
 	});
 
-	it("prints the result and exits 1 when a sent message cannot be saved", async () => {
+	it("counts a sent message as saved when the listener saved it first", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		addTestContact(d.db);
-		blockMessageRows(d.db);
+		const add = d.db.addMessage.bind(d.db);
+		const twice = spyOn(d.db, "addMessage").mockImplementation((message) => {
+			add(message);
+			return add(message);
+		});
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			twice.mockRestore();
+		}
+
+		expect(lines()).toHaveLength(1);
+	});
+
+	it.each(["ABORT, 'no'", "IGNORE"])("prints the result and exits 1 when a sent message cannot be saved (%s)", async (raise) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		blockMessageRows(d.db, raise);
 		out = [];
 
 		const thrown = await phoneSay("+velora", "hello", d).then(

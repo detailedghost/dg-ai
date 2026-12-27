@@ -762,7 +762,7 @@ async function prepareOutgoing(textArg: string | undefined, opts: SayOpts, deps:
 
 const SAVE_FAILED = "the message was sent but could not be saved";
 
-/** False when the row could not be written. The message already left, so the caller still reports it. */
+/** False when the database has no row after the save. The message already left, so the caller still reports it. */
 function saveOutgoing(
 	deps: PhoneDeps,
 	row: { id: string; ts: number; sender: string; contact: string; text: string; thread_id?: string; ext?: string; peer_ext?: string },
@@ -774,8 +774,7 @@ function saveOutgoing(
 			? { text: IMAGE_TEXT, file: JSON.stringify(sent.image.file) }
 			: { text: sent.phi ? PHI_NOT_STORED_TEXT : row.text, file: null };
 	try {
-		deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
-		return true;
+		return deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi }) || deps.db.getMessage(row.id) !== undefined;
 	} catch {
 		return false;
 	}
