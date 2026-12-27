@@ -75,6 +75,26 @@ public sealed class FirstOkPublishTests
         );
     }
 
+    [Fact]
+    public async Task PublishAsync_FirstOkMode_StartsEachRelayBeforeItReturnsToTheCaller()
+    {
+        var pool = new ScriptedPool(TimeProvider.System);
+        string[] relays = [.. Enumerable.Range(0, 10).Select(i => $"wss://r{i}.example")];
+
+        var publishing = RelayPublisher.PublishAsync(
+            pool,
+            relays,
+            Event,
+            new PublishOptions { FirstOkGraceMs = RelayPublisher.FirstOkGraceMs },
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+        var started = pool.Published.Select(p => p.Relay).ToArray();
+        await publishing;
+
+        Assert.Equal(relays, started);
+    }
+
     private static (string, string, string) Result(System.Text.Json.JsonElement item) =>
         (
             item.GetProperty("relay").GetString()!,

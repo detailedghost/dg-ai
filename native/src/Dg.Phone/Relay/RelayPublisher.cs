@@ -93,38 +93,8 @@ public static class RelayPublisher
         var callerLink = cancellationToken.Register(static state => CancelQuietly((CancellationTokenSource)state!), work);
         for (var i = 0; i < tasks.Length; i++)
         {
-            var index = i;
-            var relay = relays[i];
-            var duplicate = RelayUrl.Normalize(relay) is { } key && !seen.Add(key);
-            tasks[i] = Task.Run(
-                async () =>
-                {
-                    RelayResult result;
-                    try
-                    {
-                        result = await SettleOneAsync(
-                            pool,
-                            relay,
-                            duplicate,
-                            value,
-                            confirm,
-                            workToken
-                        );
-                    }
-                    catch (OperationCanceledException) when (workToken.IsCancellationRequested)
-                    {
-                        return;
-                    }
-                    lock (gate)
-                    {
-                        if (!closed)
-                            settled[index] = result;
-                    }
-                    if (Counts(options, result))
-                        firstOk.TrySetResult();
-                },
-                CancellationToken.None
-            );
+            var duplicate = RelayUrl.Normalize(relays[i]) is { } key && !seen.Add(key);
+            tasks[i] = PublishOneAsync(i, duplicate);
         }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var grace = GraceAsync(firstOk.Task, graceMs, time, stop.Token);
@@ -159,6 +129,26 @@ public static class RelayPublisher
                 return true;
         }
         return false;
+
+        async Task PublishOneAsync(int index, bool duplicate)
+        {
+            RelayResult result;
+            try
+            {
+                result = await SettleOneAsync(pool, relays[index], duplicate, value, confirm, workToken);
+            }
+            catch (OperationCanceledException) when (workToken.IsCancellationRequested)
+            {
+                return;
+            }
+            lock (gate)
+            {
+                if (!closed)
+                    settled[index] = result;
+            }
+            if (Counts(options, result))
+                firstOk.TrySetResult();
+        }
     }
 
     private static async Task GraceAsync(
