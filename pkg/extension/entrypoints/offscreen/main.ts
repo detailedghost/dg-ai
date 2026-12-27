@@ -187,6 +187,11 @@ async function start(
 		// TTS is done — clear the tab's overlay and wait for a clean painted frame
 		// before capturing, so the "preparing narration" modal never lands in the video.
 		await waitForClearFrame();
+		const refusal = await keepRefusal({ tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) });
+		if (refusal) {
+			discarding ??= refusal;
+			stopRequested = true;
+		}
 		if (stopRequested) {
 			teardown(videoStream);
 			starting = false;

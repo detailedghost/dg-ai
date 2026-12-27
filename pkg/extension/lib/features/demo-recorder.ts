@@ -18,7 +18,7 @@
  * finally arrives on a freshly-woken worker.
  */
 
-import { eventAddress, originOf } from "@/lib/background/phi-allowance";
+import { eventAddress, originOf, SeenOrigins } from "@/lib/background/phi-allowance";
 import { partitionTourSteps, slugify, wait } from "@dg/common";
 import { getConfig } from "@/lib/config";
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
@@ -261,7 +261,7 @@ export async function startVideoRecording(
 	script: TourScript,
 	readConfig: typeof getConfig = getConfig,
 	/** The origins that the tab showed at the record gesture. */
-	seen: ReadonlySet<string> = new Set(),
+	seen: Set<string> = new SeenOrigins(),
 ): Promise<void> {
 	const streamId = await acquireStreamId(tabId);
 	await ensureOffscreen();
@@ -269,7 +269,7 @@ export async function startVideoRecording(
 	const { voice, narration, videoQuality } = await readConfig();
 	const takeId = crypto.randomUUID();
 	checkFailed = false;
-	shown = { takeId, origins: Promise.resolve(new Set(seen)) };
+	shown = { takeId, origins: Promise.resolve(seen) };
 	await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId, origins: [...seen] } });
 	await chrome.storage.local.set({
 		[ACTIVE_KEY]: {

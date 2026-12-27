@@ -346,6 +346,18 @@ describe("a recording that is running", () => {
 			expect(aborted()[0]?.reason).toContain(PHI);
 		});
 
+		it("is dropped when that allowance ends and comes back before the check", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			await visit(gate);
+
+			await Promise.all([allowances.set(PHI, "off"), allowances.set(PHI, "all")]);
+			await flush();
+
+			expect(aborted()[0]?.reason).toContain("ended");
+		});
+
 		it("is dropped when that allowance ends after the frame left the page", async () => {
 			const { gate, allowances } = harness();
 			take();

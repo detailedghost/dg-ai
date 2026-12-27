@@ -21,6 +21,7 @@ import {
 	warmNarration,
 	watchRecordingForPhi,
 } from "@/lib/features/demo-recorder";
+import { SeenOrigins } from "./phi-allowance";
 import { isPopupSender } from "./popup-sender";
 
 type RecordingMessage = {
@@ -285,14 +286,14 @@ async function startAttempt(
 	// ever calls acquireStreamId — see that function's doc comment for why.
 	const activeConflict = await activeRecordingRefusal(tabId);
 	if (activeConflict) return { outcome: "refused", reason: activeConflict };
-	const seen = new Set<string>();
+	const seen = new SeenOrigins();
 	if (gate) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
 		const phi = await gate.tabRefusal(tab, seen).catch(() => "The PHI state of this page could not be checked.");
 		if (phi) return { outcome: "refused", reason: phi };
 	}
 	try {
-		await (seen.size > 0 ? startRecording(tabId, script, undefined, seen) : startRecording(tabId, script));
+		await (gate ? startRecording(tabId, script, undefined, seen) : startRecording(tabId, script));
 		return { outcome: "started" };
 	} catch (error) {
 		return { outcome: "capture-failed", error };

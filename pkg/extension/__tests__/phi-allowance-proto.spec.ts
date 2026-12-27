@@ -267,6 +267,34 @@ describe("dg proto --ext on a PHI site", () => {
 		expect(refused(await pending).ok).toBe(false);
 	});
 
+	it("ends the request when the allowance ends and comes back before the check, and lets the next request run", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start();
+		await flush();
+
+		await Promise.all([h.allowances.set(PHI, "off"), h.allowances.set(PHI, "capture")]);
+		await flush();
+
+		expect(refused(await pending).error).toContain("ended");
+		void h.start("plant");
+		await flush();
+		expect(await h.report({ type: PROTO_CAPTURE_PREVIEW })).toMatchObject({ saved: true });
+	});
+
+	it("opens no tab when the deadline passes during the check", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		const check = h.gate.captureRefusal;
+		const slow = { ...h.gate, captureRefusal: async (...args: Parameters<typeof check>) => (await new Promise((resolve) => setTimeout(resolve, 15)), check(...args)) };
+		const handler = createProtoHandler({ browserApi: h.api, gate: slow, deadlineMs: 5 });
+
+		const result = await handler({ request: { phase: "scrape", slug: "s", markedUrl: `${OTHER}/page` }, progress: () => {} } as never);
+		await new Promise((resolve) => setTimeout(resolve, 25));
+
+		expect(refused(result).ok).toBe(false);
+		expect(h.created).toEqual([]);
+	});
+
 	it("takes no picture before the allowance, and keeps none after it ends mid capture", async () => {
 		const h = harness();
 		await h.allowances.set(PHI, "capture");

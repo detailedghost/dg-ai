@@ -233,6 +233,42 @@ describe("an abort that arrives before its start message", () => {
 	});
 });
 
+describe("the capture waits for the PHI check of the background", () => {
+	it("records nothing before the answer, however long it takes, and starts after a yes", async () => {
+		let answer: (value: unknown) => void = () => undefined;
+		keepAnswer = () => new Promise((resolve) => (answer = resolve));
+		const before = recorders.length;
+		start("take-30");
+		send({ type: MSG.captureCleared });
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+		expect(sent.filter(({ type }) => type === MSG.keepRecording).at(-1)).toMatchObject({ takeId: "take-30", tabId: 5 });
+		expect(recorders).toHaveLength(before);
+
+		answer({ ok: true });
+		await settle();
+
+		expect(recorders).toHaveLength(before + 1);
+		keepAnswer = () => ({ ok: true });
+		send({ type: MSG.stopRecording });
+		await settle();
+	});
+
+	it.each([["a refusal", { ok: false, error: "The page became PHI." }], ["no answer", undefined]])("records nothing after %s", async (_, reply) => {
+		keepAnswer = () => reply;
+		const before = recorders.length;
+		start("take-31");
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+		keepAnswer = () => ({ ok: true });
+
+		expect(recorders).toHaveLength(before);
+		expect(sent.filter(({ type }) => type === MSG.recordingSaved).at(-1)).toMatchObject({ saved: false, takeId: "take-31" });
+	});
+});
+
 describe("an abort that arrives just after a normal stop", () => {
 	const stopped = async (takeId: string) => {
 		start(takeId);

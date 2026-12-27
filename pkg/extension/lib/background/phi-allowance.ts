@@ -50,6 +50,16 @@ export function eventAddress(url: string | undefined, frameId: number | undefine
 	return frameId !== undefined && frameId !== 0 && hasNoSite(url) ? undefined : url;
 }
 
+let ends = 0;
+
+/** A moment to compare the end of an allowance with. */
+export const allowanceMoment = (): number => ends;
+
+/** The origins that one capture showed, and the moment that it began. A plain set counts as older than every end. */
+export class SeenOrigins extends Set<string> {
+	readonly since = allowanceMoment();
+}
+
 type SessionArea = AgentTabsStorage["session"];
 
 type AccessiblePort = { session: { setAccessLevel?(options: { accessLevel: "TRUSTED_CONTEXTS" }): Promise<void> } };
@@ -72,6 +82,11 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 	const enqueue = createRejectingQueue();
 	let latest = 0;
 	const begin = () => ++latest;
+	const endedAt = new Map<string, number>();
+	const noteEnd = (origin: string, levels: readonly PhiAllowanceLevel[] = ["capture", "all"]) => {
+		ends++;
+		for (const level of levels) endedAt.set(`${level}:${origin}`, ends);
+	};
 	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
 
 	return {
@@ -85,6 +100,11 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			} catch {
 				return undefined;
 			}
+		},
+
+		/** True when an allowance of this level ended for the address after the moment, also when the person gave a new one since. */
+		endedSince(url: string, level: PhiAllowanceLevel, since: number): boolean {
+			return (endedAt.get(`${level}:${originOf(url)}`) ?? 0) > since;
 		},
 
 		async all(): Promise<Record<string, PhiAllowanceLevel>> {
@@ -109,6 +129,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			const origin = originOf(url);
 			if (!origin) return false;
 			await enqueue(async () => {
+				if (choice !== "all") noteEnd(origin, choice === "off" ? undefined : ["all"]);
 				if (choice === "off") await storage.session.remove(keyOf(origin));
 				else if (turn === latest) await storage.session.set({ [keyOf(origin)]: choice });
 			});
@@ -120,6 +141,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			begin();
 			const origin = originOf(url);
 			if (!origin) return;
+			noteEnd(origin);
 			await enqueue(() => storage.session.remove(keyOf(origin)));
 			changed();
 		},
@@ -128,6 +150,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			begin();
 			await enqueue(async () => {
 				const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
+				for (const key of held) noteEnd(key.slice(ALLOWANCE_PREFIX.length));
 				if (held.length > 0) await storage.session.remove(held);
 			});
 			changed();
@@ -140,7 +163,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 }
 
 export type PhiAllowances = ReturnType<typeof createPhiAllowances>;
-type AllowanceReader = Pick<PhiAllowances, "levelOf" | "onChange">;
+type AllowanceReader = Pick<PhiAllowances, "levelOf" | "endedSince" | "onChange">;
 
 type SiteMarks = {
 	siteMarked(siteKey: string, pass?: CapturePass): Promise<boolean>;
@@ -196,7 +219,12 @@ export function createPhiGate({
 			arrived = given;
 			if (news) changed();
 			return enqueue(async () => {
-				const held = await storedList();
+				const held = await storedList().catch(async (error: unknown) => {
+					await storage.session.remove(CONFIG_LIST_KEY);
+					arrived = undefined;
+					changed();
+					throw error;
+				});
 				const next = joined(held, arrived ?? given);
 				arrived = next;
 				if (JSON.stringify(held) === JSON.stringify(next)) return;
@@ -228,7 +256,7 @@ export function createPhiGate({
 		},
 
 		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. seen holds the origins that the capture showed; this adds the origins of now and asks again for each earlier one. */
-		async tabRefusal(tab: { id?: number; url?: string } | undefined, seen: Set<string> = new Set()): Promise<string | undefined> {
+		async tabRefusal(tab: { id?: number; url?: string } | undefined, seen: Set<string> = new SeenOrigins()): Promise<string | undefined> {
 			const pass: CapturePass = {};
 			const top = await gate.captureRefusal(tab?.url, pass);
 			if (top) return top;
@@ -256,7 +284,9 @@ export function createPhiGate({
 					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
 				}
 			}
+			const since = seen instanceof SeenOrigins ? seen.since : 0;
 			for (const origin of seen) {
+				if (allowances.endedSince(origin, "capture", since)) return `The PHI allowance for ${origin} ended during the capture, so nothing was kept.`;
 				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, pass);
 				if (refusal) return `The capture showed ${origin} before. ${refusal}`;
 			}

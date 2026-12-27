@@ -138,7 +138,7 @@ import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { phiSiteOf, siteOf } from "./site-key";
 import { createOpenQuestions } from "./open-questions";
-import { PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
+import { allowanceMoment, PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { createPhiGate, hiddenAround, type PhiGate, type PhiQuestion } from "./phi-gate";
 import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
@@ -850,7 +850,7 @@ export function createPwExtHandler({
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
-	allowances?: Pick<PhiAllowances, "levelOf"> & Partial<Pick<PhiAllowances, "clearAll">>;
+	allowances?: Pick<PhiAllowances, "levelOf" | "endedSince"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: () => Promise<readonly string[]>;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
@@ -3096,12 +3096,12 @@ export function createPwExtHandler({
 	}
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
-	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass): Promise<string | undefined> {
+	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass, since = allowanceMoment()): Promise<string | undefined> {
 		const address = phiPageAddress(url);
 		const refusal = await phiMark(sessionId, address, phiSites, pass);
 		if (!refusal) return undefined;
 		const level = await allowances?.levelOf(address);
-		if (level === "all") return undefined;
+		if (level === "all" && !allowances?.endedSince(address, "all", since)) return undefined;
 		return level === "capture"
 			? `${refusal} The person allowed recording and prototypes only on ${siteOf(address).key}; reads, titles and lookups stay refused.`
 			: `${refusal} ${PHI_ASK_PERSON}`;
@@ -3120,12 +3120,14 @@ export function createPwExtHandler({
 		return undefined;
 	}
 
-	async function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
-		return (await phiRefusal(sessionId, url as string, phiSites, pass)) !== undefined;
+	async function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass, since?: number): Promise<boolean> {
+		return (await phiRefusal(sessionId, url as string, phiSites, pass, since)) !== undefined;
 	}
 
-	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate =>
-		createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass), revoked);
+	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate => {
+		const since = allowanceMoment();
+		return createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass, since), revoked);
+	};
 
 	const siteKeyOf = (url: string): string | undefined => {
 		try {
@@ -3141,10 +3143,10 @@ export function createPwExtHandler({
 	}
 
 	/** True when titles, addresses and element names of this page must not reach the agent. A check that cannot be made hides the page. */
-	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
+	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass, since?: number): Promise<boolean> {
 		if (!allowedPage(url) || mailbox(url)) return false;
 		try {
-			return (await phiRefusal(sessionId, url, phiSites, pass)) !== undefined;
+			return (await phiRefusal(sessionId, url, phiSites, pass, since)) !== undefined;
 		} catch {
 			return true;
 		}

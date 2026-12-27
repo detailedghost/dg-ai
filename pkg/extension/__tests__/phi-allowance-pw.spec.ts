@@ -164,6 +164,15 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		expect(PHI_CHANGED_DURING).not.toContain("person flagged this site");
 	});
 
+	it.each(["off", "capture"] as const)("drops the reply when the allowance goes to %s and comes back during the call", async (choice) => {
+		const state: { allowances?: ReturnType<typeof createPhiAllowances> } = {};
+		const h = await ready({ onPage: () => void [choice, "all" as const].map((next) => state.allowances?.set(PHI, next)) }, "all");
+		state.allowances = h.allowances;
+
+		expect(textOf(await h.run({ verb: "count", target: "button" }))).toBe(PHI_CHANGED_DURING);
+		expect((await h.run({ verb: "tabs" })).ok).toBe(true);
+	});
+
 	it("treats a failed read of the allowance as no allowance", async () => {
 		const h = await ready({ failRead: true });
 

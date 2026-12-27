@@ -472,7 +472,7 @@ describe("the capture gate", () => {
 		const session = area();
 		const gate = createPhiGate({
 			siteAllow: { siteMarked: async () => true },
-			allowances: { levelOf: async () => Promise.reject(new Error("no")), onChange: () => undefined },
+			allowances: { levelOf: async () => Promise.reject(new Error("no")), endedSince: () => false, onChange: () => undefined },
 			storage: { session },
 		});
 

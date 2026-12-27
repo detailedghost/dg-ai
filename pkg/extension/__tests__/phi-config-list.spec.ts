@@ -92,6 +92,21 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await restarted.captureRefusal(PAGE)).toContain("has not sent its PHI site list");
 	});
 
+	it("leaves no old list behind when it cannot be read while a new one arrives", async () => {
+		const session = area();
+		await gateOf(session).gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
+		const { gate } = gateOf(session);
+		const get = session.get;
+		session.get = async () => Promise.reject(new Error("the storage is busy"));
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true }).catch(() => undefined);
+		session.get = get;
+
+		for (const worker of [gate, gateOf(session).gate]) for (const page of [PAGE, OTHER_PAGE]) expect(await worker.captureRefusal(page)).toContain("has not sent its PHI site list");
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal("https://plain.test/")).toBeUndefined();
+	});
+
 	it("keeps the sites of the last worker when the first of two writes fails", async () => {
 		const session = area();
 		await gateOf(session).gate.noteConfigList({ sites: [OTHER_SITE], readable: true });

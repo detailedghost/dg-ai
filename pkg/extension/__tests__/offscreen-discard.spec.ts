@@ -115,8 +115,9 @@ describe("the offscreen recorder discards a take on an abort", () => {
 		["the background gives no answer", () => undefined, "could not be checked"],
 		["the background cannot be reached", () => Promise.reject(new Error("no receiver")), "could not be checked"],
 	])("writes no video to disk when %s", async (_, answer, text) => {
-		keepAnswer = answer;
 		await recording();
+		sent.length = 0;
+		keepAnswer = answer;
 		send({ type: MSG.stopRecording });
 		await settle();
 

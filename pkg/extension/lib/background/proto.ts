@@ -11,7 +11,7 @@ import {
 } from "@dg/common";
 import { type Browser, browser } from "wxt/browser";
 import { callBrowserApi } from "@/lib/browser-call";
-import { eventAddress, originOf, type PhiGate } from "./phi-allowance";
+import { eventAddress, originOf, SeenOrigins, type PhiGate } from "./phi-allowance";
 import {
 	PROTO_CAPTURE_PREVIEW,
 	PROTO_HAS_PENDING,
@@ -384,11 +384,13 @@ export function requestPrototypeBrowserWork(
 				finish({ ok: false, error: rejected });
 				return;
 			}
+			const seen = new SeenOrigins();
 			const refusal = await gate?.captureRefusal(request.markedUrl).catch(() => "The PHI state of the page could not be checked.");
 			if (refusal) {
 				finish({ ok: false, error: refusal });
 				return;
 			}
+			if (settled) return;
 			let tab: Browser.tabs.Tab;
 			try {
 				tab = await browserCall(
@@ -430,7 +432,8 @@ export function requestPrototypeBrowserWork(
 			}
 			tabId = tab.id;
 			const first = originOf(request.markedUrl);
-			pendingByTab.set(tabId, { onProgress, seen: new Set(first ? [first] : []), checks: new Set(), resolve: finish });
+			if (first) seen.add(first);
+			pendingByTab.set(tabId, { onProgress, seen, checks: new Set(), resolve: finish });
 		})();
 	});
 }
