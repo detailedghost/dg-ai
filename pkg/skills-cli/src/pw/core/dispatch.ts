@@ -71,7 +71,7 @@ function bloodVerdict(
 	const { state } = options;
 	const verb = spec.name;
 	const { answered } = outcome;
-	const status = answered && ctx.events.documentStatus(answered.page) === answered.status ? answered.status : undefined;
+	const status = answered && answered.page === currentPage(ctx) && ctx.events.documentStatus(answered.page) === answered.status ? answered.status : undefined;
 	const handlerError = outcome.error;
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
@@ -227,7 +227,7 @@ function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] 
 	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
 }
 
-export function staleAfterVerb(options: Pick<VerbGate, "launchSites" | "recheck">): string | undefined {
+function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
 		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
 	} catch (error) {

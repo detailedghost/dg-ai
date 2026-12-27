@@ -64,6 +64,9 @@ export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): stri
 export const limitedLine = (reason: string, verb: string): string =>
 	`dg stayed in Blood Browser (${reason}): a page answered 429 in this session, so dg does not switch it to Chromium. dg did not run pw ${verb} again. Next: give the site time, then start fresh with pw open.`;
 
+export const LIST_CHANGED_LINE =
+	"The list in [pw] phi_sites changed or could not be read while dg moved this session from Blood Browser to Chromium, so dg ended the session. Next: open a new session with pw open.";
+
 export type Fallback = { reason: string; address?: string };
 
 export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
@@ -72,10 +75,8 @@ export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
 export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
-	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
+	/** Closes Blood Browser and opens Chromium in its place. False when the session ends instead. */
 	swap(pick: LaunchPick): Promise<boolean>;
-	/** The refusal when a site joined the list after Chromium started, so that no reply names the address or what it loaded. */
-	stale(): string | undefined;
 	run(request: RunRequest, secondRun: boolean): Promise<VerbResult>;
 };
 
@@ -133,14 +134,9 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
 		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } }, false);
-		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) {
-			const stale = steps.stale();
-			return stale === undefined ? { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) } : { text: stale, exitCode: 1 };
-		}
+		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
-	const stale = steps.stale();
-	if (stale !== undefined) return { text: stale, exitCode: 1 };
 	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
 	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };

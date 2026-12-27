@@ -567,16 +567,16 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		}
 	});
 
-	test("a 403 page that opens a tab still starts the switch", async () => {
+	test("a 403 page that opens a tab starts no switch, also when the tab gets status 403", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const asked = ctx.page();
 		const tab = fakeCtx(scratch.dir).ctx.page();
-		ctx.events.documentStatus = (page) => (page === asked ? 403 : 200);
+		ctx.events.documentStatus = () => 403;
 		const opensTab: DaemonHandler = async (own) => {
 			own.page = () => tab;
 			return { answered: { page: asked, status: 403 } };
 		};
-		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood())).fallback).toEqual({ reason: "the site answered 403" });
+		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood())).fallback).toBeUndefined();
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

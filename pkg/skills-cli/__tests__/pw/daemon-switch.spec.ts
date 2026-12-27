@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { staleRefLine } from "../../src/pw/core/blood-fallback";
+import { LIST_CHANGED_LINE, staleRefLine } from "../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../src/pw/core/browser";
 import { forward, notOpenMessage } from "../../src/pw/core/client";
 import { read, resolve, sessionKey, socketPathFor, stopSession } from "../../src/pw/core/registry";
-import { BLOCKED_ERROR, STALE_ERROR } from "../../src/pw/core/phi-guard";
 import { restoreState } from "../../src/pw/core/state-restore";
 import type { ParsedArgs } from "../../src/pw/core/spec";
 import { save } from "../../src/pw/core/states";
@@ -38,6 +37,7 @@ afterEach(async () => {
 });
 
 const log = (): string[] => (existsSync(path.join(dir, "log")) ? readFileSync(path.join(dir, "log"), "utf8").trim().split("\n") : []);
+const out = (): string => path.join(dir, "out");
 const hold = (gate: string): void => writeFileSync(path.join(dir, gate), "");
 const release = (gate: string): void => rmSync(path.join(dir, gate));
 
@@ -51,6 +51,7 @@ async function until(check: () => boolean): Promise<void> {
 
 async function open(plan: SwitchPlan = {}, extra: Partial<LaunchSpec> = { fallback: true }): Promise<void> {
 	const source = path.join(dir, "skills-cli", "src");
+	mkdirSync(out());
 	mkdirSync(source, { recursive: true });
 	const script = path.join(source, "index.ts");
 	writeFileSync(script, `await import(${JSON.stringify(path.join(import.meta.dir, "daemon-switch-fixture.ts"))});\n`);
@@ -59,7 +60,7 @@ async function open(plan: SwitchPlan = {}, extra: Partial<LaunchSpec> = { fallba
 		key: KEY,
 		socketPath: socketPathFor(KEY),
 		cwd: dir,
-		outputDir: dir,
+		outputDir: out(),
 		mode: "local",
 		browser: "blood",
 		headless: true,
@@ -97,6 +98,7 @@ describe("the switch inside the session daemon", () => {
 			"open blood",
 			`blood goto ${REFUSED}`,
 			"blood snapshot",
+			"pick",
 			"blood close",
 			"open chromium",
 			`chromium goto ${REFUSED}`,
@@ -174,7 +176,7 @@ describe("the switch inside the session daemon", () => {
 		expect(await closing).toBe(true);
 		expect(await moving).toEqual({ code: 1, out: "", err: [GONE] });
 		expect((await waiting).err).toEqual([GONE]);
-		expect(log()).toEqual(["open blood", `blood goto ${REFUSED}`, "blood snapshot", "blood close", "open chromium", "chromium close"]);
+		expect(log()).toEqual(["open blood", `blood goto ${REFUSED}`, "blood snapshot", "pick", "blood close", "open chromium", "chromium close"]);
 		expect(read(KEY)).toBeNull();
 		expect(await child?.exited).toBe(0);
 	});
@@ -254,32 +256,55 @@ describe("the switch inside the session daemon", () => {
 		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
 	});
 
-	test("a site that joins the list during the switch is not opened, and Chromium starts with its block", async () => {
-		const address = "https://ehr.example.org/refused";
-		await open({ listAtClose: "https://ehr.example.org" });
-		const moved = await pw("goto", address);
-		expect(moved.code).toBe(1);
-		const reply = moved.err.join("\n");
-		expect(reply).toContain(BLOCKED_ERROR("https://ehr.example.org"));
-		const saved = readdirSync(dir).filter((name) => name.endsWith(".yml"));
-		expect(saved).toHaveLength(1);
-		expect(reply).toContain(`This verb saved ${saved[0]}`);
-		expect(log()).toEqual(["open blood", `blood goto ${address}`, "blood snapshot", "blood close", "open chromium with https://ehr.example.org"]);
+	const LISTED = '[pw]\nphi_sites = ["https://ehr.example.org"]\n';
+	const STEPS: [string, SwitchPlan][] = [
+		["the search for Chromium", { config: { at: "pick", text: LISTED } }],
+		["a search that finds no Chromium", { chromium: "missing", config: { at: "pick", text: LISTED } }],
+		["the close of Blood Browser", { config: { at: "blood close", text: LISTED } }],
+		["the close of Blood Browser, and is empty again later,", { config: { at: "blood close", text: LISTED, undo: true } }],
+		["a close of Blood Browser that fails", { firstClose: "fails", config: { at: "blood close", text: LISTED } }],
+		["the close after a failed switch", { firstClose: "fails", config: { at: "blood close", count: 2, text: LISTED } }],
+		["the start of Chromium", { config: { at: "open chromium", text: LISTED } }],
+		["a start of Chromium that fails", { chromium: "fails", config: { at: "open chromium", text: LISTED } }],
+		["the address load", { config: { at: "chromium goto", text: LISTED } }],
+		["the snapshot of the address load", { config: { at: "chromium snapshot", text: LISTED } }],
+		["the second run", { config: { at: "chromium snapshot", count: 2, text: LISTED } }],
+		["a dialog before the second run", { lateDialog: true, config: { at: "chromium snapshot", text: LISTED } }],
+		["a config that cannot be read", { config: { at: "chromium snapshot", count: 2, text: "[pw\n" } }],
+	];
+
+	test.each(STEPS)("a list that changes at %s ends the session with one fixed reply", async (_step, plan) => {
+		const address = "https://ehr.example.org/later";
+		await open(plan);
+		await pw("goto", address);
+		const before = new Set(readdirSync(out()));
+		const moved = await pw("snapshot");
+		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml") && !before.has(name));
+		expect([moved.code, moved.out, moved.err.length]).toEqual([1, "", 1]);
+		const [text, ...rest] = (moved.err[0] ?? "").split(" This verb saved ");
+		expect(text).toBe(LIST_CHANGED_LINE);
+		expect(rest.length).toBe(saved.length > 0 ? 1 : 0);
+		for (const name of saved) expect(rest[0]).toContain(name);
+		expect(read(KEY)).toBeNull();
+		expect((await pw("snapshot")).err).toEqual([GONE]);
+		expect(await child?.exited).toBe(1);
+		const opened = log().filter((line) => line.startsWith("open")).map((line) => line.split(" ")[1]);
+		expect(opened).toEqual(["pick", "blood close"].includes(plan.config?.at ?? "") ? ["blood"] : ["blood", "chromium"]);
+		for (const browser of opened) if (browser === "blood" || plan.chromium !== "fails") expect(log()).toContain(`${browser} close`);
 	});
 
-	test.each([1, 2])("a site that joins the list at snapshot %i in Chromium gives only the refusal, which names each saved file", async (count) => {
-		const address = "https://ehr.example.org/later";
-		await open({ listAtSnapshot: { site: "https://ehr.example.org", count } });
-		await pw("goto", address);
-		const before = new Set(readdirSync(dir));
-		const moved = await pw("snapshot");
-		expect([moved.code, moved.out]).toEqual([1, ""]);
-		const reply = moved.err.join("\n");
-		expect(reply).toContain(STALE_ERROR);
-		expect(reply).not.toContain(address);
-		const saved = readdirSync(dir).filter((name) => name.endsWith(".yml") && !before.has(name));
-		expect(saved.length).toBeGreaterThan(0);
-		for (const name of saved) expect(reply).toContain(name);
+	test("the fixed reply names the file that the failed goto saved in Blood Browser, and a waiting verb gets the not-open text", async () => {
+		await open({ config: { at: "blood close", text: LISTED } });
+		hold("close-blood");
+		const moving = pw("goto", "https://ehr.example.org/refused");
+		await until(() => log().includes("blood close"));
+		const waiting = pw("snapshot");
+		await settled();
+		release("close-blood");
+		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml"));
+		expect(saved).toHaveLength(1);
+		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} This verb saved ${saved[0]} in ${out()}; the file can hold a listed page, so delete it.`] });
+		expect((await waiting).err).toEqual([GONE]);
 	});
 
 	test("a browser that never closes after a failed switch keeps the session record", async () => {

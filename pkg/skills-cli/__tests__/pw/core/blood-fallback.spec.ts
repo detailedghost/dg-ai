@@ -138,7 +138,6 @@ function harness(replies: VerbResult[] = [], overrides: Partial<SwitchSteps> = {
 	const second: boolean[] = [];
 	const steps: SwitchSteps = {
 		pickLaunch: () => (calls.push("pick"), { channel: "chrome" }),
-		stale: () => undefined,
 		swap: async () => (calls.push("swap"), true),
 		run: async (again, secondRun) => (calls.push("run"), sent.push(again), second.push(secondRun), replies.shift() ?? { text: "chromium text", exitCode: 0 }),
 		...overrides,
@@ -193,15 +192,6 @@ describe("switchToChromium", () => {
 			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded ${ADDRESS} again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
 			exitCode: 1,
 		});
-	});
-
-	test("gives only the refusal when a site joined the list since Chromium started, for each kind of last reply", async () => {
-		const loaded = { text: `loaded ${ADDRESS}`, exitCode: 0 };
-		const last: VerbResult[] = [{ text: "page text", exitCode: 0 }, { text: "", exitCode: 1, staleRef: true }, { text: "", exitCode: 1, dialog: true }];
-		for (const replies of [...last.map((reply) => [loaded, reply]), [{ text: "goto failed", exitCode: 1 }]]) {
-			const h = harness(replies, { stale: () => "the list changed" });
-			expect(await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({ text: "the list changed", exitCode: 1 });
-		}
 	});
 
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {

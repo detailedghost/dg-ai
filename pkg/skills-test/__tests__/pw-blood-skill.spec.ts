@@ -55,6 +55,7 @@ const FIXED_TEXTS = [
 	"dg left Blood Browser (<reason>) and loaded <address> again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.",
 	"dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.",
 	"dg left Blood Browser (<reason>), but Chromium did not start. No session is open.",
+	"The list in [pw] phi_sites changed or could not be read while dg moved this session from Blood Browser to Chromium, so dg ended the session. Next: open a new session with pw open.",
 	"dg: <variable> points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset <variable>.",
 ];
 

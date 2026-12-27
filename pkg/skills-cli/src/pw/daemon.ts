@@ -9,12 +9,12 @@ import {
 	UsageError,
 } from "./core/args";
 import { resolveBlood } from "./core/blood";
-import { chromiumSpec, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
+import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch, outputFiles, savedNote, staleAfterVerb } from "./core/dispatch";
+import { describeError, dispatch, outputFiles, savedNote } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
-import { liveSites, openSession, prepareVerb, type Session } from "./core/session";
+import { openSession, prepareVerb, type Session } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -64,10 +64,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
 	let lost = false;
+	let listed = false;
 	const startedAt = new Date().toISOString();
 	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, startedAt });
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
+
+	/** True from the first read in a switch that finds a site on the list or cannot read it. */
+	const listChanged = (): boolean => (listed ||= list.refresh().length > 0 || list.failure() !== undefined);
 
 	const closeLeft = async (): Promise<void> => {
 		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), () => undefined)]);
@@ -76,9 +80,9 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	let cleanup: Promise<boolean> | undefined;
-	const shutdown = async (code: number): Promise<never> => {
+	const end = (): Promise<boolean> => {
 		closing = true;
-		cleanup ??= (async () => {
+		return (cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
 			const closed = await (lost ? closeLeft() : session.handle.close()).then(
 				() => true,
@@ -89,22 +93,22 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			);
 			if (closed) remove(spec.key);
 			return closed;
-		})();
-		const closed = await cleanup;
-		return exitAfterDrain(closed ? code : code || 1);
+		})());
 	};
+	const shutdown = async (code: number): Promise<never> => exitAfterDrain((await end()) ? code : code || 1);
 
-	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (handle === leaving ? undefined : shutdown(0)));
+	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (lost || handle === leaving ? undefined : shutdown(0)));
 
 	const swapNow = async (pick: LaunchPick, reason: string): Promise<boolean> => {
 		if (closing) return false;
 		leaving = session.handle;
 		try {
 			await withTimeout(leaving.close(), SWAP_CLOSE_MS, () => late(`Blood Browser did not close in ${SWAP_CLOSE_MS / 1000} s`));
-			if (closing) return false;
+			if (closing || listChanged()) return false;
 			const next = chromiumSpec(spec, pick);
 			opening = deps.openSession(next, list);
 			session = await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
+			opening = undefined;
 			if (closing) return false;
 			leftFor = reason;
 			publish(next);
@@ -112,7 +116,6 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			return true;
 		} catch (error) {
 			lost = true;
-			setImmediate(() => void shutdown(1));
 			throw new Error(describeError(error));
 		}
 	};
@@ -175,15 +178,12 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
 		const before = session.blood?.fallback ? outputFiles(spec.outputDir) : undefined;
-		const listJoined = (launchSites: readonly string[]) => staleAfterVerb({ launchSites, recheck: () => liveSites(list) });
-		const bloodSites = session.launchSites;
 		const response = await run(request, from);
 		if ("error" in response) return response;
 		const { text, exitCode, fallback } = response.result;
 		if (fallback === undefined || before === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
-			stale: () => listJoined(session.launchSites),
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);
@@ -191,8 +191,11 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			},
 		});
 		known = session;
-		const note = listJoined(bloodSites) === undefined ? "" : savedNote(spec.outputDir, before);
-		return { id: request.id, result: note ? { ...result, notice: [result.notice, note].filter(Boolean).join("\n") } : result };
+		if (!lost && !listChanged()) return { id: request.id, result };
+		lost = true;
+		await end();
+		setImmediate(() => void shutdown(1));
+		return { id: request.id, result: listChanged() ? { text: `${LIST_CHANGED_LINE} ${savedNote(spec.outputDir, before)}`.trimEnd(), exitCode: 1 } : result };
 	};
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {

@@ -36,7 +36,7 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - A `goto` fails with a `net::ERR_` error or a timeout.
 - The page script fails with `Page memory limit exceeded` or a timeout, as on a very large page. A timeout of `snapshot <element>` or `screenshot <element>` starts nothing, because the element can be missing.
 - A page crashes inside a verb.
-- A `goto` gets status 403, and that document is still the last one of the page that the `goto` used.
+- A `goto` gets status 403, and that document is still the last one of the page that the `goto` used. A 403 page that opened another tab starts nothing.
 
 Status 429 and each other status start nothing by themselves. A 429 answer is final for the session: after one main document of the session answered 429, in any tab and also through a redirect or a page that goes there by itself, dg never switches that session, whatever address, load or failure comes later. A verb that then fails for one of these reasons ends with the 429 line below, and a new `pw open` starts fresh. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
 
@@ -54,7 +54,7 @@ Start notice, on stderr, when Blood Browser does not start:
 
     - Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
 
-Switch notice, on stderr. The address part is empty for `goto`, when no address is known, and when a site joined `[pw] phi_sites` during the switch. For each other verb with an address it is `, after it loaded <address> again`:
+Switch notice, on stderr. The address part is empty for `goto` and when no address is known. For each other verb with an address it is `, after it loaded <address> again`:
 
     - Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
 
@@ -83,6 +83,10 @@ No Chromium installed:
 Chromium did not start after the switch:
 
     dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
+
+A site joined `[pw] phi_sites`, or the list could not be read, during the switch. The session is closed, and this is the whole reply. When the verb saved files, the line also names them, so that you delete them:
+
+    The list in [pw] phi_sites changed or could not be read while dg moved this session from Blood Browser to Chromium, so dg ended the session. Next: open a new session with pw open.
 
 A `pw close` during the switch ends the session, and the verb that asked for the switch gets the `is not open` text.
 
@@ -129,7 +133,7 @@ Blood Browser does not start while `[pw] phi_sites` is not empty: dg cannot keep
 
     Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.
 
-A Blood session that runs when a site joins the list refuses each verb but `close`. dg does not close it and does not move it to Chromium:
+A Blood session that runs when a site joins the list refuses each verb but `close`. dg does not close it and does not move it to Chromium. When a site joins during a switch, dg ends the session (see Texts). A Blood session that is not in a switch prints:
 
     pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.
 
