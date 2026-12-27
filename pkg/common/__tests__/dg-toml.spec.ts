@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
@@ -301,6 +301,18 @@ describe("writeDgToml", () => {
 
 			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
 			chmodSync(file, 0o600);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
+		});
+
+		test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("writeDgTomlDoc refuses to replace a link into a folder that it cannot open", () => {
+			const closed = join(home, "closed");
+			mkdirSync(closed);
+			renameSync(file, join(closed, "config.toml"));
+			symlinkSync(join(closed, "config.toml"), file);
+			chmodSync(closed, 0o000);
+
+			expect(() => writeDgTomlDoc({ install: { cli_only: true } }, file)).toThrow();
+			chmodSync(closed, 0o700);
 			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
 		});
 

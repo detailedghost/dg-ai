@@ -602,7 +602,6 @@ function writeLocked(raw: Table, file: string): DgToml {
 
 /** The sites that `file` lists now; it throws when they cannot be told, and accepts a mistake in another section so a write can repair it. */
 function listedPhiSites(file: string): string[] {
-	assertConfigLookup(file);
 	let text: string;
 	try {
 		text = readText(file);
