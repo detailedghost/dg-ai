@@ -104,6 +104,76 @@ public sealed class IpcUnixServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Bind_AnotherProcessRecoversTheDeadSocket_WaitsForItsLock()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
+        var path = SocketIn("held");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Assert.Equal(0, MakeNode(path, 0xC180, 0));
+        Assert.True(UnixFileType.TryIdentity(path, out var dead));
+        Task<IpcBindResult> binding;
+        using (new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            binding = Task.Run(() => IpcUnixServer.Bind(path), TestContext.Current.CancellationToken);
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+
+            Assert.False(binding.IsCompleted);
+            Assert.True(UnixFileType.TryIdentity(path, out var now));
+            Assert.Equal(dead, now);
+        }
+
+        var result = await binding;
+        await using var server = result.Server;
+
+        Assert.Equal(IpcBindStatus.Bound, result.Status);
+    }
+
+    [Fact]
+    public void Bind_LockHeldPastTheLimit_IsInUseAndKeepsTheSocketFile()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
+        var path = SocketIn("stuck");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Assert.Equal(0, MakeNode(path, 0xC180, 0));
+        using var held = new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var result = IpcUnixServer.Bind(path);
+
+        Assert.Equal(IpcBindStatus.InUse, result.Status);
+        Assert.True(UnixFileType.IsSocket(path));
+    }
+
+    [Fact]
+    public async Task Bind_ManyBindersOnOneDeadSocket_ExactlyOneWins()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
+        var path = SocketIn("many");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Assert.Equal(0, MakeNode(path, 0xC180, 0));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => IpcUnixServer.Bind(path))));
+
+        var winner = Assert.Single(results, r => r.IsBound);
+        await using var server = winner.Server;
+        Assert.All(results.Where(r => !r.IsBound), r => Assert.Equal(IpcBindStatus.InUse, r.Status));
+        using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await client.ConnectAsync(new UnixDomainSocketEndPoint(path), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void Bind_SocketIdentityUnavailable_FailsAndRemovesItsSocket()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("noid");
+
+        var result = IpcUnixServer.Bind(path, null, _ => null);
+
+        Assert.Equal(IpcBindStatus.Failed, result.Status);
+        Assert.Null(result.Server);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public void Bind_RegularFileAtPath_IsRefusedAndKept()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
@@ -326,6 +396,27 @@ public sealed class IpcUnixServerTests : IDisposable
         await server.DisposeAsync();
 
         Assert.Equal("keep", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Dispose_AnotherProcessHoldsTheLock_WaitsBeforeItTouchesThePath()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var path = SocketIn("wait");
+        var server = IpcUnixServer.Bind(path).Server!;
+        Task disposing;
+        using (new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            disposing = server.DisposeAsync().AsTask();
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+
+            Assert.False(disposing.IsCompleted);
+            Assert.True(UnixFileType.IsSocket(path));
+        }
+
+        await disposing;
+
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

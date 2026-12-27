@@ -23,18 +23,21 @@ public sealed class IpcUnixServer : IAsyncDisposable
     private const UnixFileMode SocketMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const int ProbeTimeoutMs = 500;
     private const int Backlog = 32;
+    private const int LockWaitMs = 2000;
+    private const int LockRetryMs = 20;
+    private const int LinuxWouldBlock = 11;
+    private const int BsdWouldBlock = 35;
 
     private readonly Socket _listener;
     private readonly Func<Socket, bool> _authorize;
     private readonly CancellationTokenSource _stop = new();
-    private static readonly Lock BindGate = new();
-    private readonly UnixFileType.SocketIdentity? _identity;
+    private readonly UnixFileType.SocketIdentity _identity;
     private int _disposed;
 
-    private IpcUnixServer(Socket listener, string path, Func<Socket, bool> authorize)
+    private IpcUnixServer(Socket listener, string path, UnixFileType.SocketIdentity identity, Func<Socket, bool> authorize)
     {
         _listener = listener;
-        _identity = UnixFileType.TryIdentity(path, out var identity) ? identity : null;
+        _identity = identity;
         Path = path;
         _authorize = authorize;
     }
@@ -43,13 +46,16 @@ public sealed class IpcUnixServer : IAsyncDisposable
 
     public static int MaxPathBytes => OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 104 : 108;
 
-    public static IpcBindResult Bind(string path, Func<Socket, bool>? authorizePeer = null)
-    {
-        lock (BindGate)
-            return BindLocked(path, authorizePeer);
-    }
+    internal static string LockPath(string path) => $"{path}.lock";
 
-    private static IpcBindResult BindLocked(string path, Func<Socket, bool>? authorizePeer)
+    public static IpcBindResult Bind(string path, Func<Socket, bool>? authorizePeer = null) =>
+        Bind(path, authorizePeer, static bound => UnixFileType.TryIdentity(bound, out var identity) ? identity : null);
+
+    internal static IpcBindResult Bind(
+        string path,
+        Func<Socket, bool>? authorizePeer,
+        Func<string, UnixFileType.SocketIdentity?> identify
+    )
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (Encoding.UTF8.GetByteCount(path) + 1 > MaxPathBytes)
@@ -62,6 +68,10 @@ public sealed class IpcUnixServer : IAsyncDisposable
             var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
             Directory.CreateDirectory(folder, DirectoryMode);
             File.SetUnixFileMode(folder, DirectoryMode);
+
+            using var gate = WaitForLock(path);
+            if (gate is null)
+                return new(IpcBindStatus.InUse, null, "another process holds the socket lock");
 
             var info = new FileInfo(path);
             if (info.LinkTarget is not null)
@@ -79,11 +89,13 @@ public sealed class IpcUnixServer : IAsyncDisposable
 
             var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             var created = false;
+            UnixFileType.SocketIdentity identity;
             try
             {
                 socket.Bind(new UnixDomainSocketEndPoint(path));
                 created = true;
                 File.SetUnixFileMode(path, SocketMode);
+                identity = identify(path) ?? throw new IOException("socket identity is unavailable");
                 socket.Listen(Backlog);
             }
             catch
@@ -93,7 +105,7 @@ public sealed class IpcUnixServer : IAsyncDisposable
                     TryDelete(path);
                 throw;
             }
-            return new(IpcBindStatus.Bound, new IpcUnixServer(socket, path, authorizePeer ?? PeerCredentials.IsCurrentUser));
+            return new(IpcBindStatus.Bound, new IpcUnixServer(socket, path, identity, authorizePeer ?? PeerCredentials.IsCurrentUser));
         }
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
         {
@@ -130,20 +142,76 @@ public sealed class IpcUnixServer : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         await _stop.CancelAsync().ConfigureAwait(false);
+        using var gate = await WaitForLockAsync(Path).ConfigureAwait(false);
         var aside = SetForeignAside();
         _listener.Dispose();
         if (aside is not null)
             TryRestore(aside);
-        else if (_identity is { } own && UnixFileType.TryIdentity(Path, out var now) && now == own)
+        else if (OwnsPath())
             TryDelete(Path);
         _stop.Dispose();
     }
 
+    private bool OwnsPath() => UnixFileType.TryIdentity(Path, out var now) && now == _identity;
+
+    private static FileStream? WaitForLock(string path)
+    {
+        var giveUp = Environment.TickCount64 + LockWaitMs;
+        while (true)
+        {
+            try
+            {
+                return OpenLock(path);
+            }
+            catch (IOException ex) when (IsHeld(ex))
+            {
+                if (Environment.TickCount64 >= giveUp)
+                    return null;
+                Thread.Sleep(LockRetryMs);
+            }
+        }
+    }
+
+    private static async ValueTask<FileStream?> WaitForLockAsync(string path)
+    {
+        var giveUp = Environment.TickCount64 + LockWaitMs;
+        while (true)
+        {
+            try
+            {
+                return OpenLock(path);
+            }
+            catch (IOException ex) when (IsHeld(ex))
+            {
+                if (Environment.TickCount64 >= giveUp)
+                    return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+            await Task.Delay(LockRetryMs).ConfigureAwait(false);
+        }
+    }
+
+    private static FileStream OpenLock(string path)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = SocketMode;
+        return new FileStream(LockPath(path), options);
+    }
+
+    private static bool IsHeld(IOException ex) => ex.HResult == (OperatingSystem.IsLinux() ? LinuxWouldBlock : BsdWouldBlock);
+
     private string? SetForeignAside()
     {
-        if (_identity is not { } own)
-            return null;
-        if (UnixFileType.TryIdentity(Path, out var now) && now == own)
+        if (OwnsPath())
             return null;
         if (!File.Exists(Path) && !Directory.Exists(Path) && new FileInfo(Path).LinkTarget is null)
             return null;
