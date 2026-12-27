@@ -52,7 +52,7 @@ internal static class LinkReducer
     {
         if (!offer.HasRoom || offer.Terms.Exp <= state.StaleUntil)
             return Stay(state);
-        state = state with { StaleUntil = offer.Terms.Exp - 1 };
+        state = state with { StaleUntil = offer.Terms.Exp - 1, IsRefused = false };
         if (state.Phase == LinkPhase.Live)
             return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
@@ -93,26 +93,25 @@ internal static class LinkReducer
             )
             : Close(state);
 
-    /// <summary>A close of another sid ends no newer link, but it stops the retries and each earlier offer.</summary>
+    /// <summary>A close of another sid ends no open link, but it refuses each later own offer and each earlier peer offer.</summary>
     private static LinkStep OnPeerClosed(DirectLinkState state, PeerClosed close)
     {
-        var isLatest = close.OffersUntil > state.StaleUntil;
-        state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
-        var counts = state.Phase switch
-        {
-            LinkPhase.Connecting or LinkPhase.Live => state.Sid == close.Sid,
-            _ => isLatest || state.Sid == close.Sid,
-        };
-        if (!counts)
+        var isSame = state.Sid == close.Sid;
+        if (!isSame && close.OffersUntil <= state.StaleUntil)
             return Stay(state);
-        if (state.Phase == LinkPhase.Closed)
-            return new(state, [new StopRetries()]);
+        state = state with
+        {
+            StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil),
+            IsRefused = true,
+        };
+        if (state.Phase == LinkPhase.Closed || (state.HoldsSlot && !isSame))
+            return Stay(state);
         return new(
             state with
             {
                 Phase = LinkPhase.Closed,
             },
-            [.. Release(state), new StopRetries(), new RaiseChange(LinkPhase.Closed)]
+            [.. Release(state), new RaiseChange(LinkPhase.Closed)]
         );
     }
 

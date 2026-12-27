@@ -115,11 +115,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (_applied && IsOptedIn(npub))
             Post(() =>
             {
-                if (
-                    (!_entries.TryGetValue(npub, out var entry) || entry.RetryAt != long.MaxValue)
-                    && !HoldsValidOffer(npub)
-                    && TryOffer(npub)
-                )
+                if (!HoldsValidOffer(npub) && TryOffer(npub))
                     _offered.Add(npub);
             });
     }
@@ -285,7 +281,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         if (isAdmissionChanged)
         {
             _offered.RemoveWhere(npub => !HoldsValidOffer(npub));
-            foreach (var entry in _entries.Values.Where(static entry => entry.RetryAt != long.MaxValue))
+            foreach (var entry in _entries.Values)
             {
                 entry.Failures = 0;
                 entry.RetryAt = 0;
@@ -339,6 +335,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     /// <summary>False when the offer must be tried again at the next watch tick.</summary>
     private bool TryOffer(string npub)
     {
+        if (_entries.TryGetValue(npub, out var held) && held.State.IsRefused)
+            return false;
         if (LinkPeer.Find(_o.Db, _o.Keys(), npub) is not { } peer || !DirectOptIn.Has(_o.Db, npub))
             return false;
         var entry = EntryOf(npub);
@@ -445,9 +443,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     entry.Attempt = null;
                 attempt.Stop();
                 _work.Run(attempt.DisposeAsync);
-                break;
-            case StopRetries:
-                entry.RetryAt = long.MaxValue;
                 break;
             case RaiseChange change:
                 Changed?.Invoke(new LinkChange(entry.Npub, change.Phase));

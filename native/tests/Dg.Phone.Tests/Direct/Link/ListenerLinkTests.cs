@@ -743,6 +743,42 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.DoesNotContain(LinkWire.Bodies(_pool, extra, _b.Me), static body => body.Op == DirectOp.Close);
     }
 
+    [Theory]
+    [InlineData("unreachable")]
+    [InlineData("reset")]
+    public async Task Run_PeerClosesAnotherSidDuringAnAttempt_IsNotOfferedAgainUntilThePeerOffers(string phase)
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var close = Body(DirectOp.Close, NewSid(), certificate.Fingerprint) with { Candidates = [] };
+        if (phase == "reset")
+        {
+            var stack = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+            await _a.UntilStateAsync(peer, "live");
+            LinkWire.Send(_pool, peer, _a.Me, close, ListenerRig.Start);
+            await Task.Delay(200, Token);
+            Assert.Equal("live", _a.StateOf(peer));
+            await stack.DisposeAsync();
+        }
+        else
+        {
+            LinkWire.Send(_pool, peer, _a.Me, close, ListenerRig.Start);
+            await Task.Delay(200, Token);
+            Assert.Equal("connecting", _a.StateOf(peer));
+            _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+        }
+        await _a.UntilStateAsync(peer, phase);
+
+        PhoneStore.BumpAdmissionEpoch(_a.Rig.Db);
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+        _a.Links.Offer(peer.Npub);
+        await Task.Delay(300, Token);
+        Assert.Single(LinkWire.Bodies(_pool, _a.Me, peer), static body => body.Op == DirectOp.Offer);
+
+        LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Offer, NewSid(), certificate.Fingerprint), ListenerRig.Start + 20);
+        await _a.UntilStateAsync(peer, "connecting");
+    }
+
     [Fact]
     public async Task Offer_AnOfferIsOpen_KeepsItsSid()
     {
