@@ -47,6 +47,7 @@ function setup({
 			return sessionControl.allow(sessionId, siteKey);
 		},
 		removeSite: sessionControl.removeSite,
+		revokeMark: sessionControl.revokeMark,
 		phiGroupKey: sessionControl.phiGroupKey,
 		groupHeld: sessionControl.groupHeld,
 	};
@@ -363,6 +364,7 @@ describe("site grants by scope and duration", () => {
 				return base.control.allow(sessionId, siteKey);
 			},
 			removeSite: base.control.removeSite,
+			revokeMark: base.control.revokeMark,
 			phiGroupKey: async (sessionId: string) => boundTo.get(sessionId) ?? groups.get(sessionId),
 			groupHeld: base.control.groupHeld,
 		};
@@ -444,6 +446,28 @@ describe("site grants by scope and duration", () => {
 		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
 		await settle();
 		expect(s.opened()).toBe(1);
+	});
+
+	it("does not admit a site from an old grant when the person revokes it before the admission", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE });
+		const read = s.remembered.find;
+		s.remembered.find = async (query) => {
+			const found = await read(query);
+			await s.control.dropSite(SITE);
+			return found;
+		};
+
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+	});
+
+	it("keeps no 30-day grant when the person revokes the site during the admission", async () => {
+		const s: ReturnType<typeof grantSetup> = grantSetup({ onAllow: () => void s.control.dropSite(SITE) });
+
+		expect((await s.ask("s1", answerOf("all", "30d"))).answer).not.toBe("allow");
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.remembered.find({ site: SITE })).toBeUndefined();
 	});
 
 	it("keeps a PHI grant that could not be verified when another grant is written", async () => {

@@ -84,7 +84,7 @@ export function createSiteAllow({
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "phiGroupKey" | "groupHeld">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "phiGroupKey" | "groupHeld" | "revokeMark">;
 	storage: Pick<AgentTabsStorage, "session" | "local">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
@@ -99,6 +99,12 @@ export function createSiteAllow({
 	const epochs = new Map<string, number>();
 	let revokedAll = 0;
 	const epochOf = (sessionId: string) => (epochs.get(sessionId) ?? 0) + revokedAll;
+
+	/** Tells later if the session ended or the person revoked the site since this call, so an older answer or grant admits nothing. */
+	function staleSince(sessionId: string, siteKey: string, groupKey: string | undefined, epoch = epochOf(sessionId)): () => boolean {
+		const revoked = control.revokeMark();
+		return () => epochOf(sessionId) !== epoch || revoked(siteKey, groupKey);
+	}
 
 	windows.onRemoved((windowId) => {
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
@@ -175,20 +181,22 @@ export function createSiteAllow({
 	}
 
 	/** One admission at a time, so a failed one takes back only the group flag that it wrote. */
-	function admit(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
-		const admitted = admitting.then(() => admitNow(sessionId, siteKey, phi, epoch));
+	function admit(sessionId: string, siteKey: string, phi: boolean, stale: () => boolean): Promise<SiteAllowOutcome> {
+		const admitted = admitting.then(() => admitNow(sessionId, siteKey, phi, stale));
 		admitting = admitted.catch(() => undefined);
 		return admitted;
 	}
 
-	async function admitNow(sessionId: string, siteKey: string, phi: boolean, epoch: number): Promise<SiteAllowOutcome> {
+	async function admitNow(sessionId: string, siteKey: string, phi: boolean, stale: () => boolean): Promise<SiteAllowOutcome> {
+		if (stale()) return "closed";
 		const flagged = phi && (await isFlagged(sessionId, siteKey));
 		if (phi) await mark(sessionId, siteKey);
 		let allowed = false;
 		try {
+			if (stale()) return "closed";
 			await control.allow(sessionId, siteKey);
 			allowed = await control.allowed(sessionId, siteKey);
-			if (allowed && epochOf(sessionId) !== epoch) {
+			if (allowed && stale()) {
 				await control.removeSite(sessionId, siteKey);
 				allowed = false;
 				return "closed";
@@ -216,9 +224,9 @@ export function createSiteAllow({
 		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
-		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
-		const answer = await admit(sessionId, siteKey, decision.phi, epoch);
-		if (answer === "allow" && epochOf(sessionId) === epoch) await keep(sessionId, siteKey, decision, groupKey);
+		const stale = staleSince(sessionId, siteKey, groupKey, epoch);
+		const answer = await admit(sessionId, siteKey, decision.phi, stale);
+		if (answer === "allow" && !stale()) await keep(sessionId, siteKey, decision, groupKey);
 		return { answer };
 	}
 
@@ -240,8 +248,10 @@ export function createSiteAllow({
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
 		const epoch = epochOf(request.sessionId);
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
-		const granted = await grantedBefore(request.siteKey, await grants?.groupKeyOf(request.sessionId));
-		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, epoch) };
+		const groupKey = await grants?.groupKeyOf(request.sessionId);
+		const stale = staleSince(request.sessionId, request.siteKey, groupKey, epoch);
+		const granted = await grantedBefore(request.siteKey, groupKey);
+		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, stale) };
 		const key = `${request.sessionId}\n${request.siteKey}\n${epoch}`;
 		let held = asking.get(key);
 		if (!held) {
