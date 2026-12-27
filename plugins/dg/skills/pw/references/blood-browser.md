@@ -54,7 +54,7 @@ Start notice, on stderr, when Blood Browser does not start:
 
     - Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
 
-Switch notice, on stderr. The address part is empty for `goto` and when no address is known. For each other verb with an address it is `, after it loaded <address> again`:
+Switch notice, on stderr. The address part is empty for `goto` and when no address is known. The notice never holds the address itself, and an error of that load shows `<address>` in its place, because the address can hold a secret. For each other verb with an address it is `, after it loaded the last address again`:
 
     - Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
 
@@ -74,7 +74,7 @@ Ref line, when a verb names an element ref from Blood Browser:
 
 Dialog line, when a dialog is open in Chromium directly before the verb runs again:
 
-    dg left Blood Browser (<reason>) and loaded <address> again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.
+    dg left Blood Browser (<reason>) and loaded the last address again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.
 
 No Chromium installed:
 

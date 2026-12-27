@@ -13,15 +13,28 @@ import path from "node:path";
 import {
 	buildFilePayloads,
 	ensurePrivateDir,
+	forgetSaved,
 	MAX_UPLOAD_BYTES,
 	readInput,
 	restrictFile,
+	savedMark,
+	savedSince,
 	publishPrivate,
 	writePrivate,
 } from "../../../src/pw/core/files";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
+
+describe("the saved files of a verb", () => {
+	test("are forgotten when the next verb starts, so the list does not grow", () => {
+		const file = path.join(scratch.dir, "page.yml");
+		writePrivate(file, "a");
+		expect(savedSince(0)).toContain(file);
+		forgetSaved();
+		expect([savedMark(), savedSince(0)]).toEqual([0, []]);
+	});
+});
 
 describe("buildFilePayloads", () => {
 	test("reads absolute and relative paths with name, mime type, and bytes", async () => {

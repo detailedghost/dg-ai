@@ -13,6 +13,7 @@ import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLin
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
+import { forgetSaved } from "./core/files";
 import { CONFIG_ERROR, configPhiList, type PhiList } from "./core/phi-guard";
 import { openSession, prepareVerb, type Session } from "./core/session";
 import {
@@ -182,6 +183,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
 		listed = false;
+		forgetSaved();
 		const response = await run(request, from);
 		if ("error" in response) return response;
 		const { text, exitCode, fallback, savedFrom } = response.result;

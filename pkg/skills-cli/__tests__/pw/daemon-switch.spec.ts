@@ -115,7 +115,7 @@ describe("the switch inside the session daemon", () => {
 		await open();
 		expect((await pw("goto", LATER)).err).toEqual([]);
 		const moved = await pw("snapshot");
-		expect(moved.err).toEqual([NOTICE("the page script failed", "snapshot", `, after it loaded ${LATER} again`)]);
+		expect(moved.err).toEqual([NOTICE("the page script failed", "snapshot", `, after it loaded the last address again`)]);
 		expect(log().slice(-3)).toEqual([`chromium goto ${LATER}`, "chromium snapshot", "chromium snapshot"]);
 	});
 
@@ -125,7 +125,7 @@ describe("the switch inside the session daemon", () => {
 		const moved = await pw("snapshot");
 		expect(moved.code).toBe(1);
 		expect(moved.err.at(-1)).toEndWith(
-			`dg left Blood Browser (the page script failed) and loaded ${LATER} again in Chromium, but a dialog is open there, so dg did not run pw snapshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw snapshot again.`,
+			`dg left Blood Browser (the page script failed) and loaded the last address again in Chromium, but a dialog is open there, so dg did not run pw snapshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw snapshot again.`,
 		);
 		expect(log().slice(-2)).toEqual([`chromium goto ${LATER}`, "chromium snapshot"]);
 	});

@@ -165,7 +165,7 @@ describe("switchToChromium", () => {
 		expect(out).toEqual({
 			text: "snap",
 			exitCode: 0,
-			notice: `- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw snapshot one time in Chromium, after it loaded ${ADDRESS} again. Element refs from before are stale.`,
+			notice: `- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw snapshot one time in Chromium, after it loaded the last address again. Element refs from before are stale.`,
 		});
 	});
 
@@ -175,6 +175,19 @@ describe("switchToChromium", () => {
 		expect(h.sent).toHaveLength(1);
 		expect(out).toMatchObject({ text: "goto failed", exitCode: 1 });
 		expect(out.notice).toContain("ran pw goto one time in Chromium. Element");
+	});
+
+	test("a switch prints no address that it loads again, because the address can hold a secret", async () => {
+		const secret = "https://a.test/file?token=s3cret#s3cret";
+		const failed = await switchToChromium("main", request("snapshot"), REPLY, FAILED(secret), harness([{ text: `goto: net::ERR_FAILED at ${secret}\n  - navigating to "${secret}"`, exitCode: 1 }]).steps);
+		expect(failed.text).toBe('goto: net::ERR_FAILED at <address>\n  - navigating to "<address>"');
+		const data = "data:text/html,s3cret page";
+		const replies: VerbResult[][] = [
+			[{ text: `code: page.goto("${data}")`, exitCode: 0 }, { text: "ref", exitCode: 1, staleRef: true }],
+			[{ text: "loaded", exitCode: 0 }, { text: "", exitCode: 1, dialog: true }],
+			[{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }],
+		];
+		for (const reply of replies) expect(JSON.stringify(await switchToChromium("main", request("snapshot"), REPLY, FAILED(data), harness(reply).steps))).not.toContain("s3cret");
 	});
 
 	test("runs the verb when the address loaded and only its snapshot failed", async () => {
@@ -189,7 +202,7 @@ describe("switchToChromium", () => {
 		const out = await switchToChromium("main", request("screenshot"), REPLY, FAILED(ADDRESS), h.steps);
 		expect(h.second).toEqual([false, true]);
 		expect(out).toEqual({
-			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded ${ADDRESS} again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
+			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded the last address again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
 			exitCode: 1,
 		});
 	});

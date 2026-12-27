@@ -30,6 +30,8 @@ export const noteSaved = (file: string): void => void savedFiles.push(file);
 
 export const savedMark = (): number => savedFiles.length;
 
+export const forgetSaved = (): void => void savedFiles.splice(0);
+
 /** The files that this process saved after `mark` and that are still there. */
 export const savedSince = (mark: number): string[] => [...new Set(savedFiles.slice(mark))].filter((file) => existsSync(file));
 

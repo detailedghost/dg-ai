@@ -126,6 +126,13 @@ describe("resolveBlood", () => {
 		expect(resolveBlood({ env: { DG_BLOOD_BROWSER: file } })).toEqual({ path: file, version: "0.1.1" });
 	});
 
+	test("a relative DG_BLOOD_BROWSER names the file in the working folder for the check, the version and the launch", () => {
+		const file = path.resolve("my-browser");
+		const probed: string[] = [];
+		const found = resolveBlood(fakes({ env: { DG_BLOOD_BROWSER: "my-browser" }, exists: (name) => name === file, versionOf: (name) => (probed.push(name), "0.1.1") }));
+		expect([found.path, probed]).toEqual([file, [file]]);
+	});
+
 	test("uses only DG_BLOOD_BROWSER when it is set, and ignores a second program on PATH", () => {
 		const found = resolveBlood(fakes({ env: { DG_BLOOD_BROWSER: "/opt/b" }, exists: (file) => file === "/opt/b", which: () => "/usr/bin/blood-browser" }));
 		expect(found.path).toBe("/opt/b");

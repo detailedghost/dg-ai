@@ -75,9 +75,10 @@ export function resolveBlood(overrides: Partial<BloodSeams> = {}): BloodProgram 
 		throw new BloodMissingError("Blood Browser has no Windows build. Next: use --browser=chrome, chromium or msedge, or run dg in WSL.");
 	const set = seams.env["DG_BLOOD_BROWSER"];
 	if (set) {
-		if (!seams.exists(set))
+		const file = path.resolve(set);
+		if (!seams.exists(file))
 			throw new BloodMissingError(`DG_BLOOD_BROWSER is set to ${set}, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.`);
-		return accepted(set, seams);
+		return accepted(file, seams);
 	}
 	const installed = path.join(seams.home, ".local", "bin", PROGRAM);
 	const found = seams.which(PROGRAM) ?? (seams.exists(installed) ? installed : null);

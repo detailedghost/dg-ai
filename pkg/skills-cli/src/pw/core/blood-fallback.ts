@@ -89,7 +89,7 @@ export const startNotice = (detail: string): string =>
 	`- Browser: chromium. Blood Browser did not start (${detail}), so dg opened this session in Chromium.`;
 
 const switchNotice = (reason: string, verb: string, address: string | undefined): string =>
-	`- Browser: chromium. dg left Blood Browser (${reason}) and ran pw ${verb} one time in Chromium${address === undefined ? "" : `, after it loaded ${address} again`}. Element refs from before are stale.`;
+	`- Browser: chromium. dg left Blood Browser (${reason}) and ran pw ${verb} one time in Chromium${address === undefined ? "" : ", after it loaded the last address again"}. Element refs from before are stale.`;
 
 const noChromiumLine = (reason: string): string =>
 	`dg stayed in Blood Browser (${reason}): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.`;
@@ -113,7 +113,12 @@ export const staleRefLine = (reason: string, verb: string, ref: string): string 
 	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
 
 const dialogLine = (reason: string, verb: string, address: string | undefined): string =>
-	`dg left Blood Browser (${reason}) and ${address === undefined ? "opened" : `loaded ${address} again in`} Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
+	`dg left Blood Browser (${reason}) and ${address === undefined ? "opened" : "loaded the last address again in"} Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
+
+const ADDRESS = /\b[a-z][\w+.-]*:\/\/[^\s"'`)]+/gi;
+
+/** The caller gave the address in an earlier verb. It can hold a secret, so a switch does not print it. */
+const withoutAddress = (text: string, address: string): string => text.replaceAll(address, "<address>").replace(ADDRESS, "<address>");
 
 /** Moves the session to Chromium and runs the failed request there one time. The caller holds the verb queue. */
 export async function switchToChromium(name: string, request: RunRequest, reply: DaemonResult, { reason, address }: Fallback, steps: SwitchSteps): Promise<DaemonResult> {
@@ -134,6 +139,7 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
 		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } }, false);
+		loaded = { ...loaded, text: withoutAddress(loaded.text, again) };
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
