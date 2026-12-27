@@ -14,7 +14,7 @@ import {
 	socketPathFor,
 	write,
 } from "./core/registry";
-import { type DaemonRequest, serve } from "./core/socket";
+import { type DaemonRequest, type DaemonResult, serve } from "./core/socket";
 import type { ClientEnv, CommandSpec, Ctx, ParsedArgs } from "./core/spec";
 
 export function useTempEnv(name: string): { readonly dir: string } {
@@ -338,7 +338,7 @@ export function useFakeDaemons(): { pidFor(key: string): number } {
 	};
 }
 
-export type FakeReply = { text: string; exitCode: number };
+export type FakeReply = DaemonResult;
 
 export async function startFakeDaemon(
 	key: string,

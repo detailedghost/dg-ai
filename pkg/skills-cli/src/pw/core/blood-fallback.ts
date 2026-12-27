@@ -1,3 +1,10 @@
+import { commandName, normalize } from "./args";
+import { BrowserMissingError, type LaunchPick, type LaunchSpec, pickLaunch } from "./browser";
+import { releaseKey, startDaemon, startDetail } from "./launch";
+import type { SessionRecord } from "./registry";
+import { call, type DaemonRequest, type DaemonResult } from "./socket";
+import type { ClientEnv } from "./spec";
+
 export const CLEAN_VERBS = [
 	"goto",
 	"snapshot",
@@ -45,3 +52,100 @@ export function failureOf(
 
 export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): string =>
 	`dg stayed in Blood Browser (${reason}): pw ${dirtyVerb} already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw ${verb} again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.`;
+
+export type LeaveTarget = Pick<SessionRecord, "name" | "key" | "socketPath" | "cwd" | "outputDir" | "codegen" | "snapshotDepth">;
+
+export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
+
+export type Leave = (target: LeaveTarget, request: RunRequest, reply: DaemonResult, env: ClientEnv) => Promise<DaemonResult>;
+
+export type LeaveSeams = {
+	pickLaunch(): LaunchPick;
+	releaseKey: typeof releaseKey;
+	startDaemon(spec: LaunchSpec): Promise<number>;
+	call: typeof call;
+};
+
+export function chromiumTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
+	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
+}
+
+export function chromiumSpec(target: LeaveTarget, pick: LaunchPick): LaunchSpec {
+	return {
+		name: target.name,
+		key: target.key,
+		socketPath: target.socketPath,
+		cwd: target.cwd,
+		outputDir: target.outputDir,
+		codegen: target.codegen,
+		...(target.snapshotDepth === undefined ? {} : { snapshotDepth: target.snapshotDepth }),
+		mode: "local",
+		headless: true,
+		scratch: true,
+		profileDir: null,
+		...chromiumTarget(pick),
+	};
+}
+
+export const startNotice = (detail: string): string =>
+	`- Browser: chromium. Blood Browser did not start (${detail}), so dg opened this session in Chromium.`;
+
+const switchNotice = (reason: string, verb: string, address: string | undefined): string =>
+	`- Browser: chromium. dg left Blood Browser (${reason}) and ran pw ${verb} one time in Chromium${address === undefined ? "" : `, after it loaded ${address} again`}. Element refs from before are stale.`;
+
+const noChromiumLine = (reason: string): string =>
+	`dg stayed in Blood Browser (${reason}): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.`;
+
+const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${reason}), but Chromium did not start. No session is open.`;
+
+function realSeams(): LeaveSeams {
+	return { pickLaunch: () => pickLaunch(), releaseKey, startDaemon, call };
+}
+
+async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest): Promise<DaemonResult> {
+	try {
+		const response = await seams.call(target, request);
+		return "error" in response ? { text: response.error, exitCode: 1 } : response.result;
+	} catch (error) {
+		return { text: error instanceof Error ? error.message : String(error), exitCode: 1 };
+	}
+}
+
+/** Starts a Chromium session for the key of a Blood session and runs the request there one time. Writes only notice lines to stderr. */
+export async function leaveBlood(
+	target: LeaveTarget,
+	request: RunRequest,
+	reply: DaemonResult,
+	env: ClientEnv,
+	overrides: Partial<LeaveSeams> = {},
+): Promise<DaemonResult> {
+	const seams = { ...realSeams(), ...overrides };
+	const blood = { text: reply.text, exitCode: reply.exitCode };
+	const reason = reply.fallback?.reason ?? "";
+	let pick: LaunchPick;
+	try {
+		pick = seams.pickLaunch();
+	} catch (error) {
+		if (!(error instanceof BrowserMissingError)) throw error;
+		env.err(noChromiumLine(reason));
+		return blood;
+	}
+	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) return { text: reply.text, exitCode: 1 };
+	try {
+		await seams.startDaemon(chromiumSpec(target, pick));
+	} catch (error) {
+		return { text: `${chromiumStartLine(reason)}\n${startDetail(target.key, error)}`, exitCode: 1 };
+	}
+	const verb = commandName(normalize(request.params.argv)) ?? "";
+	const address = verb === "goto" ? undefined : reply.fallback?.address;
+	if (address !== undefined) {
+		const loaded = await send(seams, target, { ...request, params: { ...request.params, argv: ["goto", address] } });
+		if (loaded.exitCode !== 0) {
+			env.err(switchNotice(reason, "goto", undefined));
+			return { text: loaded.text, exitCode: loaded.exitCode };
+		}
+	}
+	const result = await send(seams, target, request);
+	env.err(switchNotice(reason, verb, address));
+	return { text: result.text, exitCode: result.exitCode };
+}

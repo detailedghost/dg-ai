@@ -1,4 +1,5 @@
 import { readDgToml } from "@dg/common/node";
+import { type Leave, leaveBlood } from "./blood-fallback";
 import { GUARD_VERSION, remove, resolve, type SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv, ParsedArgs } from "./spec";
@@ -49,6 +50,7 @@ export async function forward(
 	method: Extract<DaemonRequest, { params: unknown }>["method"],
 	argv: string[],
 	env: ClientEnv,
+	leave: Leave = leaveBlood,
 ): Promise<number> {
 	const record = resolve(parsed.session);
 	if (!record) {
@@ -60,18 +62,19 @@ export async function forward(
 		env.err(old);
 		return 1;
 	}
+	const request: Extract<DaemonRequest, { params: unknown }> = {
+		id: String(process.pid),
+		method,
+		params: {
+			argv,
+			cwd: env.cwd,
+			raw: parsed.raw,
+			snapshotDepth: envSnapshotDepth(),
+		},
+	};
 	let response: Awaited<ReturnType<typeof call>>;
 	try {
-		response = await call(record, {
-			id: String(process.pid),
-			method,
-			params: {
-				argv,
-				cwd: env.cwd,
-				raw: parsed.raw,
-				snapshotDepth: envSnapshotDepth(),
-			},
-		});
+		response = await call(record, request);
 	} catch (error) {
 		if (!isConnectionFailure(error)) throw error;
 		remove(record.key);
@@ -82,6 +85,7 @@ export async function forward(
 		env.err(response.error);
 		return 1;
 	}
-	(response.result.exitCode === 0 ? env.out : env.err)(response.result.text);
-	return response.result.exitCode;
+	const result = response.result.fallback ? await leave(record, request, response.result, env) : response.result;
+	(result.exitCode === 0 ? env.out : env.err)(result.text);
+	return result.exitCode;
 }

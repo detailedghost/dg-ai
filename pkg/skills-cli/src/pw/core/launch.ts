@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, openSync, readFileSync } from "node:fs";
-import type { LaunchSpec } from "./browser";
+import { type Leave, type LeaveTarget, chromiumSpec, leaveBlood, startNotice } from "./blood-fallback";
+import { BrowserMissingError, type LaunchPick, type LaunchSpec, pickLaunch } from "./browser";
 import { daemonCommand } from "./daemon-command";
 import {
 	closeFailure,
@@ -12,11 +13,12 @@ import {
 	type SessionRecord,
 	stopSession,
 } from "./registry";
-import { call } from "./socket";
+import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv } from "./spec";
 
 const READY_TIMEOUT_MS = 20_000;
 const LOG_TAIL_LINES = 12;
+const NOTICE_DETAIL_MAX = 120;
 
 export const refusal = (
 	record: Pick<SessionRecord, "name" | "cwd" | "pid">,
@@ -34,6 +36,10 @@ function logTail(file: string): string {
 	} catch {
 		return "";
 	}
+}
+
+export function startDetail(key: string, error: unknown): string {
+	return logTail(logPathFor(key)) || (error instanceof Error ? error.message : String(error));
 }
 
 export async function releaseKey(
@@ -55,7 +61,7 @@ export async function releaseKey(
 	return null;
 }
 
-function startDaemon(spec: LaunchSpec): Promise<number> {
+export function startDaemon(spec: LaunchSpec): Promise<number> {
 	const logFile = logPathFor(spec.key);
 	const errFd = openSync(logFile, "w", 0o600);
 	chmodSync(logFile, 0o600);
@@ -117,41 +123,66 @@ export async function launch(
 	url: string | undefined,
 	env: ClientEnv,
 	onFailure: () => Promise<unknown> = async () => undefined,
-	seams: { startDaemon?: (spec: LaunchSpec) => Promise<number> } = {},
+	seams: { startDaemon?: (spec: LaunchSpec) => Promise<number>; pickLaunch?: () => LaunchPick } = {},
 ): Promise<number> {
-	let pid: number;
-	try {
-		pid = await (seams.startDaemon ?? startDaemon)(spec);
-	} catch (error) {
+	const start = seams.startDaemon ?? startDaemon;
+	const failed = async (error: unknown): Promise<number> => {
 		remove(spec.key);
 		await onFailure().catch(() => undefined);
-		const detail =
-			logTail(logPathFor(spec.key)) ||
-			(error instanceof Error ? error.message : String(error));
-		env.err(`### Error\n${detail}`);
+		env.err(`### Error\n${startDetail(spec.key, error)}`);
 		return 1;
+	};
+	let opened = spec;
+	let pid: number;
+	let notice: string | undefined;
+	try {
+		pid = await start(spec);
+	} catch (error) {
+		const chromium = spec.fallback === true ? chromiumFor(spec, seams.pickLaunch) : undefined;
+		if (!chromium) return failed(error);
+		notice = startNotice(String(error instanceof Error ? error.message : error).split("\n")[0]?.slice(0, NOTICE_DETAIL_MAX) ?? "");
+		remove(spec.key);
+		try {
+			pid = await start(chromium);
+		} catch (retry) {
+			return failed(retry);
+		}
+		opened = chromium;
 	}
 
 	env.out(`### Browser \`${spec.name}\` opened with pid ${pid}.`);
-	if (spec.browser === "blood") env.out("- Browser: blood");
-	return runRemote(spec, url ? ["goto", url] : undefined, env);
+	if (opened.browser === "blood") env.out("- Browser: blood");
+	if (notice) env.err(notice);
+	return runRemote(opened, url ? ["goto", url] : undefined, env);
+}
+
+function chromiumFor(spec: LaunchSpec, pick = () => pickLaunch()): LaunchSpec | undefined {
+	try {
+		return chromiumSpec(spec, pick());
+	} catch (error) {
+		if (error instanceof BrowserMissingError) return undefined;
+		throw error;
+	}
 }
 
 export async function runRemote(
-	record: Pick<SessionRecord, "socketPath">,
+	record: LeaveTarget,
 	argv: string[] | undefined,
 	env: ClientEnv,
+	leave: Leave = leaveBlood,
 ): Promise<number> {
-	const response = await call(
-		record,
-		argv
-			? { id: "run", method: "run", params: { argv, cwd: env.cwd, raw: false } }
-			: { id: "ping", method: "ping" },
-	);
+	const request: DaemonRequest = argv
+		? { id: "run", method: "run", params: { argv, cwd: env.cwd, raw: false } }
+		: { id: "ping", method: "ping" };
+	const response = await call(record, request);
 	if ("error" in response) {
 		env.err(response.error);
 		return 1;
 	}
-	(response.result.exitCode === 0 ? env.out : env.err)(response.result.text);
-	return response.result.exitCode;
+	const result =
+		response.result.fallback && request.method === "run"
+			? await leave(record, request, response.result, env)
+			: response.result;
+	(result.exitCode === 0 ? env.out : env.err)(result.text);
+	return result.exitCode;
 }
