@@ -49,14 +49,19 @@ internal static class ReadHost
         return StaleListener.Check(run.Home.Paths, run.Version, pubs);
     }
 
-    public static ReadFailure Closed() => new("cannot write to stdout; messages not printed stay unread");
+    private static ReadFailure Closed() => new("cannot write to stdout; messages not printed stay unread");
+
+    public static void Write(PhoneRun run, string text)
+    {
+        run.Output.Write(text);
+        run.Output.Flush();
+    }
 
     public static void Print(PhoneRun run, string text)
     {
         try
         {
-            run.Output.Write(text);
-            run.Output.Flush();
+            Write(run, text);
         }
         catch (IOException)
         {
@@ -64,21 +69,30 @@ internal static class ReadHost
         }
     }
 
-    public static void PrintTaken(PhoneRun run, PhoneDb db, string? ext, List<TakenRow> taken)
+    public static void PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, TimeSpan releaseWait)
     {
         var done = 0;
         try
         {
             for (; done < taken.Count; done++)
-            {
-                run.Output.Write(taken[done].Text);
-                run.Output.Flush();
-            }
+                write(taken[done].Text);
         }
         catch (IOException)
         {
-            db.ReleaseUnread(ext, taken.Skip(done));
-            throw Closed();
+            throw Release(db, ext, taken[done..], releaseWait);
+        }
+    }
+
+    private static ReadFailure Release(PhoneDb db, string? ext, List<TakenRow> rows, TimeSpan wait)
+    {
+        try
+        {
+            db.ReleaseUnread(ext, rows, wait);
+            return Closed();
+        }
+        catch (SqliteException e)
+        {
+            return new($"cannot write to stdout; {rows.Count} not printed and could not be marked unread again: {e.Message}");
         }
     }
 

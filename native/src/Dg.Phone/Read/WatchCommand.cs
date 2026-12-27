@@ -24,11 +24,7 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
                     SelfNames.Load(db, out var invalid) is { } self
                         ? new StoredLine(db, self, run.Home.Paths.PhoneRoot)
                         : throw new ReadFailure($"the phone database does not hold a valid nsec for key \"{invalid}\""),
-                text =>
-                {
-                    run.Output.Write(text);
-                    run.Output.Flush();
-                },
+                text => ReadHost.Write(run, text),
                 ReadArgs.Flag(parsed, "new"),
                 ReadArgs.Flag(parsed, "untilMessage")
             );

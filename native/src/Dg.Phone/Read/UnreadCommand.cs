@@ -16,7 +16,8 @@ internal sealed class UnreadCommand(ReadSeams seams) : IPhoneVerb
                 return ExitCodes.NotNative;
             var line = new StoredLine(db, self, run.Home.Paths.PhoneRoot);
             var fields = new LineFields(false, false, false);
-            ReadHost.PrintTaken(run, db, ext, db.TakeUnreadFor(ext, null, row => line.Build(row, fields) + "\n"));
+            var taken = db.TakeUnreadFor(ext, null, row => line.Build(row, fields) + "\n");
+            ReadHost.PrintTaken(text => ReadHost.Write(run, text), db, ext, taken, seams.ReleaseWait);
             if (ext is null && WaitingLine.Build(db.WaitingByExtension()) is { } waiting)
                 ReadHost.Print(run, waiting + "\n");
             return 0;

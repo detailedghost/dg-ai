@@ -4,7 +4,7 @@ using Dg.Phone.Store;
 
 namespace Dg.Phone.Read;
 
-internal sealed class ReadSeams
+internal sealed record ReadSeams
 {
     public static ReadSeams System { get; } = new();
 
@@ -18,4 +18,6 @@ internal sealed class ReadSeams
         static (run, db) => new KeyStore(db, new GrantCredentialStore(run.Home.Paths));
 
     public bool Listen { get; init; } = true;
+
+    public TimeSpan ReleaseWait { get; init; } = TimeSpan.FromSeconds(30);
 }

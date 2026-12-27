@@ -35,11 +35,12 @@ internal sealed class WatchLoop(
         for (; ; )
         {
             ct.ThrowIfCancellationRequested();
-            var remainingMs = Math.Min(boundMs - sleptMs, (wallDeadline - Now()) * 1000);
+            var remainingMs = RemainingMs();
             var retry = false;
+            var started = seams.Time.GetTimestamp();
             try
             {
-                if ((read || remainingMs <= 0) && PrintUnread())
+                if ((read || remainingMs <= 0) && PrintUnread(Math.Clamp(remainingMs, 0, TickMs)))
                     return;
             }
             catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -48,7 +49,15 @@ internal sealed class WatchLoop(
             }
             if (remainingMs <= 0)
                 return;
+            if (retry)
+            {
+                sleptMs += seams.Time.GetElapsedTime(started).TotalMilliseconds;
+                remainingMs = RemainingMs();
+                if (remainingMs <= 0)
+                    continue;
+            }
             var waitMs = Math.Min(TickMs, remainingMs);
+            started = seams.Time.GetTimestamp();
             var tick = seams.Sleep(TimeSpan.FromMilliseconds(waitMs), ct);
             while (!tick.IsCompleted)
             {
@@ -71,7 +80,7 @@ internal sealed class WatchLoop(
                 while (frames.TryRead(out _)) { }
                 try
                 {
-                    if (PrintUnread())
+                    if (PrintUnread(Math.Max(0, waitMs - seams.Time.GetElapsedTime(started).TotalMilliseconds)))
                         return;
                 }
                 catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -91,9 +100,11 @@ internal sealed class WatchLoop(
                 fullGapMs = DelayMs();
             }
         }
+
+        double RemainingMs() => Math.Min(boundMs - sleptMs, (wallDeadline - Now()) * 1000);
     }
 
-    private bool PrintUnread()
+    private bool PrintUnread(double lockWaitMs)
     {
         var any = false;
         foreach (var row in db.UnreadFor(ext))
@@ -107,18 +118,8 @@ internal sealed class WatchLoop(
         if (!any)
             return false;
         var line = lines();
-        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n");
-        var done = 0;
-        try
-        {
-            for (; done < taken.Count; done++)
-                write(taken[done].Text);
-        }
-        catch (IOException)
-        {
-            db.ReleaseUnread(ext, taken.Skip(done));
-            throw ReadHost.Closed();
-        }
+        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n", TimeSpan.FromMilliseconds(lockWaitMs));
+        ReadHost.PrintTaken(write, db, ext, taken, seams.ReleaseWait);
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }
 

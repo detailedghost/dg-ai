@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Dg.Core.Paths;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Dg.Phone.Store;
 
@@ -86,12 +87,12 @@ public sealed partial class PhoneDb : IDisposable
     public void Dispose() => _connection.Dispose();
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public T Transaction<T>(Func<T> work)
+    public T Transaction<T>(Func<T> work, TimeSpan? lockWait = null)
     {
         ArgumentNullException.ThrowIfNull(work);
         if (_depth == 0)
         {
-            Run("BEGIN IMMEDIATE");
+            Begin(lockWait);
             _depth = 1;
             try
             {
@@ -144,6 +145,24 @@ public sealed partial class PhoneDb : IDisposable
             work();
             return true;
         });
+    }
+
+    private void Begin(TimeSpan? lockWait)
+    {
+        if (lockWait is not { } wait)
+        {
+            Run("BEGIN IMMEDIATE");
+            return;
+        }
+        raw.sqlite3_busy_timeout(_connection.Handle, (int)wait.TotalMilliseconds);
+        try
+        {
+            SqliteException.ThrowExceptionForRC(raw.sqlite3_exec(_connection.Handle, "BEGIN IMMEDIATE"), _connection.Handle);
+        }
+        finally
+        {
+            raw.sqlite3_busy_timeout(_connection.Handle, BusyTimeoutMs);
+        }
     }
 
     private static void ApplyPragmas(SqliteConnection connection)

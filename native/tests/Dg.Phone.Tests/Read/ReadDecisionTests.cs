@@ -307,7 +307,7 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Contains("\"handle\":\"+fresh\"", result.Stdout, StringComparison.Ordinal);
     }
 
-    private sealed class BrokenPipe(Stream inner, int allowed) : Stream
+    private sealed class BrokenPipe(Stream inner, int allowed, Action? onBreak = null) : Stream
     {
         private int _writes;
 
@@ -336,7 +336,10 @@ public sealed class ReadDecisionTests : IDisposable
         public override void Write(byte[] buffer, int offset, int count)
         {
             if (_writes++ >= allowed)
+            {
+                onBreak?.Invoke();
                 throw new IOException("Broken pipe");
+            }
             inner.Write(buffer, offset, count);
         }
     }
@@ -401,6 +404,68 @@ public sealed class ReadDecisionTests : IDisposable
 
         Assert.Equal(1, broken.Exit);
         Assert.Equal(["m1"], Ids(again));
+    }
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("watch")]
+    public async Task Run_StdoutClosedAndTheMarksCannotGoBack_ExitsOneAndSaysHowManyMessagesAreLost(string verb)
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 20);
+        AddIn("m2", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        var seams = _rig.Seams() with { ReleaseWait = TimeSpan.FromMilliseconds(50) };
+
+        var broken = await _rig.RunAsync(
+            seams,
+            [verb],
+            null,
+            s => new BrokenPipe(s, 1, () => PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE"))
+        );
+
+        PhoneDbHarness.Seed(other, "ROLLBACK");
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["m1"], Ids(broken));
+        Assert.StartsWith(
+            "dg agent: cannot write to stdout; 1 not printed and could not be marked unread again: ",
+            broken.Stderr,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("watch")]
+    public async Task Run_StdoutClosedWhileAWriterHoldsTheLockForAMoment_LeavesTheRowUnread(string verb)
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        var unlock = Task.CompletedTask;
+
+        var broken = await _rig.RunAsync(
+            _rig.Seams(),
+            [verb],
+            null,
+            s => new BrokenPipe(
+                s,
+                0,
+                () =>
+                {
+                    PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE");
+                    unlock = Task.Run(async () =>
+                    {
+                        await Task.Delay(300, TestContext.Current.CancellationToken);
+                        PhoneDbHarness.Seed(other, "ROLLBACK");
+                    });
+                }
+            )
+        );
+
+        await unlock;
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["m1"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
     }
 
     [Fact]
@@ -478,6 +543,24 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Equal(0, result.Exit);
         Assert.Equal(["m1"], Ids(result));
         Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Fact]
+    public async Task Watch_WriterHoldsTheLockUntilTheEnd_EndsAtTheBoundAndLeavesTheRowUnread()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        var clock = Stopwatch.StartNew();
+
+        var result = await _rig.RunAsync(LockedAfterOpen(_rig.Seams(), other), ["watch", "--for", "1"]);
+
+        var elapsed = clock.ElapsedMilliseconds;
+        PhoneDbHarness.Seed(other, "ROLLBACK");
+        Assert.Equal(0, result.Exit);
+        Assert.Equal("", result.Stdout + result.Stderr);
+        Assert.True(elapsed < 4_000, $"watch --for 1 ran for {elapsed} ms");
+        Assert.Equal(["m1"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
     }
 
     [Fact]

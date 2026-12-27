@@ -28,7 +28,7 @@ public sealed partial class PhoneDb
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public List<TakenRow> TakeUnreadFor(string? ext, IReadOnlySet<string>? skip, Func<MessageRow, string> render)
+    public List<TakenRow> TakeUnreadFor(string? ext, IReadOnlySet<string>? skip, Func<MessageRow, string> render, TimeSpan? lockWait = null)
     {
         ArgumentNullException.ThrowIfNull(render);
         return Transaction(() =>
@@ -50,11 +50,11 @@ public sealed partial class PhoneDb
                 taken.Add(new TakenRow(row, render(row), at, changes > 0));
             }
             return taken;
-        });
+        }, lockWait);
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public void ReleaseUnread(string? ext, IEnumerable<TakenRow> rows)
+    public void ReleaseUnread(string? ext, IEnumerable<TakenRow> rows, TimeSpan? lockWait = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         Transaction(() =>
@@ -77,7 +77,8 @@ public sealed partial class PhoneDb
                         ("$at", taken.At)
                     );
             }
-        });
+            return true;
+        }, lockWait);
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
