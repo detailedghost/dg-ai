@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import type { BrowserContext, Page } from "playwright-core";
 import {
 	attach,
@@ -271,6 +271,30 @@ describe("downloads from a listed address", () => {
 		events.purgeDownloads();
 		expect(existsSync(file)).toBe(false);
 		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+});
+
+describe("a saved download whose path holds another file later", () => {
+	test("keeps the other file when the download address joins the list", async () => {
+		const { existing, events } = setup(scratch.dir);
+		let on = false;
+		events.guardDownloads(() => on);
+		let file = "";
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => undefined,
+			saveAs: async (target: string) => {
+				file = target;
+				writeFileSync(target, "PHI");
+			},
+		});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		renameSync(file, `${file}.moved`);
+		writeFileSync(file, "OTHER");
+		on = true;
+		events.purgeDownloads();
+		expect(readFileSync(file, "utf8")).toBe("OTHER");
 	});
 });
 

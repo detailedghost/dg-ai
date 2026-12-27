@@ -97,4 +97,19 @@ describe("a clear that fails", () => {
 		await rig.guard.enforce();
 		expect(rig.guard.clearFailure()).toBeUndefined();
 	});
+
+	test("clears the recorded requests at once and again when the login is gone later", async () => {
+		const failClear: Rig["failClear"] = {};
+		const rig = await rigWith([], failClear);
+		rig.jar.push(shared("sso"));
+		failClear.error = new Error("cookie store gone");
+		await rig.guard.enforce();
+		expect(rig.cleaned).toHaveLength(1);
+		rig.jar = [];
+		await rig.guard.enforce();
+		expect(rig.guard.clearFailure()).toBeUndefined();
+		expect(rig.cleaned).toHaveLength(2);
+		await rig.guard.enforce();
+		expect(rig.cleaned).toHaveLength(2);
+	});
 });

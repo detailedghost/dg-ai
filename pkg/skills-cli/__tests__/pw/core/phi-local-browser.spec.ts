@@ -499,6 +499,12 @@ describe("cookies, saved state and routes of a listed site", () => {
 		expect(saved).toContain("other.test");
 	});
 
+	test("visibleState drops a cookie that names a listed host by its url", () => {
+		const listed = { name: "a", value: "TOKEN", url: "https://ehr.test/" };
+		const other = { name: "b", value: "x", url: "https://other.test/" };
+		expect(visibleState({ cookies: [listed, other] } as never, sites)).toEqual({ cookies: [other] } as never);
+	});
+
 	test("visibleState keeps the state when the list is empty", () => {
 		const state = { cookies: [], origins: [{ origin: "https://ehr.test" }] } as never;
 		expect(visibleState(state, [])).toBe(state);

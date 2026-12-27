@@ -172,13 +172,17 @@ export async function installPhiGuard(
 	const noticed = new Set<string>();
 	let clearFailure: string | undefined;
 	let cutFailure: string | undefined;
+	const forgetRequests = (): void => {
+		for (const page of context.pages()) events.clearRequests(page);
+	};
 	const withholdSharedLogins = async (): Promise<void> => {
 		try {
 			const cleared = await within(clearSharedLogins(context, list.get()), MOVE_MS);
 			if (cleared === "timeout") throw new Error("it took too long");
+			const lateClear = clearFailure !== undefined;
 			clearFailure = undefined;
-			if (cleared.length === 0) return;
-			for (const page of context.pages()) events.clearRequests(page);
+			if (cleared.length === 0 && !lateClear) return;
+			forgetRequests();
 			await onSharedLogin();
 			const fresh = cleared.filter((domain) => !noticed.has(domain));
 			if (fresh.length === 0) return;
@@ -187,6 +191,7 @@ export async function installPhiGuard(
 		} catch (error) {
 			const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
 			clearFailure = `A shared login could not be cleared: ${reason.slice(0, 200)}`;
+			forgetRequests();
 			await onSharedLogin();
 		}
 	};

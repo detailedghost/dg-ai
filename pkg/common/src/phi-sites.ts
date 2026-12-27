@@ -88,7 +88,7 @@ export function withoutTextDirective(input: string): string {
 const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrusted|chrome-search):|^about:(?!(?:blank|srcdoc)(?:[?#]|$))/i;
 
 /** True for a page of the browser itself, such as its history, which can list the addresses and titles of listed pages. */
-export const isBrowserPage = (url: string): boolean => BROWSER_PAGE.test(url);
+export const isBrowserPage = (url: string): boolean => BROWSER_PAGE.test(innerAddress(url));
 
 const BLANK_PAGE = /^(?:about:(?:blank|srcdoc)(?:[?#]|$)|$)/;
 const INNER_ORIGIN = /^(?:blob|filesystem):/i;
@@ -127,6 +127,17 @@ export function phiHostListed(host: string, sites: readonly string[]): boolean {
 export function phiCookieDomainListed(domain: string, sites: readonly string[]): boolean {
 	const name = canonicalHost(domain);
 	return name !== "" && listedHostnames(sites).some((listed) => listed === name || listed.endsWith(`.${name}`) || name.endsWith(`.${listed}`));
+}
+
+/** True when a cookie of a storage state belongs to a listed host, by its domain or, without one, by its url. A cookie whose host cannot be told counts as listed. */
+export function phiCookieListed({ domain, url }: { domain?: string; url?: string }, sites: readonly string[]): boolean {
+	if (sites.length === 0) return false;
+	if (domain) return phiCookieDomainListed(domain, sites);
+	try {
+		return phiCookieDomainListed(new URL(url ?? "").hostname, sites);
+	} catch {
+		return true;
+	}
 }
 
 /** The listed host names, each once, without dots and in lower case. */

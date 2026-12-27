@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isBrowserPage, isPhiSite, isSiteKey, phiAddress, phiCookieDomainListed, phiHostListed, phiHostRules, phiHostsMissing, phiListedHosts, phiPageAddress, phiSitesDropped, phiSpellings, withoutTextDirective } from "../src/phi-sites";
+import { isBrowserPage, isPhiSite, isSiteKey, phiAddress, phiCookieDomainListed, phiCookieListed, phiHostListed, phiHostRules, phiHostsMissing, phiListedHosts, phiPageAddress, phiSitesDropped, phiSpellings, withoutTextDirective } from "../src/phi-sites";
 
 describe("isSiteKey", () => {
 	it.each(["https://example.org", "http://localhost:8080", "https://a.b.example.org", "http://[::1]:3000"])("accepts %s", (key) => {
@@ -276,8 +276,31 @@ describe("phiSpellings", () => {
 	});
 });
 
+describe("phiCookieListed", () => {
+	const sites = ["https://ehr.example.org"];
+
+	it("reads the host of a cookie that names a url and no domain", () => {
+		expect(phiCookieListed({ url: "https://ehr.example.org/chart" }, sites)).toBe(true);
+		expect(phiCookieListed({ url: "https://other.example.com/" }, sites)).toBe(false);
+	});
+
+	it("reads the domain", () => {
+		expect(phiCookieListed({ domain: ".example.org" }, sites)).toBe(true);
+		expect(phiCookieListed({ domain: "other.example.com" }, sites)).toBe(false);
+	});
+
+	it("counts a cookie whose host cannot be told as listed", () => {
+		expect(phiCookieListed({ url: "not an address" }, sites)).toBe(true);
+		expect(phiCookieListed({}, sites)).toBe(true);
+	});
+
+	it("lists nothing for an empty list", () => {
+		expect(phiCookieListed({ url: "not an address" }, [])).toBe(false);
+	});
+});
+
 describe("isBrowserPage", () => {
-	it.each(["chrome://history", "CHROME://newtab", "edge://settings", "chrome-untrusted://new-tab-page/", "about:history", "about:blanks", "devtools://devtools/bundled/inspector.html"])("is true for %s", (url) => {
+	it.each(["chrome://history", "CHROME://newtab", "edge://settings", "chrome-untrusted://new-tab-page/", "about:history", "about:blanks", "view-source:chrome://history/", "view-source:about:history", "devtools://devtools/bundled/inspector.html"])("is true for %s", (url) => {
 		expect(isBrowserPage(url)).toBe(true);
 	});
 

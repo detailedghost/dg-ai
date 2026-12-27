@@ -8,7 +8,7 @@ import {
 	unlinkSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
-import { holdFor, phiCookieDomainListed, phiHostListed, phiHostsMissing } from "@dg/common";
+import { holdFor, phiCookieListed, phiHostListed, phiHostsMissing } from "@dg/common";
 import {
 	ensurePrivateDir,
 	wslChromiumArgs,
@@ -105,7 +105,7 @@ function seedTabStorage({ origin, items }: TabStorage): void {
 function withoutListed(state: StorageState, sites: readonly string[]): StorageState {
 	if (sites.length === 0) return state;
 	return {
-		cookies: state.cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites)),
+		cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites)),
 		origins: state.origins.filter((origin) => {
 			try {
 				return !phiHostListed(new URL(origin.origin).hostname, sites);

@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { phiCookieDomainListed, phiHostListed } from "@dg/common";
+import { phiCookieListed, phiHostListed } from "@dg/common";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
@@ -94,7 +94,7 @@ export function visibleState<T extends StorageState>(state: T, sites: readonly s
 	};
 	return {
 		...state,
-		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieDomainListed((cookie as { domain?: string }).domain ?? "", sites)) } : {}),
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites)) } : {}),
 		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
 	};
 }

@@ -139,7 +139,7 @@ async function launchSeeded(
 	}
 	const opened = await deps.startDaemon(spec, undefined, env, onFailure);
 	if (opened !== 0) return opened;
-	const restored = await restoreState(spec, seed.name, seed.state, env);
+	const restored = await restoreState(spec, seed.name, env);
 	if (restored !== 0 || !url) return restored;
 	return runRemote(spec, ["goto", url], env);
 }

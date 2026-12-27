@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import type {
 	BrowserContext,
 	ConsoleMessage,
@@ -86,12 +86,17 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
+function identityOf(file: string): string | undefined {
+	const stats = statSync(file, { throwIfNoEntry: false });
+	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
+}
+
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
 export function attach(context: BrowserContext, outputDir: string): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let listed: (url: string) => boolean = () => false;
-	let saved: { file: string; url: string; page: Page }[] = [];
+	let saved: { file: string; identity: string | undefined; url: string; page: Page }[] = [];
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -143,7 +148,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 				return;
 			}
-			saved.push({ file, url: download.url(), page });
+			saved.push({ file, identity: identityOf(file), url: download.url(), page });
 			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
 			push(
@@ -252,8 +257,8 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const gone = saved.filter((entry) => listed(entry.url));
 			if (gone.length === 0) return;
 			saved = saved.filter((entry) => !gone.includes(entry));
-			for (const { file, page } of gone) {
-				rmSync(file, { force: true });
+			for (const { file, identity, page } of gone) {
+				if (identityOf(file) === identity) rmSync(file, { force: true });
 				const tab = tabFor(page);
 				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
