@@ -127,7 +127,7 @@ export function launchdPlistText(spec: AutostartSpec): string {
 }
 
 /** CommandLineToArgvW quoting: wraps and escapes only when the argument needs it. */
-function quoteWindowsArg(arg: string): string {
+export function quoteWindowsArg(arg: string): string {
 	if (arg.length > 0 && !/[ \t"]/.test(arg)) return arg;
 	let result = '"';
 	let backslashes = 0;
