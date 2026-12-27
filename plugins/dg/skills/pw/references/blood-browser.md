@@ -52,35 +52,25 @@ When a verb outside the clean list ran (`click`, `fill`, `eval`, `cookie-set`, a
 
 Start notice, on stderr, when Blood Browser does not start:
 
-```
-- Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
-```
+    - Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
 
 Switch notice, on stderr. The address part is empty for `goto` and when no address is known. For each other verb with an address it is `, after it loaded <address> again`:
 
-```
-- Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
-```
+    - Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
 
 The reasons are `state-load does not run in Blood Browser`, `the page did not load: net::ERR_<CODE>`, `the page did not load: timeout`, `the page script failed`, `the page crashed` and `the site answered 403`.
 
 Dirty line, the last line of the error:
 
-```
-dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw <verb> again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.
-```
+    dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw <verb> again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.
 
 No Chromium installed:
 
-```
-dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
-```
+    dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
 
 Chromium did not start after the switch:
 
-```
-dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
-```
+    dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
 
 When the Blood Browser process ends, its daemon closes the session. The next verb gets the error of the engine or `is not open`, and dg starts no browser by itself.
 
@@ -88,44 +78,34 @@ When the Blood Browser process ends, its daemon closes the session. The next ver
 
 It is local, headless, scratch and has no profile. `--profile`, `--from` and `--wsl-headed` exit 2:
 
-```
---browser=blood does not take --profile: dg puts no profile into Blood Browser.
---browser=blood does not take --from: dg puts no saved login into Blood Browser.
---browser=blood does not take --wsl-headed: Blood Browser has no window.
-```
+    --browser=blood does not take --profile: dg puts no profile into Blood Browser.
+    --browser=blood does not take --from: dg puts no saved login into Blood Browser.
+    --browser=blood does not take --wsl-headed: Blood Browser has no window.
 
 Without `--headless`, dg prints one notice on stderr:
 
-```
-Blood Browser has no window: this session runs headless.
-```
+    Blood Browser has no window: this session runs headless.
 
 `pw state-load` is refused:
 
-```
-pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.
-```
+    pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.
 
 When the program is missing, `--browser=blood` exits 3 with one of these:
 
-```
-Blood Browser not found. Tried:
-  DG_BLOOD_BROWSER (unset)
-  blood-browser on PATH
-  <home>/.local/bin/blood-browser
-dg does not download Blood Browser. Next: ask the person to install it from https://bloodbrowser.context.dev/ , or set DG_BLOOD_BROWSER to the path of the blood-browser program.
-DG_BLOOD_BROWSER is set to <path>, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.
-<path> is not Blood Browser: the first line of its --version output is not 'blood-browser <version>'. Next: set DG_BLOOD_BROWSER to the blood-browser program, or remove the other program from PATH.
-Blood Browser has no Windows build. Next: use --browser=chrome, chromium or msedge, or run dg in WSL.
-```
+    Blood Browser not found. Tried:
+      DG_BLOOD_BROWSER (unset)
+      blood-browser on PATH
+      <home>/.local/bin/blood-browser
+    dg does not download Blood Browser. Next: ask the person to install it from https://bloodbrowser.context.dev/ , or set DG_BLOOD_BROWSER to the path of the blood-browser program.
+    DG_BLOOD_BROWSER is set to <path>, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.
+    <path> is not Blood Browser: the first line of its --version output is not 'blood-browser <version>'. Next: set DG_BLOOD_BROWSER to the blood-browser program, or remove the other program from PATH.
+    Blood Browser has no Windows build. Next: use --browser=chrome, chromium or msedge, or run dg in WSL.
 
 ## `DG_BROWSER` on Blood Browser
 
 dg refuses a `DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser, because that path would give it a profile and saved states:
 
-```
-dg: <variable> points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset <variable>.
-```
+    dg: <variable> points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset <variable>.
 
 dg knows the program by the file name `blood-browser` after it resolves symbolic links. It starts no program for this check.
 
@@ -133,15 +113,11 @@ dg knows the program by the file name `blood-browser` after it resolves symbolic
 
 Blood Browser does not start while `[pw] phi_sites` is not empty: dg cannot keep it off the listed sites. No approval changes that. A headless scratch open then uses Chromium with its block. `--browser=blood` prints this and exits 1:
 
-```
-Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.
-```
+    Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.
 
 A Blood session that runs when a site joins the list refuses each verb but `close`. dg does not close it and does not move it to Chromium:
 
-```
-pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.
-```
+    pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.
 
 ## Sign in
 
