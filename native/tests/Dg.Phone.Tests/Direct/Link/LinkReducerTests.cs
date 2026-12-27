@@ -116,7 +116,7 @@ public sealed class LinkReducerTests
         var state = In(phase);
 
         Assert.Equal(
-            new LinkStep(state, []).State,
+            state with { StaleUntil = 100 },
             LinkReducer
                 .Reduce(state, new PeerOffered(new(Other, 101), Peer, false, null, HasRoom: false))
                 .State
@@ -400,6 +400,7 @@ public sealed class LinkReducerTests
     [InlineData("unanswered", "NoAnswer!?:cc drop")]
     [InlineData("not sent", "NoAnswer?:cc drop")]
     [InlineData("answered", "Connecting:cc connect")]
+    [InlineData("answered without a slot", "Closed:cc close(cc) drop raise(Closed)")]
     [InlineData("peer offers", "Connecting:bb drop answer(bb)")]
     public void Reduce_OwnOfferAfterAnEarlierClose_IsTheLastOneOnlyWithoutAnAnswer(string outcome, string expected)
     {
@@ -410,6 +411,7 @@ public sealed class LinkReducerTests
             "unanswered" => new OfferExpired(Next, IsUnanswered: true),
             "not sent" => new OfferExpired(Next),
             "answered" => new PeerAnswered(Next, Peer, HasRoom: true),
+            "answered without a slot" => new PeerAnswered(Next, Peer, HasRoom: false),
             _ => new PeerOffered(new(Other, 301), Peer, false, null, HasRoom: true),
         };
 
@@ -424,7 +426,10 @@ public sealed class LinkReducerTests
         var closed = LinkReducer.Reduce(In("Live"), new PeerClosed(Sid, 300)).State;
         var offer = new PeerOffered(new(Other, exp), Peer, false, null, HasRoom: false);
 
-        Assert.Equal(expected, Describe(LinkReducer.Reduce(closed, offer)));
+        var offered = LinkReducer.Reduce(closed, offer);
+
+        Assert.Equal(expected, Describe(offered));
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(offered.State, new PeerClosed(Next, 300))));
     }
 
     [Fact]

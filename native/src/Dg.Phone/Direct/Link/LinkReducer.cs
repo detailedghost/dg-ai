@@ -9,7 +9,10 @@ internal static class LinkReducer
             OfferDue due => OnDue(state, due),
             PeerOffered offer => OnOffer(state, offer),
             PeerAnswered answer when IsOpen(state, LinkPhase.Offered, answer.Sid) => OnAnswer(
-                state,
+                state with
+                {
+                    IsLastOffer = false,
+                },
                 answer
             ),
             PeerClosed close => OnPeerClosed(state, close),
@@ -53,11 +56,8 @@ internal static class LinkReducer
     {
         if (offer.Terms.Exp <= state.StaleUntil)
             return Stay(state);
-        state = state with { IsRefused = false, IsLastOffer = false };
-        if (!offer.HasRoom)
-            return Stay(state);
-        state = state with { StaleUntil = offer.Terms.Exp - 1 };
-        if (state.Phase == LinkPhase.Live)
+        state = state with { StaleUntil = offer.Terms.Exp - 1, IsRefused = false, IsLastOffer = false };
+        if (!offer.HasRoom || state.Phase == LinkPhase.Live)
             return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
             return Stay(state);
@@ -92,7 +92,6 @@ internal static class LinkReducer
                 state with
                 {
                     Phase = LinkPhase.Connecting,
-                    IsLastOffer = false,
                 },
                 [new ConnectPeer(answer.Peer)]
             )
