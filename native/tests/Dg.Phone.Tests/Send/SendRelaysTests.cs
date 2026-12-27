@@ -175,6 +175,31 @@ public sealed class SendRelaysTests
     }
 
     [Fact]
+    public async Task LookupInboxAsync_OneRelayStallsWhileItConnects_UsesTheListOfTheOther()
+    {
+        var recipient = TestKeys.New("lookup-stalled-dial");
+        await using var fast = new FakeRelay();
+        fast.Store(SendFixtures.InboxList(recipient, 100, "wss://inbox.example"));
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var stalled = new FakeRelay { HoldHandshake = hold };
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+
+        try
+        {
+            Assert.Equal(
+                ["wss://inbox.example"],
+                await LookupAsync(pool, [fast.Url, stalled.Url], recipient.Pub, db, PhoneFixtureNow())
+            );
+        }
+        finally
+        {
+            hold.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task LookupInboxAsync_OneRelayHasNoListAndAnotherIsDown_DoesNotCacheTheEmptyAnswer()
     {
         await using var empty = new FakeRelay();

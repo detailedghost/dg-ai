@@ -222,11 +222,20 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
     )
     {
         var started = time.GetTimestamp();
-        var (connection, _) = await OpenAsync(
-            key,
-            RelayTimings.DialTimeoutFor(maxWait),
-            cancellationToken
-        );
+        var opening = OpenAsync(key, RelayTimings.DialTimeoutFor(maxWait), cancellationToken).AsTask();
+        RelayConnection? connection;
+        try
+        {
+            (connection, _) = await opening.WaitAsync(
+                dialCounts ? maxWait : Timeout.InfiniteTimeSpan,
+                time,
+                cancellationToken
+            );
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
         if (connection is null)
             return false;
         if (dialCounts)
