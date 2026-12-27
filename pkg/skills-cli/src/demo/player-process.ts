@@ -14,7 +14,7 @@ import {
 	wslChromiumArgs,
 	writeFileAtomic,
 } from "@dg/common/node";
-import type { Browser, BrowserContext, Page } from "playwright-core";
+import type { Browser, BrowserContext, Frame, Page } from "playwright-core";
 import pkg from "../../package.json" with { type: "json" };
 import { DEMO_PHI_UNREADABLE, DemoPhiRefusedError, listedInPlan, listedUrl } from "./phi";
 import { ensureNarrationAssets, isNetworkFailure } from "./narration-assets";
@@ -363,11 +363,15 @@ function finishVideo(
 /** Keeps the first listed address that a frame of any page of the context loads, so a visit between two checks still drops the recording. */
 function watchForListed(context: BrowserContext, sites: readonly string[]): () => string | undefined {
 	let first: string | undefined;
-	const watch = (page: Page) =>
-		void page.on("framenavigated", (frame) => {
-			if (listedUrl(frame.url(), sites)) first ??= frame.url();
-		});
+	const note = (frame: Frame) => {
+		if (listedUrl(frame.url(), sites)) first ??= frame.url();
+	};
+	const watch = (page: Page) => {
+		page.on("framenavigated", note);
+		page.frames().forEach(note);
+	};
 	context.on("page", watch);
+	context.pages().forEach(watch);
 	return () => first;
 }
 

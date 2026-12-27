@@ -2056,6 +2056,27 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	expect(await sites.list()).toEqual([]);
 });
 
+test("Revoke removes a grant though the allowances cannot be cleared, and reports the failure", async () => {
+	const { remembered, session, sessionData } = webMcpStores();
+	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
+	Object.assign(api.storage.session, session);
+	await settle();
+	sessionData["phiAllowance:https://chart.phi.test"] = "all";
+	session.remove.mockImplementation(async (key: string | string[]) => {
+		if (Array.isArray(key)) throw new Error("storage is unavailable");
+		delete sessionData[key];
+	});
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+
+	const reply = await new Promise<unknown>((resolve) => {
+		getOnMessage()?.({ type: MSG.webmcpRevoke, grant: { kind: "remembered", site: "https://live.com", tool: "dg_outlook_move" } }, popup, resolve);
+	});
+
+	expect(await remembered.list()).toEqual([]);
+	expect(reply).toMatchObject({ ok: false });
+});
+
 test("the popup lists shared grants and revokes them; revoking the session tool grant removes the shared one", async () => {
 	const stores = webMcpStores();
 	stores.sessionData[`sharedGrants:${FIRST.sessionId}`] = [

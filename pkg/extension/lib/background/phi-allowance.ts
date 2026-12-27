@@ -206,8 +206,8 @@ export function createPhiGate({
 			}
 		},
 
-		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. */
-		async tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined> {
+		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. seen holds the origins that the capture showed; this adds the origins of now and asks again for each earlier one. */
+		async tabRefusal(tab: { id?: number; url?: string } | undefined, seen: Set<string> = new Set()): Promise<string | undefined> {
 			const pass: CapturePass = {};
 			const top = await gate.captureRefusal(tab?.url, undefined, pass);
 			if (top) return top;
@@ -216,17 +216,27 @@ export function createPhiGate({
 			if (!listed) return FRAMES_UNKNOWN;
 			const byId = new Map(listed.map((frame) => [frame.frameId, frame]));
 			if (listed.some((frame) => frameAddressUnknown(frame, byId))) return FRAMES_UNKNOWN;
-			const checked = new Set([originOf(tab?.url)]);
+			const checked = new Set<string>();
+			const note = (origin: string | undefined) => {
+				if (origin === undefined || checked.has(origin)) return false;
+				checked.add(origin);
+				seen.add(origin);
+				return true;
+			};
+			note(originOf(tab.url));
 			for (const frame of listed) {
 				const origin = originOf(frame.url);
-				if (checked.has(origin)) continue;
-				checked.add(origin);
+				if (!note(origin)) continue;
 				const refusal = await gate.captureRefusal(frame.url, undefined, pass);
 				if (refusal && frame.parentFrameId === -1) return refusal;
 				if (refusal) {
 					const site = origin ?? "another site";
 					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
 				}
+			}
+			for (const origin of seen) {
+				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, undefined, pass);
+				if (refusal) return `The capture showed ${origin} before. ${refusal}`;
 			}
 			return undefined;
 		},
@@ -289,9 +299,9 @@ export function registerPhiAllowance({
 			const url = await tabUrl(tabId);
 			if (type === PHI_ALLOWANCE_MSG.set) {
 				const shown = typeof origin === "string" ? originOf(origin) : undefined;
-				if (!CHOICES.has(choice) || url === undefined || shown === undefined) return { ok: false };
+				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && choice !== "off")) return { ok: false };
 				const live = originOf(url);
-				if (live === shown) {
+				if (url !== undefined && live === shown) {
 					if (!(await allowances.set(url, choice as PhiAllowanceChoice))) return { ok: false };
 					return { ok: true, view: await gate.viewOf(url) };
 				}

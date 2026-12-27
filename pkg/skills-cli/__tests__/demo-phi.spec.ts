@@ -138,6 +138,7 @@ describe("a local recording that reaches a PHI site", () => {
 		["passes through a listed page", { clickPasses: { "#go": [`${LISTED}/chart`, START] } }],
 		["loads a frame on a listed site", { clickPasses: { "#go": [`${LISTED}/embed`] } }],
 		["opens a new page on a listed site", { clickOpens: { "#go": `${LISTED}/chart` } }],
+		["opens a page that already shows a listed site", { clickOpensLoaded: { "#go": `${LISTED}/chart` } }],
 	])("keeps no video when a step %s between two checks", async (_, moves) => {
 		const browser = fakeBrowser({ dir, ...moves });
 		const encode = fakeEncode();

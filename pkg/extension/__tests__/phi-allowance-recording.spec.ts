@@ -316,6 +316,84 @@ describe("a recording that is running", () => {
 		expect(aborted()[0]?.reason).toContain("frames of this page cannot be listed");
 	});
 
+	describe("that showed an allowed PHI page or frame before", () => {
+		const take = () => {
+			const takeId = crypto.randomUUID();
+			storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId };
+			return takeId;
+		};
+		const visit = async (gate: ReturnType<typeof harness>["gate"]) => {
+			watchRecordingForPhi(gate);
+			tabUrl = `${PHI}/chart`;
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+			tabUrl = `${PLAIN}/next`;
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+		};
+
+		it("is dropped when that allowance ends, though the tab left the page", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			await visit(gate);
+			expect(aborted()).toHaveLength(0);
+
+			await allowances.set(PHI, "off");
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+			expect(aborted()[0]?.reason).toContain(PHI);
+		});
+
+		it("is dropped when that allowance ends after the frame left the page", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			watchRecordingForPhi(gate);
+			tabFrames = [{ frameId: 0, parentFrameId: -1, url: tabUrl }, { frameId: 3, parentFrameId: 0, url: `${PHI}/embed` }];
+			for (const listener of committed) listener({ tabId: TAB, frameId: 3 });
+			await flush();
+			tabFrames = undefined;
+
+			await allowances.set(PHI, "off");
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+		});
+
+		it("is dropped when the daemon lists a site that it showed before", async () => {
+			const { gate } = harness();
+			take();
+			await visit(gate);
+			runtimeMessages = [];
+			const other = harness();
+			take();
+			watchRecordingForPhi(other.gate);
+			tabUrl = "https://clinic.test/a";
+			for (const listener of updated.slice(-1)) listener(TAB, { url: tabUrl });
+			await flush();
+			tabUrl = `${PLAIN}/next`;
+			expect(aborted()).toHaveLength(0);
+
+			await other.gate.noteConfigList({ sites: ["https://clinic.test"], readable: true });
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+		});
+
+		it("is not kept at the end, also when the service worker restarted since", async () => {
+			const { gate } = harness();
+			const takeId = take();
+			(globalThis as any).chrome.storage.session = { get: async (key: string) => ({ [key]: { takeId, origins: [PHI] } }), set: async () => undefined };
+			await saveRecording({ tabId: TAB, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+
+			await handleRecordingSaved(true, undefined, gate);
+
+			expect(await hasRecording(TAB)).toBe(false);
+		});
+	});
+
 	it("is not opened for review when a PHI frame is in the tab at the end", async () => {
 		const { gate } = harness();
 		tabFrames = [

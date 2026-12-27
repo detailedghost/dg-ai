@@ -18,6 +18,7 @@
  * finally arrives on a freshly-woken worker.
  */
 
+import { originOf } from "@/lib/background/phi-allowance";
 import { partitionTourSteps, slugify, wait } from "@dg/common";
 import { getConfig } from "@/lib/config";
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
@@ -47,11 +48,44 @@ type ReviewTab = { reviewTabId: number; tabId: number };
 
 export type RecorderGate = {
 	captureRefusal(url: string | undefined): Promise<string | undefined>;
-	tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined>;
+	tabRefusal(tab: { id?: number; url?: string } | undefined, seen?: Set<string>): Promise<string | undefined>;
 	onChange(listener: () => void): void;
 };
 
 const GATE_UNREADABLE = "The PHI state of the recorded page could not be checked, so the recording was dropped.";
+
+/** In storage.session: the origins that the running take showed, so a new service worker still knows them. */
+const SHOWN_KEY = "demo_shown_origins";
+let shown: { takeId: string; origins: Promise<Set<string>> } | undefined;
+
+async function storedOrigins(takeId: string): Promise<Set<string>> {
+	const held = (await chrome.storage.session?.get(SHOWN_KEY))?.[SHOWN_KEY] as { takeId?: string; origins?: string[] } | undefined;
+	return new Set(held?.takeId === takeId ? held.origins : []);
+}
+
+function shownOrigins({ takeId }: ActiveRecording): Promise<Set<string>> {
+	if (takeId === undefined) return Promise.resolve(new Set());
+	if (shown?.takeId !== takeId) shown = { takeId, origins: storedOrigins(takeId) };
+	return shown.origins;
+}
+
+/** Why the running take may not go on or be kept, for its tab now and for each origin that it showed before. */
+async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl?: string): Promise<string | undefined> {
+	try {
+		const seen = eventUrl === undefined ? undefined : await gate.captureRefusal(eventUrl);
+		if (seen) return seen;
+		const origins = await shownOrigins(active);
+		const known = origins.size;
+		const visited = originOf(eventUrl);
+		if (visited) origins.add(visited);
+		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
+		const refusal = await gate.tabRefusal(tab, origins);
+		if (!refusal && origins.size !== known) await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId: active.takeId, origins: [...origins] } });
+		return refusal;
+	} catch {
+		return GATE_UNREADABLE;
+	}
+}
 
 /** Fire-and-forget a message at a tab that may already have closed. */
 function notifyTab(tabId: number, msg: object): void {
@@ -253,9 +287,7 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 	const check = async (only?: number, eventUrl?: string): Promise<void> => {
 		const active = await getActive();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
-		const seen = eventUrl === undefined ? undefined : await gate.captureRefusal(eventUrl).catch(() => GATE_UNREADABLE);
-		const tab = seen ? undefined : await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = seen ?? (await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE));
+		const refusal = await takeRefusal(gate, active, eventUrl);
 		if (refusal) await discardLiveRecording(active.tabId, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
@@ -270,8 +302,7 @@ export async function handleRecordingReady(durations: number[], gate?: RecorderG
 	const active = await getActive();
 	if (active?.tabId == null) return;
 	if (gate) {
-		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		const refusal = await takeRefusal(gate, active);
 		if (refusal) {
 			await discardLiveRecording(active.tabId, refusal);
 			return;
@@ -364,10 +395,9 @@ export async function handleRecordingSaved(
 ): Promise<void> {
 	const active = await getActive();
 	const tabId = active?.tabId ?? null;
-	if (saved && gate && tabId != null) {
-		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const now = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
-		const refusal = now ?? (active?.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
+	if (saved && gate && active && tabId != null) {
+		const now = await takeRefusal(gate, active);
+		const refusal = now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
 		if (refusal) {
 			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });

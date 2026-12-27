@@ -27,7 +27,7 @@ type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: bool
 
 function popup(shownUrl = `${SHOWN}/chart/1`) {
 	const session = area();
-	let url = shownUrl;
+	let url: string | undefined = shownUrl;
 	const allowances = createPhiAllowances({ storage: { session } });
 	const gate = createPhiGate({ siteAllow: { siteMarked: async () => true }, allowances, storage: { session } });
 	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
@@ -41,7 +41,7 @@ function popup(shownUrl = `${SHOWN}/chart/1`) {
 		new Promise<Reply>((resolve) => {
 			listeners[0]?.(message, POPUP, resolve as (value: unknown) => void);
 		});
-	return { allowances, send, moveTo: (next: string) => void (url = next) };
+	return { allowances, send, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -54,6 +54,17 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 
 		expect(reply?.ok).toBe(true);
 		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+		h.moveTo(undefined);
+
+		expect((await h.send(give("capture", SHOWN)))?.ok).toBe(false);
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+		expect((await h.send(give("off", SHOWN)))?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({});
 	});
 
 	it.each(["capture", "all"])("refuses %s when the tab moved to another PHI site after the popup drew", async (choice) => {

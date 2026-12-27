@@ -388,4 +388,21 @@ describe("dg proto --ext judges the address of the navigation event", () => {
 
 		expect(refused(await pending).ok).toBe(false);
 	});
+
+	it("returns no preview of a frame that left the page before its allowance ended", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		await h.allowances.set(PHI, "capture");
+		const pending = h.start("plant", `${OTHER}/page`);
+		await flush();
+		h.state.frames = [{ frameId: 0, parentFrameId: -1, url: `${OTHER}/page` }, { frameId: 2, parentFrameId: 0, url: `${PHI}/embed` }];
+		expect(await h.report({ type: PROTO_CAPTURE_PREVIEW })).toMatchObject({ saved: true });
+		h.state.frames = undefined;
+
+		await h.allowances.set(PHI, "off");
+		const result = refused(await pending);
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toContain(PHI);
+		expect(JSON.stringify(result)).not.toContain("base64");
+	});
 });
