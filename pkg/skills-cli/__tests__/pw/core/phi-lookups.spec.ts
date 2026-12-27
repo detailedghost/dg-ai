@@ -169,6 +169,21 @@ describe("a page that turns listed while a local verb waits for its target", () 
 		expect(await moving(click, ["getByText('Jane')"], "load", false)).toEqual(await moving(click, ["getByText('Jane')"], "handler", true));
 	});
 
+	test.each([false, true])("a click by text gives that reply when the last tab closes on the listed page (fails: %s)", async (fails) => {
+		const { ctx, page, context } = fakeCtx(scratch.dir);
+		page.navigated("https://other.org/");
+		const handler: DaemonHandler = async () => {
+			page.navigated(LISTED);
+			context.pages().length = 0;
+			if (fails) throw new Error("Target page, context or browser has been closed");
+			return { code: "ran" };
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, "getByText('Jane')"), ctx, options({ phiSites }));
+
+		expect(out).toEqual(await moving(click, ["getByText('Jane')"], "handler", true));
+	});
+
 	test("a click with a safe target keeps its own reply", async () => {
 		const out = await moving(click, ["#go"], "handler", false);
 
@@ -350,6 +365,47 @@ describe("console, notices and dialogs of a page that was listed before the acti
 
 		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
 		expect(out.text).toContain("withheld");
+	});
+
+	test.each(["a new tab", "a tab that was open"])("lines and a snapshot do not come out when the command selects %s that passed a listed page", async (which) => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
+		page.navigated("https://other.org/");
+		const next = new FakePage();
+		next.navigated("https://other.org/next");
+		const open = () => void context.pages().push(next as never);
+		if (which !== "a new tab") open();
+		const handler: DaemonHandler = async () => {
+			if (which === "a new tab") {
+				open();
+				for (const listener of context.pageListeners) listener(next as never);
+			}
+			ctx.selectTab(1);
+			next.navigated("https://example.test/patients/jane-doe");
+			next.navigated("https://other.org/next");
+			return { snapshot: true };
+		};
+
+		const out = await dispatch(handler, tabSelectSpec, argsFor(tabSelectSpec, "1"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(0);
+		expect(out.text).not.toContain("patient 42");
+		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
+		expect([page.listeners.size, next.listeners.size, context.pageListeners.size]).toEqual([0, 0, 0]);
+	});
+
+	test("a listed page in another tab hides nothing of the current tab", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
+		page.navigated("https://other.org/");
+		const other = new FakePage();
+		context.pages().push(other as never);
+		const handler: DaemonHandler = async () => {
+			other.navigated("https://example.test/patients/jane-doe");
+			return {};
+		};
+
+		const out = await dispatch(handler, click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("patient 42");
 	});
 
 	test.each([

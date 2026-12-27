@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { assertUnlisted, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchListed } from "./phi";
+import { assertUnlisted, currentPage, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type Parts,
@@ -49,14 +49,6 @@ export function describeError(error: unknown): string {
 		)
 		.join("\n")
 		.trim();
-}
-
-function currentPage(ctx: Ctx): Page | undefined {
-	try {
-		return ctx.page();
-	} catch {
-		return undefined;
-	}
 }
 
 async function attachSnapshot(
@@ -144,7 +136,7 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const watch = watchListed(currentPage(ctx), options.phiSites);
+	const watch = watchTabs(ctx, options.phiSites);
 	ctx.phiSites = options.phiSites;
 	ctx.listedSince = watch.origin;
 	try {
@@ -225,9 +217,9 @@ async function dispatchWatched(
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
 		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
-		if (listedSince && lookedUp) return movedLookup();
 		parts.modal = modalOf(listedSince);
 	}
 
+	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 }

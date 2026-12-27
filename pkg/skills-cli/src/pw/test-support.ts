@@ -259,6 +259,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 
 export type FakeContext = Recorded<{
 	pages(): Page[];
+	readonly pageListeners: Set<(page: Page) => void>;
 	tracing: Recorded<object>;
 }>;
 
@@ -268,8 +269,15 @@ export function fakeCtx(
 	events: Partial<Events> = {},
 ): { ctx: Ctx; page: FakePage; context: FakeContext } {
 	const pages: Page[] = [page as unknown as Page];
+	const pageListeners = new Set<(page: Page) => void>();
 	const context = recording(
-		{ pages: () => pages, tracing: recording({}, page.calls, "tracing.") },
+		{
+			pages: () => pages,
+			pageListeners,
+			on: (_event: string, listener: (page: Page) => void) => void pageListeners.add(listener),
+			off: (_event: string, listener: (page: Page) => void) => void pageListeners.delete(listener),
+			tracing: recording({}, page.calls, "tracing."),
+		},
 		page.calls,
 		"context.",
 	) as FakeContext;

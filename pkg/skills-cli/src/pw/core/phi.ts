@@ -26,9 +26,32 @@ export function watchListed(page: Page | undefined, sites: readonly string[] | u
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
 }
 
-function currentUrl(ctx: Ctx): string | undefined {
+/** Watches each tab for one command. The answer covers the tab that was current at the start and the one that is current now. */
+export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { origin(): string | undefined; stop(): void } {
+	if (!sites?.length) return { origin: () => undefined, stop: () => undefined };
+	const first = currentPage(ctx);
+	const watches = new Map<Page, ReturnType<typeof watchListed>>();
+	const add = (page: Page) => {
+		const before = page === first ? undefined : phiOrigin(page.url(), sites);
+		const watch = watchListed(page, sites);
+		watches.set(page, { ...watch, origin: () => before ?? watch.origin() });
+	};
+	for (const page of ctx.context.pages()) add(page);
+	ctx.context.on("page", add);
+	const originOf = (page: Page | undefined) => (page ? watches.get(page)?.origin() : undefined);
+	return {
+		origin: () => originOf(first) ?? originOf(currentPage(ctx)),
+		stop: () => {
+			ctx.context.off("page", add);
+			for (const watch of watches.values()) watch.stop();
+		},
+	};
+}
+
+/** The current page, or undefined when no tab is open. */
+export function currentPage(ctx: Ctx): Page | undefined {
 	try {
-		return ctx.page().url();
+		return ctx.page();
 	} catch {
 		return undefined;
 	}
@@ -36,7 +59,7 @@ function currentUrl(ctx: Ctx): string | undefined {
 
 /** The listed origin of the current page, or of a page it was on since the command began, or undefined. */
 export function listedNow(ctx: Ctx): string | undefined {
-	return phiOrigin(currentUrl(ctx), ctx.phiSites) ?? ctx.listedSince?.();
+	return phiOrigin(currentPage(ctx)?.url(), ctx.phiSites) ?? ctx.listedSince?.();
 }
 
 export class PageTurnedListedError extends Error {
