@@ -264,9 +264,16 @@ Rules:
   popup, and that Allow adds no site grant. The grant is for this session only:
   the scope and 30-day controls are off, and it is never remembered or shared.
   A Stop, a closed last tab, Revoke in the grants panel and Revoke all end it.
-  A verb outside the ten names opens the site popup again, with no read-only
-  card, and runs nothing before you answer. A full Allow replaces the read-only
-  grant. When one popup serves a read verb and a verb that needs full access,
+  `count` with a ref inside an iframe (`f1e1`) needs a full Allow on the site of
+  that iframe; without one it fails and runs nothing.
+- Under a read-only grant, each verb outside the ten names behaves as it does on
+  a site with no grant. A verb that asks the site question, such as `click`,
+  `fill`, `fetch`, `reload` or `dialog`, opens the site popup again, with no
+  read-only card, and runs nothing before you answer. `eval` and the storage
+  writes refuse at once, with no popup, until the site has a full Allow. `tabs`,
+  `groups`, `select`, `tab-select`, `resize` and `close` ask nothing, because
+  they only manage the agent's own tabs. `tools` and `call` keep their own rules
+  (see above). A full Allow replaces the read-only grant. When one popup serves a read verb and a verb that needs full access,
   Allow read-only runs the read verb and refuses the other with
   `The person allowed read-only access; the agent may not use <site>. Nothing ran. Read-only verbs still run.`
 - Read-only is not harmless. `open` and `new` load an address with your sign-in,

@@ -78,6 +78,7 @@ describe("frames under a read grant", () => {
 		["fill", { verb: "fill", target: "f1e1", value: "x" }],
 		["hover", { verb: "hover", target: "f1e1" }],
 		["check", { verb: "check", target: "f1e1" }],
+		["count", { verb: "count", target: "f1e1" }],
 	] as const)("blocks %s in a frame that holds only a read grant", async (_name, request) => {
 		const h = framed("https://panel.other.test/");
 		await h.control.allow(SESSION, SITE);

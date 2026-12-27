@@ -85,11 +85,15 @@ group, until the human hands you a tab from the extension popup.
   site touches no page. Do not retry a denied site in a loop. Act only on what
   the human asked for.
 - The site popup also offers "Allow read-only": for this session the agent may
-  run only `open`, `new`, `current`, `snapshot`, `screenshot`, `selection`,
-  `console`, `count`, `network` and `storage`. Any other verb, `reload`,
-  `go-back` and `go-forward` included, asks the human again for a full Allow,
-  and `network --values` and `storage --values` ask their own popup. A read verb
-  that shared a popup with another verb can end with `The person allowed
+  use the site only with `open`, `new`, `current`, `snapshot`, `screenshot`,
+  `selection`, `console`, `count`, `network` and `storage`. `network --values`
+  and `storage --values` ask their own popup. Verbs such as `click`, `fill`,
+  `fetch`, `reload`, `go-back` and `go-forward` ask the human again for a full
+  Allow. `eval` and the storage writes refuse with no popup until the site has a
+  full Allow. `count` on an iframe ref (`f1e1`) also needs a full Allow on the
+  site of that iframe. Verbs that only manage your own tabs, such as `tabs` and
+  `close`, still run, and `tools` and `call` keep their own rules. A verb that
+  needs full access and shared a popup with a read verb can end with `The person allowed
   read-only access; the agent may not use <site>. Nothing ran. Read-only verbs
   still run.` Do not retry the blocked verb. Approve the sites before you go
   away: a popup nobody answers fails the verb after 60 seconds.
