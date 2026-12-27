@@ -211,6 +211,7 @@ export function createGrantStore({
 		/** stale is asked right before the write; a true answer writes nothing. */
 		add(subject: Omit<GrantSubject, "kind">, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
+				if (stale?.()) return;
 				const full: GrantSubject = {
 					kind,
 					scope: subject.scope,
@@ -225,10 +226,10 @@ export function createGrantStore({
 				record.mac = await signer.sign(payload(record, false));
 				const held = await writable();
 				const replaced = held.filter((entry) => same(normalize(entry), full));
-				for (const entry of replaced) await nonces.removeGrant(bindingOf(normalize(entry)));
 				await nonces.add(nonce, bindingOf(full));
-				if (stale?.()) return;
+				if (stale?.()) return nonces.remove(nonce);
 				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(normalize(entry), full)), record] });
+				for (const entry of replaced) await nonces.remove(entry.nonce);
 			});
 		},
 

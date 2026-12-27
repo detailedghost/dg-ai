@@ -136,7 +136,7 @@ import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
 import { createOpenQuestions } from "./open-questions";
-import { createPhiGate, type PhiGate, type PhiQuestion } from "./phi-gate";
+import { createPhiGate, hiddenAround, type PhiGate, type PhiQuestion } from "./phi-gate";
 import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
 import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
@@ -3101,9 +3101,9 @@ export function createPwExtHandler({
 		try {
 			if (gate.entersHidden || !(await gate.open())) return true;
 			if (request.url !== undefined && (await hidesPage(request.url, sessionId, phiSites))) return true;
-			if (acted) return (await hidesPage(acted.url, sessionId, phiSites)) || (await hidesPage((await api.tabs.get(acted.id)).url, sessionId, phiSites));
+			if (acted) return await hiddenAround(gate, acted.url, () => api.tabs.get(acted.id), "hide");
 			const tab = await resolveTab(request, sessionId);
-			return tab !== undefined && (await hidesPage(tab.url, sessionId, phiSites));
+			return tab !== undefined && (await hiddenAround(gate, tab.url, async () => tab, "hide"));
 		} catch {
 			return true;
 		}

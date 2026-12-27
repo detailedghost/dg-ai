@@ -136,7 +136,7 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const watch = watchTabs(ctx, options.phiSites);
+	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, phiSites: options.phiSites, listedSince: watch.origin };
 	let running = false;
 	let replied = false;

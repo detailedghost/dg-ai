@@ -137,6 +137,38 @@ describe("grant store", () => {
 		expect(await store.find({ site: SITE })).toMatchObject({ phi: true });
 	});
 
+	it.each([
+		["before its turn", 1],
+		["right before the write", 2],
+	])("keeps the grant that it was to replace when the answer turns stale %s", async (_name, at) => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE, phi: true });
+		const before = structuredClone(stored(storage));
+		const added: string[] = [];
+		const { add } = nonces;
+		nonces.add = async (nonce, grant) => {
+			added.push(nonce);
+			await add(nonce, grant);
+		};
+		let asked = 0;
+
+		await store.add({ scope: "all", site: SITE }, () => ++asked >= at);
+
+		expect(stored(storage)).toEqual(before);
+		expect(await store.find({ site: SITE })).toMatchObject({ phi: true });
+		for (const nonce of added) expect(await nonces.has(nonce, { site: SITE, tool: "site|all||" })).toBe(false);
+	});
+
+	it("does not take a replaced record back", async () => {
+		const { store, storage } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const saved = structuredClone(stored(storage));
+		await store.add({ scope: "all", site: SITE, phi: true });
+		storage.local.data.test = saved;
+
+		expect(await store.list()).toEqual([]);
+	});
+
 	it("keeps site and tool grants apart by kind", async () => {
 		const { store, storage } = setup("tool");
 		await store.add({ scope: "all", site: SITE, tool: "dg_x" });

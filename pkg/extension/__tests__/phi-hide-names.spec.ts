@@ -260,6 +260,21 @@ describe("a browser error on a PHI site", () => {
 		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(FIXED);
 	});
 
+	it("answers with the fixed text when the browser gives no address after the failure", async () => {
+		const h = harness({
+			url: `${SITE}/home`,
+			title: "Home page",
+			script: () => {
+				const tab = h.fake.tabs.get(TAB);
+				if (tab) Object.assign(tab, { url: undefined });
+				throw new Error(REFUSED);
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(FIXED);
+	});
+
 	it("keeps the browser's text for a page that is not PHI", async () => {
 		const h = harness({ url: `${SITE}/home?x=1`, title: "Home page", script: throws });
 		await h.control.allow(SESSION, SITE);
