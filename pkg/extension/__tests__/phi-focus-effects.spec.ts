@@ -105,6 +105,33 @@ describe("a keypress on a PHI page does not name the focused element", () => {
 		expect(press("Shift", HIDDEN)).toEqual({ detail: "pressed Shift on the focused element" });
 	});
 
+	it.each([
+		["a form with a button", '<form><input id="a"><button>Discharge Alice</button></form>'],
+		["a form with an image button", '<form><input id="a"><input type="image" alt="Alice"></form>'],
+		["a form with a disabled button", '<form><input id="a"><button disabled>Alice</button></form>'],
+		["a form with no button", '<form><input id="a"></form>'],
+		["no form", '<input id="a">'],
+		["a button", '<button id="a">Alice</button>'],
+	])("press Enter gives one reply for %s and still acts", (_name, html) => {
+		page(html);
+		let acted = 0;
+		for (const type of ["click", "submit"]) window.document.addEventListener(type, (event) => (acted++, event.preventDefault()));
+		el<HTMLElement>("#a").focus();
+
+		expect(press("Enter", HIDDEN)).toEqual({ detail: "pressed Enter on the focused element" });
+		expect(acted > 0).toBe(!/disabled|^<input/.test(html));
+	});
+
+	it("type with submit gives one reply for a field in a form and one outside", () => {
+		const reply = (html: string) => {
+			page(html);
+			el<HTMLElement>("#a").focus();
+			return pwExtInputAction({ kind: "type", text: "ab", submit: true }, null, HIDDEN);
+		};
+
+		expect(reply('<form><input id="a"></form>')).toEqual(reply('<input id="a">'));
+	});
+
 	it("keydown, keyup and type name no role", () => {
 		page('<input id="a" aria-label="Alice">');
 		el<HTMLElement>("#a").focus();

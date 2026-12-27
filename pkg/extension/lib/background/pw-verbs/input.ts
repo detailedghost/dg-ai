@@ -284,7 +284,8 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		if (typed < chars.length)
 			return { error: `Typed only ${typed} of ${chars.length} characters into ${label}; the page blocked the rest.` };
 		const form = (field as HTMLInputElement).form;
-		const suffix = submit && form ? (form.requestSubmit(), "; submitted the form") : "";
+		if (submit) form?.requestSubmit();
+		const suffix = submit && form && hide === undefined ? "; submitted the form" : "";
 		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${label}${suffix}` };
 	};
 

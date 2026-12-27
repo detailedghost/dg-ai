@@ -249,6 +249,7 @@ const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
 const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
 const OTHER_EXTENSION_FRAME =
 	"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.";
+const SELECTOR_VERBS: ReadonlySet<string> = new Set([...POINTER_VERBS, ...INPUT_VERBS]);
 const TRUSTED_ON_PHI = `pw --ext sends no real input on a PHI site (${PHI_HIDDEN}). Nothing was sent.`;
 const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
@@ -3102,7 +3103,7 @@ export function createPwExtHandler({
 
 	/** Refuses a target that could search a PHI page by text or value. */
 	function refuseLookup(request: PwExtRequest): void {
-		const refusal = phiLookupRefusal([request.target, request.to], { byValue: request.verb === "pick" });
+		const refusal = phiLookupRefusal([request.target, request.to], { byValue: request.verb === "pick", selectorsOnly: SELECTOR_VERBS.has(request.verb) });
 		if (refusal) throw new Refusal(refusal);
 	}
 

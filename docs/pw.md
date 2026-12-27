@@ -256,7 +256,8 @@ Rules:
   Allow, but their replies hide page text on a PHI site: `tabs` and `current`
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
-  its role only. `press`, `keydown`, `keyup` and `type` name no role, `press Tab`
+  its role only. `press`, `keydown`, `keyup` and `type` name no role,
+  `press Enter` and `type --submit` do not say if a form was sent, `press Tab`
   does not say where the focus moved, and `mousemove`, `mousedown`, `mouseup`
   and `mousewheel` name no tag, because all of these depend on page content. The
   focus still moves, and `type` says if a text field has it. Repeated `press Tab`
@@ -266,7 +267,8 @@ Rules:
   On such a page a verb may not search by text, label, name or value, because a
   yes or no answer would read the page one letter at a time. `click`, `fill`,
   `upload`, `hover`, `dblclick`, `drag`, `check` and `uncheck` take only a ref,
-  `getByRole('role')` or `getByTestId('id')` with no options, or a CSS selector
+  `getByRole('role')` or `getByTestId('id')` with no options (in `--ext` for
+  `click`, `fill` and `upload` only), or a CSS selector
   built from tags, `#id`, `.class`, `:first-child`, `:last-child`,
   `:nth-child(n)`, `:nth-of-type(n)` and `[id|name|type|role|data-testid=value]`
   with a space, `>`, `+`, `~` or a comma between parts. Every other form is

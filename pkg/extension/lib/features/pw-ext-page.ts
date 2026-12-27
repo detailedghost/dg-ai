@@ -1060,7 +1060,7 @@ export function pwExtPageAction(
 						: order[(at + 1) % order.length];
 				if (next) {
 					next.focus();
-					if (hide === undefined) effect = `; focus moved to ${describe(next)}`;
+					effect = `; focus moved to ${describe(next)}`;
 				}
 			} else if (name === "Enter" && target.tagName === "TEXTAREA") {
 				if (editable) change("\n", "insertLineBreak");
@@ -1082,7 +1082,7 @@ export function pwExtPageAction(
 			(target as HTMLElement).click();
 			effect = `; clicked ${label}`;
 		}
-		return { detail: `pressed ${chord} on ${label}${effect}` };
+		return { detail: `pressed ${chord} on ${label}${hide === undefined ? effect : ""}` };
 	};
 
 	const selection = (): PwExtPageResult => {
