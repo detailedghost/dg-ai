@@ -11,6 +11,7 @@ import {
 	handleNarrationProgress,
 	handleRecordingReady,
 	handleRecordingSaved,
+	keepRefusal,
 	relayCaptureCleared,
 	relayPlayStep,
 	type RecorderGate,
@@ -42,7 +43,7 @@ type RouteHandler = (msg: RecordingMessage, sender: RecordingSender) => void;
 /** Replies the router can send back over an open message channel. */
 type RecordingResponse =
 	| DownloadResult
-	| { ok: boolean }
+	| { ok: boolean; error?: string }
 	| { shortcut: string | null };
 
 /** The manifest command whose keypress starts a recording. */
@@ -102,6 +103,7 @@ export type RecordingDeps = {
 	handleNarrationComplete: typeof handleNarrationComplete;
 	handleNarrationProgress: typeof handleNarrationProgress;
 	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate) => Promise<void>;
+	keepRefusal: typeof keepRefusal;
 	confirmDownload: typeof confirmDownload;
 	discardRecording: typeof discardRecording;
 	relayCaptureCleared: typeof relayCaptureCleared;
@@ -119,6 +121,7 @@ const defaultDeps: RecordingDeps = {
 	handleNarrationComplete,
 	handleNarrationProgress,
 	handleRecordingSaved,
+	keepRefusal,
 	confirmDownload,
 	discardRecording,
 	warmNarration,
@@ -205,6 +208,13 @@ export function createRecordingRouter(
 				.catch((err: unknown) =>
 					sendResponse({ ok: false, error: String(err) }),
 				);
+			return true;
+		}
+		if (msg?.type === MSG.keepRecording && msg.target === "background" && typeof msg.tabId === "number") {
+			void deps
+				.keepRefusal(msg.tabId, deps.gate)
+				.then((error) => sendResponse(error ? { ok: false, error } : { ok: true }))
+				.catch(() => sendResponse({ ok: false }));
 			return true;
 		}
 		if (msg?.type === MSG.videoDiscard && typeof msg.tabId === "number") {

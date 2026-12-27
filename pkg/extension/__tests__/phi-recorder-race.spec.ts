@@ -4,7 +4,7 @@ import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/backg
 import { createRecordingRouter } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
-import { handleRecordingReady, handleRecordingSaved, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
 
 const TAB = 42;
 const PHI = "https://chart.phi.test";
@@ -193,6 +193,79 @@ describe("a take is judged by the address of the navigation event", () => {
 		await flush();
 
 		expect(aborted()).toHaveLength(1);
+	});
+});
+
+describe("a take that stops while the check of a short visit still runs", () => {
+	const slow = (gate: ReturnType<typeof harness>["gate"]) => {
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const captureRefusal: typeof gate.captureRefusal = async (url, ...rest) => {
+			if (url?.startsWith(PHI)) await held;
+			return gate.captureRefusal(url, ...rest);
+		};
+		return { gate: { ...gate, captureRefusal }, release: () => release() };
+	};
+	const visit = () => {
+		for (const listener of committed) listener({ tabId: TAB, frameId: 3, url: `${PHI}/embed` });
+	};
+
+	beforeEach(() => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: crypto.randomUUID() };
+	});
+
+	it("is not opened for review", async () => {
+		const h = slow(harness().gate);
+		watchRecordingForPhi(h.gate);
+		visit();
+
+		const done = handleRecordingSaved(true, undefined, h.gate);
+		await flush();
+		h.release();
+		await done;
+
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
+	it("may not be written to disk", async () => {
+		const h = slow(harness().gate);
+		watchRecordingForPhi(h.gate);
+		visit();
+		const router = createRecordingRouter({ gate: h.gate, keepRefusal } as never);
+		let reply: unknown;
+
+		expect(router({ type: MSG.keepRecording, target: "background", tabId: TAB }, { id: "ext" } as never, (value) => (reply = value))).toBe(true);
+		await flush();
+		expect(reply).toBeUndefined();
+		h.release();
+		await flush();
+
+		expect(reply).toMatchObject({ ok: false, error: expect.stringContaining(PHI) });
+	});
+});
+
+describe("the background answers if a take may be written to disk", () => {
+	const ask = async (tabId = TAB, gate: ReturnType<typeof harness>["gate"] | undefined = harness().gate) => {
+		let reply: unknown;
+		createRecordingRouter({ gate, keepRefusal } as never)({ type: MSG.keepRecording, target: "background", tabId }, { id: "ext" } as never, (value) => (reply = value));
+		await flush();
+		return reply;
+	};
+
+	it("lets a take of a page that is not PHI through", async () => {
+		expect(await ask()).toEqual({ ok: true });
+	});
+
+	it("refuses when the tab shows a PHI page", async () => {
+		tabUrl = `${PHI}/patient/42`;
+
+		expect(await ask()).toMatchObject({ ok: false });
+	});
+
+	it("refuses when no take runs for the tab", async () => {
+		expect(await ask(TAB + 1)).toMatchObject({ ok: false });
+		storageData = {};
+		expect(await ask()).toMatchObject({ ok: false });
 	});
 });
 

@@ -215,7 +215,9 @@ async function start(
 			}
 			const take = currentTake;
 			currentTake = undefined;
-			void persist(new Blob(chunks, { type: "video/webm" }), target, take);
+			const video = new Blob(chunks, { type: "video/webm" });
+			chunks = [];
+			void persist(video, target, take);
 		};
 		recorder.start();
 		starting = false;
@@ -248,15 +250,15 @@ async function start(
  * that does not exist.
  */
 async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
-	let error: string | undefined;
+	const abortReason = () => (takeId === undefined ? undefined : abortedTakes.get(takeId));
+	let error = (await keepRefusal(target.tabId)) ?? abortReason();
 	try {
-		await saveRecording({ ...target, blob, createdAt: Date.now() });
-		const reason = takeId === undefined ? undefined : abortedTakes.get(takeId);
-		if (takeId !== undefined && reason !== undefined) {
-			abortedTakes.delete(takeId);
-			await removeRecording(target.tabId);
-			error = reason;
+		if (!error) {
+			await saveRecording({ ...target, blob, createdAt: Date.now() });
+			error = abortReason();
+			if (error) await removeRecording(target.tabId);
 		}
+		if (error && takeId !== undefined) abortedTakes.delete(takeId);
 	} catch (e) {
 		console.error("[dg-ai-extension] could not store the recording", e);
 		error = "the recording could not be stored";
@@ -267,6 +269,14 @@ async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Pr
 		saved: !error,
 		...(error ? { error } : {}),
 	});
+}
+
+/** Why the background does not let the take go to disk, or undefined when it does. No answer is a refusal. */
+async function keepRefusal(tabId: number): Promise<string | undefined> {
+	const answer = await chrome.runtime
+		.sendMessage<object, { ok?: boolean; error?: string } | undefined>({ type: MSG.keepRecording, target: "background", tabId })
+		.catch(() => undefined);
+	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
 }
 
 /** An object URL for a stored recording, for the service worker to download from. */

@@ -83,6 +83,8 @@ type TabPending = {
 	previewDataUrl?: string;
 	/** The origins that the tab showed since the request began. */
 	seen: Set<string>;
+	/** The checks of page loads that still run; a result waits for them. */
+	checks: Set<Promise<void>>;
 	resolve: (result: ProtoResultFrame) => void;
 };
 
@@ -413,7 +415,7 @@ export function requestPrototypeBrowserWork(
 			}
 			tabId = tab.id;
 			const first = originOf(request.markedUrl);
-			pendingByTab.set(tabId, { onProgress, seen: new Set(first ? [first] : []), resolve: finish });
+			pendingByTab.set(tabId, { onProgress, seen: new Set(first ? [first] : []), checks: new Set(), resolve: finish });
 		})();
 	});
 }
@@ -467,15 +469,18 @@ export function registerProto({
 	api.webNavigation?.onCommitted.addListener(({ tabId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
-		void (async () => {
+		const visited = originOf(url);
+		if (visited) pending.seen.add(visited);
+		const check: Promise<void> = (async () => {
 			const seen = url === undefined ? undefined : await gate.captureRefusal(url);
 			if (seen) return dropForPhi(pending, seen);
-			const visited = originOf(url);
-			if (visited) pending.seen.add(visited);
 			const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
 			const refusal = await gate.tabRefusal(tab, pending.seen);
 			if (refusal) dropForPhi(pending, refusal);
-		})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
+		})()
+			.catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."))
+			.finally(() => pending.checks.delete(check));
+		pending.checks.add(check);
 	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;
@@ -506,6 +511,7 @@ export function registerProto({
 		}
 		const guarded = (run: (refusal: undefined, landed: string | undefined) => void, reject?: (refusal: string) => void): void => {
 			void (async () => {
+				await Promise.all(pending.checks);
 				const refusal = await gate.tabRefusal(sender.tab, pending.seen);
 				if (refusal) {
 					dropForPhi(pending, refusal);

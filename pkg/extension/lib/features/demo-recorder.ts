@@ -87,6 +87,28 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 	}
 }
 
+const checks = new Set<Promise<void>>();
+
+/** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
+function track(check: Promise<void>): void {
+	const tracked: Promise<void> = check.catch(() => {}).finally(() => checks.delete(tracked));
+	checks.add(tracked);
+}
+
+/** Why a finished take may not be kept, after each check that still runs is done. */
+async function finalRefusal(gate: RecorderGate, active: ActiveRecording): Promise<string | undefined> {
+	await Promise.all(checks);
+	const now = await takeRefusal(gate, active);
+	return now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
+}
+
+/** Why the finished take of this tab may not be written to disk, or undefined when it may. */
+export async function keepRefusal(tabId: number, gate?: RecorderGate): Promise<string | undefined> {
+	const active = await getActive();
+	if (!gate || active?.tabId !== tabId) return GATE_UNREADABLE;
+	return finalRefusal(gate, active);
+}
+
 /** Fire-and-forget a message at a tab that may already have closed. */
 function notifyTab(tabId: number, msg: object): void {
 	void Promise.resolve(chrome.tabs.sendMessage(tabId, msg)).catch(() => {});
@@ -291,10 +313,10 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 		if (refusal) await discardLiveRecording(active.tabId, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
-		if (change.url !== undefined || change.status !== undefined) void check(tabId, change.url).catch(() => {});
+		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url));
 	});
-	chrome.webNavigation?.onCommitted.addListener(({ tabId, url }) => void check(tabId, url).catch(() => {}));
-	gate.onChange(() => void check().catch(() => {}));
+	chrome.webNavigation?.onCommitted.addListener(({ tabId, url }) => track(check(tabId, url)));
+	gate.onChange(() => track(check()));
 }
 
 /** Offscreen reports capture is live: cue the tour tab with these holds, unless the page is PHI without an allowance. */
@@ -396,8 +418,7 @@ export async function handleRecordingSaved(
 	const active = await getActive();
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && active && tabId != null) {
-		const now = await takeRefusal(gate, active);
-		const refusal = now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
+		const refusal = await finalRefusal(gate, active);
 		if (refusal) {
 			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });

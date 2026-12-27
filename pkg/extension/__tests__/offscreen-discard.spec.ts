@@ -8,6 +8,7 @@ mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording: asy
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];
+let keepAnswer: () => unknown = () => ({ ok: true });
 const sent: Record<string, unknown>[] = [];
 const recorders: FakeRecorder[] = [];
 
@@ -36,7 +37,10 @@ Object.assign(globalThis, {
 	chrome: {
 		runtime: {
 			onMessage: { addListener: (listener: Listener) => listeners.push(listener), removeListener: (listener: Listener) => void listeners.splice(listeners.indexOf(listener), 1) },
-			sendMessage: (message: Record<string, unknown>) => void sent.push(message),
+			sendMessage: async (message: Record<string, unknown>) => {
+				sent.push(message);
+				if (message.type === MSG.keepRecording) return await keepAnswer();
+			},
 		},
 	},
 	MediaRecorder: FakeRecorder,
@@ -64,6 +68,7 @@ async function recording(): Promise<void> {
 }
 
 beforeEach(() => {
+	keepAnswer = () => ({ ok: true });
 	sent.length = 0;
 	recorders.length = 0;
 	saveRecording.mockClear();
@@ -98,6 +103,21 @@ describe("the offscreen recorder discards a take on an abort", () => {
 		expect(recorders).toEqual([]);
 		expect(saveRecording).not.toHaveBeenCalled();
 		expect(saved().map((message) => message.error)).toEqual(["The allowance ended."]);
+	});
+
+	it.each([
+		["the background refuses it", () => ({ ok: false, error: "The page became PHI." }), "The page became PHI."],
+		["the background gives no answer", () => undefined, "could not be checked"],
+		["the background cannot be reached", () => Promise.reject(new Error("no receiver")), "could not be checked"],
+	])("writes no video to disk when %s", async (_, answer, text) => {
+		keepAnswer = answer;
+		await recording();
+		send({ type: MSG.stopRecording });
+		await settle();
+
+		expect(sent.filter((message) => message.type === MSG.keepRecording)).toEqual([{ type: MSG.keepRecording, target: "background", tabId: 5 }]);
+		expect(saveRecording).not.toHaveBeenCalled();
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: expect.stringContaining(text) }]);
 	});
 
 	it("does not carry a discard into the next take", async () => {

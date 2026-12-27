@@ -9,6 +9,7 @@ mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording, get
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];
+let keepAnswer: () => unknown = () => ({ ok: true });
 const sent: Record<string, unknown>[] = [];
 const recorders: FakeRecorder[] = [];
 const streams: unknown[] = [];
@@ -48,7 +49,10 @@ Object.assign(globalThis, {
 	chrome: {
 		runtime: {
 			onMessage: { addListener: (listener: Listener) => listeners.push(listener), removeListener: (listener: Listener) => void listeners.splice(listeners.indexOf(listener), 1) },
-			sendMessage: (message: Record<string, unknown>) => void sent.push(message),
+			sendMessage: async (message: Record<string, unknown>) => {
+				sent.push(message);
+				if (message.type === MSG.keepRecording) return await keepAnswer();
+			},
 		},
 	},
 	MediaRecorder: FakeRecorder,
@@ -251,13 +255,13 @@ describe("an abort that arrives just after a normal stop", () => {
 		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
 	});
 
-	it("drops the take when the write has just finished", async () => {
+	it("writes nothing when the abort comes before the write begins", async () => {
 		await stopped("take-14");
 		send({ type: MSG.stopRecording });
 		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-14" });
 		await settle();
 
-		expect(removeRecording).toHaveBeenCalledWith(5);
+		expect(saveRecording).not.toHaveBeenCalled();
 		expect(saved().map((message) => message.saved)).toEqual([false]);
 	});
 

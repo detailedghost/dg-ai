@@ -405,4 +405,24 @@ describe("dg proto --ext judges the address of the navigation event", () => {
 		expect(result.error).toContain(PHI);
 		expect(JSON.stringify(result)).not.toContain("base64");
 	});
+
+	it("returns no result while the check of a short visit still runs", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const check = h.gate.captureRefusal;
+		h.gate.captureRefusal = async (url, ...rest) => {
+			if (url?.startsWith(PHI)) await held;
+			return check(url, ...rest);
+		};
+		const pending = h.start("scrape", `${OTHER}/page`);
+		await flush();
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 3, url: `${PHI}/embed` });
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${OTHER}/login` } });
+		release();
+		const result = refused(await pending);
+
+		expect(result.error).toContain(PHI);
+	});
 });
