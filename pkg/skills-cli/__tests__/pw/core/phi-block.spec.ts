@@ -5,7 +5,7 @@ import path from "node:path";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
-import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
+import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal, sisterOrigin } from "../../../src/utils/phi-block";
 import { PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
@@ -295,5 +295,33 @@ describe("removeStaleCaches", () => {
 				else process.env["TMPDIR"] = before;
 			}
 		});
+	});
+});
+
+describe("the block for sister hosts of an allowed entry", () => {
+	const sisters = { parents: ["clinic.example"], openSites: ["https://ehr.clinic.example"], openHosts: ["portal.clinic.example"] };
+	const rules = (sites: string[], block = sisters) => (phiLaunchArgs(sites, block)[0] ?? "").replace("--host-resolver-rules=", "").split(",");
+
+	test("maps the parent domain away and excludes the open hosts", () => {
+		const made = rules([]);
+		for (const rule of ["MAP clinic.example ~NOTFOUND", "MAP *.clinic.example. ~NOTFOUND", "EXCLUDE ehr.clinic.example", "EXCLUDE *.ehr.clinic.example.", "EXCLUDE portal.clinic.example"]) expect(made).toContain(rule);
+		expect(made).not.toContain("EXCLUDE *.portal.clinic.example");
+	});
+
+	test("never excludes a host that a listed site still blocks", () => {
+		expect(rules(["https://lab.ehr.clinic.example"])).not.toContain("EXCLUDE *.ehr.clinic.example");
+		expect(rules(["https://lab.ehr.clinic.example"])).toContain("EXCLUDE ehr.clinic.example");
+		expect(rules(["https://clinic.example"]).filter((rule) => rule.startsWith("EXCLUDE"))).toEqual([]);
+	});
+
+	test("a proxy from the environment skips the parent domain", () => {
+		expect(phiBlock([], { http_proxy: "http://proxy.example:1" }, sisters).env["no_proxy"]).toContain(".clinic.example");
+	});
+
+	test("the probe skips the open hosts and needs a name error for the others", () => {
+		expect(sisterOrigin("blob:https://third.clinic.example/1", sisters)).toBe("https://third.clinic.example");
+		expect(sisterOrigin("https://THIRD.clinic.example./a", sisters)).toBeDefined();
+		expect(sisterOrigin("https://portal.clinic.example/a", sisters)).toBeUndefined();
+		expect(sisterOrigin("about:blank", sisters)).toBeUndefined();
 	});
 });

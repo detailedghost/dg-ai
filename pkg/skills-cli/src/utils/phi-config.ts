@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { readDgToml } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
+import type { SisterBlock } from "./phi-block";
 
 /** The `[pw] phi_sites` list. A config that cannot be read throws, so a caller never opens a browser without the list. */
 export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readDgToml(env).pw.phi_sites;
@@ -12,6 +13,8 @@ export type PhiList = {
 	/** The whole configured list, also the entries that the person allowed in this browser. A list with no allowances is its own `all`. */
 	all?(): readonly string[];
 	refresh(): readonly string[];
+	/** The hosts that stay closed because an allowed entry can share a login with them. */
+	sisters?(): SisterBlock;
 	failure(): string | undefined;
 	/** Changes when config.toml is replaced, rewritten or touched, also by an edit that restores the same list. */
 	stamp?(): string | undefined;

@@ -9,14 +9,14 @@ import {
 	UsageError,
 } from "./core/args";
 import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
-import { createSharedLogins } from "./core/cookies";
+import { createSharedLogins, sharedParent } from "./core/cookies";
 import { ALIVE_MS, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
 import { withinMs } from "./core/within";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
-import { openSession, prepareVerb } from "./core/session";
+import { discardRecordings, openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -50,14 +50,15 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	const list = configPhiList();
 	const logins = createSharedLogins();
 	let instance = 1;
-	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), browserSession: spec.name, instance: () => instance });
-	const view = withAllowances(list, flow.allowed);
+	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), parentOf: sharedParent, browserSession: spec.name, instance: () => instance });
+	const view = withAllowances(list, flow.allowed, flow.sisters);
 	let session = await openSession(spec, view, logins);
 	let relaunching = false;
 	let lost = false;
 	const watchList = setInterval(() => {
 		void prepareVerb(session, view).catch(() => undefined);
 		if (flow.settle()) void relaunch().catch(() => undefined);
+		else if (!relaunching && !lost) void logins.flush(session.ctx.context).catch(() => relaunch().catch(() => undefined));
 	}, 1_000);
 	watchList.unref();
 
@@ -66,6 +67,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		cleanup ??= (async () => {
 			logins.endAll();
 			if (!lost) await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
+			if (!lost && session.ctx.state.video) await withinMs(discardRecordings(session.ctx), CLEAR_MS);
 			const closed = lost || await session.handle.close().then(
 				() => true,
 				(error) => {
@@ -87,6 +89,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		try {
 			flow.relaunched();
 			await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
+			await withinMs(discardRecordings(session.ctx), CLEAR_MS);
 			await session.handle.close();
 			instance += 1;
 			session = await openSession(spec, view, logins);
@@ -175,15 +178,18 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		try {
 			const args = parse(argv, entry.spec);
 			await sweep();
+			if (flow.settle()) await relaunch();
+			else await relaunches;
 			if (plan?.kind === "go") {
 				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context });
 				if (failed !== undefined) return refused(request, failed);
 			}
+			const { agentSession } = request.params;
+			const endedBefore = flow.ended(agentSession);
 			const { ctx, state } = session;
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
 			const gate = await prepareVerb(session, view);
-			const endedBefore = flow.ended();
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
@@ -192,8 +198,9 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 				envDepth: request.params.snapshotDepth,
 				afterVerb: async () => {
 					await sweep(true).catch(() => undefined);
-					return flow.ended() !== endedBefore;
+					return flow.ended(agentSession) !== endedBefore;
 				},
+				stillAllowed: () => flow.ended(agentSession) === endedBefore,
 				...gate,
 			});
 			return { id: request.id, result };

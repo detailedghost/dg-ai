@@ -1,5 +1,6 @@
-import { DG_SITE_BUSY } from "@dg/common";
+import { DG_SITE_BUSY, phiHostListed } from "@dg/common";
 import type { BrowserContext } from "playwright-core";
+import type { SisterBlock } from "../../utils/phi-block";
 import type { PhiList } from "../../utils/phi-config";
 import type { SharedLogins } from "./cookies";
 import { normalizeUrl } from "./url";
@@ -34,6 +35,16 @@ export const NO_EXTENSION_ERROR = (site: string): string =>
 export const NO_ASK_ERROR = (site: string): string =>
 	`${site} is on the PHI site list, so dg's own browser does not open it. This browser cannot ask the person here. Next: open a page that is not on the list, or use pw --ext.`;
 
+const REASON = (reason: string): string => (reason === DG_SITE_BUSY ? reason : reason === NO_EXTENSION ? `Nobody was asked: ${NO_EXTENSION}.` : `The person was asked and did not allow it (${reason}).`);
+
+/** The refusal for a host that can share a login with an allowed entry. */
+export const SISTER_ERROR = (site: string, entry: string, reason: string): string =>
+	`${site} can share a login with ${entry}, which the person allowed in this browser, so it stays closed here until that access ends. ${REASON(reason)}`;
+
+/** The refusal for a host whose shared login is in use for another agent session. */
+export const OTHER_OWNER_ERROR = (site: string, entry: string, reason: string): string =>
+	`${site} uses a login that it shares with ${entry}, and the person said Yes to another agent in this browser, not to this one. ${REASON(reason)}`;
+
 /** The entries that cover an address, so the person decides each one. */
 export const coveringEntries = (address: string, entries: readonly string[]): string[] =>
 	entries.filter((entry) => phiOrigin(address, [entry]) !== undefined);
@@ -43,7 +54,7 @@ const endLeft = (allowed: Set<string>, whole: readonly string[]): void => {
 };
 
 /** The list without the allowed entries; `all` stays whole, and an entry that left the list loses its allowance. */
-export function withAllowances(list: PhiList, allowed: Set<string>): PhiList {
+export function withAllowances(list: PhiList, allowed: Set<string>, sisters?: () => SisterBlock): PhiList {
 	const minus = (sites: readonly string[]): readonly string[] => {
 		endLeft(allowed, list.all?.() ?? sites);
 		return sites.filter((site) => !allowed.has(site));
@@ -53,6 +64,7 @@ export function withAllowances(list: PhiList, allowed: Set<string>): PhiList {
 		refresh: () => minus(list.refresh()),
 		all: () => list.get(),
 		failure: () => list.failure(),
+		...(sisters ? { sisters } : {}),
 		...(list.stamp ? { stamp: () => list.stamp?.() } : {}),
 	};
 }
@@ -70,10 +82,16 @@ export type FlowDeps = {
 	list: PhiList;
 	logins: SharedLogins;
 	ask(input: AskInput): Promise<Asked>;
+	/** The widest parent domain through which a host can share a cookie. */
+	parentOf(context: BrowserContext, host: string): Promise<string | undefined>;
 	browserSession: string;
 	instance(): number;
 	newId?: () => string;
 };
+
+type Approval = { kind: "allow" | "login"; entry: string; host: string; owner: string };
+const keyOf = ({ owner, kind, entry, host }: Approval): string => [owner, kind, entry, host].join("\n");
+const entryHost = (entry: string): string => new URL(entry).hostname;
 
 const hostnameOf = (address: string): string | undefined => {
 	try {
@@ -91,42 +109,63 @@ export function createAllowFlow(deps: FlowDeps) {
 	const { list, logins, browserSession } = deps;
 	const newId = deps.newId ?? (() => crypto.randomUUID().replaceAll("-", ""));
 	const allowed = new AllowSet();
-	const owners = new Map<string, string>();
+	const records = new Map<string, Approval>();
+	const parents = new Map<string, string>();
+	const declined = new Map<string, string>();
+	const endedFor = new Map<string, number>();
 	const joined = new Map<string, Promise<Asked>>();
+	let opening: { entry: string; host: string }[] = [];
 	let armed: string | undefined;
 	let relaunchDue = false;
-	let endedOwners = 0;
 
-	const drop = (key: string): void => {
-		if (!owners.delete(key)) return;
-		endedOwners += 1;
-		const [kind, entry] = key.split("\n") as [string, string];
-		if (kind === "allow") {
-			allowed.delete(entry);
-			if ((list.all?.() ?? list.get()).includes(entry)) relaunchDue = true;
+	const wholeList = (): readonly string[] => list.all?.() ?? list.get();
+	const pairKey = (entry: string, host: string): string => `${entry}\n${host}`;
+	const hasLogin = (entry: string, host: string): boolean => [...records.values(), ...opening].some((held) => (!("kind" in held) || held.kind === "login") && held.entry === entry && held.host === host);
+	const sharesWith = (host: string): string[] =>
+		phiHostListed(host, [...allowed])
+			? []
+			: [...allowed].filter((entry) => {
+					const parent = parents.get(entry);
+					return parent !== undefined && (host === parent || host.endsWith(`.${parent}`));
+				});
+
+	const forget = (record: Approval): void => {
+		records.delete(keyOf(record));
+		endedFor.set(record.owner, (endedFor.get(record.owner) ?? 0) + 1);
+	};
+	const drop = (record: Approval): void => {
+		if (!records.has(keyOf(record))) return;
+		forget(record);
+		const { kind, entry, host } = record;
+		if (kind === "login") {
+			if (hasLogin(entry, host)) return;
+			logins.revokePair(entry, host);
+			if (allowed.has(entry)) relaunchDue = true;
+			return;
 		}
+		allowed.delete(entry);
+		if (wholeList().includes(entry) || parents.has(entry)) relaunchDue = true;
+		parents.delete(entry);
+		for (const key of [...declined.keys()]) if (key.startsWith(`${entry}\n`)) declined.delete(key);
+		for (const other of [...records.values()]) if (other.entry === entry) forget(other);
 		logins.revoke(entry);
 	};
 	const endAll = (): void => {
+		for (const record of [...records.values()]) drop(record);
 		for (const entry of [...allowed]) allowed.delete(entry);
-		for (const key of [...owners.keys()]) drop(key);
 		logins.endAll();
 	};
 
 	const everything = (): readonly string[] => {
-		const whole = list.all?.() ?? list.get();
-		if ((allowed.size > 0 || owners.size > 0) && list.stamp !== undefined && list.stamp() !== armed) endAll();
+		const whole = wholeList();
+		if ((allowed.size > 0 || records.size > 0) && list.stamp !== undefined && list.stamp() !== armed) endAll();
 		for (const entry of [...allowed]) if (!whole.includes(entry)) allowed.delete(entry);
-		for (const key of [...owners.keys()]) {
-			const [kind, entry] = key.split("\n") as [string, string];
-			if (whole.includes(entry) && (kind === "login" || allowed.has(entry))) continue;
-			drop(key);
-		}
+		for (const record of [...records.values()]) if (!whole.includes(record.entry) || (record.kind === "allow" && !allowed.has(record.entry))) drop(record);
 		return whole;
 	};
 
 	const ask = (input: AskInput): Promise<Asked> => {
-		const key = `${input.mode}\n${input.entry}\n${input.site ?? ""}`;
+		const key = `${input.agentSession}\n${input.mode}\n${input.entry}\n${input.site ?? ""}`;
 		let held = joined.get(key);
 		if (!held) {
 			held = deps.ask({ ...input, id: newId(), browserSession }).finally(() => joined.delete(key));
@@ -135,13 +174,33 @@ export function createAllowFlow(deps: FlowDeps) {
 		return held;
 	};
 
+	const grant = async (record: Approval, context: BrowserContext, whole: readonly string[]): Promise<void> => {
+		records.set(keyOf(record), record);
+		try {
+			await logins.approve(context, record.entry, record.host, whole);
+		} catch (error) {
+			drop(record);
+			throw error;
+		}
+	};
+
 	const aliveFor = async (session: string): Promise<boolean> => (await deps.ask({ mode: "alive", agentSession: session, browserSession })).yes;
 
 	return {
 		allowed,
-		active: (): boolean => (everything(), owners.size > 0 || relaunchDue),
-		/** Counts the allowances and logins that ended; a verb that saw a different count than it started with has its reply dropped. */
-		ended: (): number => allowed.removed + endedOwners + logins.ended(),
+		active: (): boolean => (everything(), records.size > 0 || relaunchDue),
+		/** Counts the allowances and logins that ended in the browser, and the approvals of one asking session that ended; a verb that saw a different count than it started with has its reply dropped. */
+		ended: (session?: string): number => allowed.removed + logins.ended() + (session === undefined ? 0 : (endedFor.get(session) ?? 0)),
+
+		/** The hosts that stay closed while an entry is allowed. A host opens when the person said Yes for each allowed entry that it can share a login with. */
+		sisters(): SisterBlock {
+			const hosts = new Set([...records.values(), ...opening].filter((held) => !("kind" in held) || held.kind === "login").map((held) => held.host));
+			return {
+				parents: [...new Set([...allowed].flatMap((entry) => parents.get(entry) ?? []))],
+				openSites: [...allowed],
+				openHosts: [...hosts].filter((host) => sharesWith(host).every((entry) => hasLogin(entry, host))),
+			};
+		},
 
 		/** Asks the person about each listed entry that covers the address, then about each shared login that the address would reach. It runs outside the verb queue. */
 		async plan(typed: string, agentSession: string | undefined, askable: boolean): Promise<Plan> {
@@ -155,11 +214,31 @@ export function createAllowFlow(deps: FlowDeps) {
 			}
 			const host = hostnameOf(address);
 			const yes: string[] = [];
-			if (covering.length === 0 && askable && agentSession !== undefined && host !== undefined) {
-				for (const entry of logins.pending(everything(), host)) {
-					const answer = await ask({ mode: "login", agentSession, browserSession, entry, site: new URL(address).origin, instance });
-					if (answer.yes) yes.push(entry);
-					else if (answer.reason !== DG_SITE_BUSY) logins.drop(entry);
+			if (covering.length === 0 && host !== undefined) {
+				const site = new URL(address).origin;
+				const whole = everything();
+				const lacksOwn = (entry: string): boolean => !records.has(keyOf({ kind: "login", entry, host, owner: agentSession ?? "" }));
+				const closed = sharesWith(host).filter(lacksOwn);
+				const inUse = whole.filter((entry) => !closed.includes(entry) && !phiHostListed(host, [entry]) && logins.approved(entry, host) && lacksOwn(entry));
+				for (const entry of [...closed, ...inUse]) {
+					if (!askable || agentSession === undefined) return { kind: "refused", text: NO_ASK_ERROR(site) };
+					const refusal = closed.includes(entry) ? SISTER_ERROR : OTHER_OWNER_ERROR;
+					const before = declined.get(pairKey(entry, host));
+					if (before !== undefined) return { kind: "refused", text: refusal(site, entry, before) };
+					const answer = await ask({ mode: "login", agentSession, browserSession, entry, site, instance });
+					if (answer.yes) {
+						yes.push(entry);
+						continue;
+					}
+					if (allowed.has(entry) && answer.reason !== DG_SITE_BUSY) declined.set(pairKey(entry, host), answer.reason);
+					return { kind: "refused", text: refusal(site, entry, answer.reason) };
+				}
+				if (askable && agentSession !== undefined) {
+					for (const entry of logins.pending(whole, host).filter((candidate) => !yes.includes(candidate))) {
+						const answer = await ask({ mode: "login", agentSession, browserSession, entry, site, instance });
+						if (answer.yes) yes.push(entry);
+						else if (answer.reason !== DG_SITE_BUSY) logins.drop(entry);
+					}
 				}
 			}
 			return { kind: "go", instance, allow: covering, yes, host, owner: agentSession };
@@ -175,29 +254,48 @@ export function createAllowFlow(deps: FlowDeps) {
 			const live = list.refresh();
 			const whole = list.all?.() ?? live;
 			if (list.failure() !== undefined || plan.allow.some((entry) => !whole.includes(entry)) || plan.yes.some((entry) => !whole.includes(entry))) return LIST_CHANGED_ERROR;
-			if (allowed.size === 0 && owners.size === 0) armed = list.stamp?.();
-			for (const entry of plan.allow) {
-				allowed.add(entry);
-				owners.set(`allow\n${entry}`, plan.owner);
-			}
+			if (allowed.size === 0 && records.size === 0) armed = list.stamp?.();
+			const { owner, host } = plan;
+			const ownHosts = async (): Promise<void> => {
+				for (const entry of allowed) await logins.approve(ops.context(), entry, entryHost(entry), whole);
+			};
 			if (plan.allow.length > 0) {
+				for (const entry of plan.allow) {
+					const parent = await deps.parentOf(ops.context(), entryHost(entry));
+					if (parent !== undefined) parents.set(entry, parent);
+				}
+				for (const entry of plan.allow) {
+					allowed.add(entry);
+					const record: Approval = { kind: "allow", entry, host: "", owner };
+					records.set(keyOf(record), record);
+				}
 				try {
 					await ops.relaunch();
 				} catch (error) {
-					for (const entry of plan.allow) {
-						allowed.delete(entry);
-						owners.delete(`allow\n${entry}`);
-					}
+					for (const entry of plan.allow) drop({ kind: "allow", entry, host: "", owner });
 					throw error;
 				}
-				for (const entry of plan.allow) await logins.approve(ops.context(), entry, new URL(entry).hostname, whole);
+				await ownHosts();
 				return undefined;
 			}
-			if (plan.host === undefined) return CHANGED_ERROR;
-			for (const entry of plan.yes) {
-				await logins.approve(ops.context(), entry, plan.host, whole);
-				owners.set(`login\n${entry}`, plan.owner);
+			if (host === undefined) return CHANGED_ERROR;
+			if (plan.yes.some((entry) => allowed.has(entry) && !hasLogin(entry, host))) {
+				opening = plan.yes.map((entry) => ({ entry, host }));
+				try {
+					await ops.relaunch();
+				} finally {
+					opening = [];
+				}
+				try {
+					await ownHosts();
+					for (const entry of plan.yes) await grant({ kind: "login", entry, host, owner }, ops.context(), whole);
+				} catch (error) {
+					relaunchDue = true;
+					throw error;
+				}
+				return undefined;
 			}
+			for (const entry of plan.yes) await grant({ kind: "login", entry, host, owner }, ops.context(), whole);
 			return undefined;
 		},
 
@@ -211,7 +309,7 @@ export function createAllowFlow(deps: FlowDeps) {
 
 		/** The relaunch ended every login approval of the old launch; the daemon calls it after it clears the restored cookies. */
 		relaunched(): void {
-			for (const key of [...owners.keys()]) if (key.startsWith("login\n")) drop(key);
+			for (const record of [...records.values()]) if (record.kind === "login") drop(record);
 			logins.endAll();
 			relaunchDue = false;
 		},
@@ -219,10 +317,9 @@ export function createAllowFlow(deps: FlowDeps) {
 		/** Asks the dg daemon whether each asking session still runs. It returns true when an allowance ended and the browser needs a relaunch with the full block. */
 		async sweep(): Promise<boolean> {
 			everything();
-			for (const session of new Set(owners.values())) {
-				if (await aliveFor(session)) continue;
-				for (const [key, owner] of [...owners]) if (owner === session) drop(key);
-			}
+			const sessions = [...new Set([...records.values()].map(({ owner }) => owner))];
+			const alive = await Promise.all(sessions.map(aliveFor));
+			for (const record of [...records.values()]) if (alive[sessions.indexOf(record.owner)] === false) drop(record);
 			return this.settle();
 		},
 	};

@@ -19,6 +19,7 @@ import { prepareVerb } from "../../../src/pw/core/session";
 import type { Session } from "../../../src/pw/core/session";
 import { fakeCtx, gateOptions } from "../../../src/pw/test-support";
 
+const parentOf = async (_context: unknown, host: string): Promise<string | undefined> => (host.endsWith(".clinic.example") ? "clinic.example" : undefined);
 const ENTRY = "https://ehr.clinic.example";
 
 let dir: string;
@@ -126,7 +127,7 @@ describe("a reply is dropped when an allowance ended while the verb ran", () => 
 describe("prepareVerb gives the whole list next to the list that the browser sees", () => {
 	test("phiSites leaves the allowed entry out and listedSites keeps it", async () => {
 		const config = { get: () => [ENTRY], refresh: () => [ENTRY], failure: () => undefined };
-		const flow = createAllowFlow({ list: config, logins: createSharedLogins(), ask: async () => ({ yes: true }), browserSession: "default", instance: () => 1 });
+		const flow = createAllowFlow({ parentOf, list: config, logins: createSharedLogins(), ask: async () => ({ yes: true }), browserSession: "default", instance: () => 1 });
 		flow.allowed.add(ENTRY);
 		const view = withAllowances(config, flow.allowed);
 		const { ctx } = fakeCtx(dir);

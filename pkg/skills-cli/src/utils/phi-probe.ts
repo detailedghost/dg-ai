@@ -1,6 +1,6 @@
-import { phiListedHosts, phiSpellings } from "@dg/common";
+import { phiHostListed, phiListedHosts, phiSpellings } from "@dg/common";
 import type { BrowserContext, Request } from "playwright-core";
-import { CANARY_HOST, isAddress } from "./phi-block";
+import { CANARY_HOST, isAddress, parentSites, sisterHostBlocked, type SisterBlock } from "./phi-block";
 
 const PROBE_TIMEOUT_MS = 8_000;
 const PROBE_BATCH = 32;
@@ -38,10 +38,10 @@ export function probeTargets(sites: readonly string[], nonce: string): { targets
 }
 
 /** Throws when the canary ended in a name error (no flag) or a probe of a listed host did not (a proxy or a PAC file took it). */
-export function probeVerdict(sites: readonly string[], nonce: string, errors: ReadonlyMap<string, string>): void {
+export function probeVerdict(sites: readonly string[], nonce: string, errors: ReadonlyMap<string, string>, open: (url: string) => boolean = () => false): void {
 	const { targets, canary } = probeTargets(sites, nonce);
 	if (errors.get(canary) === NAME_BLOCKED) throw new Error(FLAG_MISSING_ERROR);
-	const unproven = [...new Set(targets.filter((target) => errors.get(target.url) !== NAME_BLOCKED).map((target) => target.host))];
+	const unproven = [...new Set(targets.filter((target) => !open(target.url) && errors.get(target.url) !== NAME_BLOCKED).map((target) => target.host))];
 	if (unproven.length > 0) throw new Error(PROXY_BLOCK_ERROR(unproven));
 }
 
@@ -56,10 +56,15 @@ export const PROBE_FETCH = (urls: string[]): Promise<unknown> =>
 	Promise.all(urls.map((url) => fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store" }).then(() => undefined, () => undefined)));
 
 /** Loads names that the block must stop, with no credentials, and requires a name error for each, so a proxy or a setting that skips the flag, or a browser that ignores the flag, fails the start. */
-export async function proveBlock(context: BrowserContext, sites: readonly string[]): Promise<void> {
+export async function proveBlock(context: BrowserContext, listed: readonly string[], sisters?: SisterBlock): Promise<void> {
+	const sites = [...listed, ...(sisters ? parentSites(sisters) : [])];
 	if (phiListedHosts(sites).length === 0) return;
+	const open = (url: string): boolean => {
+		const { hostname } = new URL(url);
+		return sisters !== undefined && hostname !== CANARY_HOST && !phiHostListed(hostname, listed) && !sisterHostBlocked(hostname, sisters);
+	};
 	const nonce = Math.random().toString(36).slice(2, 8);
-	const urls = probeUrls(sites, nonce);
+	const urls = probeUrls(sites, nonce).filter((url) => !open(url));
 	const page = await context.newPage();
 	const errors = new Map<string, string>();
 	page.on("requestfailed", (request) => errors.set(firstAddress(request), request.failure()?.errorText ?? ""));
@@ -74,5 +79,5 @@ export async function proveBlock(context: BrowserContext, sites: readonly string
 	} finally {
 		await page.close().catch(() => undefined);
 	}
-	probeVerdict(sites, nonce, errors);
+	probeVerdict(sites, nonce, errors, open);
 }

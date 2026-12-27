@@ -35,7 +35,7 @@ export const defaultAskDeps: AskDeps = {
 
 const REASON_MAX = 300;
 export const NO_EXTENSION = "the extension did not answer; the person can connect the extension and try again";
-const KNOWN = ["The person did not allow", "The person was asked a short time ago", "The extension could not open the question", "The person clicked Stop", DG_SITE_BUSY];
+const KNOWN = ["The person did not allow", "The person was asked a short time ago", "The extension could not open the question", "The person clicked Stop", "The person ended the access", DG_SITE_BUSY];
 const reasonOf = (text: string | undefined): string => (text !== undefined && KNOWN.some((start) => text.startsWith(start)) ? text.slice(0, REASON_MAX) : NO_EXTENSION);
 const failure = (_error: unknown): string => NO_EXTENSION;
 

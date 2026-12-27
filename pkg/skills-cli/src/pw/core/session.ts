@@ -6,7 +6,7 @@ import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./brows
 import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
-import type { SharedLogins } from "./cookies";
+import { purgeSessionCookies, type SharedLogins } from "./cookies";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -36,7 +36,7 @@ async function discardTrace(ctx: Ctx, byClear = false): Promise<void> {
 }
 
 /** Stops a trace and a video and deletes what they hold, because pages of a site that this browser has no block for may be in them. */
-async function discardRecordings(ctx: Ctx): Promise<void> {
+export async function discardRecordings(ctx: Ctx): Promise<void> {
 	await discardTrace(ctx);
 	const video = ctx.state.video;
 	if (video) {
@@ -78,12 +78,14 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
 		throw new Error(UNGUARDED_ERROR);
 	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : list.refresh();
-	const handle = await start(spec, launchSites);
+	const sisters = list.sisters?.();
+	const handle = await start(spec, launchSites, sisters);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;
 	let events: ReturnType<typeof attach>;
 	try {
-		if (guardable) await proveBlock(handle.context, launchSites);
+		if (spec.mode === "local" && spec.profileDir && (list.all?.() ?? launchSites).length > 0) await purgeSessionCookies(handle.context);
+		if (guardable) await proveBlock(handle.context, launchSites, sisters);
 		events = attach(handle.context, spec.outputDir);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx, true) : undefined), logins);
 	} catch (error) {

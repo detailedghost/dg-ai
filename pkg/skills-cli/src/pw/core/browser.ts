@@ -3,7 +3,7 @@ import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
-import { phiBlock } from "../../utils/phi-block";
+import { phiBlock, type SisterBlock } from "../../utils/phi-block";
 import { freshCache } from "../../utils/stored-pages";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
@@ -198,13 +198,14 @@ export const blocksSites = (browser: BrowserName): boolean =>
 export async function start(
 	spec: LaunchSpec,
 	sites: readonly string[],
+	sisters?: SisterBlock,
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
 	if (sites.length > 0 && !blocksSites(spec.browser))
 		throw new Error(NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
-	const block = phiBlock(sites);
+	const block = phiBlock(sites, process.env, sisters);
 	const launchOptions = {
 		headless: spec.headless,
 		...(channel ? { channel } : {}),
@@ -218,7 +219,7 @@ export async function start(
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
 	if (spec.profileDir) {
-		const cache = chromiumBased ? freshCache(sites) : freshCache([]);
+		const cache = chromiumBased ? freshCache([...sites, ...(sisters?.parents ?? [])]) : freshCache([]);
 		try {
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,

@@ -3,6 +3,7 @@ import type { PhiList } from "../../utils/phi-config";
 export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
 import { clearSharedLogins, type SharedLogins } from "./cookies";
+import { sisterOrigin } from "../../utils/phi-block";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const MOVE_MS = 3_000;
@@ -12,6 +13,9 @@ export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "- [Blocked: a page of the browser itself; it stays closed while [pw] phi_sites is not empty]"
 		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it]`;
+
+export const sisterNotice = (what: string): string =>
+	`- [Blocked: ${what} can share a login with a site that the person allowed in this browser, so it stays closed here until that access ends. Only pw goto and pw tab-new ask the person to open it]`;
 
 export const SHARED_LOGIN_NOTICE =
 	"- [A shared login was withheld: a login that a site in [pw] phi_sites shares with other sites through a parent domain was removed from this browser. A sign-in that uses the parent domain does not stay in this browser while that site is listed]";
@@ -72,12 +76,23 @@ export async function installPhiGuard(
 	onSharedLogin: () => Promise<void> | void = ignore,
 	logins?: SharedLogins,
 ): Promise<PhiGuard> {
-	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
+	const closedSister = (address: string): string | undefined => sisterOrigin(address, list.sisters?.());
+	const active = (): boolean => list.get().length > 0 || (list.sisters?.().parents.length ?? 0) > 0;
+	const listed = (url: URL | string): boolean => {
+		const address = typeof url === "string" ? url : url.href;
+		return phiOrigin(address, list.get()) !== undefined || closedSister(address) !== undefined;
+	};
+	const noticeFor = (address: string): string | undefined => {
+		const what = blockedAddress(address, list.get());
+		if (what !== undefined) return blockedNotice(what);
+		const sister = closedSister(address);
+		return sister === undefined ? undefined : sisterNotice(sister);
+	};
 	events.guardDownloads((url) => listed(url));
 
-	const note = (page: Page | undefined, what: string): void => {
+	const note = (page: Page | undefined, notice: string): void => {
 		const target = page && !page.isClosed() ? page : context.pages()[0];
-		if (target) events.note(target, blockedNotice(what));
+		if (target) events.note(target, notice);
 	};
 
 	let routing: Promise<void> | undefined;
@@ -91,7 +106,7 @@ export async function installPhiGuard(
 				try {
 					page = request.frame().page();
 				} catch {}
-				note(page, phiOrigin(request.url(), list.get()) ?? "an address");
+				note(page, noticeFor(request.url()) ?? blockedNotice("an address"));
 				await route.abort("blockedbyclient").catch(ignore);
 			});
 			routedHttp = true;
@@ -102,7 +117,7 @@ export async function installPhiGuard(
 		}
 	};
 	const route = async (): Promise<void> => {
-		if ((routedHttp && routedSocket) || list.get().length === 0) return;
+		if ((routedHttp && routedSocket) || !active()) return;
 		routing ??= installRoutes().finally(() => {
 			routing = undefined;
 		});
@@ -116,7 +131,7 @@ export async function installPhiGuard(
 		await page.close().catch(ignore);
 	};
 
-	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
+	const cut = async (page: Page, frame: Frame, notice: string): Promise<void> => {
 		events.clearConsole(page);
 		events.clearRequests(page);
 		events.drainNotices(page);
@@ -133,13 +148,13 @@ export async function installPhiGuard(
 			page.off("dialog", onDialog);
 			events.takeDialog(page);
 		}
-		note(page, what);
+		note(page, notice);
 	};
 
 	const inspect = (page: Page, frame: Frame): Promise<void> => {
 		if (list.get().length > 0 && isNewTab(frame.url())) onNewTab();
-		const what = blockedAddress(frame.url(), list.get());
-		return what === undefined ? Promise.resolve() : cut(page, frame, what);
+		const notice = noticeFor(frame.url());
+		return notice === undefined ? Promise.resolve() : cut(page, frame, notice);
 	};
 
 	const watch = (page: Page): void => {
@@ -153,7 +168,7 @@ export async function installPhiGuard(
 		Promise.all(
 			context
 				.pages()
-				.filter((page) => page.frames().some((frame) => blockedAddress(frame.url(), list.get()) !== undefined))
+				.filter((page) => page.frames().some((frame) => noticeFor(frame.url()) !== undefined))
 				.map((page) => {
 					const open = events.takeDialog(page);
 					return open ? release(open) : undefined;

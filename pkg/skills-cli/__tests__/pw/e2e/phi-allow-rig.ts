@@ -66,8 +66,9 @@ export async function startRig(options: RigOptions, executablePath: string) {
 	};
 	mkdirSync(spec.outputDir, { recursive: true });
 	writeFileSync(path.join(root, "spec.json"), JSON.stringify(spec));
-	const child = Bun.spawn(["bun", path.join(import.meta.dir, "phi-allow-daemon-fixture.ts"), path.join(root, "spec.json"), files.answers, files.calls], { env, stdout: "pipe", stderr: "pipe" });
-	const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
+	const launch = async () => {
+	const child = Bun.spawn(["bun", path.join(import.meta.dir, "phi-allow-daemon-fixture.ts"), path.join(root, "spec.json"), files.answers, files.calls], { env, stdout: "pipe", stderr: "ignore" });
+	const reader = child.stdout.getReader();
 	let seen = "";
 	const decoder = new TextDecoder();
 	while (!seen.includes("READY")) {
@@ -75,12 +76,28 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		if (done) throw new Error(`daemon did not start: ${seen}`);
 		seen += decoder.decode(value);
 	}
+	return child;
+	};
+	let child = await launch();
 
 	return {
 		root,
 		profile: path.join(root, "profile"),
 		port,
-		daemonPid: child.pid,
+		get daemonPid(): number {
+			return child.pid;
+		},
+		/** Ends the daemon and its browser with SIGKILL. */
+		async killHard(): Promise<void> {
+			const found = Bun.spawnSync(["pgrep", "-f", "--", `user-data-dir=${path.join(root, "profile")}`]).stdout.toString().split("\n").filter(Boolean);
+			for (const pid of [String(child.pid), ...found]) Bun.spawnSync(["kill", "-9", pid]);
+			await child.exited;
+			await Bun.sleep(1_000);
+			rmSync(files.socket, { force: true });
+		},
+		async startAgain(): Promise<void> {
+			child = await launch();
+		},
 		detailed,
 		listed,
 		second,
@@ -89,8 +106,11 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		configSites: (sites: string[]) => setConfig(`[pw]\nphi_sites = [${sites.map((site) => `"${site}"`).join(", ")}]\n`),
 		answer: (value: Record<string, string>) => writeFileSync(files.answers, JSON.stringify(value)),
 		calls: (): Call[] => (existsSync(files.calls) ? readFileSync(files.calls, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Call) : []),
-		async pw(...argv: string[]): Promise<string> {
-			const response = await call({ socketPath: files.socket }, { id: "1", method: "run", params: { argv, cwd: root, raw: false, agentSession: "agent-1" } }, 90_000);
+		pw(...argv: string[]): Promise<string> {
+			return this.as("agent-1", ...argv);
+		},
+		async as(agentSession: string, ...argv: string[]): Promise<string> {
+			const response = await call({ socketPath: files.socket }, { id: "1", method: "run", params: { argv, cwd: root, raw: false, agentSession } }, 90_000);
 			if ("error" in response) throw new Error(response.error);
 			const text = response.result.text;
 			const snapshot = /\[Snapshot\]\(([^)]+)\)/.exec(text)?.[1];

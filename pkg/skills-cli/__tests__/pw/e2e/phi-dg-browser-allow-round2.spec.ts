@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { headlessShell, SECRET, startRig } from "./phi-allow-rig";
+import { fullChromium } from "./phi-sites-fixture";
+
+const shell = headlessShell();
+const full = fullChromium();
+type Rig = Awaited<ReturnType<typeof startRig>>;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const page = (body: string, headers: [string, string][] = []) => {
+	const reply = new Response(`<!doctype html><title>t</title>${body}`, { headers: { "content-type": "text/html" } });
+	for (const [name, value] of headers) reply.headers.append(name, value);
+	return reply;
+};
+const serve = (request: Request): Response | undefined => {
+	const url = new URL(request.url);
+	if (url.pathname === "/sso")
+		return page("in", [
+			["set-cookie", "sso=SHARED-TOKEN; Domain=.clinic.localhost; Path=/; HttpOnly"],
+			["set-cookie", "sso2=READABLE-TOKEN; Domain=.clinic.localhost; Path=/"],
+		]);
+	if (url.pathname === "/frames") return page(`<p>${SECRET}</p><iframe src="http://third.clinic.localhost:${url.port}/framed"></iframe><img src="http://clinic.localhost:${url.port}/pixel">`);
+	if (url.pathname === "/download") return new Response("PATIENT-ROWS", { headers: { "content-type": "text/csv", "content-disposition": "attachment; filename=rows.csv" } });
+	if (url.pathname === "/link") return page(`<p>${SECRET}</p><a id="get" href="/download">get</a>`);
+	return undefined;
+};
+const HOLD = "() => new Promise((resolve) => setTimeout(() => resolve(document.body.innerText), 9000))";
+
+describe.skipIf(shell === undefined)("round 2 of the security read (real Chromium, fake extension answer)", () => {
+	let rig: Rig | undefined;
+	afterEach(async () => {
+		await rig?.stop();
+		rig = undefined;
+	});
+	const start = async (executable = shell as string): Promise<Rig> => (rig = await startRig({ sites: "listed", serve }, executable));
+	const site = (name: string) => `http://${name}:${(rig as Rig).port}`;
+	const portal = () => site("portal.clinic.localhost");
+	const third = () => site("third.clinic.localhost");
+	const hits = (host: string) => (rig as Rig).detailed.filter((hit) => hit.host === host);
+
+	test("S1: a Stop of one session ends its login and leaves the login of the other session", async () => {
+		const r = await start();
+		await r.pw("goto", `${portal()}/sso`);
+		await wait(1_500);
+		r.answer({ login: "yes", alive: "yes" });
+		await r.as("agent-1", "goto", `${portal()}/a`);
+		await r.as("agent-2", "goto", `${third()}/a`);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).toContain("SHARED-TOKEN");
+		expect(hits("third.clinic.localhost").at(-1)?.cookie).toContain("SHARED-TOKEN");
+		r.answer({ login: "deny", alive: "yes", "alive:agent-1": "stopped" });
+		await wait(12_000);
+		await r.as("agent-1", "goto", `${portal()}/b`);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie ?? "").not.toContain("SHARED-TOKEN");
+		await r.as("agent-2", "goto", `${third()}/b`);
+		expect(hits("third.clinic.localhost").at(-1)?.cookie).toContain("SHARED-TOKEN");
+		expect(await r.as("agent-1", "goto", `${third()}/c`)).toContain("not to this one");
+		expect(hits("third.clinic.localhost").some((hit) => hit.path === "/c")).toBe(false);
+		r.answer({});
+		await wait(7_000);
+		await r.as("agent-2", "goto", `${third()}/d`);
+		expect(hits("third.clinic.localhost").at(-1)?.cookie ?? "").not.toContain("SHARED-TOKEN");
+	}, 120_000);
+
+	test("S3: while an entry is allowed no sister host loads, in a tab, a frame, a request or a socket, until its own Yes", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		expect(await r.pw("goto", `${r.listed}/frames`)).toContain(SECRET);
+		await r.pw("eval", `() => { window.open("${third()}/popup"); const w = new Worker(URL.createObjectURL(new Blob(['fetch("${third()}/worker").catch(()=>{});new WebSocket("${third().replace("http", "ws")}/socket")']))); return 1; }`);
+		await r.pw("eval", `() => fetch("${portal()}/fetch", { mode: "no-cors" }).then(() => "reached", () => "stopped")`);
+		await wait(1_500);
+		expect(await r.pw("goto", `${third()}/loop`)).toContain("can share a login with");
+		expect(await r.pw("tab-new", `${site("clinic.localhost")}/`)).toContain("can share a login with");
+		await r.pw("goto", `${r.listed}/sso`);
+		await wait(1_500);
+		for (const host of ["third.clinic.localhost", "portal.clinic.localhost", "clinic.localhost"]) expect(hits(host)).toEqual([]);
+		await r.pw("goto", `${site("plain.other.localhost")}/`);
+		expect(hits("plain.other.localhost")).toHaveLength(1);
+		r.answer({ ask: "yes", alive: "yes", login: "yes" });
+		await r.pw("goto", `${site("fourth.clinic.localhost")}/open`);
+		expect(hits("fourth.clinic.localhost").at(-1)?.cookie).toContain("SHARED-TOKEN");
+		expect(await r.pw("goto", `${r.listed}/read`)).toContain(SECRET);
+		expect(hits("third.clinic.localhost")).toEqual([]);
+	}, 120_000);
+
+	test("S3: a page of a sister site that the profile stored before does not come back from the cache", async () => {
+		const r = await startRig({ sites: "listed", serve: (request) => (new URL(request.url).pathname === "/stored" ? page("<p>STORED-PAGE</p>", [["cache-control", "max-age=86400"]]) : serve(request)) }, full ?? (shell as string));
+		rig = r;
+		await r.pw("goto", `${third()}/stored`);
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		await r.pw("eval", `() => { location.href = "${third()}/stored"; return 1; }`);
+		await wait(1_500);
+		expect(await r.pw("snapshot")).not.toContain("STORED-PAGE");
+		expect(hits("third.clinic.localhost")).toHaveLength(1);
+	}, 120_000);
+
+	test("S5: a verb that Stop drops leaves no file, a download included, and an old file keeps its content", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		const out = path.join(r.root, "out");
+		const old = path.join(out, "mine.txt");
+		writeFileSync(old, "MY-NOTES");
+		const before = readdirSync(out).sort();
+		const chosen = path.join(r.root, "elsewhere", "page.txt");
+		const running = r.pw("eval", HOLD, `--filename=${old}`);
+		await wait(500);
+		r.answer({ ask: "yes", alive: "stopped" });
+		const reply = await running;
+		expect(reply).not.toContain(SECRET);
+		expect(readFileSync(old, "utf8")).toBe("MY-NOTES");
+		expect(readdirSync(out).sort()).toEqual(before);
+		for (const argv of [["snapshot"], ["snapshot", `--filename=${chosen}`], ["screenshot"], ["pdf"], ["eval", "() => document.body.innerText", `--filename=${chosen}`], ["click", "#get"]]) {
+			let text = "";
+			let kept: string[] = [];
+			for (let tries = 0; tries < 4 && !text.includes("ended the access"); tries += 1) {
+				r.answer({ ask: "yes", alive: "yes" });
+				await r.pw("goto", `${r.listed}/link`);
+				kept = readdirSync(out).sort();
+				r.answer({ ask: "yes", alive: "stopped" });
+				text = await r.pw(...argv);
+			}
+			await wait(700);
+			expect(text).toContain("ended the access");
+			expect(text).not.toContain("is new since this browser started");
+			expect(readdirSync(out).sort()).toEqual(kept);
+			expect(existsSync(chosen)).toBe(false);
+		}
+	}, 180_000);
+
+	test("S5: a video that records at the Stop is deleted with its staging folder", async () => {
+		const r = await start(full);
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		const out = path.join(r.root, "out");
+		expect(await r.pw("video-start")).toContain("started");
+		expect(readdirSync(out).some((name) => name.startsWith(".pw-"))).toBe(true);
+		r.answer({});
+		await wait(8_000);
+		expect(readdirSync(out).filter((name) => name.startsWith(".pw-") || name.endsWith(".webm"))).toEqual([]);
+	}, 120_000);
+
+	test("S6: network shows no value of a header that is not on the short list", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		await r.pw("eval", `() => fetch("/api", { headers: { "x-auth-token": "CUSTOM-TOKEN", "x-api-key": "API-KEY" } }).then(() => 1)`);
+		const text = await r.pw("network", "--static", "--request-headers");
+		expect(text).toContain("x-auth-token: (hidden");
+		expect(text).toMatch(/user-agent: \S/);
+		for (const value of ["CUSTOM-TOKEN", "API-KEY"]) expect(text).not.toContain(value);
+	}, 120_000);
+
+	test.skipIf(full === undefined)("S2: a hard kill of full Chromium after the flush does not give the login to the next start", async () => {
+		const r = await start(full);
+		await r.pw("goto", `${portal()}/sso`);
+		await wait(1_500);
+		r.answer({ login: "yes", alive: "yes" });
+		await r.pw("goto", `${portal()}/a`);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).toContain("SHARED-TOKEN");
+		await wait(33_000);
+		await r.killHard();
+		r.answer({ alive: "yes" });
+		await r.startAgain();
+		expect(await r.pw("cookie-list")).not.toContain("SHARED-TOKEN");
+		await r.pw("goto", `${portal()}/again`);
+		expect(hits("portal.clinic.localhost").at(-1)).toMatchObject({ path: "/again" });
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).not.toContain("SHARED-TOKEN");
+	}, 120_000);
+});

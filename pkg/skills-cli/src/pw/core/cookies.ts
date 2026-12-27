@@ -56,10 +56,10 @@ export function createSharedLogins() {
 		for (const [key, { cookie, entry }] of back) restored.set(key, { entry, name: cookie.name, domain: cookie.domain, path: cookie.path });
 	}
 
-	const end = (matches: (entry: string) => boolean): void => {
-		for (const pair of [...pairs]) if (matches(pair.split("\n")[0] as string)) pairs.delete(pair);
+	const end = (matches: (entry: string, host: string) => boolean): void => {
+		for (const pair of [...pairs]) if (matches(...(pair.split("\n") as [string, string]))) pairs.delete(pair);
 		for (const [key, tracked] of [...restored]) {
-			if (!matches(tracked.entry)) continue;
+			if (!matches(tracked.entry, tracked.domain)) continue;
 			doomed.push(tracked);
 			restored.delete(key);
 		}
@@ -83,6 +83,7 @@ export function createSharedLogins() {
 			for (const [key, cookie] of held) if (related(cookie, entry)) held.delete(key);
 		},
 		revoke: (entry: string): void => end((other) => other === entry),
+		revokePair: (entry: string, host: string): void => end((other, at) => other === entry && at === host),
 		endAll: (): void => end(() => true),
 		async approve(context: BrowserContext, entry: string, host: string, sites: readonly string[]): Promise<void> {
 			pairs.add(pairKey(entry, host));
@@ -101,6 +102,39 @@ export function createSharedLogins() {
 }
 
 export type SharedLogins = ReturnType<typeof createSharedLogins>;
+
+/** Removes every session cookie of a kept profile. Chromium writes them to the profile and brings them back after a hard kill, so a login that dg put back for a Yes could outlive it. */
+export async function purgeSessionCookies(context: BrowserContext): Promise<void> {
+	const session = async () => (await context.cookies()).filter((cookie) => cookie.expires === -1);
+	await Promise.all((await session()).map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
+	if ((await session()).length > 0) throw new Error("dg could not remove the session cookies that the last run of this browser left in its profile. Next: run pw delete-data for this browser, then open it again.");
+}
+
+const isAddress = (host: string): boolean => host.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(host);
+
+/** The widest parent domain through which a host can share a cookie, or undefined. The browser decides it in an empty throwaway context, so its own public suffix list applies and a whole public suffix is never the answer. */
+export async function sharedParent(context: BrowserContext, host: string): Promise<string | undefined> {
+	const labels = host.replace(/\.+$/, "").split(".");
+	if (isAddress(host) || labels.length < 2) return undefined;
+	const cdp = await context.browser()?.newBrowserCDPSession();
+	if (!cdp) throw new Error("This browser cannot tell which sites share a login with the site, so the access is not given.");
+	try {
+		const { browserContextId } = await cdp.send("Target.createBrowserContext");
+		try {
+			for (let from = labels.length - 1; from > 0; from -= 1) {
+				const domain = `.${labels.slice(from).join(".")}`;
+				await cdp.send("Storage.setCookies", { browserContextId, cookies: [{ name: "dg-parent", value: "1", url: `http://${host}/`, domain }] });
+				const { cookies } = await cdp.send("Storage.getCookies", { browserContextId });
+				if (cookies.some((cookie) => cookie.domain === domain)) return domain.slice(1);
+			}
+			return undefined;
+		} finally {
+			await cdp.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined);
+		}
+	} finally {
+		await cdp.detach().catch(() => undefined);
+	}
+}
 
 /** Clears every shared login from the browser, keeps a copy in memory for the question that the person may answer later, and puts back a host-only, session-only copy for each approved pair of entry and host. It returns the domains that it cleared. */
 export async function clearSharedLogins(context: BrowserContext, sites: readonly string[], logins?: SharedLogins): Promise<string[]> {
