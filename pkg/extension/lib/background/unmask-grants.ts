@@ -65,11 +65,13 @@ export function createUnmaskGrants({
 			);
 		},
 
-		grant(sessionId: string, grant: UnmaskGrant): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		grant(sessionId: string, grant: UnmaskGrant, stale?: () => boolean): Promise<void> {
 			return serial(async () => {
 				const others = (await read(sessionId)).filter(
 					(held) => held.origin !== grant.origin || held.frame !== grant.frame || held.trusted !== grant.trusted,
 				);
+				if (stale?.()) return;
 				await write(sessionId, [...others, grant]);
 			});
 		},

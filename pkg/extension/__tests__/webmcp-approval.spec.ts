@@ -595,8 +595,8 @@ describe("remember for 30 days", () => {
 	])("writes no 30-day grant after a revoke of %s that lands between the two writes", async (_name, revoke) => {
 		const s = setup("allow", { remember: true });
 		const add = s.grants.add;
-		s.grants.add = async (sessionId, grant) => {
-			await add(sessionId, grant);
+		s.grants.add = async (sessionId, grant, stale) => {
+			await add(sessionId, grant, stale);
 			await revoke(s);
 		};
 
@@ -614,6 +614,36 @@ describe("remember for 30 days", () => {
 
 		expect(await s.ask(move)).toBe("closed");
 		expect(await s.grants.list()).toEqual([]);
+	});
+
+	it.each([
+		["session", { scope: "session" }],
+		["shared", { scope: "all" }],
+		["30-day", { scope: "all", remember: true }],
+		["30-day group", { scope: "session", remember: true, groupKey: "g1" }],
+	] as const)("writes no %s grant when the site is revoked while its write waits", async (_name, options) => {
+		for (const reads of [0, 1, 2, 3, 4]) {
+			const s = setup("allow", options);
+			let left = reads;
+			let revoked = false;
+			const passed: boolean[] = [];
+			for (const area of [s.storage.session, s.storage.local]) {
+				const { get, set } = area;
+				area.get = async (...at: Parameters<typeof get>) => {
+					const held = await get(...at);
+					if (s.requests.length > 0 && left-- === 0) revoked = true;
+					return held;
+				};
+				area.set = async (...at: Parameters<typeof set>) => {
+					passed.push(revoked);
+					return set(...at);
+				};
+			}
+
+			await s.ask({ ...move, revoked: () => revoked });
+
+			expect(passed).not.toContain(true);
+		}
 	});
 
 	it("a revoke for one session leaves the open question of another session", async () => {

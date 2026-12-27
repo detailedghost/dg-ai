@@ -203,15 +203,15 @@ export function createSiteAllow({
 		return stale() ? "closed" : "deny";
 	}
 
-	async function keep(sessionId: string, siteKey: string, decision: Decision, groupKey: string | undefined): Promise<void> {
+	async function keep(sessionId: string, siteKey: string, decision: Decision, groupKey: string | undefined, stale: () => boolean): Promise<void> {
 		if (!grants) return;
 		const phi = decision.phi ? { phi: true } : {};
 		if (decision.scope === "all" && decision.remember)
-			await grants.remembered.add({ scope: "all", site: siteKey, ...phi }).catch(() => undefined);
+			await grants.remembered.add({ scope: "all", site: siteKey, ...phi }, stale).catch(() => undefined);
 		else if (decision.scope === "all")
-			await grants.shared.add(sessionId, { kind: "site", site: siteKey, ...phi }).catch(() => undefined);
+			await grants.shared.add(sessionId, { kind: "site", site: siteKey, ...phi }, stale).catch(() => undefined);
 		else if (decision.remember && groupKey !== undefined)
-			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
+			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }, stale).catch(() => undefined);
 	}
 
 	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
@@ -219,7 +219,7 @@ export function createSiteAllow({
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		const answer = await admit(sessionId, siteKey, decision.phi, stale);
-		if (answer === "allow" && !stale()) await keep(sessionId, siteKey, decision, groupKey);
+		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey, stale);
 		return { answer };
 	}
 

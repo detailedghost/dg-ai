@@ -1539,7 +1539,7 @@ export function createPwExtHandler({
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
-		await grants.grant(context.sessionId, granted);
+		await grants.grant(context.sessionId, granted, () => tab.signal?.aborted === true || context.gate.revoked());
 		return { granted };
 	}
 
@@ -1689,7 +1689,7 @@ export function createPwExtHandler({
 				until: now() + TRUSTED_GRANT_MS,
 				trusted: inputKind,
 				...(isFrame ? { frame: true as const } : {}),
-			});
+			}, () => tab.signal?.aborted === true || signal?.aborted === true || context.gate.revoked());
 		}
 		const debuggerApi = api.debugger;
 		if (!debuggerApi) return refuse(NO_DEBUGGER);
@@ -2215,10 +2215,9 @@ export function createPwExtHandler({
 				});
 				if (signal?.aborted) return CANCELED;
 				if (choice.answer !== "allow") return { ok: false, error: withReason(UNMASK_REFUSED[choice.answer], choice) };
-				if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 				const until = now() + minutes * 60_000;
-				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until });
-				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
+				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until }, () => ended() !== undefined);
+				return ended() ?? ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
 			}
 			case "trusted": {
 				const dropped = await grants.revokeTrusted(context.sessionId, tab.groupId ?? -1);
@@ -2897,6 +2896,7 @@ export function createPwExtHandler({
 			args,
 			origin,
 			class: approvalClass,
+			revoked: context.gate.revoked,
 			...(tabTitle === undefined ? {} : { tabTitle }),
 		});
 		if (grant) for (const grantedBy of sharedBy) context.gate.rely(() => context.revokes.tool(grant, grantedBy));

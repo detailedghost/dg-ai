@@ -610,6 +610,44 @@ describe("a revoke while a request runs", () => {
 		expect(Object.keys(await h.fake.api.storage.session.get(null)).filter((key) => key.startsWith("pwExtUnmask:"))).toEqual([]);
 	});
 
+	it.each([
+		["an unmask", { verb: "unmask", minutes: 5 }],
+		["real input", { verb: "click", at: [10, 10], trusted: true }],
+	])("while the approval for %s waits for its write keeps no approval", async (_name, request) => {
+		let asked = false;
+		const h = harness({ onAsk: () => void (asked = true) });
+		await h.control.allow(SESSION, SITE);
+		const { get, set } = h.fake.api.storage.session;
+		const written: string[] = [];
+		Object.assign(h.fake.api.storage.session, {
+			get: async (key: string | null) => {
+				const held = await get(key);
+				if (asked && key?.startsWith("pwExtUnmask:")) void h.control.dropSite(SITE);
+				return held;
+			},
+			set: async (items: Record<string, unknown>) => {
+				written.push(...Object.keys(items));
+				return set(items);
+			},
+		});
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect(asked).toBe(true);
+		expect(written.filter((key) => key.startsWith("pwExtUnmask:"))).toEqual([]);
+	});
+
+	it("of the site while the approval of a Web MCP tool waits keeps no tool grant", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			onAsk: () => void h.control.dropSite("https://live.com"),
+			onScript: ({ func }) => (func === "pwExtDocumentStart" ? 1 : undefined),
+		});
+		const tab = h.fake.tabs.get(TAB);
+		if (tab) tab.url = "https://outlook.live.com/mail";
+
+		expect(textOf(await h.run({ verb: "call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
+		expect(await h.webmcpGrants.list()).toEqual([]);
+	});
+
 	it("of a Web MCP tool while its approval waits does not run the tool", async () => {
 		const TOOL = { site: "https://live.com", tool: "area:mail" };
 		const kinds: unknown[] = [];

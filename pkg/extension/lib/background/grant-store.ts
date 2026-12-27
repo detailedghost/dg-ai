@@ -208,7 +208,8 @@ export function createGrantStore({
 			return (await read()).find(query);
 		},
 
-		add(subject: Omit<GrantSubject, "kind">): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		add(subject: Omit<GrantSubject, "kind">, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				const full: GrantSubject = {
 					kind,
@@ -226,6 +227,7 @@ export function createGrantStore({
 				const replaced = held.filter((entry) => same(normalize(entry), full));
 				for (const entry of replaced) await nonces.removeGrant(bindingOf(normalize(entry)));
 				await nonces.add(nonce, bindingOf(full));
+				if (stale?.()) return;
 				await storage.local.set({ [storageKey]: [...held.filter((entry) => !same(normalize(entry), full)), record] });
 			});
 		},
@@ -306,7 +308,8 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 	return {
 		read,
 
-		add(sessionId: string, grant: SharedGrant): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		add(sessionId: string, grant: SharedGrant, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				const held = await heldBy(sessionId);
 				const entry: SharedGrant = {
@@ -316,6 +319,7 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 					...(grant.phi === true ? { phi: true } : {}),
 				};
 				const kept = held.filter((other) => !(other.kind === entry.kind && other.site === entry.site && other.tool === entry.tool));
+				if (stale?.()) return;
 				await storage.session.set({ [keyOf(sessionId)]: [...kept, entry] });
 			});
 		},

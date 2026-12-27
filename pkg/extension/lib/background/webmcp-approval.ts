@@ -85,10 +85,11 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 			return (await read(sessionId)).some((held) => same(held, grant));
 		},
 
-		add(sessionId: string, grant: WebMcpGrant): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		add(sessionId: string, grant: WebMcpGrant, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				const held = await read(sessionId);
-				if (held.some((entry) => same(entry, grant))) return;
+				if (held.some((entry) => same(entry, grant)) || stale?.()) return;
 				await storage.session.set({ [keyOf(sessionId)]: [...held, { site: grant.site, tool: grant.tool }] });
 			});
 		},
@@ -164,13 +165,13 @@ export function createRememberedWebMcpGrants({
 			return (await store.find({ site: grant.site, tool: grant.tool, ...(groupKey === undefined ? {} : { groupKey }) })) !== undefined;
 		},
 
-		add(grant: WebMcpGrant, scope: StoredScope = "all", groupKey?: string): Promise<void> {
+		add(grant: WebMcpGrant, scope: StoredScope = "all", groupKey?: string, stale?: () => boolean): Promise<void> {
 			return store.add({
 				scope,
 				...(groupKey === undefined ? {} : { groupKey }),
 				site: grant.site,
 				tool: grant.tool,
-			});
+			}, stale);
 		},
 
 		async list(): Promise<WebMcpRememberedGrant[]> {
@@ -229,6 +230,7 @@ export async function requestWebMcpApproval({
 	origin,
 	class: approvalClass,
 	tabTitle,
+	revoked: requestRevoked = () => false,
 }: {
 	approvals: Pick<Approvals, "ask">;
 	grants: WebMcpGrants;
@@ -242,6 +244,8 @@ export async function requestWebMcpApproval({
 	origin: string;
 	class: WebMcpApprovalClass;
 	tabTitle?: string;
+	/** True when the person took back an approval that the whole request needs, for example the one of the site. */
+	revoked?: () => boolean;
 }): Promise<WebMcpDecision> {
 	if (approvalClass === "read") return { answer: "allow" };
 	const epoch = grants.epoch(sessionId);
@@ -268,20 +272,19 @@ export async function requestWebMcpApproval({
 		const { answer, reason } = await ask();
 		return { answer, ...(reason === undefined ? {} : { reason }) };
 	}
-	const live = () => grants.epoch(sessionId) === epoch && !revoked(grant, sessionId);
+	const stale = () => grants.epoch(sessionId) !== epoch || revoked(grant, sessionId) || requestRevoked();
 	if (await grants.has(sessionId, grant)) return { answer: "allow" };
 	const sharedBy = (await shared.list()).filter(({ grant: held }) => held.kind === "tool" && same(held as WebMcpGrant, grant)).map((entry) => entry.sessionId);
 	if (sharedBy.length > 0) return { answer: "allow", sharedBy };
 	if (await remembered.has(grant, groupKey)) return { answer: "allow" };
-	return grants.once(sessionId, grant, () => !live(), async () => {
+	return grants.once(sessionId, grant, stale, async () => {
 		const { answer, reason, scope: reach, remember } = await ask();
 		if (answer !== "allow") return { answer, ...(reason === undefined ? {} : { reason }) };
-		if (!live()) return { answer: "closed" };
-		await grants.add(sessionId, grant);
-		if (!live()) return { answer: "closed" };
-		if (reach === "all" && remember) await remembered.add(grant, "all").catch(() => undefined);
-		else if (reach === "all") await shared.add(sessionId, { kind: "tool", ...grant }).catch(() => undefined);
-		else if (remember && groupKey !== undefined) await remembered.add(grant, "group", groupKey).catch(() => undefined);
+		await grants.add(sessionId, grant, stale);
+		if (stale()) return { answer: "closed" };
+		if (reach === "all" && remember) await remembered.add(grant, "all", undefined, stale).catch(() => undefined);
+		else if (reach === "all") await shared.add(sessionId, { kind: "tool", ...grant }, stale).catch(() => undefined);
+		else if (remember && groupKey !== undefined) await remembered.add(grant, "group", groupKey, stale).catch(() => undefined);
 		return { answer };
 	});
 }
