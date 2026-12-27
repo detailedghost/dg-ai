@@ -299,6 +299,13 @@ describe("an entry that is an IPv4-mapped IPv6 address", () => {
 		expect(phiHostsMissing(entry, entry)).toBe(false);
 	});
 
+	it("lists a cookie of either spelling", () => {
+		expect(phiCookieDomainListed("[::ffff:a09:807]", ["http://10.9.8.7"])).toBe(true);
+		expect(phiCookieDomainListed("[::ffff:a09:807]", entry)).toBe(true);
+		expect(phiCookieDomainListed("10.9.8.7", entry)).toBe(true);
+		expect(phiCookieDomainListed("[::ffff:a09:808]", entry)).toBe(false);
+	});
+
 	it("blocks both spellings with the launch flag", () => {
 		expect(phiHostRules(entry)).toEqual(["MAP 10.9.8.7 ~NOTFOUND", "MAP 10.9.8.7. ~NOTFOUND", "MAP ::ffff:a09:807 ~NOTFOUND"]);
 	});

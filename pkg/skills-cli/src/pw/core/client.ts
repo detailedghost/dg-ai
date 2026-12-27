@@ -1,4 +1,4 @@
-import { readDgToml } from "@dg/common/node";
+import { readPhiSites } from "../../utils/phi-config";
 import { GUARD_VERSION, remove, resolve, type SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv, ParsedArgs } from "./spec";
@@ -24,7 +24,7 @@ export const OLD_DAEMON_ERROR = (session: string): string =>
 /** The refusal for a session whose daemon has no PHI guard, or undefined when the list is empty or the daemon has the guard. */
 export function guardRefusal(
 	record: Pick<SessionRecord, "name" | "guard">,
-	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
+	read: () => readonly string[] = () => readPhiSites(),
 ): string | undefined {
 	if ((record.guard ?? 0) >= GUARD_VERSION) return undefined;
 	try {

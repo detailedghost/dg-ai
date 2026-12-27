@@ -8,7 +8,7 @@ import type {
 	Page,
 	Request,
 } from "playwright-core";
-import { restrictFile } from "./files";
+import { noteSaved, restrictFile } from "./files";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -137,6 +137,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			);
 			await download.saveAs(file);
 			restrictFile(file);
+			noteSaved(file);
 			if (listed(download.url())) {
 				rmSync(file, { force: true });
 				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);

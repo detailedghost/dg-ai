@@ -1,5 +1,6 @@
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
@@ -27,9 +28,23 @@ export function restrictFile(file: string): void {
 	chmodSync(file, 0o600);
 }
 
+const savedRecorders = new Set<Set<string>>();
+
+export function noteSaved(file: string): void {
+	for (const saved of savedRecorders) saved.add(file);
+}
+
+/** Collects the path of each file that pw saves until `stop`. */
+export function recordSaved(): { files(): string[]; stop(): void } {
+	const saved = new Set<string>();
+	savedRecorders.add(saved);
+	return { files: () => [...saved].filter((file) => existsSync(file)), stop: () => void savedRecorders.delete(saved) };
+}
+
 export function writePrivate(file: string, data: string): void {
 	writeFileAtomic(file, data, 0o600);
 	restrictFile(file);
+	noteSaved(file);
 }
 
 /** A 0700 staging dir beside the target, holding a file with the target's name. */
@@ -45,6 +60,7 @@ export function publishStaged(staging: string, file: string): void {
 	try {
 		restrictFile(staging);
 		renameSync(staging, file);
+		noteSaved(file);
 	} finally {
 		rmSync(path.dirname(staging), { recursive: true, force: true });
 	}

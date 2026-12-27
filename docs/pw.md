@@ -409,7 +409,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   no cookie of the site goes with it.
   A pw daemon that ran before this guard existed has no guard version in its
   session record. `pw` refuses every verb but `close` for it while the list is
-  not empty or cannot be read.
+  not empty or cannot be read. A tab or frame that must stay closed and does not
+  close stops every verb but `close`.
   `attach`, Firefox and WebKit cannot be guarded: dg cannot set the flag, and
   the guard would close the person's own tabs. They refuse to start while the
   list is not empty, and a running one refuses every verb once the list grows.
@@ -450,7 +451,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
   or page read of it. A verb that began before a host joined the list, and
   that the browser has no block for, returns the stale-list error and no data;
-  the error names each file that it already saved in the output directory, so
+  the error names each file that it already saved, with its full path, so
   delete it. A persistent browser that starts while the list is not empty (pw
   with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
   directory, deleted when the browser closes, so a response that the profile

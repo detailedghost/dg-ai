@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
@@ -10,7 +11,7 @@ import { PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
-import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";
 
@@ -64,6 +65,22 @@ describe("a session of a daemon that has no PHI guard", () => {
 				throw new Error("broken");
 			}),
 		).toContain("pw -s=s close");
+	});
+
+	test("is refused when config.toml is a link to no file", () => {
+		const home = mkdtempSync(path.join(tmpdir(), "grl-"));
+		const before = process.env["DG_HOME"];
+		process.env["DG_HOME"] = home;
+		try {
+			const file = resolveDgPaths({ env: process.env }).configTomlPath;
+			mkdirSync(path.dirname(file), { recursive: true });
+			symlinkSync(path.join(home, "gone", "config.toml"), file);
+			expect(guardRefusal({ name: "s" })).toContain("pw -s=s close");
+		} finally {
+			if (before === undefined) delete process.env["DG_HOME"];
+			else process.env["DG_HOME"] = before;
+			rmSync(home, { recursive: true, force: true });
+		}
 	});
 
 	test("runs while the list is empty", () => {
@@ -121,6 +138,79 @@ describe("the guard routes", () => {
 	});
 });
 
+describe("the cut of a listed page", () => {
+	type FakeFrame = { url(): string; goto(): Promise<void>; isDetached(): boolean };
+	const rig = async (options: { inFrame?: boolean; closes?: boolean; movesOn?: boolean } = {}) => {
+		const calls: string[] = [];
+		const pages: unknown[] = [];
+		let current: string[] = [];
+		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		let blanked = false;
+		let address = "https://ehr.test/chart";
+		const failing: FakeFrame = {
+			url: () => address,
+			isDetached: () => false,
+			goto: async () => {
+				if (options.movesOn) address = "https://other.test/";
+				throw new Error("interrupted by another navigation");
+			},
+		};
+		const plain: FakeFrame = { url: () => "https://other.test/", isDetached: () => false, goto: async () => void (calls.push("blank"), (blanked = true)) };
+		const main = options.inFrame ? plain : failing;
+		const page = {
+			isClosed: () => false,
+			frames: () => (options.inFrame && !blanked ? [plain, failing] : [main]),
+			mainFrame: () => main,
+			on: () => undefined,
+			off: () => undefined,
+			close: async () => {
+				calls.push("close");
+				if (options.closes === false) throw new Error("close failed");
+				pages.splice(pages.indexOf(page), 1);
+			},
+		};
+		pages.push(page);
+		const context = {
+			pages: () => [...pages],
+			on: () => undefined,
+			cookies: async () => [],
+			route: async () => undefined,
+			routeWebSocket: async () => undefined,
+			newPage: async () => {
+				calls.push("newPage");
+				pages.push({ isClosed: () => false, frames: () => [], on: () => undefined, off: () => undefined });
+			},
+		};
+		const guard = await installPhiGuard(context as never, fakeEvents(), list);
+		current = ["https://ehr.test"];
+		await guard.enforce();
+		return { calls, guard };
+	};
+
+	test("closes a page whose move to a blank page fails", async () => {
+		const { calls, guard } = await rig();
+		expect(calls).toEqual(["newPage", "close"]);
+		expect(guard.cutFailure()).toBeUndefined();
+	});
+
+	test("blanks the page of a frame that cannot be blanked", async () => {
+		const { calls, guard } = await rig({ inFrame: true });
+		expect(calls).toEqual(["blank"]);
+		expect(guard.cutFailure()).toBeUndefined();
+	});
+
+	test("keeps a page that moved to another site while the guard blanked it", async () => {
+		const { calls, guard } = await rig({ movesOn: true });
+		expect(calls).toEqual([]);
+		expect(guard.cutFailure()).toBeUndefined();
+	});
+
+	test("reports a listed page that it could not close", async () => {
+		const { guard } = await rig({ closes: false });
+		expect(guard.cutFailure()).toBe(CUT_ERROR);
+	});
+});
+
 describe("the pages of the browser itself", () => {
 	test("the new tab page is not a page that the guard closes", () => {
 		expect(browserInternal("chrome://newtab/")).toBe(false);
@@ -153,6 +243,7 @@ describe("the texts of the PHI block", () => {
 		blockedNotice("https://ehr.test"),
 		STALE_ERROR,
 		CLEAR_ERROR("A shared login could not be cleared: x"),
+		CUT_ERROR,
 		SHARED_LOGIN_NOTICE,
 		WINDOWS_PHI_ERROR("it lists a site"),
 		NEW_TAB_ERROR,

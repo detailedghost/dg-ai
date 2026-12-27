@@ -125,7 +125,7 @@ export function phiHostListed(host: string, sites: readonly string[]): boolean {
 
 /** True when a cookie of `domain` is sent to a listed host or was set by one, so it can carry a listed session. */
 export function phiCookieDomainListed(domain: string, sites: readonly string[]): boolean {
-	const name = withoutDots(domain).toLowerCase();
+	const name = canonicalHost(domain);
 	return name !== "" && listedHostnames(sites).some((listed) => listed === name || listed.endsWith(`.${name}`) || name.endsWith(`.${listed}`));
 }
 

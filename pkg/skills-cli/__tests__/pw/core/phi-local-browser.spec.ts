@@ -24,6 +24,8 @@ import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
 import { configPhiList, RUN_CODE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
+import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { canGuard, openSession } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
@@ -140,7 +142,7 @@ describe("an address that dg's own browser would open", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(
 			async () => {
-				writeFileSync(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
+				writePrivate(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
 				return { result: "PHI-BODY" };
 			},
 			goto,
@@ -151,6 +153,26 @@ describe("an address that dg's own browser would open", () => {
 		expect(out.text).toContain("close this browser and open it again");
 		expect(out.text).toContain("shot-1.png");
 		expect(out.text).not.toContain("PHI-BODY");
+	});
+
+	test("names each file with its path when the verb saved it outside or below the output directory", async () => {
+		const { ctx } = fakeCtx(path.join(scratch.dir, "out"));
+		const outside = path.join(scratch.dir, "elsewhere", "shot.png");
+		const nested = path.join(scratch.dir, "out", "sub", "page.yml");
+		const handler: DaemonHandler = async (own) => {
+			await publishPrivate(resolveOutput(own.outputDir, outside), async (staging) => writeFileSync(staging, "PHI-PIXELS"));
+			writePrivate(resolveOutput(own.outputDir, "sub/page.yml"), "PHI-TEXT");
+			return {};
+		};
+		const out = await dispatch(handler, goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => ["https://ehr.test", "https://new.test"] }));
+		expect(out.text).toContain(outside);
+		expect(out.text).toContain(nested);
+	});
+
+	test("runs nothing while a listed page could not be closed", async () => {
+		const { ran, out } = await refusesBeforeRunning(pressSpec, ["x"], { cutError: "still open" })();
+		expect(ran).toBe(false);
+		expect(out.text).toContain("still open");
 	});
 
 	test("names no file when the verb saved none", async () => {

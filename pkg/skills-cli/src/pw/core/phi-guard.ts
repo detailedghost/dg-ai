@@ -19,6 +19,9 @@ export const SHARED_LOGIN_NOTICE =
 export const CLEAR_ERROR = (failure: string): string =>
 	`${failure}. A login that a site in [pw] phi_sites shares with other sites may still be in this browser, so pw runs nothing here but close. Next: close this browser and open it again.`;
 
+export const CUT_ERROR =
+	"A page that must stay closed while [pw] phi_sites is not empty is still open in this browser, so pw runs nothing here but close. Next: close this browser and open it again.";
+
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "Pages of the browser itself stay closed while [pw] phi_sites is not empty, because they can list the pages of a listed site."
@@ -48,7 +51,7 @@ export const UNGUARDED_ERROR =
 export const RUN_CODE_ERROR =
 	"pw run-code is refused while [pw] phi_sites is not empty: code gets the real page and context, which hold the cookies of a listed site and can send requests from dg itself. Next: use the pw verbs.";
 
-export type PhiGuard = { enforce(): Promise<void>; clearFailure(): string | undefined };
+export type PhiGuard = { enforce(): Promise<void>; clearFailure(): string | undefined; cutFailure(): string | undefined };
 
 const ignore = (): undefined => undefined;
 
@@ -108,9 +111,16 @@ export async function installPhiGuard(
 		await routing;
 	};
 
+	const blocked = (frame: Frame): boolean => !frame.isDetached() && blockedAddress(frame.url(), list.get()) !== undefined;
+
+	const blanked = async (frame: Frame): Promise<boolean> => {
+		const moved = await within(frame.goto("about:blank").then(() => true, () => false), MOVE_MS);
+		return moved !== "timeout" && (moved || !blocked(frame));
+	};
+
 	const leave = async (page: Page): Promise<void> => {
 		if (context.pages().length > 1) return void (await page.close().catch(ignore));
-		if ((await within(page.goto("about:blank").catch(ignore), MOVE_MS)) !== "timeout") return;
+		if (await blanked(page.mainFrame())) return;
 		await context.newPage().catch(ignore);
 		await page.close().catch(ignore);
 	};
@@ -126,7 +136,7 @@ export async function installPhiGuard(
 		try {
 			if (open) await release(open);
 			if (frame !== page.mainFrame()) {
-				if ((await within(frame.goto("about:blank").catch(ignore), MOVE_MS)) === "timeout") await leave(page);
+				if (!(await blanked(frame))) await leave(page);
 			} else await leave(page);
 		} finally {
 			page.off("dialog", onDialog);
@@ -161,6 +171,7 @@ export async function installPhiGuard(
 
 	const noticed = new Set<string>();
 	let clearFailure: string | undefined;
+	let cutFailure: string | undefined;
 	const withholdSharedLogins = async (): Promise<void> => {
 		try {
 			const cleared = await within(clearSharedLogins(context, list.get()), MOVE_MS);
@@ -186,9 +197,11 @@ export async function installPhiGuard(
 		await within(route(), MOVE_MS);
 		events.purgeDownloads();
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
+		cutFailure = context.pages().some((page) => page.frames().some(blocked)) ? CUT_ERROR : undefined;
 	};
-	const guard: PhiGuard = { enforce, clearFailure: () => clearFailure };
+	const guard: PhiGuard = { enforce, clearFailure: () => clearFailure, cutFailure: () => cutFailure };
 	await enforce();
-	if (clearFailure !== undefined) throw new Error(clearFailure);
+	const failure = clearFailure ?? cutFailure;
+	if (failure !== undefined) throw new Error(failure);
 	return guard;
 }

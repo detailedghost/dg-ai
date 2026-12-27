@@ -1,8 +1,7 @@
-import { readdirSync, statSync } from "node:fs";
-import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
+import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
 import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -33,6 +32,7 @@ export type VerbGate = {
 	launchSites: readonly string[];
 	configError: string | undefined;
 	clearError: string | undefined;
+	cutError: string | undefined;
 	recheck(): readonly string[];
 };
 
@@ -157,24 +157,13 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
+	if (options.cutError !== undefined) return options.cutError;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
 	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
-}
-
-function outputFiles(dir: string): Map<string, number> {
-	try {
-		return new Map(readdirSync(dir).map((name) => [name, statSync(path.join(dir, name)).mtimeMs]));
-	} catch {
-		return new Map();
-	}
-}
-
-function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] {
-	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
 }
 
 function staleAfterVerb(options: DispatchOptions): string | undefined {
@@ -193,13 +182,17 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const before = outputFiles(ctx.outputDir);
-	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	const stale = staleAfterVerb(options);
-	if (!stale) return result;
-	const saved = savedSince(ctx.outputDir, before);
-	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
-	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
+	const recorder = recordSaved();
+	try {
+		const result = await dispatchVerb(handler, spec, args, ctx, options);
+		const stale = staleAfterVerb(options);
+		if (!stale) return result;
+		const saved = recorder.files();
+		const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")}. A saved file can hold a listed page, so delete it.` : "";
+		return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
+	} finally {
+		recorder.stop();
+	}
 }
 
 async function dispatchVerb(

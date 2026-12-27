@@ -52,7 +52,8 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	await session.guard?.enforce();
 	const configError = list.failure();
 	const clearError = session.guard?.clearFailure();
-	if (configError !== undefined || clearError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
+	const cutError = session.guard?.cutFailure();
+	if (configError !== undefined || clearError !== undefined || cutError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
 		await discardRecordings(session.ctx);
 	return {
 		phiSites,
@@ -60,6 +61,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 		launchSites: session.launchSites,
 		configError,
 		clearError,
+		cutError,
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
