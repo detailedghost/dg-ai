@@ -910,8 +910,20 @@ export function createPwExtHandler({
 		await control.allow(context.sessionId, site.key);
 	}
 
+	/** Checks the site grant again after a popup, for the access the verb needs. */
+	async function siteStillAllowed(verb: PwExtVerb, url: string, sessionId: string): Promise<boolean> {
+		if (!isPwExtWebUrl(url)) return true;
+		const site = siteOf(url).key;
+		return (await control.allowed(sessionId, site)) || (pwExtReadGrantCovers({ verb }) && (await control.readAllowed(sessionId, site, now())));
+	}
+
 	/** Asks the person once per site and session before values show or the site's sign-in is used or saved; one Allow lasts until the session ends or Stop. */
-	async function allowValues(tab: LiveTab, context: PwExtContext, signal: AbortSignal | undefined): Promise<PwExtResult | undefined> {
+	async function allowValues(
+		verb: PwExtVerb,
+		tab: LiveTab,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal | undefined,
+	): Promise<PwExtResult | undefined> {
 		const site = valuesSiteOf(tab.url as string);
 		if (await control.valuesAllowed(context.sessionId, site)) return undefined;
 		const ownsLive = async () =>
@@ -948,6 +960,9 @@ export function createPwExtHandler({
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
+		if (!(await siteStillAllowed(verb, tab.url as string, context.sessionId)))
+			return { ok: false, error: `${site} is no longer allowed for this session; nothing was read.` };
+		if (PAGE_DATA_VERBS.has(verb)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		await inMain(tab, pwExtNetwork as never, [{ kind: "seal" }, tab.url, tab.groupId ?? -1]).catch(() => undefined);
 		return undefined;
 	}
@@ -1502,15 +1517,15 @@ export function createPwExtHandler({
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
-		await assertTargetUnchanged(tab, frame, origin);
+		await assertTargetUnchanged(tab, frame, origin, context.sessionId);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
 		await grants.grant(context.sessionId, granted);
 		return { granted };
 	}
 
-	/** After an approval: the tab is still in its group on its page, and a frame is still the same document on the same origin. */
-	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string): Promise<void> {
+	/** After an approval: the tab is still in its group on its page, a frame is still the same document on the same origin, and each site still has full access. */
+	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string, sessionId: string): Promise<void> {
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		let stillThere = live !== undefined && live.groupId === tab.groupId && live.url === tab.url;
 		if (stillThere && frame !== undefined) {
@@ -1520,6 +1535,9 @@ export function createPwExtHandler({
 			stillThere = same !== undefined && new URL(effectiveFrameUrl(same, byId, live?.url)).origin === origin;
 		}
 		if (!stillThere) throw new Refusal("The page changed while the approval was open; nothing was filled. Retry.");
+		for (const url of [tab.url as string, origin])
+			if (!(await siteStillAllowed("fill", url, sessionId)))
+				throw new Refusal(`${siteOf(url).key} is no longer allowed for this session; nothing was filled.`);
 	}
 
 	/**
@@ -1550,7 +1568,7 @@ export function createPwExtHandler({
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
-		await assertTargetUnchanged(tab, where.frame, origin);
+		await assertTargetUnchanged(tab, where.frame, origin, context.sessionId);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		return { granted: { until: now() + EXTRA_SITE_FILL_MS } };
 	}
@@ -1648,7 +1666,7 @@ export function createPwExtHandler({
 			});
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (choice.answer !== "allow") return refuse(withReason(trustedRefused, choice));
-			await assertTargetUnchanged(tab, where.frame, origin);
+			await assertTargetUnchanged(tab, where.frame, origin, context.sessionId);
 			await grants.grant(context.sessionId, {
 				origin,
 				groupId: tab.groupId ?? -1,
@@ -2307,7 +2325,7 @@ export function createPwExtHandler({
 				const options = { unmasked, secrets };
 				const values = request.values === true;
 				if (values) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await allowValues(request.verb, tab, context, signal);
 					if (refused) return refused;
 				}
 				await beforeDeadline(syncShim(tab.id, false));
@@ -2341,7 +2359,7 @@ export function createPwExtHandler({
 				const options = { unmasked, secrets };
 				const values = request.values === true;
 				if (values) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await allowValues(request.verb, tab, context, signal);
 					if (refused) return refused;
 				}
 				const area = request.area ?? "local";
@@ -2385,7 +2403,7 @@ export function createPwExtHandler({
 				if (target.origin !== new URL(tab.url as string).origin)
 					return failed(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(tab.url as string).origin}; nothing was sent.`);
 				if (values || request.auth === "page" || (method !== "GET" && method !== "HEAD")) {
-					const refused = await allowValues(tab, context, signal);
+					const refused = await allowValues(request.verb, tab, context, signal);
 					if (refused) return refused;
 				}
 				await beforeDeadline(syncShim(tab.id, false));
@@ -2417,7 +2435,7 @@ export function createPwExtHandler({
 				return shown([...page(), "### Fetch", ...lines].join("\n"));
 			}
 			case "credential": {
-				const refused = await allowValues(tab, context, signal);
+				const refused = await allowValues(request.verb, tab, context, signal);
 				if (refused) return refused;
 				if (new URL(tab.url as string).protocol !== "https:")
 					return failed(`pw --ext credential save works only on https pages. ${NOT_SAVED}`);

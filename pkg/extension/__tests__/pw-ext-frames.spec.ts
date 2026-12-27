@@ -496,6 +496,19 @@ describe("pw --ext frame document binding and cancellation", () => {
 		expect(h.calls).toEqual([]);
 	});
 
+	it("does not fill when the site grant is revoked during the approval prompt", async () => {
+		const site = { allowed: true };
+		const h = harness({ allowed: () => site.allowed, onAsk: () => void (site.allowed = false) });
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run(PASSWORD);
+
+		expect(h.asked).toHaveLength(1);
+		expect(answer.ok === false && answer.error).toContain("no longer allowed");
+		expect(h.calls.filter((call) => call.action.kind === "fill")).toEqual([]);
+	});
+
 	it("does not fill after the request was canceled during the approval prompt", async () => {
 		const controller = new AbortController();
 		const h = harness({ controller, onAsk: () => controller.abort() });
@@ -896,6 +909,19 @@ describe("pw --ext fill into an extra site the person listed", () => {
 		expect(h.asked[0]?.lines.join("\n")).toContain("Page: https://vault.lastpass.com");
 		expect(h.seen.filter((entry) => entry.kind === "fill")[0]).toMatchObject({ frameId: undefined, unmasked: true, value: SECRET });
 		expect(everything(h, first)).not.toContain(SECRET);
+	});
+
+	it("reads and fills nothing when the site grant is revoked during the extra site approval", async () => {
+		const site = { allowed: true };
+		const h = topPage({ harness: { allowed: () => site.allowed, onAsk: () => void (site.allowed = false) } });
+		h.fake.state.frames = [{ frameId: TOP, parentFrameId: -1, url: TOP_URL }];
+
+		const answer = await h.run(intoTop);
+
+		expect(h.asked).toHaveLength(1);
+		expect(answer.ok === false && answer.error).toContain("no longer allowed");
+		expect(h.reads).toEqual([]);
+		expect(h.seen.filter((entry) => entry.kind === "fill")).toEqual([]);
 	});
 
 	it("asks even when the page unmask grant holds, and the approval stores no grant", async () => {

@@ -23,9 +23,10 @@ type Options = {
 	tabUrl?: string;
 	real?: boolean;
 	valuesAnswer?: ApprovalChoice;
+	duringValues?: () => Promise<unknown>;
 };
 
-export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, valuesAnswer }: Options = {}) {
+export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, valuesAnswer, duringValues }: Options = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -61,6 +62,7 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 			approvals: {
 				ask: async (request) => {
 					valuesAsked.push(request);
+					await duringValues?.();
 					return valuesAnswer ?? { answer: "deny", remember: false, scope: "session" };
 				},
 			},

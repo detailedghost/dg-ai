@@ -241,6 +241,84 @@ describe("network and storage with values under a read grant", () => {
 		expect(await h.control.readAllowed(SESSION, SITE, NOW)).toBe(true);
 	});
 
+	const valuesHarness = (during: (h: ReturnType<typeof scopedHarness>) => Promise<unknown>, real = false) => {
+		const h: ReturnType<typeof scopedHarness> = scopedHarness({
+			real,
+			valuesAnswer: { answer: "allow", remember: false, scope: "session" },
+			duringValues: () => during(h),
+		});
+		const kinds: unknown[] = [];
+		h.fake.state.script = (details) => {
+			const kind = (details as { args?: { kind?: unknown }[] }).args?.[0]?.kind;
+			if (kind !== undefined) kinds.push(kind);
+			return undefined;
+		};
+		return { h, kinds };
+	};
+
+	it.each(["network", "storage"] as const)("%s --values reads nothing when the read grant is revoked while the values popup is open", async (verb) => {
+		const { h, kinds } = valuesHarness((held) => held.control.revokeScoped(SESSION, SITE));
+		await h.grantRead();
+
+		const result = await h.run({ ...REQUESTS[verb], values: true });
+
+		expect(h.valuesAsked).toHaveLength(1);
+		expect(errorOf(result)).toContain("no longer allowed");
+		expect(kinds).toEqual([]);
+	});
+
+	it.each([
+		["network", { ...REQUESTS.network, values: true }],
+		["storage", { ...REQUESTS.storage, values: true }],
+		["fetch", { ...REQUESTS.fetch, values: true }],
+		["credential", REQUESTS.credential],
+	] as const)("%s reads nothing when the full Allow is revoked while the values popup is open", async (_verb, request) => {
+		const { h, kinds } = valuesHarness((held) => held.control.removeSite(SESSION, SITE));
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ ...request });
+
+		expect(h.valuesAsked).toHaveLength(1);
+		expect(errorOf(result)).toContain("no longer allowed");
+		expect(kinds).toEqual([]);
+	});
+
+	it.each([
+		["fetch", { ...REQUESTS.fetch, values: true }],
+		["credential", REQUESTS.credential],
+	] as const)("%s reads nothing when only a read grant is left after the values popup", async (_verb, request) => {
+		const { h, kinds } = valuesHarness(async (held) => {
+			await held.control.removeSite(SESSION, SITE);
+			await held.grantRead();
+		});
+		await h.control.allow(SESSION, SITE);
+
+		const result = await h.run({ ...request });
+
+		expect(errorOf(result)).toContain("no longer allowed");
+		expect(kinds).toEqual([]);
+	});
+
+	it.each(["network", "storage"] as const)("%s --values reads nothing when a PHI grant arrives while the values popup is open", async (verb) => {
+		const { h, kinds } = valuesHarness((held) => held.shared.add("session-2", { kind: "site", site: SITE, phi: true }), true);
+		await h.grantRead();
+
+		const result = await h.run({ ...REQUESTS[verb], values: true });
+
+		expect(h.valuesAsked).toHaveLength(1);
+		expect(errorOf(result)).toContain("PHI");
+		expect(kinds).toEqual([]);
+	});
+
+	it("network --values still reads when a full Allow replaces the read grant while the values popup is open", async () => {
+		const { h, kinds } = valuesHarness((held) => held.control.allow(SESSION, SITE));
+		await h.grantRead();
+
+		await h.run({ ...REQUESTS.network, values: true });
+
+		expect(kinds).toContain("read");
+	});
+
 	it("asks the values popup of nobody when the values verb has no grant at all", async () => {
 		const h = scopedHarness({ answers: [{ answer: "timeout" }] });
 
