@@ -84,7 +84,7 @@ public sealed class DirectOfferGuardTests
         var seam = new Recorder();
 
         var verdict = new DirectOfferGuard(seam).Admit(
-            Rumor(Body(exp: Now + 3600), at: Now - age),
+            Rumor(Body(), at: Now - age),
             Now
         );
 
@@ -146,10 +146,10 @@ public sealed class DirectOfferGuardTests
     public void Admit_ReplayEntries_ExpireAfterOneHour()
     {
         var guard = new DirectOfferGuard(new Recorder());
-        guard.Admit(Rumor(Body(exp: Now + 7200), id: "r1"), Now);
+        guard.Admit(Rumor(Body(), id: "r1"), Now);
 
         var later = Now + DirectOfferGuard.ReplaySeconds + 1;
-        var verdict = guard.Admit(Rumor(Body(exp: Now + 7200), id: "r1", at: later), later);
+        var verdict = guard.Admit(Rumor(Body(exp: later + 60), id: "r1", at: later), later);
 
         Assert.Equal(DirectVerdict.Accepted, verdict);
     }
@@ -207,6 +207,24 @@ public sealed class DirectOfferGuardTests
 
         Assert.Equal(DirectVerdict.Expired, verdict);
         Assert.Empty(seam.Seen);
+    }
+
+    [Theory]
+    [InlineData(DirectOfferGuard.MaxLifeSeconds + 1)]
+    [InlineData(long.MaxValue - Now)]
+    public void Admit_ExpFarAfterTheRumor_IsDroppedAndDoesNotBlockTheNextOne(long life)
+    {
+        var seam = new Recorder();
+        var guard = new DirectOfferGuard(seam);
+
+        var verdict = guard.Admit(Rumor(Body(DirectOp.Close, exp: Now + life), id: "far"), Now);
+
+        Assert.Equal(DirectVerdict.ExpiresTooLate, verdict);
+        Assert.Empty(seam.Seen);
+        Assert.Equal(
+            DirectVerdict.Accepted,
+            guard.Admit(Rumor(Body(DirectOp.Close, exp: Now + DirectOfferGuard.MaxLifeSeconds)), Now)
+        );
     }
 
     [Theory]

@@ -14,11 +14,15 @@ public enum DirectVerdict
     UnknownVersion,
     ReplayedSid,
     Expired,
+    ExpiresTooLate,
 }
 
 public sealed class DirectOfferGuard(IDirectOffers offers)
 {
     public const long SkewSeconds = 5 * 60;
+
+    /// <summary>An offer lives one window and a close names one more. The rest is for a burst of offers.</summary>
+    public const long MaxLifeSeconds = 2 * SkewSeconds + 60;
     public const long ReplaySeconds = 60 * 60;
     public const int ReplayLimit = 256;
     public const int ContactLimit = 64;
@@ -46,6 +50,8 @@ public sealed class DirectOfferGuard(IDirectOffers offers)
         var sidKey = $"{DirectBodyCodec.OpName(body.Op)}:{body.Sid}";
         if (body.Exp <= now)
             return DirectVerdict.Expired;
+        if (body.Exp > rumor.CreatedAt + MaxLifeSeconds)
+            return DirectVerdict.ExpiresTooLate;
         lock (_lock)
         {
             var replays = ReplaysOf(rumor.From);
