@@ -4,13 +4,14 @@ import { join } from "node:path";
 
 const STORED_PAGES = ["Cache", "Code Cache", "Service Worker", "Shared Dictionary"];
 
-/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. */
+/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. It throws when it cannot tell what the profile holds. */
 export function forgetStoredPages(profileDir: string): void {
 	let entries: string[];
 	try {
-		entries = readdirSync(profileDir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() && (entry.name === "Default" || /^Profile \d+$/.test(entry.name)) ? [entry.name] : []));
-	} catch {
-		return;
+		entries = readdirSync(profileDir, { withFileTypes: true }).flatMap((entry) => ((entry.isDirectory() || entry.isSymbolicLink()) && (entry.name === "Default" || /^Profile \d+$/.test(entry.name)) ? [entry.name] : []));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
 	}
 	for (const entry of entries) for (const name of STORED_PAGES) rmSync(join(profileDir, entry, name), { recursive: true, force: true });
 }

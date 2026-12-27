@@ -46,7 +46,7 @@ export const LIST_GREW_ERROR =
 	"A site joined [pw] phi_sites while this command ran, so pw withholds its reply. Next: run the command again.";
 
 export const NEW_TAB_ERROR =
-	"The new tab page of the browser can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
+	"A page of the browser itself, such as the new tab page, can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
 
 export const UNGUARDED_ERROR =
 	"This browser cannot be kept off the sites in [pw] phi_sites (it is attached, or it is Firefox or WebKit), so pw runs nothing in it while the list is not empty. Next: open a Chromium browser with dg.";

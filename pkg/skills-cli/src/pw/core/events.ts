@@ -90,12 +90,17 @@ function identityOf(file: string): string | undefined {
 	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
 }
 
+type SavedDownload = { file: string; identity: string | undefined; url: string; page: Page };
+
+const undeletedNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
+
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
 /** Records what each page reports and saves its downloads, but none from an address that `listed` names. */
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
 	const tabs = new WeakMap<Page, Tab>();
-	let saved: { file: string; identity: string | undefined; url: string; page: Page }[] = [];
+	let saved: SavedDownload[] = [];
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -123,6 +128,23 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
+	const discard = ({ file, identity, page }: SavedDownload): boolean => {
+		const tab = tabFor(page);
+		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
+		try {
+			if (identityOf(file) === identity) rmSync(file, { force: true });
+			push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			return true;
+		} catch {
+			push(tab.notices, undeletedNotice(file));
+			return false;
+		}
+	};
+
+	const purgeDownloads = (): void => {
+		saved = saved.filter((download) => !listed(download.url) || !discard(download));
+	};
+
 	const saveDownload = async (
 		page: Page,
 		download: Download,
@@ -140,19 +162,15 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				timestampedName("download", safeExtension(name)),
 			);
 			await download.saveAs(file);
-			restrictFile(file);
-			noteSaved(file);
-			if (listed(download.url())) {
-				rmSync(file, { force: true });
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-				return;
-			}
 			saved.push({ file, identity: identityOf(file), url: download.url(), page });
+			noteSaved(file);
+			restrictFile(file);
+			if (listed(download.url())) return purgeDownloads();
 			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
 			push(
 				tab.notices,
-				`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
+				listed(download.url()) ? BLOCKED_DOWNLOAD_NOTICE : `- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
 	};
@@ -249,17 +267,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.chooser = undefined;
 			return chooser;
 		},
-		purgeDownloads() {
-			const gone = saved.filter((entry) => listed(entry.url));
-			if (gone.length === 0) return;
-			saved = saved.filter((entry) => !gone.includes(entry));
-			for (const { file, identity, page } of gone) {
-				if (identityOf(file) === identity) rmSync(file, { force: true });
-				const tab = tabFor(page);
-				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-			}
-		},
+		purgeDownloads,
 		watchDialog(page) {
 			const tab = tabFor(page);
 			let wake: () => void = () => undefined;

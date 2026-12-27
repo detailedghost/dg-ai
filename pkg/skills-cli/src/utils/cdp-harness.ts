@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { phiListedHosts, wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import { phiBlock } from "./phi-block";
-import { PROBE_BATCH_SIZE, PROBE_FETCH, probeUrls, probeVerdict } from "./phi-probe";
+import { PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
 import { forgetStoredPages, freshCache } from "./stored-pages";
 import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
@@ -337,8 +337,7 @@ async function proveBlockCdp(conn: CdpConnection, sites: readonly string[]): Pro
 	});
 	try {
 		await conn.send("Network.enable", {}, sessionId);
-		for (let at = 0; at < urls.length; at += PROBE_BATCH_SIZE)
-			await conn.send("Runtime.evaluate", { expression: `(${PROBE_FETCH.toString()})(${JSON.stringify(urls.slice(at, at + PROBE_BATCH_SIZE))})`, awaitPromise: true }, sessionId);
+		await runProbes(urls, (batch) => conn.send("Runtime.evaluate", { expression: `(${PROBE_FETCH.toString()})(${JSON.stringify(batch)})`, awaitPromise: true }, sessionId));
 	} finally {
 		offSent();
 		offFailed();

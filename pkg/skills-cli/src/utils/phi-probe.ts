@@ -53,9 +53,18 @@ export const probeUrls = (sites: readonly string[], nonce: string): string[] => 
 };
 
 export const PROBE_BATCH_SIZE = PROBE_BATCH;
-export const PROBE_WAIT_MS = PROBE_TIMEOUT_MS;
 export const PROBE_FETCH = (urls: string[]): Promise<unknown> =>
 	Promise.all(urls.map((url) => fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store" }).then(() => undefined, () => undefined)));
+
+/** Loads the addresses in batches and stops at the first batch that does not end in time; the verdict then fails, because the rest has no answer. */
+export async function runProbes(urls: readonly string[], load: (batch: string[]) => Promise<unknown>, waitMs = PROBE_TIMEOUT_MS): Promise<void> {
+	for (let at = 0; at < urls.length; at += PROBE_BATCH) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const late = new Promise<true>((resolve) => (timer = setTimeout(() => resolve(true), waitMs)));
+		const stalled = await Promise.race([load(urls.slice(at, at + PROBE_BATCH)).then(() => false), late]).finally(() => clearTimeout(timer));
+		if (stalled) return;
+	}
+}
 
 /** Loads names that the block must stop, with no credentials, and requires a name error for each, so a proxy or a setting that skips the flag, or a browser that ignores the flag, fails the start. */
 export async function proveBlock(context: BrowserContext, sites: readonly string[]): Promise<void> {
@@ -67,12 +76,7 @@ export async function proveBlock(context: BrowserContext, sites: readonly string
 	page.on("requestfailed", (request) => errors.set(firstAddress(request), request.failure()?.errorText ?? ""));
 	try {
 		await page.goto("about:blank");
-		for (let at = 0; at < urls.length; at += PROBE_BATCH) {
-			await Promise.race([
-				page.evaluate(PROBE_FETCH, urls.slice(at, at + PROBE_BATCH)),
-				new Promise<void>((resolve) => setTimeout(resolve, PROBE_TIMEOUT_MS)),
-			]);
-		}
+		await runProbes(urls, (batch) => page.evaluate(PROBE_FETCH, batch));
 	} finally {
 		await page.close().catch(() => undefined);
 	}

@@ -60,12 +60,12 @@ export function refusedAddress(url: string, sites: readonly string[]): string | 
 	return blockedAddress(url, sites) ?? (isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
-/** The origin of a listed page, or the label of the new tab page, whose title, address and content stay hidden from the agent. */
+/** The origin of a listed page, or the label of a page of the browser itself, whose title, address and content stay hidden from the agent. */
 export function hiddenPage(url: string | undefined, sites: readonly string[], opener?: string): string | undefined {
-	return phiOrigin(url, sites, opener) ?? (sites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+	return phiOrigin(url, sites, opener) ?? (sites.length > 0 && url !== undefined && (isBrowserPage(url) || isNewTab(url)) ? BROWSER_PAGE_LABEL : undefined);
 }
 
-/** Records a listed address or a new tab page that the page loads, so a page that comes and goes during one command is seen. */
+/** Records a listed address or a page of the browser itself that the page loads, so a page that comes and goes during one command is seen. */
 export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {
 	let seen: string | undefined;
 	if (!page || sites.length === 0) return { origin: () => undefined, stop: () => undefined };
@@ -117,7 +117,7 @@ export function currentPage(ctx: Ctx): Page | undefined {
 	}
 }
 
-/** The listed origin or the new tab label of the page, which is the current one by default, or of a page that the command used since it began, or undefined. */
+/** The listed origin or the browser page label of the page, which is the current one by default, or of a page that the command used since it began, or undefined. */
 export function listedNow(ctx: Ctx, page: Page | undefined = currentPage(ctx)): string | undefined {
 	const passed = ctx.listedSince?.();
 	return hiddenPage(page?.url(), ctx.phiSites) ?? passed;

@@ -40,9 +40,9 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 	await discardTrace(ctx);
 	const video = ctx.state.video;
 	if (video) {
-		ctx.state.video = undefined;
 		await video.page.screencast.stop().catch(ignore);
 		rmSync(path.dirname(video.recording), { recursive: true, force: true });
+		if (ctx.state.video === video) ctx.state.video = undefined;
 	}
 }
 

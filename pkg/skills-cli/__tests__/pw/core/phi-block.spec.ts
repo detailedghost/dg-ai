@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
@@ -7,7 +7,7 @@ import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
-import { FLAG_MISSING_ERROR, probeTargets, probeVerdict, PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
+import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
@@ -67,6 +67,22 @@ describe("the verdict of the start probe", () => {
 
 	test("names the proxy when a listed name was not stopped", () => {
 		expect(() => probeVerdict(listed, "n1", new Map())).toThrow(PROXY_BLOCK_ERROR(["ehr.test"]));
+	});
+});
+
+describe("the loads of the start probe", () => {
+	const urls = Array.from({ length: PROBE_BATCH_SIZE * 3 }, (_, index) => `http://${index}.test/`);
+
+	test("cover each address in batches", async () => {
+		const seen: string[] = [];
+		await runProbes(urls, async (batch) => void seen.push(...batch));
+		expect(seen).toEqual(urls);
+	});
+
+	test("stop at the first batch that does not end in time", async () => {
+		let batches = 0;
+		await runProbes(urls, () => (batches++, new Promise<void>(() => undefined)), 5);
+		expect(batches).toBe(1);
 	});
 });
 
@@ -329,6 +345,32 @@ describe("forgetStoredPages", () => {
 				expect(existsSync(path.join(dir, folder, "Local Storage", "f"))).toBe(true);
 				expect(existsSync(path.join(dir, folder, "Cookies"))).toBe(true);
 			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("fails when the profile cannot be listed, so no browser starts on it", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "fsp-"));
+		try {
+			mkdirSync(path.join(dir, "Default", "Service Worker"), { recursive: true });
+			chmodSync(dir, 0o300);
+			expect(() => forgetStoredPages(dir)).toThrow(/EACCES/);
+		} finally {
+			chmodSync(dir, 0o700);
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("also cleans a profile folder that is a link", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "fsp-"));
+		try {
+			mkdirSync(path.join(dir, "real", "Service Worker"), { recursive: true });
+			mkdirSync(path.join(dir, "profile"));
+			symlinkSync(path.join(dir, "real"), path.join(dir, "profile", "Default"));
+			forgetStoredPages(path.join(dir, "profile"));
+			expect(existsSync(path.join(dir, "real", "Service Worker"))).toBe(false);
+			expect(existsSync(path.join(dir, "real"))).toBe(true);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

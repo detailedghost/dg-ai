@@ -110,7 +110,7 @@ function withoutListed(state: StorageState, sites: readonly string[]): StorageSt
 			try {
 				return !phiHostListed(new URL(origin.origin).hostname, sites);
 			} catch {
-				return true;
+				return false;
 			}
 		}),
 	};

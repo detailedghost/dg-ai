@@ -79,7 +79,7 @@ export type Ctx = {
 	state: DaemonState;
 	restricted?: boolean;
 	phiSites: readonly string[];
-	/** The listed origin or the new tab label of a page that the command used since it began, or undefined. */
+	/** The listed origin or the browser page label of a page that the command used since it began, or undefined. */
 	listedSince?(): string | undefined;
 };
 

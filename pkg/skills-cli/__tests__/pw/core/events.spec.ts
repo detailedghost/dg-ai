@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import type { BrowserContext, Page } from "playwright-core";
 import {
 	attach,
@@ -268,6 +268,71 @@ describe("downloads from a listed address", () => {
 		on = true;
 		events.purgeDownloads();
 		expect(existsSync(file)).toBe(false);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+});
+
+describe("a download of a listed address that cannot be deleted", () => {
+	const chart = (over: object = {}) => ({
+		suggestedFilename: () => "jane-doe.pdf",
+		url: () => "http://ehr.test/chart.pdf",
+		cancel: async () => undefined,
+		saveAs: async (target: string) => writeFileSync(target, "PHI"),
+		...over,
+	});
+	const downloads = (): string[] => readdirSync(scratch.dir).filter((name) => name.startsWith("download-"));
+
+	test("is tried again at the next check, and does not stop the deletion of another one", async () => {
+		let on = false;
+		const { existing, events, asPage } = setup(scratch.dir, () => on);
+		existing.emit("download", chart());
+		existing.emit("download", chart());
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(downloads()).toHaveLength(2);
+		on = true;
+		chmodSync(scratch.dir, 0o500);
+		try {
+			expect(() => events.purgeDownloads()).not.toThrow();
+			events.purgeDownloads();
+		} finally {
+			chmodSync(scratch.dir, 0o700);
+		}
+		const notices = events.drainNotices(asPage(existing));
+		expect(notices).toHaveLength(2);
+		for (const notice of notices) expect(notice).toContain("could not be deleted");
+		expect(notices.join()).not.toContain("jane-doe");
+		events.purgeDownloads();
+		expect(downloads()).toEqual([]);
+	});
+
+	test("is tried again when its address joined the list while it was saved", async () => {
+		let on = false;
+		const { existing, events, asPage } = setup(scratch.dir, () => on);
+		existing.emit("download", chart({
+			saveAs: async (target: string) => {
+				writeFileSync(target, "PHI");
+				on = true;
+				chmodSync(scratch.dir, 0o500);
+			},
+		}));
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		chmodSync(scratch.dir, 0o700);
+		expect(downloads()).toHaveLength(1);
+		expect(events.drainNotices(asPage(existing)).join()).not.toContain("jane-doe");
+		events.purgeDownloads();
+		expect(downloads()).toEqual([]);
+	});
+
+	test("does not name the file when the save fails", async () => {
+		let on = false;
+		const { existing, events, asPage } = setup(scratch.dir, () => on);
+		existing.emit("download", chart({
+			saveAs: async () => {
+				on = true;
+				throw new Error("jane-doe.pdf is gone");
+			},
+		}));
+		await new Promise((resolve) => setTimeout(resolve, 5));
 		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
 	});
 });

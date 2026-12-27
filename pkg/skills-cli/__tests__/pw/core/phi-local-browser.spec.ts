@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "bun:test";
@@ -104,11 +104,11 @@ describe("an address that dg's own browser would open", () => {
 		expect(ran).toBe(true);
 	});
 
-	test("drops the result of a read when the tab showed the new tab page while it ran", async () => {
+	test.each(["chrome://newtab/", "chrome://history/", "view-source:chrome://history/"])("drops the result of a read when the tab showed %s while it ran", async (address) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://other.test/";
 		const handler: DaemonHandler = async () => {
-			page.navigated("chrome://newtab/");
+			page.navigated(address);
 			page.navigated("https://other.test/");
 			return { result: "jane-doe" };
 		};
@@ -448,6 +448,26 @@ describe("the check before each verb", () => {
 		await prepareVerb(session, list);
 		expect(session.ctx.state.tracing).toBe(false);
 		expect(session.ctx.state.traceDiscarded).toBe(true);
+	});
+
+	test("tries a video that it could not delete again", async () => {
+		const session = { ...sessionWith(), launchSites: [] };
+		const folder = path.join(scratch.dir, "locked");
+		const recording = path.join(folder, ".pw-x", "video.webm");
+		mkdirSync(path.dirname(recording), { recursive: true });
+		writeFileSync(recording, "PHI-PIXELS");
+		session.ctx.state.video = { page: session.ctx.page(), file: path.join(folder, "video.webm"), recording };
+		chmodSync(folder, 0o500);
+		chmodSync(path.dirname(recording), 0o500);
+		try {
+			await expect(prepareVerb(session, list)).rejects.toThrow(/EACCES/);
+		} finally {
+			chmodSync(folder, 0o700);
+			chmodSync(path.dirname(recording), 0o700);
+		}
+		await prepareVerb(session, list);
+		expect(existsSync(recording)).toBe(false);
+		expect(session.ctx.state.video).toBeUndefined();
 	});
 
 	test("deletes a download of a site that joined the list, also in a browser that has no guard", async () => {
