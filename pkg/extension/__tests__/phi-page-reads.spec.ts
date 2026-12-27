@@ -237,7 +237,7 @@ describe("screenshot with a PHI frame", () => {
 
 		const shared = h.passes.filter((pass) => pass !== undefined);
 		const perPass = [...new Set(shared)].map((pass) => shared.filter((other) => other === pass).length);
-		expect(perPass).toEqual([4, 4, 4]);
+		expect(perPass).toEqual([4, 4, 4, 4]);
 	});
 
 	it("is refused when a PHI frame is the 17th frame of the tab", async () => {

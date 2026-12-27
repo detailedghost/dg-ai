@@ -435,6 +435,41 @@ describe("a PHI flag that arrives while the values approval is open", () => {
 	});
 });
 
+describe("a change just before the last action", () => {
+	const FRAMES = [
+		{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "top" },
+		{ frameId: 4, parentFrameId: 0, url: "https://frame.test/a", documentId: "inner" },
+	];
+
+	it.each([["the page", SITE], ["a frame", "https://frame.test"]])("takes no picture when %s is flagged while the tab comes to the front", async (_name, site) => {
+		const h: ReturnType<typeof harness> = harness({ frames: FRAMES, onScript: ({ func }) => void (func === "nextFrame" && h.flagged.push(site)) });
+		await h.control.allow(SESSION, SITE);
+
+		expect((await h.run({ verb: "screenshot" })).ok).toBe(false);
+		expect(h.flagged).toEqual([site]);
+		expect(h.fake.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it.each(["go-back", "go-forward", "reload"])("sends no %s to a page that the tab moved to after the check", async (verb) => {
+		const h = harness();
+		await h.control.allow(SESSION, SITE);
+		await h.control.allow(SESSION, "https://next.test");
+		const moved: string[] = [];
+		for (const name of ["goBack", "goForward", "reload"]) Object.assign(h.fake.api.tabs, { [name]: async () => void moved.push(name) });
+		const held = h.control.allowed;
+		let checks = 0;
+		h.control.allowed = async (sessionId, site) => {
+			const answer = await held(sessionId, site);
+			const tab = h.fake.tabs.get(TAB);
+			if (++checks === 2 && tab) tab.url = "https://next.test/";
+			return answer;
+		};
+
+		expect(textOf(await h.run({ verb }))).toBe("The tab left the agent's group or changed while the request ran; nothing was done. Retry.");
+		expect(moved).toEqual([]);
+	});
+});
+
 describe("a revoke while a request runs", () => {
 	const VALUES = [
 		["network", { verb: "network", values: true }],

@@ -247,6 +247,7 @@ const TOP_UNMASK_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 const EXTRA_SITE_FILL_MS = 120_000;
 const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
+const SHOT_CHANGED = "The tab changed during the screenshot; it was discarded.";
 const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
 const OTHER_EXTENSION_FRAME =
 	"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.";
@@ -2590,10 +2591,13 @@ export function createPwExtHandler({
 						tab.id,
 						windowId,
 					);
-					if (signal?.aborted) return CANCELED;
-					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 					const watch = watchTab(tab);
 					try {
+						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						if (phiNow) return { ok: false, error: phiNow };
+						if (watch.changed()) return { ok: false, error: SHOT_CHANGED };
+						if (signal?.aborted) return CANCELED;
+						if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 						captured = await beforeCaptureDeadline(
 							api.tabs.captureVisibleTab(windowId, {
 								format: "jpeg",
@@ -2610,10 +2614,7 @@ export function createPwExtHandler({
 							after.active === false ||
 							shown?.id !== tab.id
 						)
-							return {
-								ok: false,
-								error: "The tab changed during the screenshot; it was discarded.",
-							};
+							return { ok: false, error: SHOT_CHANGED };
 						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded());
 						if (phiAfter) return { ok: false, error: phiAfter };
 					} finally {
