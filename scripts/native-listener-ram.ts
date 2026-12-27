@@ -29,11 +29,13 @@ export type ListenerOptions = {
 	marker: string;
 	rssUnitBytes: number;
 	idleMs?: number;
+	stopMs?: number;
 };
 
 const NOW = () => Math.floor(Date.now() / 1000);
 const POLL_MS = 2;
 const READY_TIMEOUT_MS = 15_000;
+const STOP_TIMEOUT_MS = 15_000;
 const KEY_ID = "default";
 const GRANTED = ["phone-friend", "phone-vault"];
 
@@ -144,6 +146,28 @@ async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean
 	return check();
 }
 
+type Exiting = { exited: Promise<unknown> };
+
+async function hasExited(child: Exiting, timeoutMs: number): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<false>((resolve) => {
+		timer = setTimeout(() => resolve(false), timeoutMs);
+	});
+	try {
+		return await Promise.race([child.exited.then(() => true), late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** False when the process did not stop in time and `force` had to end it. */
+async function stopsInTime(child: Exiting, force: () => void, timeoutMs = STOP_TIMEOUT_MS): Promise<boolean> {
+	if (await hasExited(child, timeoutMs)) return true;
+	force();
+	await hasExited(child, timeoutMs);
+	return false;
+}
+
 async function once(options: ListenerOptions): Promise<ListenerSample | undefined> {
 	const secret = generateSecretKey();
 	const nsec = nip19.nsecEncode(secret);
@@ -171,7 +195,10 @@ async function once(options: ListenerOptions): Promise<ListenerSample | undefine
 		await Bun.sleep(options.idleMs ?? 1500);
 		const pid = (JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid;
 		process.kill(pid, "SIGTERM");
-		await child.exited;
+		if (!(await stopsInTime(child, () => stopListener(child, pidFile), options.stopMs))) {
+			console.error("the listener did not stop in time");
+			return undefined;
+		}
 		const stderr = await reported;
 		if (!options.helper) return { peak: undefined, readyMs };
 		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
@@ -328,7 +355,10 @@ async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: stri
 		await Bun.sleep(options.holdMs);
 		const pid = (JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid;
 		process.kill(pid, "SIGTERM");
-		await spawned.exited;
+		if (!(await stopsInTime(spawned, () => stopListener(spawned, pidFile), options.stopMs))) {
+			console.error("the loaded listener did not stop in time");
+			return undefined;
+		}
 		const stderr = await reported;
 		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
 		if (!line || Number(line[1]) !== 0) {
@@ -339,7 +369,7 @@ async function onceLoaded(options: LoadedOptions, tls: { cert: string; key: stri
 	} finally {
 		if (child && child.exitCode === null && child.signalCode === null) {
 			stopListener(child, join(resolveDgPaths({ env: options.env }).phoneRoot, "listener.pid"));
-			await child.exited;
+			await hasExited(child, STOP_TIMEOUT_MS);
 		}
 		for (const relay of relays) relay.stop();
 		daemon?.stop();
@@ -454,6 +484,11 @@ function asRoot(steps: string[][]): string | undefined {
 	return undefined;
 }
 
+function killPeers(): void {
+	const pids = spawnSync("sudo", ["-n", "ip", "netns", "pids", PEER_NAMESPACE], { encoding: "utf8" }).stdout?.split(/\s+/).filter(Boolean) ?? [];
+	if (pids.length > 0) asRoot([["kill", "-9", ...pids]]);
+}
+
 type PeerJob = { bin: string; root: string; env: Record<string, string>; nsec: string };
 
 /** Runs the second listener until stdin ends. Its first stdin line is the job. */
@@ -471,7 +506,7 @@ async function runPeer(): Promise<void> {
 	});
 	while (!(await lines.next()).done);
 	child.kill("SIGTERM");
-	await child.exited;
+	await stopsInTime(child, () => child.kill("SIGKILL"));
 	daemon.stop();
 }
 
@@ -530,7 +565,10 @@ async function onceLinked(options: ListenerOptions, tls: { cert: string; key: st
 			return undefined;
 		}
 		process.kill((JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number }).pid, "SIGTERM");
-		await spawned.exited;
+		if (!(await stopsInTime(spawned, () => stopListener(spawned, pidFile), options.stopMs))) {
+			console.error("the linked listener did not stop in time");
+			return undefined;
+		}
 		const line = new RegExp(`^${options.marker} (\\d+) (\\d+) (\\d+)$`, "m").exec(await reported);
 		if (!line || Number(line[1]) !== 0) {
 			console.error("the linked listener did not stop cleanly");
@@ -540,10 +578,10 @@ async function onceLinked(options: ListenerOptions, tls: { cert: string; key: st
 	} finally {
 		if (child && child.exitCode === null && child.signalCode === null) {
 			stopListener(child, pidFile);
-			await child.exited;
+			await hasExited(child, STOP_TIMEOUT_MS);
 		}
 		peer.stdin.end();
-		await peer.exited;
+		await stopsInTime(peer, killPeers, 2 * STOP_TIMEOUT_MS);
 		relay.stop();
 		daemon.stop();
 	}

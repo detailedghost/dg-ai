@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
 import { PhoneDb } from "../../dg-agent/src/phone/db";
-import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, readLinkStates, shortLinkEnv, shortLinkRoot, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
+import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, measureListener, readLinkStates, shortLinkEnv, shortLinkRoot, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -294,6 +294,34 @@ describe("native listener ram gate", () => {
 		const handle = JSON.parse(readFileSync(paths.pidPath, "utf8")) as { port: number; instanceId: string };
 		expect(handle.port).toBe(4321);
 		expect(handle.instanceId).toBe("ram-gate");
+	});
+
+	test.skipIf(process.platform === "win32")("ends a listener that ignores the stop signal and reports no measurement", async () => {
+		const root = makeTempDir("native-listener-ram-hangs-");
+		const env = { PATH: process.env.PATH ?? "", HOME: root, DG_PATH_FENCE: root };
+		const paths = resolveDgPaths({ env: { ...env, DG_HOME: join(root, "listener-0") } });
+		const pidFile = join(paths.phoneRoot, "listener.pid");
+		const script = join(root, "hangs.ts");
+		writeFileSync(
+			script,
+			`import { readFileSync, writeFileSync } from "node:fs";
+			process.on("SIGTERM", () => {});
+			setInterval(() => {}, 1000);
+			const { port } = JSON.parse(readFileSync(${JSON.stringify(paths.pidPath)}, "utf8"));
+			const socket = new WebSocket("ws://127.0.0.1:" + port);
+			socket.onopen = () => {
+				for (const id of ["a", "b"]) socket.send(JSON.stringify(["REQ", id, {}]));
+				writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ pid: process.pid }));
+			};`,
+		);
+		const bin = join(root, "dg");
+		writeFileSync(bin, `#!/bin/sh\nexec '${process.execPath}' '${script}'\n`, { mode: 0o755 });
+
+		const measured = await measureListener({ bin, root, env, helper: undefined, runs: 1, marker: "m", rssUnitBytes: 1, idleMs: 10, stopMs: 300 });
+
+		expect(measured).toBeUndefined();
+		const { pid } = JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number };
+		expect(() => process.kill(pid, 0)).toThrow();
 	});
 
 	test.skipIf(process.platform === "win32")("passes when every opt-out and the missing library reach dg-core", async () => {
