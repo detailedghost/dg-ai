@@ -2,7 +2,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
-import { bloodStartCheck } from "./blood";
+import { BLOOD_CONFIG_ERROR, bloodStartCheck } from "./blood";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { type BloodFacts, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
@@ -77,6 +77,8 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
 		throw new Error(UNGUARDED_ERROR);
 	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : list.refresh();
+	const failure = spec.browser === "blood" ? list.failure() : undefined;
+	if (failure !== undefined) throw new Error(BLOOD_CONFIG_ERROR(failure));
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;

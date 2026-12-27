@@ -173,21 +173,24 @@ describe("switchToChromium", () => {
 		const h = harness([{ text: "goto failed", exitCode: 1 }]);
 		const out = await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps);
 		expect(h.sent).toHaveLength(1);
-		expect(out).toMatchObject({ text: "goto failed", exitCode: 1 });
+		expect(out.exitCode).toBe(1);
 		expect(out.notice).toContain("ran pw goto one time in Chromium. Element");
 	});
 
-	test("a switch prints no address that it loads again, because the address can hold a secret", async () => {
-		const secret = "https://a.test/file?token=s3cret#s3cret";
-		const failed = await switchToChromium("main", request("snapshot"), REPLY, FAILED(secret), harness([{ text: `goto: net::ERR_FAILED at ${secret}\n  - navigating to "${secret}"`, exitCode: 1 }]).steps);
-		expect(failed.text).toBe('goto: net::ERR_FAILED at <address>\n  - navigating to "<address>"');
-		const data = "data:text/html,s3cret page";
-		const replies: VerbResult[][] = [
-			[{ text: `code: page.goto("${data}")`, exitCode: 0 }, { text: "ref", exitCode: 1, staleRef: true }],
-			[{ text: "loaded", exitCode: 0 }, { text: "", exitCode: 1, dialog: true }],
-			[{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }],
-		];
-		for (const reply of replies) expect(JSON.stringify(await switchToChromium("main", request("snapshot"), REPLY, FAILED(data), harness(reply).steps))).not.toContain("s3cret");
+	test("a failed address load gives one line with the cause and no part of the address, because the address can hold a secret", async () => {
+		const long = `data:text/html,s3cret ${"x".repeat(400)}`;
+		const line = (cause: string) => `The last address did not load in Chromium${cause}, so dg did not run pw snapshot. Next: run pw goto with the address again.`;
+		for (const [text, cause] of [
+			[`goto: net::ERR_FAILED at ${long.slice(0, 250)}...`, ": net::ERR_FAILED"],
+			['goto: Timeout 30000ms exceeded.\n  - navigating to "https://a.test/?token=s3cret"', ": Timeout 30000ms exceeded"],
+			["goto: s3cret", ""],
+		] as const)
+			expect((await switchToChromium("main", request("snapshot"), REPLY, FAILED(long), harness([{ text, exitCode: 1 }]).steps)).text).toBe(line(cause));
+	});
+
+	test("a session that ends during the address load keeps its text", async () => {
+		const out = await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), harness([{ text: "not open", exitCode: 1, ended: true }]).steps);
+		expect(out).toMatchObject({ text: "not open", exitCode: 1 });
 	});
 
 	test("runs the verb when the address loaded and only its snapshot failed", async () => {

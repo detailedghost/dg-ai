@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import type { Page } from "playwright-core";
+import type { Page, Response } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type VerbResult } from "./blood-fallback";
@@ -150,11 +150,25 @@ async function attachSnapshot(
 
 const MODAL_OPENED = Symbol("modal-opened");
 
+/** True when the chain of redirects to this answer began at the address that the verb gave. */
+function answersVerb(answer: Response, args: ParsedArgs): boolean {
+	const plain = (url: string): string => new URL(url).href.split("#", 1)[0] ?? "";
+	return (
+		attempt(() => {
+			let request = answer.request();
+			for (let from = request.redirectedFrom(); from; from = request.redirectedFrom()) request = from;
+			return plain(request.url()) === plain(normalizeUrl(args.positionals[0] ?? ""));
+		}) ?? false
+	);
+}
+
 async function runHandler(
 	handler: DaemonHandler,
 	ctx: Ctx,
 	args: ParsedArgs,
 ): Promise<HandlerResult> {
+	const asked = currentPage(ctx);
+	const before = asked && ctx.events.document(asked);
 	const work = handler(ctx, args);
 	const page = currentPage(ctx);
 	if (!page) return work;
@@ -166,7 +180,8 @@ async function runHandler(
 		]);
 		if (typeof winner !== "symbol") return winner;
 		work.catch(() => undefined);
-		return {};
+		const answer = ctx.events.document(page);
+		return answer && answer !== before && answersVerb(answer, args) ? { answered: answer } : {};
 	} finally {
 		watch.dispose();
 	}

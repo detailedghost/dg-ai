@@ -76,6 +76,17 @@ describe.skipIf(!bloodGate())(`pw falls back from the pinned Blood Browser ${BLO
 	);
 
 	test(
+		"a 403 page that opens a dialog while it loads switches too",
+		async () => {
+			const opened = await rig.pw("open", "--scratch", "--headless", `${rig.url}refused-dialog`);
+			console.log(`refused-dialog: exit=${opened.code} requests=${gets("/refused-dialog").length} ${opened.err.split("\n")[0]}`);
+			expect(opened.err).toContain("(the site answered 403)");
+			expect(gets("/refused-dialog")).toHaveLength(2);
+		},
+		STEP_TIMEOUT_MS,
+	);
+
+	test(
 		"a 429 answer starts no switch",
 		async () => {
 			const opened = await rig.pw("open", "--scratch", "--headless", `${rig.url}limited`);

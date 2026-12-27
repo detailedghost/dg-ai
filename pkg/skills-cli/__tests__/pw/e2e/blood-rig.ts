@@ -64,6 +64,7 @@ export function startBloodRig() {
 			const fromBlood = (request.headers.get("user-agent") ?? "").includes("blood-browser");
 			const page = () => html(`<h1>${PAGE_TEXT}</h1>`);
 			if (pathname === "/") return page();
+			if (pathname === "/refused-dialog") return fromBlood ? html("<script>alert(1)</script>", 403) : page();
 			if (pathname === "/refused") return fromBlood ? html("<h1>refused</h1>", 403) : page();
 			if (pathname === "/limited") return fromBlood ? html("<h1>limited</h1>", 429) : page();
 			if (pathname === "/big") {

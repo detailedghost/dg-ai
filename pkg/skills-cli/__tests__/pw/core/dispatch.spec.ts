@@ -574,6 +574,32 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		}
 	});
 
+	test("a 403 answer to the goto starts a switch when a dialog of that page opens before the load ends", async () => {
+		const given = (url: string, from?: string) =>
+			({ status: () => 403, request: () => ({ url: () => url, redirectedFrom: () => (from === undefined ? null : { url: () => from, redirectedFrom: () => null }) }) }) as unknown as Response;
+		const outcome = async (before: Response | undefined, after: Response | undefined) => {
+			let current = before;
+			let open: () => void = () => undefined;
+			const { ctx } = fakeCtx(scratch.dir, undefined, {
+				document: () => current,
+				hasDialog: () => true,
+				watchDialog: () => ({ opened: new Promise((resolve) => (open = resolve)), dispose: () => undefined }),
+			});
+			const hangs: DaemonHandler = async () => {
+				await Bun.sleep(0);
+				current = after;
+				open();
+				return new Promise(() => undefined);
+			};
+			return (await run(hangs, goto, argsFor(goto, "http://127.0.0.1:1/a#x"), ctx, blood())).fallback;
+		};
+		const own = given("http://127.0.0.1:1/a");
+		expect(await outcome(undefined, own)).toEqual({ reason: "the site answered 403" });
+		expect(await outcome(undefined, given("http://127.0.0.1:1/b", "http://127.0.0.1:1/a"))).toEqual({ reason: "the site answered 403" });
+		expect(await outcome(own, own)).toBeUndefined();
+		expect(await outcome(undefined, given("http://127.0.0.1:1/other"))).toBeUndefined();
+	});
+
 	test("a 403 page that opens a tab starts no switch, also when the tab gets status 403", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const asked = ctx.page();

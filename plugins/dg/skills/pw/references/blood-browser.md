@@ -54,7 +54,7 @@ Start notice, on stderr, when Blood Browser does not start:
 
     - Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
 
-Switch notice, on stderr. The address part is empty for `goto` and when no address is known. The notice never holds the address itself, and an error of that load shows `<address>` in its place, because the address can hold a secret. For each other verb with an address it is `, after it loaded the last address again`:
+Switch notice, on stderr. The address part is empty for `goto` and when no address is known. The notice never holds the address itself, because the address can hold a secret. For each other verb with an address it is `, after it loaded the last address again`:
 
     - Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
 
@@ -79,6 +79,10 @@ Dialog line, when a dialog is open in Chromium directly before the verb runs aga
 No Chromium installed:
 
     dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
+
+The address did not load again. The cause is `: net::ERR_<CODE>`, `: Timeout <n>ms exceeded` or empty:
+
+    The last address did not load in Chromium<cause>, so dg did not run pw <verb>. Next: run pw goto with the address again.
 
 Chromium did not start after the switch:
 

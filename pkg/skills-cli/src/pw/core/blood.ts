@@ -24,6 +24,8 @@ const PROGRAM = "blood-browser";
 
 export const BLOOD_START_ERROR =
 	"Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.";
+export const BLOOD_CONFIG_ERROR = (failure: string): string =>
+	`${failure}. Blood Browser does not start when dg cannot read [pw] phi_sites. Next: ask the person to fix config.toml.`;
 export const BLOOD_RUNNING_ERROR =
 	"pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.";
 export const BLOOD_STATE_LOAD_ERROR =

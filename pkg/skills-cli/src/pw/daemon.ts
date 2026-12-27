@@ -164,7 +164,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (secondRun !== undefined && listChanged()) return { id: request.id, error: notOpenMessage(spec.name) };
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
-				codegen: args.codegen || spec.codegen,
+				codegen: secondRun !== false && (args.codegen || spec.codegen),
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
@@ -193,7 +193,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);
-				return "result" in ran ? ran.result : { text: ran.error, exitCode: 1 };
+				return "result" in ran ? ran.result : { text: ran.error, exitCode: 1, ended: true };
 			},
 		});
 		known = session;
