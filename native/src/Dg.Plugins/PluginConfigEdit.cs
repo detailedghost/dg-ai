@@ -5,11 +5,22 @@ namespace Dg.Plugins;
 
 internal sealed class PluginConfigEdit(string file)
 {
+    private const int Tries = 3;
+
     public void Check(string plugin, bool enabled) => Render(plugin, enabled);
 
-    public void SetEnabled(string plugin, bool enabled) => ConfigFileWriter.Write(file, Render(plugin, enabled));
+    public void SetEnabled(string plugin, bool enabled)
+    {
+        for (var attempt = 0; attempt < Tries; attempt++)
+        {
+            var (before, next) = Render(plugin, enabled);
+            if (ConfigFileWriter.TryReplace(file, before, next))
+                return;
+        }
+        throw new NotNativeException();
+    }
 
-    private string Render(string plugin, bool enabled)
+    private (string Before, string Next) Render(string plugin, bool enabled)
     {
         if (!File.Exists(file))
             throw new NotNativeException();
@@ -19,7 +30,7 @@ internal sealed class PluginConfigEdit(string file)
         var raw = RawToml.Parse(text);
         Child(Child(raw, "plugins"), plugin)["enabled"] = enabled;
         var next = TomlWriter.Stringify(raw);
-        return DgConfig.Parse(next, file).IsOk ? next : throw new NotNativeException();
+        return DgConfig.Parse(next, file).IsOk ? (text, next) : throw new NotNativeException();
     }
 
     private static TomlTable Child(TomlTable parent, string key)

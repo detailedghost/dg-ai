@@ -10,16 +10,19 @@ public static class ConfigFileWriter
     /// <summary>The lock file that the Bun writer of config.toml holds too.</summary>
     private const string LockFile = ".config.lock";
 
-    public static void Write(string path, string text)
+    /// <summary>Replaces the file when it still holds the text that the change came from; false when another writer changed it.</summary>
+    public static bool TryReplace(string path, string before, string text)
     {
         try
         {
-            InstallLock.With(
+            return InstallLock.With(
                 Path.GetDirectoryName(path)!,
                 () =>
                 {
+                    if ((File.Exists(path) ? File.ReadAllText(path) : "") != before)
+                        return false;
                     WriteLocked(path, text);
-                    return 0;
+                    return true;
                 },
                 new InstallLockOptions { FileName = LockFile, Tries = 100 }
             );

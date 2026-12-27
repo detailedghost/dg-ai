@@ -656,6 +656,15 @@ function deepMerge(base: Table, patch: Table): Table {
 	return out;
 }
 
+/** Changes a config.toml that may hold a mistake, which the change repairs; a change that gives nothing writes nothing. */
+export function editDgTomlDoc(file: string, change: (raw: Table) => Table | undefined): void {
+	if (!existsSync(file)) return;
+	withConfigLock(file, () => {
+		const next = change(parseToml({ file, text: readText(file) }));
+		if (next !== undefined) writeLocked(next, file);
+	});
+}
+
 /** Deep-merges `patch` into config.toml after the same checks as writeDgToml. */
 export function mergeDgToml(patch: Table, env: Env = process.env): DgToml {
 	const file = tomlFile(env);

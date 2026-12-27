@@ -18,17 +18,18 @@ public sealed class ConfigFileWriterTests : IDisposable
         var file = Path.Combine(_home, "config.toml");
         File.WriteAllText(file, before);
 
-        Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.Write(file, "[install]\ncli_only = true\n"));
+        Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.TryReplace(file, before, "[install]\ncli_only = true\n"));
 
         Assert.Equal(before, File.ReadAllText(file));
     }
 
     [Fact]
-    public async Task Write_WhenAnotherProcessAddsASiteMeanwhile_RefusesToDropIt()
+    public async Task Write_WhenAnotherProcessAddsASiteMeanwhile_WritesNothing()
     {
         var file = Path.Combine(_home, "config.toml");
         const string added = "[pw]\nphi_sites = [\"https://a.test\", \"https://new.test\"]\n";
-        await File.WriteAllTextAsync(file, "[pw]\nphi_sites = [\"https://a.test\"]\n", TestContext.Current.CancellationToken);
+        const string before = "[pw]\nphi_sites = [\"https://a.test\"]\n";
+        await File.WriteAllTextAsync(file, before, TestContext.Current.CancellationToken);
         var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var other = Task.Run(
             () => InstallLock.With(
@@ -46,10 +47,10 @@ public sealed class ConfigFileWriterTests : IDisposable
         );
         await held.Task;
 
-        var refused = Assert.Throws<ConfigRefusedException>(() => ConfigFileWriter.Write(file, "[pw]\nphi_sites = [\"https://a.test\"]\n"));
+        var replaced = ConfigFileWriter.TryReplace(file, before, "[install]\ncli_only = true\n[pw]\nphi_sites = [\"https://a.test\"]\n");
         await other;
 
-        Assert.Contains("https://new.test", refused.Message);
+        Assert.False(replaced);
         Assert.Equal(added, await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
         Assert.Equal([file], Directory.GetFileSystemEntries(_home));
     }
@@ -59,7 +60,7 @@ public sealed class ConfigFileWriterTests : IDisposable
     {
         var file = Path.Combine(_home, "config.toml");
 
-        ConfigFileWriter.Write(file, "[install]\ncli_only = true\n");
+        Assert.True(ConfigFileWriter.TryReplace(file, "", "[install]\ncli_only = true\n"));
 
         Assert.Equal("[install]\ncli_only = true\n", File.ReadAllText(file));
     }
