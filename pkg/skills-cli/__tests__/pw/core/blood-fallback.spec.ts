@@ -385,7 +385,7 @@ describe("leaveBlood", () => {
 		expect(h.calls).toEqual(["pickLaunch", "call:stay"]);
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toBe(
-			"blood text\ndg stayed in Blood Browser (the page script failed): a saved session named main is open, and commands could reach it while dg moves this one. Next: run pw close -s=main, then run the command again.",
+			"blood text\ndg stayed in Blood Browser (the page script failed): a saved session named main is open, and commands could reach it while dg moves this one. Next: run pw close, open with --scratch --headless --browser=chromium, and run the command again.",
 		);
 	});
 

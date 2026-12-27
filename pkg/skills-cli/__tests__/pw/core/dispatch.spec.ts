@@ -783,6 +783,14 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(late.text).toContain("dg did not run this command");
 	});
 
+	test("a goto that a dialog interrupts neither becomes the address nor changes the limit", async () => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { hasDialog: () => true, modal: () => ['- ["alert" dialog with message "Hi"]: x'] });
+		const state: DispatchOptions["state"] = { address: "http://127.0.0.1:1/old" };
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/limited"), ctx, blood(state));
+		expect(state.address).toBe("http://127.0.0.1:1/old");
+		expect(state.limited).toBeUndefined();
+	});
+
 	test("a goto that keeps the 429 document gives no fallback when its automatic snapshot fails", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};

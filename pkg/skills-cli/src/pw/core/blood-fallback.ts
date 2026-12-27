@@ -132,7 +132,7 @@ async function commit(seams: LeaveSeams, target: LeaveTarget, lease: string | un
 }
 
 const savedLine = (reason: string, name: string): string =>
-	`dg stayed in Blood Browser (${reason}): a saved session named ${name} is open, and commands could reach it while dg moves this one. Next: run pw close -s=${name}, then run the command again.`;
+	`dg stayed in Blood Browser (${reason}): a saved session named ${name} is open, and commands could reach it while dg moves this one. Next: run pw close, open with --scratch --headless --browser=chromium, and run the command again.`;
 
 const movedLine = (reason: string): string =>
 	`dg stayed in Blood Browser (${reason}): the session changed before dg could move it, and dg ran nothing again. Next: run the command again.`;

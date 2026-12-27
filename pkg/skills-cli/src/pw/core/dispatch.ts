@@ -90,13 +90,14 @@ function bloodVerdict(
 	snapshotError: string | undefined,
 	status: number | undefined,
 	pageUrl?: string,
+	interrupted = false,
 ): Verdict {
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
 	let retained = false;
-	if (verb === "goto") {
+	if (verb === "goto" && !interrupted) {
 		const loaded = handlerError === undefined;
 		const here = withoutFragment(loaded || status !== undefined ? pageUrl : normalizedAddress(args.positionals[0]));
 		retained = status === undefined && here !== undefined && here === state.limitedDocument;
@@ -342,7 +343,7 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			const verdict = bloodVerdict(spec, args, options, outcome.error, undefined, outcome.status, page.url());
+			const verdict = bloodVerdict(spec, args, options, outcome.error, undefined, outcome.status, page.url(), outcome.error === undefined && outcome.status === undefined);
 			parts.error = withLine(parts.error, verdict);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
