@@ -88,6 +88,7 @@ export async function isDaemonLive(
 			`http://127.0.0.1:${handle.port}${CHAT_HEALTH_PATH}`,
 			{
 				headers: loopbackHostHeader(handle.port),
+				redirect: "error",
 				signal: AbortSignal.timeout(timeoutMs),
 			},
 		);

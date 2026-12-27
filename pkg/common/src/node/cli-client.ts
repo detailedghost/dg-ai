@@ -55,6 +55,7 @@ async function fetchLocalSessions(
 					...loopbackHostHeader(port),
 					[OWNER_TOKEN_HEADER]: owner,
 				},
+				redirect: "error",
 				signal: controller.signal,
 			},
 		);

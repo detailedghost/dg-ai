@@ -9,11 +9,13 @@ import {
 	CLI_GRANT_TOKEN_HEADER,
 	CLI_SESSION_ID_HEADER,
 	CLI_SESSION_TOKEN_HEADER,
+	OWNER_TOKEN_HEADER,
 	validateCredentialsCliRequest,
 } from "@dg/common";
 import {
 	createCredentialClient,
 	type DgPaths,
+	ensureOwnerToken,
 	readPidFile,
 	resolveCliSession,
 	resolveDgPaths,
@@ -149,6 +151,65 @@ describe("a daemon with process id 1", () => {
 		} finally {
 			client.close();
 			daemon.stop();
+		}
+	});
+
+	it("gets no grant token when only the target of a redirect names the recorded instance", async () => {
+		const dg = fixtureDaemon(new Map());
+		const target = readPidFile(paths)!.port;
+		const seen: string[] = [];
+		const other = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				const { pathname } = new URL(request.url);
+				seen.push(pathname);
+				return pathname === CHAT_HEALTH_PATH
+					? Response.redirect(`http://127.0.0.1:${target}${CHAT_HEALTH_PATH}`, 307)
+					: new Response("", { status: 401 });
+			},
+		});
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		writePidFileAtomic(paths, { ...readPidFile(paths)!, pid: 1, port: other.port! });
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
+			expect(seen).toEqual([CHAT_HEALTH_PATH]);
+		} finally {
+			client.close();
+			other.stop(true);
+			dg.stop();
+		}
+	});
+
+	it("does not take the owner token to the target of a redirect", async () => {
+		const seen: (string | null)[] = [];
+		const target = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				seen.push(request.headers.get(OWNER_TOKEN_HEADER));
+				return Response.json({ sessions: [] });
+			},
+		});
+		const source = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: () => Response.redirect(`http://127.0.0.1:${target.port}/`, 307),
+		});
+		ensureOwnerToken(paths);
+		writePidFileAtomic(paths, {
+			pid: process.pid,
+			port: source.port!,
+			instanceId: "fixture-credentials-daemon",
+			versions: { package: "1.0.0", protocol: CHAT_PROTOCOL_VERSION },
+		});
+		try {
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow();
+			expect(seen).toEqual([]);
+		} finally {
+			source.stop(true);
+			target.stop(true);
 		}
 	});
 

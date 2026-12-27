@@ -94,6 +94,17 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ResolveAsync_LocalSessionsRedirect_DoesNotTakeTheOwnerTokenToTheOtherPort()
+    {
+        WriteOwner();
+        await using var other = new FakeDaemon { LocalSessions = _ => (200, Local(("s1", _work, "tok-1", null))) };
+        _daemon.LocalRedirect = $"http://127.0.0.1:{other.Port}/sessions/local";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(other.LocalRequests);
+    }
+
+    [Fact]
     public async Task ResolveAsync_DaemonProcessHasExited_SendsNoTokenToTheOldPort()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the dead process is a POSIX shell");

@@ -41,6 +41,8 @@ internal sealed class FakeDaemon : IAsyncDisposable
 
     public bool LocalHangs { get; set; }
 
+    public string? LocalRedirect { get; set; }
+
     public List<(string Query, string? Owner)> LocalRequests { get; } = [];
 
     public Func<JsonElement, string[]> Replies { get; set; } = _ => [];
@@ -109,6 +111,13 @@ internal sealed class FakeDaemon : IAsyncDisposable
                 if (LocalHangs)
                 {
                     await Task.Delay(Timeout.Infinite, _stop.Token);
+                    return;
+                }
+                if (LocalRedirect is not null)
+                {
+                    context.Response.StatusCode = 307;
+                    context.Response.Headers["Location"] = LocalRedirect;
+                    context.Response.Close();
                     return;
                 }
                 var (status, text) = LocalSessions?.Invoke(context.Request.Url.Query) ?? (404, "");

@@ -58,7 +58,7 @@ internal sealed class CliSessionResolver(
         if (owner is null)
             return [];
         var query = sessionId is null ? "" : $"?session={Uri.EscapeDataString(sessionId)}";
-        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Lookup);
         using var request = new HttpRequestMessage(

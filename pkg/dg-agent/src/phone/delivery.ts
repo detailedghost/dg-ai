@@ -194,6 +194,7 @@ async function askRelay(
 	onevent: (event: NostrEvent) => void,
 ): Promise<boolean> {
 	let subscription: ReturnType<PoolRelay["subscribe"]> | undefined;
+	let closed = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await new Promise<boolean>((resolve) => {
@@ -209,7 +210,10 @@ async function askRelay(
 					subscription = relay.subscribe([filter], {
 						onevent,
 						oneose: () => end(true),
-						onclose: () => end(false),
+						onclose: () => {
+							closed = true;
+							end(false);
+						},
 						eoseTimeout: maxWait + LOOKUP_HANDOVER_MS,
 					});
 				},
@@ -219,7 +223,7 @@ async function askRelay(
 	} finally {
 		clearTimeout(timer);
 		subscription?.receivedEose();
-		subscription?.close();
+		if (!closed) subscription?.close();
 	}
 }
 

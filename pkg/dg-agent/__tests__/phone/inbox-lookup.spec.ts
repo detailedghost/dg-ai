@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
+import type { SimplePool } from "nostr-tools/pool";
 import { finalizeEvent, generateSecretKey, getPublicKey, type NostrEvent } from "nostr-tools/pure";
 import { PhoneDb } from "../../src/phone/db";
 import {
@@ -53,7 +54,7 @@ function signedList(tags: string[][], createdAt: number): NostrEvent {
 	return finalizeEvent({ kind: INBOX_RELAY_KIND, created_at: createdAt, tags, content: "" }, sk);
 }
 
-function relay(opts: { event?: NostrEvent; stalls?: boolean } = {}): string {
+function relay(opts: { event?: NostrEvent; stalls?: boolean; ends?: "closed" | "drop" } = {}): string {
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
@@ -62,6 +63,8 @@ function relay(opts: { event?: NostrEvent; stalls?: boolean } = {}): string {
 			message(socket, raw) {
 				const [verb, id] = JSON.parse(String(raw)) as [string, string];
 				if (verb !== "REQ") return;
+				if (opts.ends === "closed") return void socket.send(JSON.stringify(["CLOSED", id, "error: busy"]));
+				if (opts.ends === "drop") return socket.close();
 				if (opts.event) socket.send(JSON.stringify(["EVENT", id, opts.event]));
 				if (!opts.stalls) socket.send(JSON.stringify(["EOSE", id]));
 			},
@@ -148,5 +151,14 @@ describe("inbox relay lookup over sockets", () => {
 		const cache = { read: () => undefined, write: fail, last: () => undefined, [broken]: fail };
 
 		expect(await lookupInboxRelays(pool, [closedRelay()], pubkey, cache, LOOKUP_MS)).toEqual([]);
+	});
+
+	it.each([{}, { stalls: true }, { ends: "closed" }, { ends: "drop" }] as const)("leaves no open operation on the relay (%j)", async (opts) => {
+		const url = relay(opts);
+		const connection = await (pool as unknown as SimplePool).ensureRelay(url);
+
+		expect(await lookup([url])).toEqual([]);
+
+		expect(connection.ongoingOperations).toBe(0);
 	});
 });
