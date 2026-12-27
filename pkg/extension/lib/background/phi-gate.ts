@@ -15,6 +15,8 @@ export type PhiGate = {
 	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
 	/** True when the request entered a hidden page. */
 	readonly entersHidden: boolean;
+	/** True when a read check failed, so a hidden answer may not mean that the page is on a PHI site. */
+	readonly unsure: boolean;
 };
 
 /** True when the address before a browser error or the address of the tab now is hidden, or when either cannot be told. */
@@ -28,7 +30,8 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	const hidden = new Set<string | undefined>();
 	const used = new Map<string | undefined, PhiQuestion>();
 	let shut = false;
-	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => true);
+	let unsure = false;
+	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => (unsure = true));
 	const use = (url: string | undefined, question: PhiQuestion = "read") => {
 		if (!hidden.has(url) && used.get(url) !== "read") used.set(url, question);
 	};
@@ -53,6 +56,9 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		hides: (url, question = "hide") => ask(url, question),
 		get entersHidden() {
 			return hidden.size > 0;
+		},
+		get unsure() {
+			return unsure;
 		},
 	};
 }

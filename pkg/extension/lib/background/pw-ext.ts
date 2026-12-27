@@ -2975,6 +2975,7 @@ export function createPwExtHandler({
 		const gates = new Map(covered.map((tab) => [tab, gateFor(context.sessionId, context.phiSites)] as const));
 		const gateOf = (tab: LiveTab) => gates.get(tab) as PhiGate;
 		const refused = await Promise.all(covered.map((tab) => gateOf(tab).enter(tab.url, "read")));
+		if (covered.some((tab) => gateOf(tab).unsure)) throw new Refusal(PHI_BROWSER_FAILED);
 		const tabs = covered.filter((_, index) => !refused[index]);
 		if (signal.aborted) return CANCELED;
 		const toolsOf = (tab: LiveTab) => webMcpToolsOf(tab, secrets, gateOf(tab));
@@ -3050,9 +3051,8 @@ export function createPwExtHandler({
 		return undefined;
 	}
 
-	/** The answer of phiRefusal as a yes or no; a check that cannot be made is a yes. */
-	function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
-		return phiRefusal(sessionId, url as string, phiSites, pass).then((refusal) => refusal !== undefined, () => true);
+	async function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
+		return (await phiRefusal(sessionId, url as string, phiSites, pass)) !== undefined;
 	}
 
 	const gateFor = (sessionId: string, phiSites: readonly string[]): PhiGate =>

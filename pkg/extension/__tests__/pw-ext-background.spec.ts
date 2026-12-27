@@ -4,7 +4,7 @@ import { PW_EXT_MAILBOX_ERROR } from "@/lib/background/tab-guards";
 import { createAgentTabs, groupTitle } from "@/lib/background/agent-tabs";
 import type { ApprovalRequest } from "@/lib/background/approval";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
-import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createUnmaskGrants } from "@/lib/background/unmask-grants";
 import { createRememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
@@ -4391,6 +4391,19 @@ describe("Web MCP on the person's own tabs", () => {
 		if (verb === "webmcp-tools") expect(answer).toMatchObject({ ok: true, data: { tools: [] } });
 		else expect(answer.ok).toBe(false);
 		expect(h.ran.map(({ action }) => action.kind)).toEqual(["tools"]);
+	});
+
+	it.each(["webmcp-tools", "webmcp-call"] as const)("%s runs nothing on a tab when the PHI check cannot be made", async (verb) => {
+		const h = anyTabHarness({
+			assertCapture: async () => {
+				throw new Error("storage is unavailable");
+			},
+		});
+
+		const answer = await h.mcp(verb === "webmcp-tools" ? { verb } : { verb, tool: "dg_outlook_list", args: {} });
+
+		expect(answer).toEqual({ ok: false, error: PHI_BROWSER_FAILED });
+		expect(h.ran).toEqual([]);
 	});
 
 	it("lists the dg tools of a normal Outlook tab with no agent group, banner or site question", async () => {
