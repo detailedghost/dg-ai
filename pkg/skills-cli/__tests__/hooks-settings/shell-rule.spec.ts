@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { shellRuleCovers } from "../../src/hooks/settings/shell-rule";
+import {
+	type CommandStep,
+	shellRuleCanCover,
+	shellRuleCovers,
+	shellRuleIsUnclear,
+} from "../../src/hooks/settings/shell-rule";
 
 const CLAUDE = { tools: ["Bash"], prefixStyle: false };
 const QWEN = { tools: ["run_shell_command", "Bash"], prefixStyle: true };
@@ -26,5 +31,50 @@ describe("shellRuleCovers", () => {
 	])("%p and %p", (rule, command, claude, qwen) => {
 		expect(shellRuleCovers(rule, command, CLAUDE)).toBe(claude);
 		expect(shellRuleCovers(rule, command, QWEN)).toBe(qwen);
+	});
+});
+
+describe("shellRuleCanCover", () => {
+	const shape: CommandStep[] = [
+		...[..."go "].map((char) => ({ chars: new RegExp(char), repeats: false })),
+		{ chars: /[a-c]/, repeats: true },
+		{ chars: /[0-9]/, repeats: false },
+	];
+	test.each([
+		["Bash", true, true],
+		["Read", false, false],
+		["Bash(go abca7)", true, true],
+		["Bash(go 7)", false, false],
+		["Bash(go abd7)", false, false],
+		["Bash(go ab)", false, false],
+		["Bash(go)", false, true],
+		["Bash(go:*)", true, true],
+		["Bash(* 7)", false, false],
+		["Bash(*b*7)", true, true],
+		["Bash(*7*b)", false, false],
+		["Bash(*77)", false, false],
+		["Bash(go a* *)", false, true],
+	])("%p", (rule, claude, qwen) => {
+		expect(shellRuleCanCover(rule, shape, CLAUDE)).toBe(claude);
+		expect(shellRuleCanCover(rule, shape, QWEN)).toBe(qwen);
+	});
+});
+
+describe("shellRuleIsUnclear", () => {
+	test.each([
+		["Bash(ls:*)", false],
+		["Bash(ls *)", false],
+		["Read(a:b)", false],
+		["Bash(description:*x)", true],
+		["Bash(description:*)", true],
+		["Bash(description:x*)", true],
+		["Bash(timeout : 5)", true],
+		["Bash(a\\*b)", true],
+		["bash(ls)", true],
+		["Bash(ls", true],
+		["Bash(ls) x", true],
+		[7, true],
+	])("%p gives %p", (rule, unclear) => {
+		expect(shellRuleIsUnclear(rule, CLAUDE)).toBe(unclear);
 	});
 });

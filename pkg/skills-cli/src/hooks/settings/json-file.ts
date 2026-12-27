@@ -10,6 +10,11 @@ import { writeFileAtomic, writeTarget } from "@dg/common/node";
 
 export type JsonObject = Record<string, unknown>;
 
+export const asObject = (value: unknown): JsonObject | undefined =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+		? (value as JsonObject)
+		: undefined;
+
 export interface UpdateSeams {
 	afterRead?: () => void;
 }

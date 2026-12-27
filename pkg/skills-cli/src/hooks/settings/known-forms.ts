@@ -1,0 +1,213 @@
+import { type JsonObject, asObject } from "./json-file";
+import { ownedId } from "./marker";
+import type { ShellRuleDialect } from "./shell-rule";
+
+/** "off" stops the hook or the prompt; an unknown setting could. No finding means harmless. */
+export type Finding = "off" | { unknown: string };
+
+type Form = (value: unknown, name: string) => Finding[];
+
+const unknown: Form = (_value, name) => [{ unknown: name }];
+const OFF: Finding[] = ["off"];
+
+const formOf =
+	(holds: (value: unknown) => boolean, otherwise: Form): Form =>
+	(value, name) =>
+		holds(value) ? [] : otherwise(value, name);
+
+const isStrings = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const must = (holds: (value: unknown) => boolean): Form => formOf(holds, () => OFF);
+const oneOf = (...values: unknown[]): ((value: unknown) => boolean) => (value) =>
+	values.includes(value);
+const mustBeFalse = must(oneOf(false));
+const mustBeStrings = must(isStrings);
+const boolean = formOf((value) => typeof value === "boolean", unknown);
+const text = formOf((value) => typeof value === "string", unknown);
+const number = formOf((value) => typeof value === "number", unknown);
+
+const table =
+	(forms: Record<string, Form>, notATable: Form = unknown): Form =>
+	(value, name) => {
+		const doc = asObject(value);
+		if (!doc) return notATable(value, name);
+		return Object.entries(doc).flatMap(([key, item]) =>
+			(Object.hasOwn(forms, key) ? forms[key] ?? unknown : unknown)(
+				item,
+				name ? `${name}.${key}` : key,
+			),
+		);
+	};
+
+const each = (form: Form, names: string): Record<string, Form> =>
+	Object.fromEntries(names.split(" ").map((name) => [name, form]));
+
+const enabledPlugins = formOf((value) => {
+	const plugins = asObject(value);
+	return plugins !== undefined && Object.values(plugins).every((on) => on === false);
+}, unknown);
+
+const noEntries = formOf((value) => {
+	const entries = asObject(value);
+	return entries !== undefined && Object.keys(entries).length === 0;
+}, unknown);
+
+const switchedOn = (value: unknown): boolean =>
+	value !== undefined && !["", "0", "false", "no", "off"].includes(String(value).trim().toLowerCase());
+
+/** Whether any of these environment switches is on. */
+export const anySwitchedOn = (
+	env: Record<string, unknown>,
+	switches: readonly string[],
+): boolean => switches.some((name) => switchedOn(env[name]));
+
+const envBlock =
+	(switches: readonly string[]): Form =>
+	(value, name) =>
+		anySwitchedOn(asObject(value) ?? {}, switches) ? OFF : noEntries(value, name);
+
+const DECIDING_EVENTS = new Set(["PreToolUse", "PermissionRequest"]);
+const GROUP_FIELDS = new Set(["matcher", "hooks", "description"]);
+
+function missesShell(matcher: unknown, { tools }: ShellRuleDialect): boolean {
+	if (typeof matcher !== "string" || !/^\w+(?:[|, ]+\w+)*$/.test(matcher)) return false;
+	return matcher.split(/[|, ]+/).every((part) => !tools.some((tool) => tool.includes(part)));
+}
+
+/** A hook of someone else on the shell tool can block the command or answer the prompt. */
+function harmlessGroup(event: string, value: unknown, dialect: ShellRuleDialect): boolean {
+	const group = asObject(value);
+	if (!group || !Array.isArray(group.hooks)) return false;
+	const entries = group.hooks.map(asObject);
+	if (entries.includes(undefined)) return false;
+	if (!DECIDING_EVENTS.has(event) || missesShell(group.matcher, dialect)) return true;
+	return (
+		Object.keys(group).every((key) => GROUP_FIELDS.has(key)) &&
+		entries.every(
+			(entry) => typeof entry?.command === "string" && ownedId(entry.command) !== undefined,
+		)
+	);
+}
+
+const hooksOf =
+	(dialect: ShellRuleDialect, extra: Record<string, Form> = {}): Form =>
+	(value, name) => {
+		const hooks = asObject(value);
+		if (!hooks) return OFF;
+		return Object.entries(hooks).flatMap(([event, groups]): Finding[] => {
+			const at = `${name}.${event}`;
+			const form = Object.hasOwn(extra, event) ? extra[event] : undefined;
+			if (form) return form(groups, at);
+			return Array.isArray(groups) &&
+				groups.every((group) => harmlessGroup(event, group, dialect))
+				? []
+				: [{ unknown: at }];
+		});
+	};
+
+export const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], prefixStyle: false };
+export const QWEN_SHELL: ShellRuleDialect = {
+	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
+	prefixStyle: true,
+};
+export const CLAUDE_SWITCHES = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"] as const;
+export const QWEN_SWITCHES = ["QWEN_CODE_SAFE_MODE", "QWEN_CODE_SIMPLE"] as const;
+
+export const claudeForm: Form = table({
+	...each(mustBeFalse, "disableAllHooks allowManagedHooksOnly allowManagedPermissionRulesOnly strictPluginOnlyCustomization"),
+	permissions: table(
+		{
+			...each(mustBeStrings, "allow ask deny additionalDirectories"),
+			defaultMode: must(oneOf("default", "manual", "acceptEdits", "plan", "auto", "bypassPermissions")),
+			denyInsteadOfPrompting: mustBeFalse,
+			...each(formOf(oneOf("disable"), unknown), "disableBypassPermissionsMode disableAutoMode"),
+			...each(boolean, "blockReadsOutsideWorkingDirectories blockWritesOutsideWorkingDirectories"),
+		},
+		() => OFF,
+	),
+	hooks: hooksOf(CLAUDE_SHELL),
+	env: envBlock(CLAUDE_SWITCHES),
+	enabledPlugins,
+	statusLine: table({
+		type: formOf(oneOf("command"), unknown),
+		command: text,
+		...each(number, "padding refreshInterval"),
+		hideVimModeIndicator: boolean,
+	}),
+	attribution: table(each(text, "commit pr")),
+	cleanupPeriodDays: number,
+	...each(text, "$schema model language outputStyle plansDirectory"),
+	...each(
+		boolean,
+		"alwaysThinkingEnabled autoCompactEnabled autoConnectIde autoInstallIdeExtension autoMemoryEnabled autoScrollEnabled awaySummaryEnabled emojiCompletionEnabled fastMode fileCheckpointingEnabled includeCoAuthoredBy includeGitInstructions inputNeededNotifEnabled prefersReducedMotion respectGitignore showThinkingSummaries showTurnDuration skipDangerousModePermissionPrompt spinnerTipsEnabled syntaxHighlightingDisabled terminalProgressBarEnabled verbose",
+	),
+});
+
+const isHookKey = (key: string): boolean => /^[^:]+$|^v1:(?!PreToolUse:)\w+:/.test(key);
+
+export const qwenForm: Form = table({
+	disableAllHooks: mustBeFalse,
+	hooks: hooksOf(QWEN_SHELL, {
+		disabled: must((value) => isStrings(value) && value.every(isHookKey)),
+	}),
+	permissions: table(each(mustBeStrings, "allow ask deny"), () => OFF),
+	tools: table(
+		{
+			...each(mustBeStrings, "core exclude disabled"),
+			approvalMode: formOf(oneOf("plan", "default", "auto-edit", "auto_edit", "auto", "yolo"), unknown),
+			allowed: formOf(isStrings, unknown),
+			...each(boolean, "useRipgrep useBuiltinRipgrep"),
+			...each(number, "truncateToolOutputThreshold truncateToolOutputLines"),
+		},
+		() => OFF,
+	),
+	env: envBlock(QWEN_SWITCHES),
+	security: table({ auth: formOf((value) => asObject(value) !== undefined, unknown) }),
+	model: table(each(text, "name reasoningEffort")),
+	$version: number,
+	...each(text, "$schema fastModel plansDirectory"),
+	...each(formOf((value) => asObject(value) !== undefined, unknown), "general ide modelProviders output privacy telemetry ui"),
+});
+
+const mustBeTrue = must(oneOf(true));
+const codexTable = {
+	features: (value: unknown, name: string): Finding[] => {
+		const features = asObject(value);
+		if (!features) return OFF;
+		return ["hooks", "codex_hooks"].flatMap((key) =>
+			features[key] === undefined ? [] : mustBeTrue(features[key], `${name}.${key}`),
+		);
+	},
+	allow_managed_hooks_only: mustBeFalse,
+};
+
+const codexTurnedOff = (doc: JsonObject, forms: Record<string, Form>): boolean =>
+	Object.entries(forms).some(([key, form]) => doc[key] !== undefined && form(doc[key], key).length > 0);
+
+const codexConfigTable: Record<string, Form> = {
+	...codexTable,
+	approval_policy: must(oneOf("on-request")),
+};
+
+export const codexConfigTurnsOff = (doc: JsonObject): boolean =>
+	codexTurnedOff(doc, {
+		...codexConfigTable,
+		profiles: must((value) => {
+			const profiles = asObject(value);
+			return (
+				profiles !== undefined &&
+				Object.values(profiles).every((item) => {
+					const profile = asObject(item);
+					return profile !== undefined && !codexTurnedOff(profile, codexConfigTable);
+				})
+			);
+		}),
+	});
+
+export const codexRequirementsTurnOff = (doc: JsonObject): boolean =>
+	codexTurnedOff(doc, {
+		...codexTable,
+		allowed_approval_policies: must((value) => isStrings(value) && value.includes("on-request")),
+		allowed_approvals_reviewers: must((value) => isStrings(value) && value.length > 0),
+	});

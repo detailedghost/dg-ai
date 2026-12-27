@@ -160,6 +160,17 @@ describe("appPromptReady", () => {
 		expect(existsSync(file)).toBe(false);
 	});
 
+	test("a marker from the future gives the no-prompt text and is deleted", async () => {
+		const file = await plant("fake");
+		const ahead = new Date(Date.now() + 60_000);
+		utimesSync(file, ahead, ahead);
+		expect(appPromptReady(io([fake("fake")]), { site: SITE, code: CODE })).toEqual({
+			ok: false,
+			text: NO_PROMPT,
+		});
+		expect(existsSync(file)).toBe(false);
+	});
+
 	test("the age limit is ten minutes", () => {
 		expect(APP_PROMPT_MARKER_MAX_AGE_MS).toBe(600000);
 	});

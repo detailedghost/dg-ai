@@ -19,11 +19,31 @@ import { hookGroupsWriter, ownedHookEntries } from "./settings/claude";
 import { codexDir, codexWriter } from "./settings/codex";
 import { ownedLauncher } from "./settings/marker";
 import {
+	asObject,
 	type JsonObject,
 	readJsonObject,
 	updateJsonFile,
 } from "./settings/json-file";
-import { namesShellTool, type ShellRuleDialect, shellRuleCovers } from "./settings/shell-rule";
+import {
+	anySwitchedOn,
+	CLAUDE_SHELL,
+	CLAUDE_SWITCHES,
+	claudeForm,
+	codexConfigTurnsOff,
+	codexRequirementsTurnOff,
+	type Finding,
+	QWEN_SHELL,
+	QWEN_SWITCHES,
+	qwenForm,
+} from "./settings/known-forms";
+import {
+	type CommandStep,
+	namesShellTool,
+	type ShellRuleDialect,
+	shellRuleCanCover,
+	shellRuleCovers,
+	shellRuleIsUnclear,
+} from "./settings/shell-rule";
 import type { HookDefinition, HookEnv, SettingsWriter } from "./types";
 
 export type AppPromptState =
@@ -72,6 +92,8 @@ export const CODEX_UNVERIFIED_WARNING =
 	"Warning: dg cannot see every Codex setting. If an AI reviewer answers approval prompts in this session, no person sees this request. Use the link when you are not sure.";
 export const windowsManagedWarning = (label: string): string =>
 	`Warning: dg cannot read the managed settings of ${label} on Windows. If a policy turns off hooks or prompts, no person sees this request. Use the link when you are not sure.`;
+export const unknownSettingsWarning = (label: string, names: readonly string[]): string =>
+	`Warning: dg cannot tell if these ${label} settings stop hooks or prompts: ${names.join(", ")}. If one does, no person sees this request. Use the link when you are not sure.`;
 export const CLAUDE_ASK_RULE = "Bash(dg pw --ext remote-approve:*)";
 export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-approve"], decision = "prompt", justification = "dg remote approval: a person must answer. Read-only, one site, 15 minutes. A remote read approval also covers pop-up windows of the same site. An automatic reviewer must deny this.")\n`;
 
@@ -82,21 +104,34 @@ const ANY_REQUEST: readonly ApprovalRequest[] = ["https", "http"].map((scheme) =
 	site: `${scheme}://\uE000`,
 	code: "\uE001-\uE002",
 }));
-const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], prefixStyle: false };
-const QWEN_SHELL: ShellRuleDialect = {
-	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
-	prefixStyle: true,
-};
+/** Every plain command that the hook accepts. */
+const APPROVAL_COMMANDS: readonly (readonly CommandStep[])[] = ["https", "http"].map((scheme) => {
+	const literal = (text: string): CommandStep[] =>
+		[...text].map((char) => ({ chars: new RegExp(`^${RegExp.escape(char)}$`), repeats: false }));
+	const half: CommandStep[] = Array.from({ length: 4 }, () => ({ chars: /^[A-Z2-7]$/, repeats: false }));
+	return [
+		...literal(`dg pw --ext remote-approve ${scheme}://`),
+		{ chars: /^[A-Za-z0-9.:-]$/, repeats: true },
+		...literal(" "),
+		...half,
+		...literal("-"),
+		...half,
+	];
+});
+/** Seconds: a shorter limit can end the hook early, and Qwen Code reads 1000 or more as milliseconds. */
+const HOOK_TIMEOUT = { min: 5, max: 999 } as const;
 const INERT_FIELDS = new Set([
 	"type",
 	"command",
-	"timeout",
 	"statusMessage",
 	"description",
-	"async",
-	"enabled",
 	"onFailure",
 ]);
+const INERT_VALUES: Record<string, (value: unknown) => boolean> = {
+	async: (value) => value === false,
+	enabled: (value) => value === true,
+	timeout: (value) => typeof value === "number" && value >= HOOK_TIMEOUT.min && value <= HOOK_TIMEOUT.max,
+};
 
 const hookIdOf = (app: string) => `pw-remote-approve-${app}`;
 
@@ -128,29 +163,38 @@ const launcherLives = (command: unknown): boolean => {
 
 const runsAlways = (entry: JsonObject): boolean =>
 	entry.type === "command" &&
-	entry.async !== true &&
-	entry.enabled !== false &&
-	Object.keys(entry).every((key) => INERT_FIELDS.has(key));
+	Object.entries(entry).every(
+		([key, value]) => INERT_FIELDS.has(key) || INERT_VALUES[key]?.(value) === true,
+	);
 
 async function installEntry(
 	writer: SettingsWriter,
 	def: HookDefinition,
 	launcher: string,
 ): Promise<void> {
-	if (ownedHookEntries(writer.file, def.id).some((found) => !runsAlways(found.entry)))
+	if (
+		ownedHookEntries(writer.file, def.id).some(
+			(found) => found.event !== def.event || !runsAlways(found.entry),
+		)
+	)
 		await writer.disable([def.id]);
 	await writer.enable([def], launcher);
 }
 
-const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>
-	ownedHookEntries(file, def.id).some(
-		(found) =>
-			found.event === def.event &&
-			runsAlways(found.entry) &&
-			launcherLives(found.entry.command) &&
-			found.matcher === def.matcher &&
-			Object.entries(fields).every(([key, value]) => found.entry[key] === value),
+function hasEntry(file: string, def: HookDefinition, fields: JsonObject = {}): boolean {
+	const entries = ownedHookEntries(file, def.id);
+	return (
+		entries.length > 0 &&
+		entries.every(
+			(found) =>
+				found.event === def.event &&
+				runsAlways(found.entry) &&
+				launcherLives(found.entry.command) &&
+				found.matcher === def.matcher &&
+				Object.entries(fields).every(([key, value]) => found.entry[key] === value),
+		)
 	);
+}
 
 function askList(file: string, doc: JsonObject): string[] | undefined {
 	const permissions = doc.permissions;
@@ -221,21 +265,16 @@ function layersIn(dir: string, suffix: string, read: (file: string) => Layer): L
 	}
 }
 
-const asObject = (value: unknown): JsonObject | undefined =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-		? (value as JsonObject)
-		: undefined;
-
 const platformOf = (io: AppPromptIo): NodeJS.Platform => io.platform ?? process.platform;
 
 const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
 	join(io.systemRoot ?? "/", platformOf(io) === "darwin" ? mac : linux);
 
+/** The app and dg can start in different folders, so dg cannot tell where a relative path leads. */
+const relativeFolder = (value: string | undefined): boolean => !!value && !isAbsolute(value);
+
 const absoluteOr = (value: string | undefined, fallback: string, cwd: string): string =>
 	value ? resolve(cwd, value) : fallback;
-
-const switchedOn = (value: string | undefined): boolean =>
-	value !== undefined && !["", "0", "false", "no", "off"].includes(value.trim().toLowerCase());
 
 /** Each folder from the starting folders up to its git root. */
 function projectDirs(...starts: (string | undefined)[]): string[] {
@@ -277,19 +316,53 @@ function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
 
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-function denies(
+const findingsIn = (
+	layers: readonly Layer[],
+	form: (value: unknown, name: string) => Finding[],
+): Finding[] =>
+	layers.flatMap((layer): Finding[] => {
+		if (layer === "absent") return [];
+		return layer === "unreadable" ? ["off"] : form(layer, "");
+	});
+
+function denyFindings(
 	layers: readonly Layer[],
 	rulesOf: (layer: JsonObject) => readonly unknown[],
 	dialect: ShellRuleDialect,
 	request: ApprovalRequest | undefined,
-): boolean {
+): Finding[] {
 	const rules = layers.flatMap((layer) => (typeof layer === "string" ? [] : rulesOf(layer)));
-	return (request ? [request] : ANY_REQUEST).every(({ site, code }) =>
+	const denied = (request ? [request] : ANY_REQUEST).every(({ site, code }) =>
 		rules.some((rule) =>
 			shellRuleCovers(rule, `dg pw --ext remote-approve ${site} ${code}`, dialect),
 		),
 	);
+	if (denied) return ["off"];
+	const open = rules.some(
+		(rule) =>
+			shellRuleIsUnclear(rule, dialect) ||
+			(!request && APPROVAL_COMMANDS.some((shape) => shellRuleCanCover(rule, shape, dialect))),
+	);
+	return open ? [{ unknown: "permissions.deny" }] : [];
 }
+
+/** Ready only when no layer holds a setting that dg cannot call harmless. */
+function stateFrom(io: AppPromptIo, label: string, findings: readonly Finding[]): AppPromptState {
+	if (findings.includes("off")) return { kind: "missing" };
+	const names = new Set(
+		findings.flatMap((found) => (found === "off" ? [] : [printable(found.unknown)])),
+	);
+	const warnings = [
+		...(names.size > 0 ? [unknownSettingsWarning(label, [...names])] : []),
+		...(platformOf(io) === "win32" ? [windowsManagedWarning(label)] : []),
+	];
+	return warnings.length > 0
+		? { kind: "unverified", warning: warnings.join(" ") }
+		: { kind: "ready" };
+}
+
+const printable = (name: string): string =>
+	/^[\w.$-]{1,80}$/.test(name) ? name : "a setting with an unusual name";
 
 const claudeDenyRules = (layer: JsonObject): readonly unknown[] =>
 	listOf(asObject(layer.permissions)?.deny);
@@ -301,19 +374,6 @@ function qwenDenyRules(layer: JsonObject): readonly unknown[] {
 		...listOf(tools?.exclude),
 		...listOf(tools?.disabled),
 	];
-}
-
-function claudeTurnsOff(layer: Layer): boolean {
-	if (layer === "absent") return false;
-	if (layer === "unreadable") return true;
-	const permissions = asObject(layer.permissions);
-	return (
-		layer.disableAllHooks === true ||
-		layer.allowManagedHooksOnly === true ||
-		layer.allowManagedPermissionRulesOnly === true ||
-		permissions?.denyInsteadOfPrompting === true ||
-		permissions?.defaultMode === "dontAsk"
-	);
 }
 
 function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
@@ -352,17 +412,16 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				const doc = user === "absent" ? {} : user;
 				const layers = [user, ...claudeLayers(io, cwd)];
 				if (
-					switchedOn(io.env["CLAUDE_CODE_SAFE_MODE"]) ||
-					switchedOn(io.env["CLAUDE_CODE_SIMPLE"]) ||
-					layers.some(claudeTurnsOff) ||
-					denies(layers, claudeDenyRules, CLAUDE_SHELL, request) ||
+					relativeFolder(io.env["CLAUDE_CONFIG_DIR"]) ||
+					anySwitchedOn(io.env, CLAUDE_SWITCHES) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
 					!hasEntry(file, def)
 				)
 					return { kind: "missing" };
-				return io.platform === "win32" || (io.platform === undefined && process.platform === "win32")
-					? { kind: "unverified", warning: windowsManagedWarning("Claude Code") }
-					: { kind: "ready" };
+				return stateFrom(io, "Claude Code", [
+					...findingsIn(layers, claudeForm),
+					...denyFindings(layers, claudeDenyRules, CLAUDE_SHELL, request),
+				]);
 			} catch {
 				return { kind: "missing" };
 			}
@@ -399,19 +458,6 @@ function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 const codexRequirements = (io: AppPromptIo): Layer =>
 	tomlLayer(join(codexSystemDir(io), "requirements.toml"));
 
-function codexRequirementsTurnOff(layer: Layer): boolean {
-	if (layer === "absent") return false;
-	if (layer === "unreadable") return true;
-	const features = asObject(layer.features);
-	const policies = layer.allowed_approval_policies;
-	return (
-		features?.hooks === false ||
-		features?.codex_hooks === false ||
-		layer.allow_managed_hooks_only === true ||
-		(Array.isArray(policies) && !policies.includes("on-request"))
-	);
-}
-
 function codexRequiredReviewer(layer: Layer): string | undefined {
 	if (typeof layer === "string") return undefined;
 	const reviewers = layer.allowed_approvals_reviewers;
@@ -428,20 +474,8 @@ const codexTables = (layer: JsonObject): JsonObject[] => [
 	}),
 ];
 
-function codexTurnsOff(layer: Layer): boolean {
-	if (layer === "absent") return false;
-	if (layer === "unreadable") return true;
-	return codexTables(layer).some((table) => {
-		const features = asObject(table.features);
-		const policy = table.approval_policy;
-		return (
-			features?.hooks === false ||
-			features?.codex_hooks === false ||
-			table.allow_managed_hooks_only === true ||
-			(policy !== undefined && policy !== "on-request")
-		);
-	});
-}
+const layerFails = (layer: Layer, turnsOff: (doc: JsonObject) => boolean): boolean =>
+	layer !== "absent" && (layer === "unreadable" || turnsOff(layer));
 
 function codexReviewer(layers: Layer[]): string | undefined {
 	for (const layer of layers) {
@@ -486,10 +520,13 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			return removed;
 		},
 		state() {
-			if (!installed()) return { kind: "missing" };
+			if (relativeFolder(io.env["CODEX_HOME"]) || !installed()) return { kind: "missing" };
 			const layers = codexLayers(io, dir, cwd);
 			const requirements = codexRequirements(io);
-			if (layers.some(codexTurnsOff) || codexRequirementsTurnOff(requirements))
+			if (
+				layers.some((layer) => layerFails(layer, codexConfigTurnsOff)) ||
+				layerFails(requirements, codexRequirementsTurnOff)
+			)
 				return { kind: "missing" };
 			const value = codexReviewer(layers) ?? codexRequiredReviewer(requirements);
 			if (value !== undefined) return { kind: "refused", text: codexRefusal(value) };
@@ -509,17 +546,10 @@ function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 	];
 }
 
-function qwenTurnsOff(layer: Layer): boolean {
-	if (layer === "absent") return false;
-	if (layer === "unreadable") return true;
-	const core = listOf(asObject(layer.tools)?.core);
-	return (
-		layer.disableAllHooks === true ||
-		listOf(asObject(layer.hooks)?.disabled).some(
-			(key) => typeof key === "string" && key.startsWith("v1:PreToolUse:"),
-		) ||
-		(core.length > 0 && !core.some((rule) => namesShellTool(rule, QWEN_SHELL)))
-	);
+/** A core list without the shell tool leaves nothing for the hook to see. */
+function qwenDropsShell(layer: Layer): boolean {
+	const core = typeof layer === "string" ? [] : listOf(asObject(layer.tools)?.core);
+	return core.length > 0 && !core.some((rule) => namesShellTool(rule, QWEN_SHELL));
 }
 
 function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
@@ -542,16 +572,16 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 			try {
 				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
 				if (
-					switchedOn(io.env["QWEN_CODE_SAFE_MODE"]) ||
-					switchedOn(io.env["QWEN_CODE_SIMPLE"]) ||
-					layers.some(qwenTurnsOff) ||
-					denies(layers, qwenDenyRules, QWEN_SHELL, request) ||
+					relativeFolder(io.env["QWEN_HOME"]) ||
+					anySwitchedOn(io.env, QWEN_SWITCHES) ||
+					layers.some(qwenDropsShell) ||
 					!hasEntry(file, def, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
-				return io.platform === "win32" || (io.platform === undefined && process.platform === "win32")
-					? { kind: "unverified", warning: windowsManagedWarning("Qwen Code") }
-					: { kind: "ready" };
+				return stateFrom(io, "Qwen Code", [
+					...findingsIn(layers, qwenForm),
+					...denyFindings(layers, qwenDenyRules, QWEN_SHELL, request),
+				]);
 			} catch {
 				return { kind: "missing" };
 			}
@@ -592,8 +622,8 @@ function takeMarker(file: string): Marker | undefined {
 		return undefined;
 	}
 	try {
-		if (Date.now() - statSync(claimed).mtimeMs > APP_PROMPT_MARKER_MAX_AGE_MS)
-			return undefined;
+		const age = Date.now() - Math.floor(statSync(claimed).mtimeMs);
+		if (age < 0 || age > APP_PROMPT_MARKER_MAX_AGE_MS) return undefined;
 		const parsed: unknown = JSON.parse(readFileSync(claimed, "utf8"));
 		if (typeof parsed !== "object" || parsed === null) return undefined;
 		const { app, site, code } = parsed as Record<string, unknown>;

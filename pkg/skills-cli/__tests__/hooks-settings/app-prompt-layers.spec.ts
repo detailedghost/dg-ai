@@ -176,7 +176,7 @@ describe("deny rules", () => {
 		"Bash(dg *)",
 		"Bash(* --ext *)",
 	];
-	const LEAVES = ["Bash(dg p:*)", "Bash(git push *)", "Bash(dgx *)", "Read(./.env)", "WebFetch", "Bash(run_in_background:true)"];
+	const LEAVES = ["Bash(dg p:*)", "Bash(git push *)", "Bash(dgx *)", "Read(./.env)", "WebFetch", "Bash(* --version)", "Bash(rm *)"];
 
 	test.each(BLOCKS_ALL)("claude with %s denied in a project layer gives missing", async (rule) => {
 		await adapter("claude").add(world.launcher);
@@ -219,7 +219,7 @@ describe("deny rules", () => {
 	test.each(RULE_FILES)("%s adds up the rules of all layers", async (app, rel) => {
 		put(join(world.home, rel), deny("Bash(dg pw --ext remote-approve https://*)"));
 		await adapter(app).add(world.launcher);
-		expect(kindOf(app)).toBe("ready");
+		expect(kindOf(app)).toBe("unverified");
 		put(join(project, rel), deny("Bash(dg pw --ext remote-approve http://*)"));
 		expect(kindOf(app)).toBe("missing");
 	});
@@ -228,11 +228,11 @@ describe("deny rules", () => {
 		RULE_FILES.flatMap(([app, rel]): [string, string, string][] =>
 			["*.* *", "* *A*", "* *2*-*", "https://* *"].map((tail) => [app, tail, rel]),
 		),
-	)("%s stays ready when %s leaves some approvals open", async (app, tail, rel) => {
+	)("%s is unverified when %s leaves some approvals open", async (app, tail, rel) => {
 		await adapter(app).add(world.launcher);
 		put(join(project, rel), deny(`Bash(dg pw --ext remote-approve ${tail})`));
 		const open = { site: "http://localhost", code: "BBBB-BBBB" };
-		expect(kindOf(app)).toBe("ready");
+		expect(kindOf(app)).toBe("unverified");
 		expect(adapter(app).state(open).kind).toBe("ready");
 	});
 
@@ -250,7 +250,7 @@ describe("deny rules", () => {
 		await adapter(app).add(world.launcher);
 		put(join(project, rel), deny("Bash(dg pw --ext remote-approve https://example.org *)"));
 		const code = "ABCD-EFGH";
-		expect(kindOf(app)).toBe("ready");
+		expect(kindOf(app)).toBe("unverified");
 		expect(adapter(app).state({ site: "https://example.org", code }).kind).toBe("missing");
 		expect(adapter(app).state({ site: "https://other.example", code }).kind).toBe("ready");
 	});
