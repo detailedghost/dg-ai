@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
@@ -26,6 +26,19 @@ export function bloodGate(env: NodeJS.ProcessEnv = process.env): boolean {
 	return env["BLOOD_E2E"] === "1" && !!program && sha256Of(program) === BLOOD_PIN.sha256;
 }
 
+export function runningAs(program: string): number[] {
+	return readdirSync("/proc")
+		.filter((name) => /^\d+$/.test(name))
+		.filter((name) => {
+			try {
+				return readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0")[0] === program;
+			} catch {
+				return false;
+			}
+		})
+		.map(Number);
+}
+
 export type Served = { method: string; path: string; userAgent: string };
 export type Run = { code: number; out: string; err: string };
 
@@ -43,10 +56,23 @@ export function startBloodRig() {
 		fetch(request) {
 			const { pathname } = new URL(request.url);
 			requests.push({ method: request.method, path: pathname, userAgent: request.headers.get("user-agent") ?? "" });
-			if (pathname !== "/") return new Response("not found", { status: 404 });
-			return new Response(`<!doctype html><html><head><title>fixture</title></head><body><h1>${PAGE_TEXT}</h1></body></html>`, {
-				headers: { "content-type": "text/html; charset=utf-8" },
-			});
+			const html = (body: string, status = 200) =>
+				new Response(`<!doctype html><html><head><title>fixture</title></head><body>${body}</body></html>`, {
+					status,
+					headers: { "content-type": "text/html; charset=utf-8" },
+				});
+			const fromBlood = (request.headers.get("user-agent") ?? "").includes("blood-browser");
+			const page = () => html(`<h1>${PAGE_TEXT}</h1>`);
+			if (pathname === "/") return page();
+			if (pathname === "/refused") return fromBlood ? html("<h1>refused</h1>", 403) : page();
+			if (pathname === "/limited") return fromBlood ? html("<h1>limited</h1>", 429) : page();
+			if (pathname === "/big") {
+				const rows = Array.from({ length: 20_000 }, (_, index) => `<tr><td>row ${index}</td><td>value ${index}</td></tr>`).join("");
+				return html(`<h1>${PAGE_TEXT}</h1><table>${rows}</table>`);
+			}
+			if (pathname === "/form") return html(`<h1>${PAGE_TEXT}</h1><button onclick="fetch('/count', { method: 'POST' })">Count</button>`);
+			if (pathname === "/count") return new Response(null, { status: 204 });
+			return new Response("not found", { status: 404 });
 		},
 	});
 	const env: Record<string, string> = {
@@ -62,10 +88,18 @@ export function startBloodRig() {
 	for (const name of ["DG_BROWSER", "DG_VERIFY_BROWSER", "DG_PW_MODE"]) delete env[name];
 	env["DG_PW_MODE"] = "local";
 
-	const pw = async (...args: string[]): Promise<Run> => {
-		const proc = Bun.spawn([process.execPath, "run", ENTRY, "pw", ...args], { cwd: root, env, stdout: "pipe", stderr: "pipe" });
+	const run = async (extra: Record<string, string>, args: string[]): Promise<Run> => {
+		const proc = Bun.spawn([process.execPath, "run", ENTRY, "pw", ...args], { cwd: root, env: { ...env, ...extra }, stdout: "pipe", stderr: "pipe" });
 		const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 		return { code, out, err };
+	};
+	const pw = (...args: string[]): Promise<Run> => run({}, args);
+	const pwEnv = (extra: Record<string, string>, ...args: string[]): Promise<Run> => run(extra, args);
+	const closedPort = (): number => {
+		const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+		const { port } = probe;
+		probe.stop(true);
+		return port as number;
 	};
 
 	return {
@@ -76,6 +110,9 @@ export function startBloodRig() {
 		url: `http://127.0.0.1:${server.port}/`,
 		requests,
 		pw,
+		pwEnv,
+		closedPort,
+		clear: () => void requests.splice(0),
 		stop: () => {
 			server.stop(true);
 			rmSync(root, { recursive: true, force: true });

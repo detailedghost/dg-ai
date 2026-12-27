@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "../../../src/pw/core/blood";
-import { BLOOD_PIN, bloodGate, PAGE_TEXT, startBloodRig } from "./blood-rig";
+import { BLOOD_PIN, bloodGate, PAGE_TEXT, runningAs, startBloodRig } from "./blood-rig";
 
 const STEP_TIMEOUT_MS = 90_000;
 
@@ -12,19 +12,6 @@ function filesBelow(dir: string): string[] {
 		const file = path.join(dir, entry.name);
 		return entry.isDirectory() ? [file, ...filesBelow(file)] : [file];
 	});
-}
-
-function runningAs(program: string): number[] {
-	return readdirSync("/proc")
-		.filter((name) => /^\d+$/.test(name))
-		.filter((name) => {
-			try {
-				return readFileSync(`/proc/${name}/cmdline`, "utf8").split("\0")[0] === program;
-			} catch {
-				return false;
-			}
-		})
-		.map(Number);
 }
 
 describe.skipIf(!bloodGate())(`pw with the pinned Blood Browser ${BLOOD_PIN.version}`, () => {
