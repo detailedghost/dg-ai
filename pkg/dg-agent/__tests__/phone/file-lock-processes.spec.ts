@@ -41,7 +41,7 @@ async function waitFor(...files: string[]): Promise<string> {
 }
 
 function plantDeadLock(): void {
-	const { pid } = Bun.spawnSync(["true"]);
+	const { pid } = Bun.spawnSync([process.execPath, "-e", ""]);
 	writeFileSync(join(root, NAME), JSON.stringify({ pid, host: hostname(), id: "dead" }));
 }
 
