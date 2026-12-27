@@ -41,6 +41,9 @@ prints `<runtime>: skipped <id> (not supported)` for a hook a runtime cannot run
 `disable --all --runtime claude` or `codex` removes only that adapter and
 `disable --all` removes all of them. The command needs `dg` on the PATH.
 
+This version of dg has no `remote-approve` command yet. Until a version adds it, these hooks only
+prepare the prompt: `dg pw --ext remote-approve` answers that the verb is unknown, also after a Yes.
+
 | Id | Writes | Shell tool |
 | --- | --- | --- |
 | `pw-remote-approve-claude` | The ask rule `Bash(dg pw --ext remote-approve:*)` in `permissions.ask` of `~/.claude/settings.json`, then the hook entry | `Bash` |
