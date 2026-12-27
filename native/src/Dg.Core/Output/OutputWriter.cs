@@ -19,6 +19,8 @@ public sealed class OutputWriter(Stream stream)
 
     public static Stream OpenStrict(SafeFileHandle handle, Func<Stream> fallback)
     {
+        if (OperatingSystem.IsWindows())
+            return WindowsPipeStream.TryOpen(handle) ?? fallback();
         try
         {
             var stream = new FileStream(handle, FileAccess.Write, 1, false);
@@ -37,7 +39,7 @@ public sealed class OutputWriter(Stream stream)
 
     private static Stream OpenStrictStdout() =>
         OperatingSystem.IsWindows()
-            ? Console.OpenStandardOutput()
+            ? WindowsPipeStream.TryOpenStdout() ?? Console.OpenStandardOutput()
             : OpenStrict(new SafeFileHandle(1, false), Console.OpenStandardOutput);
 
     private void Emit(ReadOnlySpan<char> text, bool newline)

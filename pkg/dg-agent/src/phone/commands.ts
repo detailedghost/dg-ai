@@ -140,7 +140,8 @@ export { defaultListenerArgv, type ExecOpts, phoneVaultAdd, phoneVaultExec, phon
 
 export type PhoneDeps = KeyDeps & {
 	createPool: () => PhonePool & { close(relays: string[]): void };
-	write: (text: string) => void;
+	/** The returned promise, when there is one, rejects once stdout is closed. */
+	write: (text: string) => unknown;
 	writeErr?: (text: string) => void;
 	readStdin: () => Promise<string | undefined>;
 	now: () => number;
@@ -285,8 +286,8 @@ function defaultOpenCloseDeps(session?: string): OpenCloseDeps {
 	return Object.defineProperties(defaultDeps(session), Object.getOwnPropertyDescriptors(overrides)) as OpenCloseDeps;
 }
 
-function printJson(deps: PhoneDeps, value: unknown): void {
-	deps.write(`${JSON.stringify(value)}\n`);
+function printJson(deps: PhoneDeps, value: unknown): unknown {
+	return deps.write(`${JSON.stringify(value)}\n`);
 }
 
 function confirmMsFor(deps: PhoneDeps): number {
@@ -556,14 +557,14 @@ function emitStored(
 	row: MessageRow,
 	self: Map<string, string>,
 	fields: { direction: boolean; read: boolean; meta: boolean },
-): void {
+): unknown {
 	const file = fields.meta ? undefined : storedFile(row, deps.paths.phoneRoot);
 	if (row.thread_id) {
 		const thread = deps.db.getThread(row.thread_id);
 		const threadHandle = thread?.handle ?? `#${row.thread_id.slice(0, 8)}`;
 		const contact = findContactByNpub(deps.db, row.sender);
 		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender)), row.peer_ext);
-		printJson(deps, {
+		return printJson(deps, {
 			id: row.id,
 			ts: row.ts,
 			...(fields.direction ? { direction: row.direction } : {}),
@@ -578,10 +579,9 @@ function emitStored(
 			...(row.call ? { call: true } : {}),
 			...(row.sender === PHONE_SYSTEM_SENDER ? { system: true } : {}),
 		});
-		return;
 	}
 	const contact = findContactByNpub(deps.db, row.contact);
-	printJson(deps, {
+	return printJson(deps, {
 		id: row.id,
 		ts: row.ts,
 		...(fields.direction ? { direction: row.direction } : {}),
@@ -1107,11 +1107,21 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 	if (!ext) printWaiting(deps);
 }
 
-function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): MessageRow[] {
+const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
+
+/** Marks the rows read, then prints them; a failed write gives back the marks of the rows that were not printed. */
+async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): Promise<MessageRow[]> {
 	const self = selfNames(deps);
-	const rows = deps.db.takeUnreadFor(ext ?? null, skip);
-	for (const row of rows) {
-		emitStored(deps, row, self, { direction: false, read: false, meta: false });
+	const at = deps.now();
+	const rows = deps.db.takeUnreadFor(ext ?? null, skip, at);
+	let printed = 0;
+	try {
+		for (; printed < rows.length; printed += 1) {
+			await emitStored(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
+		}
+	} catch (error) {
+		deps.db.releaseUnread(ext ?? null, rows.slice(printed).map((row) => row.id), at);
+		throw typeof (error as { code?: unknown } | null)?.code === "string" ? new DgCliError(STDOUT_CLOSED) : error;
 	}
 	return rows;
 }
@@ -1119,7 +1129,7 @@ function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	await restartStaleListener(deps, { spawn: true });
-	emitUnread(deps, ext);
+	await emitUnread(deps, ext);
 	if (!ext) printWaiting(deps);
 }
 
@@ -1168,7 +1178,7 @@ export async function phoneWatch(
 		const remainingMs = Math.min(boundMs - sleptMs, (wallDeadline - deps.now()) * 1000);
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
-			const printed = emitUnread(deps, ext, skip);
+			const printed = await emitUnread(deps, ext, skip);
 			// A local notice from sender `phone` prints but does not count as the message being waited for.
 			if (opts.untilMessage === true && printed.some((row) => row.sender !== PHONE_SYSTEM_SENDER)) return;
 		}

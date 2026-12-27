@@ -57,7 +57,6 @@ public sealed class OutputWriterTests
     [Fact]
     public void OpenStrict_PipeWhoseReaderClosed_ThrowsOnWrite()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix pipe semantics");
         using var reader = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In, HandleInheritability.None);
         using var writerHandle = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.Out, reader.ClientSafePipeHandle);
         reader.Dispose();
@@ -71,6 +70,42 @@ public sealed class OutputWriterTests
             stream.Write("hello"u8);
             stream.Flush();
         });
+    }
+
+    [Theory]
+    [InlineData(109)]
+    [InlineData(232)]
+    [InlineData(233)]
+    public void WindowsPipe_ReaderClosed_ThrowsOnWrite(int error)
+    {
+        var stream = new WindowsPipeStream(
+            (ReadOnlySpan<byte> _, out int code) =>
+            {
+                code = error;
+                return 0;
+            }
+        );
+
+        Assert.Throws<IOException>(() => new OutputWriter(stream).Write("hello"));
+    }
+
+    [Fact]
+    public void WindowsPipe_ShortWrites_WritesEveryByteInOrder()
+    {
+        List<byte> seen = [];
+        var stream = new WindowsPipeStream(
+            (ReadOnlySpan<byte> bytes, out int code) =>
+            {
+                code = 0;
+                var count = Math.Min(3, bytes.Length);
+                seen.AddRange(bytes[..count]);
+                return count;
+            }
+        );
+
+        new OutputWriter(stream).WriteLine("hello pipe");
+
+        Assert.Equal("hello pipe\n"u8.ToArray(), seen);
     }
 
     [Fact]

@@ -996,10 +996,10 @@ export class PhoneDb {
 		}
 	}
 
-	markRead(ids: string[]): void {
+	markRead(ids: string[], at = this.now()): void {
 		this.transaction(() => {
 			const mark = this.db.query("UPDATE messages SET read_at = $now WHERE id = $id");
-			for (const id of ids) mark.run({ now: this.now(), id });
+			for (const id of ids) mark.run({ now: at, id });
 		});
 	}
 
@@ -1016,16 +1016,29 @@ export class PhoneDb {
 			.all({ ext }) as MessageRow[];
 	}
 
-	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>): MessageRow[] {
+	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>, at = this.now()): MessageRow[] {
 		return this.transaction(() => {
 			const rows = this.unreadFor(ext).filter((row) => !skip?.has(row.id));
 			if (ext === null) {
-				this.markRead(rows.map((row) => row.id));
+				this.markRead(rows.map((row) => row.id), at);
 				return rows;
 			}
 			const mark = this.db.query("INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)");
-			for (const row of rows) mark.run({ id: row.id, ext, now: this.now() });
+			for (const row of rows) mark.run({ id: row.id, ext, now: at });
 			return rows;
+		});
+	}
+
+	/** Gives back the read marks that one `takeUnreadFor` call made at `at`. */
+	releaseUnread(ext: string | null, ids: string[], at: number): void {
+		this.transaction(() => {
+			if (ext === null) {
+				const release = this.db.query("UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $at");
+				for (const id of ids) release.run({ id, at });
+				return;
+			}
+			const release = this.db.query("DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $at");
+			for (const id of ids) release.run({ id, ext, at });
 		});
 	}
 

@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resolveDgPaths } from "@dg/common/node";
+import { phoneVoicemail, phoneWatch, type PhoneDeps } from "../../src/phone/commands";
+import { PhoneDb } from "../../src/phone/db";
+import { createFakePool, makePhoneDeps } from "./fake-pool";
+
+const CLOSED = "cannot write to stdout; messages not printed stay unread";
+const NOW = Math.floor(Date.now() / 1000);
+
+setDefaultTimeout(30_000);
+
+let home: string;
+let deps: PhoneDeps;
+let printed: string[];
+
+beforeEach(() => {
+	home = mkdtempSync(join(tmpdir(), "phone-closed-output-"));
+	printed = [];
+});
+
+afterEach(() => {
+	deps?.db.close();
+	rmSync(home, { recursive: true, force: true });
+});
+
+function open(allowed: number): PhoneDeps {
+	deps = makePhoneDeps({ home, pool: createFakePool(), write: () => {}, now: NOW });
+	deps.write = async (text) => {
+		if (printed.length >= allowed) throw Object.assign(new Error("broken pipe"), { code: "EPIPE" });
+		printed.push((JSON.parse(text) as { id: string }).id);
+	};
+	for (const id of ["m1", "m2", "m3"]) {
+		deps.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1peer", contact: "npub1peer", text: id, call: 0 });
+	}
+	return deps;
+}
+
+const unread = (ext: string | null) => deps.db.unreadFor(ext).map((row) => row.id);
+
+describe("a reader that closes the output of dg", () => {
+	it("leaves every row unread when nothing was printed", async () => {
+		await expect(phoneVoicemail(open(0))).rejects.toThrow(CLOSED);
+		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
+	});
+
+	it("keeps only the printed row read", async () => {
+		await expect(phoneVoicemail(open(1))).rejects.toThrow(CLOSED);
+		expect(printed).toEqual(["m1"]);
+		expect(unread(null)).toEqual(["m2", "m3"]);
+	});
+
+	it("removes the read marks of one agent and leaves the marks of another", async () => {
+		open(1);
+		deps.db.takeUnreadFor("kit");
+		await expect(phoneVoicemail(deps, { as: "merc" })).rejects.toThrow(CLOSED);
+		expect(unread("merc")).toEqual(["m2", "m3"]);
+		expect(unread("kit")).toEqual([]);
+	});
+
+	it("ends watch and leaves the row unread", async () => {
+		await expect(phoneWatch({ for: "5" }, open(0), () => 0)).rejects.toThrow(CLOSED);
+		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
+	});
+
+	it("keeps rows unread in a real process whose pipe has no reader", async () => {
+		open(0).db.close();
+		const entry = join(import.meta.dir, "..", "..", "src", "index.ts");
+		const child = Bun.spawn(["sh", "-c", '{ "$0" "$1" phone unread; echo "$?" >&2; } | true', process.execPath, entry], {
+			env: { ...process.env, DG_HOME: home, DG_PATH_FENCE: home },
+			stdout: "ignore",
+			stderr: "pipe",
+		});
+		const err = await new Response(child.stderr).text();
+		await child.exited;
+
+		deps.db = PhoneDb.open(resolveDgPaths({ env: { DG_HOME: home } }), () => NOW);
+		expect(err).toBe(`dg agent: ${CLOSED}\n1\n`);
+		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
+	});
+});
