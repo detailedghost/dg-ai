@@ -57,14 +57,21 @@ public sealed class FactSources(DgPaths paths)
 
     private static bool ThroughDeadLink(string file)
     {
-        for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
+        try
         {
-            if (new FileInfo(probe).ResolveLinkTarget(returnFinalTarget: true) is { } target)
-                return !Path.Exists(target.FullName);
-            if (Path.Exists(probe))
-                return false;
+            for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
+            {
+                if (new FileInfo(probe).ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                    return !Path.Exists(target.FullName);
+                if (Path.Exists(probe))
+                    return false;
+            }
+            return false;
         }
-        return false;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     public RandomBlock NewRandomBlock()
