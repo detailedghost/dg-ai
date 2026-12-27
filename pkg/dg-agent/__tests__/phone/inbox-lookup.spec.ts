@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
 import type { SimplePool } from "nostr-tools/pool";
 import { finalizeEvent, generateSecretKey, getPublicKey, type NostrEvent } from "nostr-tools/pure";
+import { publish } from "../../src/phone/chat";
 import { PhoneDb } from "../../src/phone/db";
 import {
 	createPhonePool,
@@ -62,6 +63,7 @@ function relay(opts: { event?: NostrEvent; stalls?: boolean; ends?: "closed" | "
 		websocket: {
 			message(socket, raw) {
 				const [verb, id] = JSON.parse(String(raw)) as [string, string];
+				if (verb === "EVENT") return void socket.send(JSON.stringify(["OK", (id as unknown as NostrEvent).id, true, ""]));
 				if (verb !== "REQ") return;
 				if (opts.ends === "closed") return void socket.send(JSON.stringify(["CLOSED", id, "error: busy"]));
 				if (opts.ends === "drop") return socket.close();
@@ -161,4 +163,22 @@ describe("inbox relay lookup over sockets", () => {
 
 		expect(connection.ongoingOperations).toBe(0);
 	});
+
+	it("sends on a healthy relay when an old inbox relay never ends its handshake", async () => {
+		const healthy = relay();
+		const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const stalled = `ws://127.0.0.1:${silent.port}`;
+		used.push(healthy, stalled);
+		const event = finalizeEvent({ kind: 1059, created_at: 100, tags: [], content: "" }, sk);
+		try {
+			const report = await Promise.race([
+				publish(pool, [healthy, stalled], event, { confirmMs: 5_000, firstOkGraceMs: 0 }),
+				Bun.sleep(20_000).then(() => undefined),
+			]);
+
+			expect(report?.ok).toEqual([healthy]);
+		} finally {
+			silent.stop(true);
+		}
+	}, 30_000);
 });

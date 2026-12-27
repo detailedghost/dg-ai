@@ -244,7 +244,7 @@ export function createPhonePool(): PhonePool & { close(relays: string[]): void; 
 			await Promise.all(
 				relays.map(async (url) => {
 					try {
-						const relay = await pool.ensureRelay(url);
+						const relay = await pool.ensureRelay(url, { connectionTimeout: pool.maxWaitForConnection });
 						relay.publishTimeout = confirmMs;
 					} catch {
 						// `publish` reports the connection failure for this URL.
