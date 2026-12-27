@@ -523,6 +523,23 @@ describe("check and uncheck on a listed site", () => {
 		expect(done.text).toContain(`Sent ${name}. A PHI site does not say if the box changed.`);
 	});
 
+	const FAILURES: [string, (page: FakePage) => void, string][] = [
+		["no element matches", (page) => page.missing("#box"), "Timeout 5000ms exceeded"],
+		["the target is no box", () => undefined, "locator.check: Error: Not a checkbox or radio button"],
+		["the page is gone", (page) => void Object.assign(page.locator("#box"), { count: async () => Promise.reject(new Error("closed")) }), "Target page, context or browser has been closed"],
+	];
+
+	test.each(VERBS.flatMap((verb) => FAILURES.map((failure) => [verb[0], failure[0], verb, failure] as const)))("%s fails when %s", async (name, _why, [, handler, spec], [, arrange, message]) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		arrange(page);
+		Object.assign(page.locator("#box"), { [name]: async () => Promise.reject(new Error(message)) });
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
+	});
+
 	test.each(VERBS)("%s still fails on a page that is not listed", async (_name, handler, spec) => {
 		const blocked = await ask(handler, spec, ["https://other.org"], true);
 
