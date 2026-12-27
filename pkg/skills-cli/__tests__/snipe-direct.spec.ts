@@ -59,6 +59,7 @@ test("reads the parts of an address", () => {
 	expect(productHandle(`${SHOP}/en-us/collections/new/products/item-a?variant=7`)).toBe("item-a");
 	expect(productHandle(`${SHOP}/item`)).toBeUndefined();
 	expect(checkoutLink(ITEM, "7")).toBe(`${SHOP}/cart/7:1?payment=shop_pay`);
+	expect(checkoutLink(`${SHOP}/en-us/collections/new/products/item-a?variant=7`, "7")).toBe(`${SHOP}/en-us/cart/7:1?payment=shop_pay`);
 	expect(checkoutId(`${SHOP}/checkouts/cn/example1/thank-you`)).toBe(checkoutId(`${PAY}/checkout/7/cn/example1`));
 	expect(checkoutId(`${PAY}/pay/example`)).toBeUndefined();
 });

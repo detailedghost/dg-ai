@@ -19,8 +19,8 @@ Related: [ADR 0074](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-a
 
 - A recipe with `direct` opens the link of the variant that `--item` names, one time in a run, and checks the order on Shop Pay: item, quantity 1, saved address, saved card and total. It then stops. The person clicks Pay.
 - A direct run gets a driver with seven verbs: `new`, `open`, `tabs`, `current`, `selection`, `count` and `fetch`. None of them acts on an element, and the driver refuses each other verb. The recipe has no key for a pay button. So no path of the run can click one.
-- `fetch` reads only paths of the open shop: the cart and the product file. A click recipe still never sends it.
-- The total counts when two reads after each other show the same order. A total over `--max-total`, another item and a total that dg cannot read each have their own reason. The end message always says that the order is NOT placed, except when the page shows a confirmation.
+- `fetch` reads only paths of the open shop: the cart and the product file, with the language and country part of the item address, such as `/en-us`. The checkout link has the same part. A click recipe still never sends it.
+- The total counts when two reads after each other show the same order. A total over `--max-total`, another item and a total that dg cannot read each have their own reason. The end message says that the order is NOT placed on `pay-by-hand` and when the link did not open. After the link opened, each other message says that dg does not know if the order is placed, because the person can pay while dg reads.
 - A run with `--max-total` saves the order record `handed-off` before it opens the link, because the person can pay in that page. It blocks each later direct run for the product until `--allow-repeat`, also a test drive, because that opens a checkout too. A test drive and a run with no limit save no record.
 - The test drive rule of ADR 0074 (HL-4) also holds here, although dg does not buy. The text of the item is not part of the proof.
 
@@ -48,7 +48,7 @@ flowchart TD
     O --> L["open the checkout link once"]
     L -->|"shop keeps the checkout"| H["payment-page: the person finishes"]
     L -->|"Shop Pay"| R["read the order until two reads are the same"]
-    R -->|"a check fails"| A["stop with its reason: NOT placed"]
+    R -->|"a check fails"| A["stop with its reason: dg does not know if the order is placed"]
     R -->|"each check holds"| P["pay-by-hand: NOT placed, the person clicks Pay"]
 ```
 

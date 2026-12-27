@@ -35,6 +35,8 @@ export type ShopState = {
 	checkoutTo: string;
 	payTo: string;
 	pay: Partial<PayPage>;
+	/** The first part of each address of the shop, such as `/en-us`. */
+	locale: string;
 };
 
 /** What the fake Shop Pay page shows. */
@@ -84,6 +86,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		checkoutTo: "https://shop.app/checkout/7/cn/example1",
 		payTo: `${SHOP_ORIGIN}/checkouts/cn/example1/thank-you`,
 		pay: {},
+		locale: "",
 		...overrides,
 	};
 }
@@ -160,7 +163,10 @@ export function payFetch({ method, path }: ShopRequest, state: ShopState): ShopR
 
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
 export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
-	const { method, path } = request;
+	const { method } = request;
+	const local = request.path.startsWith(`${state.locale}/`);
+	if (!local && /^\/(?:cart|products)\b/.test(request.path)) return { ...page("Not found", "<p>Not found.</p>"), status: 404 };
+	const path = local ? request.path.slice(state.locale.length) : request.path;
 	if (method === "GET") {
 		const link = /^\/cart\/(\d+):1$/.exec(path);
 		if (link) {

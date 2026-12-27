@@ -172,7 +172,7 @@ The total changed just before the buy click, so dg did not click. The page is op
 
 ### `page-changed`
 
-The item page or the review page changed to another page while dg worked on it, or the Shop Pay page did not show the same order two times. dg did not click there. The page is open. Check the item, the quantity and the total, then go on by hand or run again.
+The item page or the review page changed to another page while dg worked on it, or the Shop Pay page did not show the same order two times. dg did not click there. With `direct`, you can also have paid while dg read the page, so check your orders first. The page is open. Check the item, the quantity and the total, then go on by hand or run again.
 
 ### `pay-by-hand`
 

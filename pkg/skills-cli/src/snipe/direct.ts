@@ -1,11 +1,14 @@
-const PRODUCT_PATH = /^(?:\/[a-z]{2,3}(?:-[a-z0-9]{2,4})?)?(?:\/collections\/[^/]+)?\/products\/([A-Za-z0-9%_-]+)\/?$/i;
+const PRODUCT_PATH = /^(\/[a-z]{2,3}(?:-[a-z0-9]{2,4})?)?(?:\/collections\/[^/]+)?\/products\/([A-Za-z0-9%_-]+)\/?$/i;
 const CHECKOUT_ID = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/checkouts?(?:\/\d+)?(\/cn\/[A-Za-z0-9_-]{8,})(?:\/|$)/i;
 const FETCH_STATUS = /^- .* → (\d{1,3}|failed|pending)$/;
 
 export const SHOP_PAY_ORIGIN = "https://shop.app";
 
 /** The product name in an address, still URL-encoded. */
-export const productHandle = (url: string): string | undefined => PRODUCT_PATH.exec(new URL(url).pathname)?.[1];
+export const productHandle = (url: string): string | undefined => PRODUCT_PATH.exec(new URL(url).pathname)?.[2];
+
+/** The part for the language and country before the path of a product, such as `/en-us`, or nothing. */
+export const shopRoot = (url: string): string => PRODUCT_PATH.exec(new URL(url).pathname)?.[1] ?? "";
 
 /** The product name in one form for each way to write it. */
 export function plainHandle(handle: string): string {
@@ -19,7 +22,7 @@ export function plainHandle(handle: string): string {
 /** The part of a checkout address that names one checkout. */
 export const checkoutId = (url: string): string | undefined => CHECKOUT_ID.exec(new URL(url).pathname)?.[1];
 
-export const checkoutLink = (item: string, variant: string): string => `${new URL(item).origin}/cart/${variant}:1?payment=shop_pay`;
+export const checkoutLink = (item: string, variant: string): string => `${new URL(item).origin}${shopRoot(item)}/cart/${variant}:1?payment=shop_pay`;
 
 /** `unreadable`: a product file that was cut and does not show if it has the variant. */
 export type VariantState = "available" | "unavailable" | "not-listed" | "unreadable" | "limited" | "no-answer";

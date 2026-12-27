@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
-import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant } from "./direct";
+import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
 import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, openedTab, pageUrl, parseCount, parseCurrent, tabAddress } from "./driver";
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
 import { type DirectRecipe, fitsText, isWhole, recipeHash } from "./recipe";
@@ -177,7 +177,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 
 	const fetchText = async (path: string, timeoutMs?: number): Promise<string | undefined> => {
-		const reply = await toPage("fetch", [`${path}?_=${time()}`], timeoutMs, { values: true });
+		const reply = await toPage("fetch", [`${shopRoot(options.item)}${path}?_=${time()}`], timeoutMs, { values: true });
 		if (reply.class === "ok") return reply.text;
 		if (reply.class === "timeout" && timeoutMs === undefined) return undefined;
 		throw stopFor(reply);
@@ -438,8 +438,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (reason === "already-ordered") return `${head} ${status} (${reason}). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop.`;
 		if (reason === "pay-by-hand") return `${head} the order is NOT placed. Total ${total}. Check the item and the total on the page in your browser, then click Pay yourself.`;
 		const checked = status === "at-review" && where.step !== null ? ` Check: ${where.step}.` : "";
-		const open = linkOpen ? ` The checkout can be open in your browser and can be paid. Check the item and the total there before you pay, and your orders before a new run.${buying ? "" : " dg saved no order record."}` : "";
-		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} The order is NOT placed.${open}${checked}`.slice(0, MAX_ALERT_CHARS);
+		const order = linkOpen ? `dg does not know if the order is placed. The checkout can be open in your browser and can be paid: check your orders, the item and the total first.${buying ? "" : " dg saved no order record."}` : "The order is NOT placed.";
+		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} ${order}${checked}`.slice(0, MAX_ALERT_CHARS);
 	};
 
 	const waitFor = async (at: Date): Promise<void> => {

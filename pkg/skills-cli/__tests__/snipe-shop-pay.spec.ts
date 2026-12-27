@@ -12,7 +12,7 @@ const AT = "2027-01-15T12:10:00Z";
 const DROP = Date.parse(AT);
 const LOST = "pw --ext failed in the browser: Frame with ID 0 was removed.";
 const MOVED = "The page changed while the site question was open; nothing ran. Retry.";
-const OPEN_CHECKOUT = " The checkout can be open in your browser and can be paid. Check the item and the total there before you pay, and your orders before a new run.";
+const OPEN_CHECKOUT = " dg does not know if the order is placed. The checkout can be open in your browser and can be paid: check your orders, the item and the total first.";
 
 let home: TempHome;
 let clock: FakeClock;
@@ -133,7 +133,7 @@ describe("a run to the Shop Pay review", () => {
 		arm({ pay: { button: false } });
 		const { result } = await run(TEST_DRIVE);
 		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review", total: "123.45" });
-		expect(result.message).toBe(`snipe fake-shop: at-review (stop-at-review). Total 123.45. The order is NOT placed.${OPEN_CHECKOUT} dg saved no order record.`);
+		expect(result.message).toBe(`snipe fake-shop: at-review (stop-at-review). Total 123.45.${OPEN_CHECKOUT} dg saved no order record.`);
 		expect(readState(home.paths).proofs["fake-shop"]?.hash).toBe(recipeHash(directRecipe()));
 		expect(states()).toEqual([]);
 	});
@@ -196,7 +196,7 @@ describe("the Shop Pay page", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "at-review", reason, step });
 		expect(result.total).toBe(reason === "over-max-total" ? "999.00" : null);
-		expect(result.message).toBe(`snipe fake-shop: at-review (${reason}).${reason === "over-max-total" ? " Total 999.00." : ""} The order is NOT placed.${OPEN_CHECKOUT}${step === null ? "" : ` Check: ${step}.`}`);
+		expect(result.message).toBe(`snipe fake-shop: at-review (${reason}).${reason === "over-max-total" ? " Total 999.00." : ""}${OPEN_CHECKOUT}${step === null ? "" : ` Check: ${step}.`}`);
 	});
 
 	test.each<[string, ShopState["pay"], string]>([
@@ -207,7 +207,7 @@ describe("the Shop Pay page", () => {
 		const { code, result } = await run();
 		expect(code).toBe(3);
 		expect(result).toMatchObject({ status: "stopped", reason, checkout: null });
-		expect(texts).toEqual([`snipe fake-shop: stopped (${reason}). The order is NOT placed.${OPEN_CHECKOUT}`]);
+		expect(texts).toEqual([`snipe fake-shop: stopped (${reason}).${OPEN_CHECKOUT}`]);
 	});
 
 	test("a page that shows a confirmation is not called an order that is not placed", async () => {
@@ -302,6 +302,20 @@ describe("the Shop Pay page", () => {
 			fake.leave(address);
 		});
 		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+	});
+
+	test("a payment that the person makes during the check is not called an order that is not placed", async () => {
+		let paid = false;
+		const { result } = await run({}, (verb, target) => {
+			if (paid || verb !== "count" || target !== "#pay-total") return;
+			paid = true;
+			fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1/thank-you`);
+		});
+		expect(paid).toBe(true);
+		expect(result.status).toBe("at-review");
+		expect(texts[0]).toContain(OPEN_CHECKOUT);
+		expect(texts[0]).not.toContain("NOT placed");
+		expect(states()).toEqual(["handed-off"]);
 	});
 
 	test("a page of another checkout that only the reads see gives no order and no proof", async () => {
@@ -424,6 +438,13 @@ describe("the way to Shop Pay", () => {
 		expect(linkOpens()).toEqual([]);
 	});
 
+	test("the cart, the product file and the link keep the language and country part of the item address", async () => {
+		arm({ locale: "/en-us" });
+		const { result } = await run({ item: DIRECT_ITEM.replace("/products/", "/en-us/products/") });
+		expect(result.reason).toBe("pay-by-hand");
+		expect(linkOpens().map(({ request }) => request.url)).toEqual([`${FAKE_ORIGIN}/en-us/cart/1004522:1?payment=shop_pay`]);
+	});
+
 	test("a product file that is cut before the variant does not stop the link", async () => {
 		arm({ productNote: "x".repeat(9000) });
 		expect((await run()).result.reason).toBe("pay-by-hand");
@@ -433,7 +454,7 @@ describe("the way to Shop Pay", () => {
 		arm({ checkoutTo: "/checkouts/cn/example1" });
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "at-review", reason: "payment-page", checkout: null });
-		expect(texts[0]).toBe(`snipe fake-shop: at-review (payment-page). The order is NOT placed.${OPEN_CHECKOUT}`);
+		expect(texts[0]).toBe(`snipe fake-shop: at-review (payment-page).${OPEN_CHECKOUT}`);
 	});
 
 	test.each(["/checkouts/cn/example1/thank-you", "/done/thank-you"])("a confirmation on the page %s of the shop is not called an order that is not placed", async (checkoutTo) => {
