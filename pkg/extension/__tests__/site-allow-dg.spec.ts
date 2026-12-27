@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { GrantAnswer } from "@/lib/background/grant-store";
 import { createSessionControl } from "@/lib/background/session-control";
-import { createSiteAllow, DG_ALWAYS_KEY, DG_HOLD_MS, type DgSiteRequest, type SiteAllowWindows } from "@/lib/background/site-allow-prompt";
+import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
+import type { GrantNonces } from "@/lib/background/webmcp-grant-nonces";
+import { createSiteAllow, DG_ALWAYS_KEY, DG_HOLD_MS, DG_OPEN_MAX, type DgSiteRequest, type SiteAllowWindows } from "@/lib/background/site-allow-prompt";
 import { dgSiteView, promptViewOf } from "@/lib/features/prompt-page";
 
 function area() {
@@ -18,6 +20,18 @@ const ENTRY = "https://ehr.example.org";
 const ALLOW: GrantAnswer = { choice: "allow", scope: "session", remember: "session" };
 const DENY: GrantAnswer = { ...ALLOW, choice: "deny" };
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function alwaysDeps() {
+	const held = new Set<string>();
+	const nonces: GrantNonces = {
+		has: async (nonce) => held.has(nonce),
+		add: async (nonce) => void held.add(nonce),
+		removeGrant: async () => void held.clear(),
+		clear: async () => void held.clear(),
+	};
+	const key = crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+	return { signer: createWebMcpSigner({ loadKey: () => key }), nonces };
+}
 
 function setup({ timeoutMs = 60_000 }: { timeoutMs?: number } = {}) {
 	const storage = { session: area(), local: area() };
@@ -39,7 +53,7 @@ function setup({ timeoutMs = 60_000 }: { timeoutMs?: number } = {}) {
 		close: async (windowId) => void closed.push(windowId),
 		onRemoved: (listener) => void removed.push(listener),
 	};
-	const allow = createSiteAllow({ control, storage: storage as never, windows, pageUrl: (path) => `chrome-extension://dg${path}`, timeoutMs, newId: () => `id${++ids}`, now: () => clock });
+	const allow = createSiteAllow({ control, storage: storage as never, windows, pageUrl: (path) => `chrome-extension://dg${path}`, timeoutMs, always: alwaysDeps(), newId: () => `id${++ids}`, now: () => clock });
 	return { allow, storage, touched, opened, closed, removed, advance: (ms: number) => void (clock += ms) };
 }
 
@@ -192,7 +206,7 @@ describe("a question for dg's own browser", () => {
 	it("keeps a login question and an entry question for the same entry apart", async () => {
 		const { allow, opened } = setup();
 		void allow.requestDgBrowser(ask());
-		void allow.requestDgBrowser(other({ kind: "login", site: "https://portal.example.org" }));
+		void allow.requestDgBrowser(other({ kind: "login", site: "https://portal.example.org", sessionId: "agent-2" }));
 		await tick();
 		expect(opened).toHaveLength(2);
 	});
@@ -241,7 +255,8 @@ describe("a question about a shared login", () => {
 		await tick();
 		allow.answer("id1", { ...ALLOW, always: true });
 		expect(await pending).toBe("allow");
-		expect(storage.local.data[DG_ALWAYS_KEY]).toBe(true);
+		expect(Object.keys(storage.local.data[DG_ALWAYS_KEY] as object).sort()).toEqual(["mac", "nonce"]);
+		expect(await allow.dgSharedLoginsAlways()).toBe(true);
 	});
 
 	it("does not turn Always on after a No, or for a question about an entry", async () => {
@@ -257,22 +272,110 @@ describe("a question about a shared login", () => {
 		expect(storage.local.data[DG_ALWAYS_KEY]).toBeUndefined();
 	});
 
+	const turnedOn = async () => {
+		const made = setup();
+		const pending = made.allow.requestDgBrowser(login());
+		await tick();
+		made.allow.answer("id1", { ...ALLOW, always: true });
+		await pending;
+		return made;
+	};
+
 	it("answers Yes at once while Always is on, and still never for an entry", async () => {
-		const { allow, storage, opened } = setup();
-		storage.local.data[DG_ALWAYS_KEY] = true;
-		expect(await allow.requestDgBrowser(login())).toBe("allow");
-		expect(opened).toEqual([]);
+		const { allow, opened } = await turnedOn();
+		const before = opened.length;
+		expect(await allow.requestDgBrowser(login({ id: "aaaa000000000001", sessionId: "agent-2" }))).toBe("always");
+		expect(opened).toHaveLength(before);
 		void allow.requestDgBrowser(ask());
 		await tick();
+		expect(opened).toHaveLength(before + 1);
+	});
+
+	it.each([
+		["true", true],
+		["an object that nobody signed", { nonce: "n1", mac: "00" }],
+		["a damaged value", { nonce: 5, mac: null }],
+		["a string", "on"],
+	])("reads %s that a content script wrote as off, and asks the person", async (_name, forged) => {
+		const { allow, storage, opened } = setup();
+		storage.local.data[DG_ALWAYS_KEY] = forged;
+		expect(await allow.dgSharedLoginsAlways()).toBe(false);
+		void allow.requestDgBrowser(login());
+		await tick();
 		expect(opened).toHaveLength(1);
+	});
+
+	it("reads a signed value with a nonce that Turn off removed as off, so an old copy cannot come back", async () => {
+		const { allow, storage } = await turnedOn();
+		const copy = storage.local.data[DG_ALWAYS_KEY];
+		await allow.turnOffDgSharedLoginsAlways();
+		storage.local.data[DG_ALWAYS_KEY] = copy;
+		expect(await allow.dgSharedLoginsAlways()).toBe(false);
+	});
+
+	it("reads a value as off when no signer is wired", async () => {
+		const storage = { session: area(), local: area() };
+		storage.local.data[DG_ALWAYS_KEY] = true;
+		const bare = createSiteAllow({ control: createSessionControl({ storage: storage as never }), storage: storage as never, windows: { open: async () => 1, close: async () => undefined, onRemoved: () => undefined }, pageUrl: (path) => path });
+		expect(await bare.dgSharedLoginsAlways()).toBe(false);
 	});
 
 	it("turns Always off and has no way to turn it on", async () => {
 		const { allow, storage } = setup();
 		storage.local.data[DG_ALWAYS_KEY] = true;
 		await allow.turnOffDgSharedLoginsAlways();
+		expect(storage.local.data[DG_ALWAYS_KEY]).toBeUndefined();
 		expect(await allow.dgSharedLoginsAlways()).toBe(false);
 		expect(Object.keys(allow)).not.toContain("turnOnDgSharedLoginsAlways");
+	});
+});
+
+describe("how many questions are open at once", () => {
+	const lines = (n: number) => ask({ sessionId: `agent-${n}`, id: `00000000000000${String(10 + n)}`, siteKey: `https://ehr${n}.example.org`, browserSession: `b${n}` });
+
+	it("gives a second question of the same asking session the busy refusal, with no hold", async () => {
+		const { allow, opened, storage } = setup();
+		const first = allow.requestDgBrowser(ask());
+		await tick();
+		expect(await allow.requestDgBrowser(ask({ siteKey: "https://lab.example.org", id: "aaaa000000000002" }))).toBe("busy");
+		expect(opened).toHaveLength(1);
+		expect(Object.keys(storage.local.data).filter((key) => key.startsWith("dgSiteHold:"))).toEqual([]);
+		allow.answer("id1", ALLOW);
+		await first;
+		const next = allow.requestDgBrowser(ask({ siteKey: "https://lab.example.org", id: "aaaa000000000003" }));
+		await tick();
+		expect(opened).toHaveLength(2);
+		allow.answer("id2", DENY);
+		await next;
+	});
+
+	it(`opens at most ${DG_OPEN_MAX} popups in total and gives the rest the busy refusal with no hold`, async () => {
+		const { allow, opened, storage } = setup();
+		const open = Array.from({ length: DG_OPEN_MAX }, (_, n) => allow.requestDgBrowser(lines(n)));
+		await tick();
+		expect(opened).toHaveLength(DG_OPEN_MAX);
+		expect(await allow.requestDgBrowser(lines(DG_OPEN_MAX))).toBe("busy");
+		expect(opened).toHaveLength(DG_OPEN_MAX);
+		expect(Object.keys(storage.local.data).filter((key) => key.startsWith("dgSiteHold:"))).toEqual([]);
+		for (let n = 0; n < DG_OPEN_MAX; n += 1) allow.answer(`id${n + 1}`, DENY);
+		await Promise.all(open);
+		const again = allow.requestDgBrowser(lines(DG_OPEN_MAX));
+		await tick();
+		expect(opened).toHaveLength(DG_OPEN_MAX + 1);
+		allow.answer(`id${DG_OPEN_MAX + 1}`, DENY);
+		await again;
+	});
+
+	it("lets a second asker of the same entry join the one popup", async () => {
+		const { allow, opened } = setup();
+		const first = allow.requestDgBrowser(ask());
+		await tick();
+		const second = allow.requestDgBrowser(other({ sessionId: "agent-2" }));
+		await tick();
+		expect(opened).toHaveLength(1);
+		allow.answer("id1", ALLOW);
+		expect(await first).toBe("allow");
+		expect(await second).toBe("busy");
 	});
 });
 
@@ -300,6 +403,20 @@ describe("the popup for dg's own browser", () => {
 		expect(view.intro).toContain("https://portal.example.org shares a login with https://ehr.example.org");
 		expect(view.intro).toContain("Default: No");
 		expect(view.always).toBeDefined();
+	});
+
+	it("says in the Allow popup that a sign-in there works on this site only until the access ends", () => {
+		const view = dgSiteView(ask());
+		expect(view.intro).toContain("works on this site only, until the access ends");
+		expect(view.intro).not.toMatch(/stays in the browser profile/);
+	});
+
+	it("says that the login goes to the named site only, and never that a site shares a login with itself", () => {
+		const view = dgSiteView(ask({ kind: "login", site: "https://portal.example.org" }));
+		expect(view.intro).toContain("to https://portal.example.org only");
+		expect(view.cards[1]?.hint).toContain("that site only");
+		expect(view.rule).toContain("only");
+		expect(view.intro).not.toContain("https://ehr.example.org shares a login with https://ehr.example.org");
 	});
 
 	it("reads the text from the request, so a real-browser request keeps its own view", () => {

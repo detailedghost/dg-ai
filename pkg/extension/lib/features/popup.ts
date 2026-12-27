@@ -46,6 +46,19 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = {
 	inbox: "Inbox",
 };
 
+export const DG_BROWSER_USE = "dg's browser";
+
+function parseDgSessions(reply: unknown): Map<string, string> {
+	const sessions = (reply as { sessions?: unknown } | undefined)?.sessions;
+	const held = new Map<string, string>();
+	if (!Array.isArray(sessions)) return held;
+	for (const item of sessions) {
+		const { sessionId, agent } = (item ?? {}) as { sessionId?: unknown; agent?: unknown };
+		if (typeof sessionId === "string" && typeof agent === "string") held.set(sessionId, agent);
+	}
+	return held;
+}
+
 const PILLS = {
 	working: { label: "Working", variant: "busy" },
 	connected: { label: "Connected", variant: "on" },
@@ -217,6 +230,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let webmcpGrants: WebMcpGrantView[] = [];
 	let keptGroups: KeptGroupView[] = [];
 	let endedSessions = new Set<string>();
+	let dgAgents = new Map<string, string>();
 	let keptShown = "[]";
 	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
@@ -473,12 +487,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	async function readAgents(): Promise<void> {
 		void readPhi();
 		const version = ++readVersion;
-		const [reply, tabsReply, grantsReply] = await Promise.all([
+		const [reply, tabsReply, grantsReply, dgReply] = await Promise.all([
 			runtime.sendMessage({ type: MSG.connectionRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.agentTabsRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.webmcpGrantsRequest }).catch(() => undefined),
+			runtime.sendMessage({ type: MSG.dgBrowserUse }).catch(() => undefined),
 		]);
 		if (destroyed || version !== readVersion) return;
+		dgAgents = parseDgSessions(dgReply);
 		groups = parseGroups(tabsReply) ?? groups;
 		keptGroups = parseKept(tabsReply);
 		const ended = (tabsReply as { ended?: unknown } | undefined)?.ended;
@@ -502,7 +518,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	}
 
 	function driveLabel(sessionId: string): string {
-		return agentLabel(sessions, sessionId);
+		const agent = dgAgents.get(sessionId);
+		return agent !== undefined && !sessions.some((session) => session.sessionId === sessionId) ? `${agent} (${sessionId.slice(0, 8)})` : agentLabel(sessions, sessionId);
 	}
 
 	function showDriveError(view: DriveView, text: string | undefined): void {
@@ -563,7 +580,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const color = groups.get(sessionId)?.color;
 		if (color !== undefined) view.swatch.className = `swatch ${GROUP_SWATCH[color]}`;
 		const isStopped = count === 0;
-		setText(view.tabs, isStopped ? "" : `${count} tab${count === 1 ? "" : "s"}`);
+		setText(view.tabs, isStopped ? "" : count < 0 ? DG_BROWSER_USE : `${count} tab${count === 1 ? "" : "s"}`);
 		view.tabs.hidden = isStopped;
 		const { label: status, variant } = isStopped ? PILLS.stopped : PILLS.driving;
 		view.pill.className = `pill ${variant}`.trim();
@@ -579,6 +596,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			counts.set(sessionId, group.tabs.length);
 			stopped.delete(sessionId);
 		}
+		for (const sessionId of dgAgents.keys()) if (!counts.has(sessionId)) counts.set(sessionId, -1);
 		for (const sessionId of stopped) counts.set(sessionId, 0);
 		for (const [sessionId, view] of driveViews) {
 			if (counts.has(sessionId)) continue;

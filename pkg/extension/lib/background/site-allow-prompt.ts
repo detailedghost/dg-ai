@@ -2,6 +2,8 @@ import { describeError } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { type GrantAnswer, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
+import type { GrantNonces } from "./webmcp-grant-nonces";
+import type { WebMcpSigner } from "./webmcp-signing";
 import type { SessionControl } from "./session-control";
 import { phiSiteKey, phiSiteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
@@ -32,7 +34,12 @@ export type DgSiteRequest = {
 };
 export type PromptRequest = SiteAllowRequest | DgSiteRequest;
 /** held: no popup, the person said no a short time ago. busy: joined another asker's popup. */
-export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy";
+export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy" | "always";
+
+/** Most dg browser questions open at once; each further one gets the busy refusal and no hold. */
+export const DG_OPEN_MAX = 3;
+const ALWAYS_BINDING = { site: "dg-browser", tool: "shared-logins-always" } as const;
+const alwaysBytes = (nonce: string): Uint8Array => new TextEncoder().encode(`dg-always:v1:${nonce}`);
 
 export const DG_HOLD_MS = 10 * 60_000;
 export const DG_ALWAYS_KEY = "dgSharedLoginsAlways";
@@ -101,6 +108,7 @@ export function createSiteAllow({
 	pageUrl,
 	grants,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
+	always,
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
@@ -110,6 +118,7 @@ export function createSiteAllow({
 	pageUrl(path: string): string;
 	grants?: SiteGrantLookup;
 	timeoutMs?: number;
+	always?: { signer: WebMcpSigner; nonces: GrantNonces };
 	newId?: () => string;
 	now?: () => number;
 }) {
@@ -293,7 +302,7 @@ export function createSiteAllow({
 	}
 
 	const holds = new Map<string, number>();
-	const dgAsking = new Map<string, { id: string; outcome: Promise<DgSiteOutcome> }>();
+	const dgAsking = new Map<string, { id: string; sessionId: string; outcome: Promise<DgSiteOutcome> }>();
 	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
 
 	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
@@ -309,14 +318,29 @@ export function createSiteAllow({
 		await storage.local?.set({ [key]: { at: now() } }).catch(() => undefined);
 	}
 
+	/** True only for a value that this extension signed and whose nonce is still live; a content script can write the key but cannot make either part. */
 	async function alwaysOn(): Promise<boolean> {
-		return (await storage.local?.get(DG_ALWAYS_KEY))?.[DG_ALWAYS_KEY] === true;
+		if (!always) return false;
+		try {
+			const { nonce, mac } = ((await storage.local?.get(DG_ALWAYS_KEY))?.[DG_ALWAYS_KEY] ?? {}) as { nonce?: unknown; mac?: unknown };
+			if (typeof nonce !== "string" || typeof mac !== "string") return false;
+			return (await always.signer.verify(alwaysBytes(nonce), mac)) && (await always.nonces.has(nonce, ALWAYS_BINDING));
+		} catch {
+			return false;
+		}
+	}
+
+	async function turnOnAlways(): Promise<void> {
+		if (!always || !storage.local) return;
+		const nonce = newId();
+		await always.nonces.add(nonce, ALWAYS_BINDING);
+		await storage.local.set({ [DG_ALWAYS_KEY]: { nonce, mac: await always.signer.sign(alwaysBytes(nonce)) } });
 	}
 
 	async function askDg(request: DgSiteRequest): Promise<DgSiteOutcome> {
 		const decision = await prompt(request);
 		if (decision.answer === "allow") {
-			if (request.kind === "login" && decision.always === true) await storage.local?.set({ [DG_ALWAYS_KEY]: true }).catch(() => undefined);
+			if (request.kind === "login" && decision.always === true) await turnOnAlways().catch(() => undefined);
 			return "allow";
 		}
 		if (decision.answer !== "unopened") await dgHold(request.kind, request.siteKey);
@@ -325,12 +349,13 @@ export function createSiteAllow({
 
 	/** Asks about a list entry or a shared login for dg's own browser. It reads and writes no grant, no allowed site and no PHI mark of the real browser. */
 	async function requestDgBrowser(request: DgSiteRequest): Promise<DgSiteOutcome> {
-		if (request.kind === "login" && (await alwaysOn())) return "allow";
+		if (request.kind === "login" && (await alwaysOn())) return "always";
 		if (await dgHeld(request.kind, request.siteKey)) return "held";
 		const key = `${request.kind}\n${request.siteKey}`;
 		let held = dgAsking.get(key);
 		if (!held) {
-			const created = { id: request.id, outcome: askDg(request) };
+			if (dgAsking.size >= DG_OPEN_MAX || [...dgAsking.values()].some((open) => open.sessionId === request.sessionId)) return "busy";
+			const created = { id: request.id, sessionId: request.sessionId, outcome: askDg(request) };
 			held = created;
 			dgAsking.set(key, created);
 			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
@@ -349,6 +374,7 @@ export function createSiteAllow({
 		},
 
 		async turnOffDgSharedLoginsAlways(): Promise<void> {
+			await always?.nonces.removeGrant(ALWAYS_BINDING).catch(() => undefined);
 			await storage.local?.remove(DG_ALWAYS_KEY);
 		},
 

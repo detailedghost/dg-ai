@@ -3073,3 +3073,66 @@ describe("the PHI allowance ends when control ends", () => {
 		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
 	});
 });
+
+describe("sessions that hold access in dg's own browser", () => {
+	const held = (always = false) => ({ agent: "claude", always });
+	const sender = (api: ReturnType<typeof bootWithStored>["api"], page: string) => ({ id: api.runtime.id, url: api.runtime.getURL(page) });
+	const sendFrom = (listener: ReturnType<typeof bootWithStored>["getOnMessage"], from: Record<string, unknown>) => (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!(listener() as ((m: unknown, s: unknown, r: (value: unknown) => void) => unknown) | undefined)?.(message, from, resolve)) resolve(undefined);
+		});
+
+	test("a popup Stop works for a session with no agent group, and still refuses a session that holds nothing", async () => {
+		const stop = mock(async (_sessionId: string) => undefined);
+		const handler = Object.assign(async () => ({ ok: true, data: { text: "" } }), { stop, stopTab: async () => undefined });
+		const { api, getOnMessage } = bootWithStored([], { relayHandlers: { "pw-ext": handler } });
+		Object.assign(api.storage.session, { get: mock(async () => ({ [`dgBrowserUse:${FIRST.sessionId}`]: held() })) });
+		await settle();
+		const send = sendFrom(getOnMessage, sender(api, "popup.html"));
+		expect(await send({ type: MSG.pwExtStop, sessionId: "not-driving" })).toEqual({ ok: false, error: "This session drives no agent tab." });
+		expect(await send({ type: MSG.pwExtStop, sessionId: FIRST.sessionId })).toEqual({ ok: true });
+		expect(stop.mock.calls).toEqual([[FIRST.sessionId]]);
+	});
+
+	test("the popup lists them, and no other page can read the list", async () => {
+		const { api, getOnMessage } = bootWithStored([]);
+		Object.assign(api.storage.session, { get: mock(async () => ({ [`dgBrowserUse:${FIRST.sessionId}`]: held(), unrelated: 1 })) });
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: FIRST.sessionId, agent: "claude" }] });
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: MSG.dgBrowserUse })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, { id: "other-extension", url: api.runtime.getURL("popup.html") })({ type: MSG.dgBrowserUse })).toBeUndefined();
+	});
+
+	test("Revoke all ends them", async () => {
+		const { remembered, sessionData, session } = webMcpStores();
+		sessionData[`dgBrowserUse:${FIRST.sessionId}`] = held();
+		sessionData[`dgBrowserUse:${SECOND.sessionId}`] = held();
+		const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
+		Object.assign(api.storage.session, session);
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+		expect(Object.keys(sessionData).filter((key) => key.startsWith("dgBrowserUse:"))).toEqual([]);
+	});
+
+	test("Unpair ends the session's access", async () => {
+		const local = makeLocalArea(storedPairings(FIRST));
+		const { ask, api } = bootWithStored([], { local });
+		await settle();
+		await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+		await settle();
+		expect(api.storage.session.remove).toHaveBeenCalledWith(`dgBrowserUse:${FIRST.sessionId}`);
+	});
+
+	test("Turn off from the options page ends the sessions that got a login through Always, and no other page can ask", async () => {
+		const sessionData: Record<string, unknown> = { [`dgBrowserUse:${FIRST.sessionId}`]: held(true), [`dgBrowserUse:${SECOND.sessionId}`]: held(false) };
+		const { api, getOnMessage } = bootWithStored([]);
+		Object.assign(api.storage.session, {
+			get: mock(async (key: string | null) => (key === null ? { ...sessionData } : { [key]: sessionData[key] })),
+			remove: mock(async (key: string) => void delete sessionData[key]),
+		});
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgAlways, turnOff: true })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: MSG.dgAlways, turnOff: true })).toEqual({ ok: true, on: false });
+		expect(Object.keys(sessionData)).toEqual([`dgBrowserUse:${SECOND.sessionId}`]);
+	});
+});

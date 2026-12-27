@@ -66,6 +66,7 @@ import {
 	type RememberStorage,
 } from "./webmcp-approval";
 import { createGrantStore, createSharedGrants, type GrantStore } from "./grant-store";
+import { createDgBrowserUse } from "./dg-browser-use";
 import { createWebMcpSigner } from "./webmcp-signing";
 import { createIdbGrantNonces } from "./webmcp-grant-nonces";
 import { forgetAgentTabsAndShims } from "./dialog-shim";
@@ -261,8 +262,10 @@ export function registerDaemonLink(
 		});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
+	const dgUse = createDgBrowserUse({ storage: api.storage as unknown as AgentTabsStorage });
 	const siteAllow = createSiteAllow({
 		control: sessionControl,
+		always: { signer: createWebMcpSigner(), nonces: createIdbGrantNonces(undefined, "dg-always") },
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
 		pageUrl: (path) => api.runtime.getURL(path),
@@ -286,6 +289,7 @@ export function registerDaemonLink(
 		configSites: () => phiGate.configSites(),
 		onStop: sendPwExtStop,
 		siteAllow,
+		dgUse,
 	});
 	const relayHandlers: {
 		[N in RelayFeatureName]: RelayHandler<FeatureNamed<N>>;
@@ -597,6 +601,8 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
 			await Promise.all([
+				dgUse.clear(),
+				siteAllow.turnOffDgSharedLoginsAlways(),
 				allowances.clearAll(),
 				webmcpGrants.forgetAll(),
 				rememberedWebMcpGrants.forgetAll(),
@@ -1221,6 +1227,7 @@ export function registerDaemonLink(
 							pairingStore.dismiss({ sessionId }),
 						]);
 						forgetAgentTabs(sessionId);
+						await dgUse.remove(sessionId).catch(() => undefined);
 						bootstrapsBySession.delete(sessionId);
 						presenceBySession.delete(sessionId);
 						keepaliveEligible.delete(sessionId);
@@ -1246,12 +1253,31 @@ export function registerDaemonLink(
 					const stopper = relayHandlers["pw-ext"] as Partial<Pick<typeof pwExtRelay, "stop">>;
 					void (async () => {
 						const held = await agentSessionIds({ storage: api.storage as unknown as AgentTabsStorage });
-						if (!stopper.stop || !held.has(sessionId)) return { ok: false, error: NOT_DRIVING };
+						if (!stopper.stop || !(held.has(sessionId) || (await dgUse.has(sessionId)))) return { ok: false, error: NOT_DRIVING };
 						await stopper.stop(sessionId);
 						return { ok: true };
 					})().then(sendResponse, (error: unknown) =>
 						sendResponse({ ok: false, error: safeError(error) }),
 					);
+					return true;
+				}
+				case MSG.dgBrowserUse: {
+					if (!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("popup.html"))) return undefined;
+					void dgUse.list().then(
+						(sessions) => sendResponse({ ok: true, sessions }),
+						(error: unknown) => sendResponse({ ok: false, error: safeError(error) }),
+					);
+					return true;
+				}
+				case MSG.dgAlways: {
+					if (!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("options.html"))) return undefined;
+					void (async () => {
+						if (payload.turnOff === true) {
+							await siteAllow.turnOffDgSharedLoginsAlways();
+							await dgUse.removeAlways();
+						}
+						return { ok: true, on: await siteAllow.dgSharedLoginsAlways() };
+					})().then(sendResponse, (error: unknown) => sendResponse({ ok: false, error: safeError(error) }));
 					return true;
 				}
 				case MSG.agentGroupClose: {

@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
-import { DG_ALWAYS_KEY } from "@/lib/background/site-allow-prompt";
 import { button, element } from "@/lib/features/dom";
+import { MSG } from "@dg/pages/chat-messages";
 
 export const BROWSER_AUTOMATION_TEXT = {
 	heading: "Browser automation",
@@ -10,12 +10,12 @@ export const BROWSER_AUTOMATION_TEXT = {
 	howOn: "You can turn this on only in the question that this extension shows when an agent needs a shared login.",
 } as const;
 
-type Store = { get(key: string): Promise<Record<string, unknown>>; remove(key: string): Promise<void> };
+type Send = (message: Record<string, unknown>) => Promise<unknown>;
 
 /** Shows the setting and turns it off. Nothing here turns it on: only the question popup does. */
 export function mountBrowserAutomationSection(
 	container: HTMLElement,
-	{ store = browser.storage.local as unknown as Store }: { store?: Store } = {},
+	{ send = (message) => browser.runtime.sendMessage(message) }: { send?: Send } = {},
 ): { ready: Promise<void> } {
 	const doc = container.ownerDocument;
 	const root = element(doc, "section", "panel");
@@ -24,15 +24,16 @@ export function mountBrowserAutomationSection(
 	root.append(element(doc, "h2", "sec-h", BROWSER_AUTOMATION_TEXT.heading), body);
 	container.append(root);
 
+	const ask = async (extra: Record<string, unknown>): Promise<boolean> => ((await send({ type: MSG.dgAlways, ...extra }).catch(() => undefined)) as { on?: unknown } | undefined)?.on === true;
+
 	async function render(): Promise<void> {
-		const held = await store.get(DG_ALWAYS_KEY).catch((): Record<string, unknown> => ({}));
-		const on = held[DG_ALWAYS_KEY] === true;
+		const on = await ask({});
 		body.replaceChildren(element(doc, "p", "note", on ? BROWSER_AUTOMATION_TEXT.on : BROWSER_AUTOMATION_TEXT.off));
 		if (on) {
 			const row = element(doc, "div", "row");
 			row.append(
 				button(doc, "btn", BROWSER_AUTOMATION_TEXT.turnOff, () => {
-					void store.remove(DG_ALWAYS_KEY).then(render);
+					void ask({ turnOff: true }).then(render);
 				}),
 			);
 			body.append(row);

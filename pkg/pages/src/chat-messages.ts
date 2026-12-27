@@ -21,6 +21,8 @@ export const MSG = {
 	agentGroupClose: "dg-chat:agent-group-close",
 	trustDaemon: "dg-chat:trust-daemon",
 	pwExtStop: "dg-chat:pw-ext-stop",
+	dgBrowserUse: "dg-chat:dg-browser-use",
+	dgAlways: "dg-chat:dg-always",
 	webmcpGrantsRequest: "dg-chat:webmcp-grants-request",
 	webmcpRevoke: "dg-chat:webmcp-revoke",
 	webmcpRevokeAll: "dg-chat:webmcp-revoke-all",

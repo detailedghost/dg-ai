@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DG_SITE_BUSY, dgSiteAnswer, type PwExtRequest } from "@dg/common";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
+import { createDgBrowserUse } from "@/lib/background/dg-browser-use";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import type { DgSiteOutcome, DgSiteRequest } from "@/lib/background/site-allow-prompt";
 import { createSessionControl } from "@/lib/background/session-control";
@@ -22,8 +23,10 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", iden
 	const control = createSessionControl({ storage: fake.api.storage });
 	const asked: DgSiteRequest[] = [];
 	let realAsks = 0;
+	const dgUse = createDgBrowserUse({ storage: fake.api.storage });
 	const handler = createPwExtHandler({
 		browserApi: fake.api,
+		dgUse,
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
 		isChromium: () => true,
 		runningThirdParty: async () => [],
@@ -39,7 +42,7 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", iden
 	});
 	const run = (request: PwExtRequest) =>
 		handler({ request, timeoutMs: 60_000, signal: new AbortController().signal, progress: () => undefined, context: { sessionId: SESSION, agentIdentity: identity } } as never);
-	return { run, asked, realAsks: () => realAsks, control, handler };
+	return { run, asked, realAsks: () => realAsks, control, handler, dgUse };
 }
 
 const ask: PwExtRequest = { verb: "dg-site", url: ENTRY, session: "default", id: ID, instance: 1, mode: "ask", phiSites: [ENTRY] };
@@ -87,10 +90,55 @@ describe("pw --ext dg-site", () => {
 		expect(h.asked).toEqual([]);
 	});
 
-	it("answers alive with no question", async () => {
+	it("answers alive with no question once the session holds access in dg's browser", async () => {
 		const h = harness();
+		await h.run(ask);
 		expect(await h.run({ verb: "dg-site", session: "default", mode: "alive" })).toEqual({ ok: true, data: { text: "alive" } });
-		expect(h.asked).toEqual([]);
+		expect(h.asked).toHaveLength(1);
+	});
+
+	it("answers alive with an error for a session that holds nothing, so the pw daemon ends everything it asked for", async () => {
+		const h = harness();
+		expect((await h.run({ verb: "dg-site", session: "default", mode: "alive" })).ok).toBe(false);
+		await h.run(ask);
+		await h.dgUse.remove(SESSION);
+		expect((await h.run({ verb: "dg-site", session: "default", mode: "alive" })).ok).toBe(false);
+	});
+
+	it("lists the session that got an Allow and the one that got a login through Always", async () => {
+		const h = harness();
+		await h.run(ask);
+		expect(await h.dgUse.list()).toEqual([{ sessionId: SESSION, agent: "claude" }]);
+		const always = harness("always");
+		await always.run({ ...ask, mode: "login", site: "https://portal.example.org" });
+		expect(await always.dgUse.list()).toHaveLength(1);
+		await always.dgUse.removeAlways();
+		expect(await always.dgUse.list()).toEqual([]);
+	});
+
+	it("records nothing for a refusal", async () => {
+		const h = harness("deny");
+		await h.run(ask);
+		expect(await h.dgUse.list()).toEqual([]);
+	});
+
+	it("Stop removes the session from the list", async () => {
+		const h = harness();
+		await h.run(ask);
+		await h.handler.stop(SESSION);
+		expect(await h.dgUse.list()).toEqual([]);
+	});
+
+	it("refuses an Allow that arrives after a Stop that the question did not see, and records nothing", async () => {
+		let release: (outcome: DgSiteOutcome) => void = () => undefined;
+		const h = harness(new Promise<DgSiteOutcome>((resolve) => (release = resolve)));
+		const pending = h.run(ask);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await h.control.stop(SESSION, "stop");
+		release("allow");
+		const answer = await pending;
+		expect(answer.ok).toBe(false);
+		expect(await h.dgUse.list()).toEqual([]);
 	});
 
 	it("answers a stopped session with the Stop text, alive and ask alike", async () => {

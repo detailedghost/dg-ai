@@ -18,9 +18,14 @@ function mount(initial: Record<string, unknown>) {
 	const data = { ...initial };
 	const container = window.document.createElement("div") as unknown as HTMLElement;
 	window.document.body.append(container as never);
-	const store = { get: async (key: string) => ({ [key]: data[key] }), remove: async (key: string) => void delete data[key] };
-	const mounted = mountBrowserAutomationSection(container, { store });
-	return { container, data, ready: mounted.ready };
+	const sent: Record<string, unknown>[] = [];
+	const send = async (message: Record<string, unknown>) => {
+		sent.push(message);
+		if (message["turnOff"] === true) delete data[DG_ALWAYS_KEY];
+		return { ok: true, on: data[DG_ALWAYS_KEY] === true };
+	};
+	const mounted = mountBrowserAutomationSection(container, { send });
+	return { container, data, sent, ready: mounted.ready };
 }
 
 describe("the Browser automation section of the options page", () => {
@@ -33,12 +38,13 @@ describe("the Browser automation section of the options page", () => {
 	});
 
 	it("shows On and turns it off", async () => {
-		const { container, data, ready } = mount({ [DG_ALWAYS_KEY]: true });
+		const { container, data, sent, ready } = mount({ [DG_ALWAYS_KEY]: true });
 		await ready;
 		expect(container.textContent).toContain(BROWSER_AUTOMATION_TEXT.on);
 		(container.querySelector("button") as HTMLButtonElement).click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(data[DG_ALWAYS_KEY]).toBeUndefined();
+		expect(sent.at(-2)).toMatchObject({ turnOff: true });
 		expect(container.textContent).toContain(BROWSER_AUTOMATION_TEXT.off);
 	});
 });
