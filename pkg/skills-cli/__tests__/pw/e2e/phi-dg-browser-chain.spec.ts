@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fullChromium } from "./phi-sites-fixture";
@@ -16,6 +17,13 @@ const skipReason = (): string | undefined => {
 	return probe === 0 ? undefined : "unshare cannot make an unprivileged network namespace here";
 };
 const reason = skipReason();
+
+/** Bun's fetch keeps a proxy that an earlier spec set in the environment, so the control opens the socket itself. */
+const reached = (port: number): Promise<boolean> =>
+	new Promise((resolve) => {
+		const socket = connect(port, "127.0.0.1", () => (socket.destroy(), resolve(true)));
+		socket.on("error", () => resolve(false));
+	});
 
 /** The real extension build, a temporary dg daemon, the real pw daemon and real clicks, in a network of their own, so no run can reach the dg daemon of the person. */
 describe.skipIf(reason !== undefined)(`the full chain of dg's browser access${reason === undefined ? "" : ` (skipped: ${reason})`}`, () => {
@@ -34,7 +42,7 @@ describe.skipIf(reason !== undefined)(`the full chain of dg's browser access${re
 		const home = path.join(root, scenario);
 		mkdirSync(home, { recursive: true });
 		using listener = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("host") });
-		expect(await (await fetch(`http://127.0.0.1:${listener.port}/`)).text()).toBe("host");
+		expect(await reached(listener.port as number)).toBe(true);
 		const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_RUNTIME_DIR: _runtime, DG_SESSION_ID: _session, DG_DAEMON_TEST_BIN: _bin, ...inherited } = process.env;
 		const child = Bun.spawn([...NAMESPACE, process.execPath, path.join(import.meta.dir, "phi-chain-scenario.ts"), scenario, chrome as string, path.join(EXTENSION, ".output/chrome-mv3"), String(listener.port)], {
 			env: {
