@@ -22,14 +22,14 @@ export type InjectCheck = {
 	signal?: AbortSignal;
 	/** The last check, for example a grant or an allowed site; refuse when it answers false. */
 	holds?: () => Promise<boolean>;
-	heldError?: string | (() => string);
+	heldError?: string;
 };
 
 export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; canceled?: true };
 
 /**
  * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
- * the optional last check, the PHI gate and then the live tab once more pass. inject is called right after the final await, so no
+ * the PHI gate, the optional last check and then the live tab once more pass. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
 export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: () => Promise<T>): Promise<Injected<T>> {
@@ -47,11 +47,9 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	};
 	if (check.signal?.aborted) return canceled;
 	check.phi.gate.use(check.phi.address);
-	if (check.holds) {
-		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
-		if (!(await check.holds())) return { ok: false, error: (typeof check.heldError === "function" ? check.heldError() : check.heldError) ?? TAB_CHANGED };
-	}
+	if (check.holds && !(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (!(await check.phi.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
+	if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
 	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (check.signal?.aborted) return canceled;
 	return { ok: true, value: await inject() };

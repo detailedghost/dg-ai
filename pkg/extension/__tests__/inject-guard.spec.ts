@@ -112,18 +112,23 @@ describe("guardedInject", () => {
 		expect(injected).toBe(0);
 	});
 
-	it("does not inject when a flag arrives during the last check", async () => {
+	it("does not inject when the person takes the approval back while the PHI state is read", async () => {
 		const state = { groupId: 10, url: "https://a.test/", owned: true };
-		let flagged = false;
+		let allowed = true;
 		let injected = 0;
+		const gate = createPhiGate(async () => {
+			await Promise.resolve();
+			allowed = false;
+			return false;
+		});
 
 		const result = await guardedInject(
 			deps(state),
-			{ ...BASE, phi: { gate: createPhiGate(async () => flagged), address: BASE.url }, holds: async () => (flagged = true) },
+			{ ...BASE, phi: { gate, address: BASE.url }, holds: async () => allowed, heldError: "not allowed" },
 			async () => ++injected,
 		);
 
-		expect(result).toEqual({ ok: false, error: PHI_FLAGGED_DURING });
+		expect(result).toEqual({ ok: false, error: "not allowed" });
 		expect(injected).toBe(0);
 	});
 

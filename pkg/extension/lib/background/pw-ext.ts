@@ -1719,20 +1719,9 @@ export function createPwExtHandler({
 			before?: () => Promise<string | undefined>,
 			address: string | undefined = check.phi.address,
 		): Promise<{ ok: true; value: T } | { ok: false; error: string }> => {
-			let refused: string | undefined;
-			const phi = { gate: context.gate, address };
-			const last = before
-				? {
-						...check,
-						phi,
-						holds: async () => {
-							refused = await before();
-							return refused === undefined && (await holds());
-						},
-					}
-				: { ...check, phi };
-			const injected = await guardedInject({ tabs: api.tabs, agentTabs }, last, inject);
-			return injected.ok ? injected : { ok: false, error: refused ?? injected.error };
+			const refused = await before?.();
+			if (refused !== undefined) return { ok: false, error: refused };
+			return guardedInject({ tabs: api.tabs, agentTabs }, { ...check, phi: { gate: context.gate, address } }, inject);
 		};
 
 		let steps: Step[];
