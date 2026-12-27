@@ -408,6 +408,26 @@ describe("the way to Shop Pay", () => {
 		expect(result.reason).toBe("pay-by-hand");
 	});
 
+	test("a sign-in page of Shop Pay in the redirect is not read", async () => {
+		const login = `${PAY_ORIGIN}/login`;
+		arm({ checkoutTo: "/checkouts/cn/example1" });
+		const read: string[] = [];
+		let [moved, looks] = [false, 0];
+		const { result } = await run({}, (verb) => {
+			if (moved && fake.url() === login) {
+				if (verb !== "tabs") looks > 0 && read.push(verb);
+				else if (++looks === 4) fake.leave(PAY_PAGE);
+			}
+			if (moved || verb !== "count" || !fake.url().endsWith("/checkouts/cn/example1")) return;
+			moved = true;
+			fake.failNext("count", MOVED);
+			fake.movePath(login);
+		});
+		expect(moved).toBe(true);
+		expect(read).toEqual([]);
+		expect(result.reason).toBe("pay-by-hand");
+	});
+
 	test("a Shop Pay address with no checkout id gets no page read ", async () => {
 		arm({ checkoutTo: `${PAY_ORIGIN}/pay/example` });
 		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
@@ -521,6 +541,27 @@ describe("the way to Shop Pay", () => {
 });
 
 describe("the order record", () => {
+	test("a page that the person opens while the record is saved stays, and the record is lifted", async () => {
+		let used = false;
+		const { result } = await run({}, () => {
+			if (used || states()[0] !== "handed-off") return;
+			used = true;
+			fake.leave("https://notes.example.test/");
+		});
+		expect(used).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "page-changed" });
+		expect(linkOpens()).toEqual([]);
+		expect(fake.url()).toBe("https://notes.example.test/");
+		expect(states()).toEqual(["not-sent"]);
+	});
+
+	test("a Stop click while the record is saved lifts it", async () => {
+		const { result } = await run({}, () => void (states()[0] === "handed-off" && fake.stop()));
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(linkOpens()).toEqual([]);
+		expect(states()).toEqual(["not-sent"]);
+	});
+
 	test("a denied link leaves no standing record", async () => {
 		await use(directRecipe());
 		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.failNext("open", MOVED)));

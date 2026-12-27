@@ -40,6 +40,9 @@ class Elsewhere extends Error {
 	}
 }
 
+/** The redirect came to a page of Shop Pay before a page of the shop was read. */
+class Redirected extends Error {}
+
 /** Answers that say that the link did not open. After any other one it can be open. */
 const NOT_OPENED: ReadonlySet<ReplyClass> = new Set(["page-changed", "phi-site", "site-not-allowed", "no-session", "no-tab"]);
 const ANSWER_LOST: ReadonlySet<ReplyClass> = new Set(["reply-lost", "timeout", "browser-error"]);
@@ -88,6 +91,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	let pageChanges = 0;
 	let sends = 0;
 	let checked: { at: number; sends: number } | undefined;
+	let shownAt: string | undefined;
 	let looking: Promise<string | undefined> | undefined;
 	/** Reads the address of the tab of the run from the tab list, the one read that raises no site question. */
 	const look = (): Promise<string | undefined> => {
@@ -98,6 +102,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (reply.class !== "ok") throw stopFor(reply);
 			const address = read((text) => tabAddress(text, tab), reply.text);
 			if (address === null) throw new Stop("no-tab");
+			shownAt = address;
 			looks.add(address ?? "");
 			const field = stage === "home" ? (originOf(address ?? "") === identity.payOrigin ? undefined : "shop") : strangeField(identity, stage, address);
 			checked = field === undefined ? { at: time(), sends: before } : undefined;
@@ -114,12 +119,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		sends += 1;
 		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
 	};
-	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. On Shop Pay, one answer from another checkout ends the run. */
+	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. */
 	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
 			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
 			if (strange !== undefined) throw new Elsewhere(strange);
+			if (stage === "link" && originOf(shownAt ?? "") === identity.payOrigin) throw new Redirected();
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
 			if (reply.class === "ok") {
 				const address = pageUrl(reply.text) ?? "";
@@ -247,8 +253,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		deps.log(`snipe: the variant is ${facts.variant}`);
 	};
 
-	/** Saves that the person can pay for the item in the checkout of this run, so a later run does not open one more. */
+	/** Saves that the person can pay for the item in the checkout of this run, so a later run does not open one more. Only a run with a limit saves it. */
 	const record = async (state: OrderRecord["state"]): Promise<void> => {
+		if (!buying) return;
 		try {
 			await deps.saveOrder({ key: options.orderKey, run, state, at: deps.now().toISOString() });
 		} catch {
@@ -267,7 +274,15 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			const fault = faultOf(LINK_CHECKS, await linkFacts());
 			if (!fault) {
 				if (end !== undefined && time() >= end) throw new Stop("not-released");
-				if (buying) await record("handed-off");
+				await record("handed-off");
+				const owned = await ownsTab().catch(async (error: unknown) => {
+					await record("not-sent");
+					throw error;
+				});
+				if (!owned) {
+					await record("not-sent");
+					throw new Stop("page-changed");
+				}
 				deps.log("snipe: opening the checkout link");
 				stage = "link";
 				linkOpen = true;
@@ -278,7 +293,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				if (!NOT_OPENED.has(reply.class)) throw stopFor(reply);
 				linkOpen = false;
 				linkStep.result = "failed";
-				if (buying) await record("not-sent");
+				await record("not-sent");
 				throw stopFor(reply);
 			}
 			if (at === undefined || !["stock", "product", "page"].includes(fault.name)) throw new Stop(fault.reason);
@@ -315,7 +330,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				return true;
 			}
 			if (address !== undefined && originOf(address) !== identity.payOrigin) {
-				await (strangeField(identity, "item", address) === undefined ? clearPage() : clearCheckout());
+				const clear = strangeField(identity, "item", address) === undefined ? clearPage : clearCheckout;
+				await clear().catch((error: unknown) => {
+					if (!(error instanceof Redirected)) throw error;
+				});
 			}
 			if (time() >= deadline) {
 				if (id !== undefined || address === undefined || originOf(address) === identity.payOrigin) return false;
