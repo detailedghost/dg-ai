@@ -58,7 +58,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private IReadOnlySet<string> _optedIn;
     private long? _epoch;
     private bool _isReadFailing;
-    private bool _hasOptIn;
     private volatile bool _applied;
 
     public DirectLinks(DirectLinksOptions options)
@@ -67,7 +66,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         _o = options;
         _wrapper = new GiftWrapper(options.Time);
         _optedIn = OptedInAtStart(options);
-        _hasOptIn = _optedIn.Count > 0;
         _loop = Task.Run(RunAsync);
     }
 
@@ -104,7 +102,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             return;
         }
         Volatile.Write(ref _optedIn, optedIn);
-        Volatile.Write(ref _hasOptIn, optedIn.Count > 0);
         _applied = true;
         Post(() => Apply(optedIn, isAdmissionChanged));
     }
@@ -137,8 +134,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         Post(() => Receive(npub, offer));
     }
 
-    /// <summary>The wraps that the links handled, or null with nothing opted in.</summary>
-    public LinkSeen? Seen => Volatile.Read(ref _hasOptIn) ? _seen : null;
+    /// <summary>The wraps that a link or a relay handled, also while nothing is opted in.</summary>
+    public LinkSeen Seen => _seen;
 
     public bool IsLive(string npub) => LiveStack(npub) is not null;
 

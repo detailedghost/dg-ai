@@ -405,6 +405,47 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
     }
 
+    [Fact]
+    public async Task Run_WrapOnTheLinkThenFromARelayAfterTheLastOptOut_IsNotAdmittedAgain()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        DeleteRow(wrap.Id!);
+        _a.OptIn();
+        _a.Tick();
+        await LinkHost.UntilAsync(() => _a.Links.States().Count == 0, "the opt-out");
+
+        _pool.Push(wrap);
+        _pool.Push(Wraps.Chat(peer, _a.Me.Pub, "next", ListenerRig.Start));
+
+        Assert.Equal(1, _a.Rows());
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
+    [Fact]
+    public async Task Run_WrapFromARelayBeforeTheFirstOptInThenOnTheLink_IsNotAdmittedAgain()
+    {
+        var peer = Low(wantLower: true, _a.Me);
+        _a.Befriend(peer, "raw");
+        await _a.StartAsync();
+        var wrap = Wraps.Chat(peer, _a.Me.Pub, "once", ListenerRig.Start);
+        _pool.Push(wrap);
+        await LinkHost.UntilAsync(() => _a.Rig.Db.GetMessage(wrap.Id!) is not null, "the row");
+        DeleteRow(wrap.Id!);
+        _a.OptIn(peer);
+        _a.Tick();
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+        var certificate = Certificate();
+        LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, offer.Sid, certificate.Fingerprint), ListenerRig.Start + 5);
+        await _a.UntilStateAsync(peer, "connecting");
+        await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+
+        Assert.False((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
+    }
+
     private void DeleteRow(string id) =>
         PhoneDbHarness.Seed(_a.Rig.Db, "DELETE FROM messages WHERE id = $id", ("$id", id));
 

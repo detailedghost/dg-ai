@@ -273,7 +273,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                 {
                     Pool = pool,
                     Pipeline = _links is { } links
-                        ? new RelaySeenPipeline(_pipeline, links)
+                        ? new RelaySeenPipeline(_pipeline, links.Seen)
                         : _pipeline,
                     Db = _o.Db,
                     Time = _o.Time,
