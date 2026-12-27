@@ -74,6 +74,7 @@ export function registerDemo(
 		.argument("<job>", "the player job as JSON")
 		.action(async (job: string) => {
 			const { servePlayer } = await import("../demo/local");
-			process.exitCode = await servePlayer(job);
+			const { localPhiSites } = await import("../demo/local-phi-sites");
+			process.exitCode = await servePlayer(job, localPhiSites);
 		});
 }

@@ -5,10 +5,12 @@ import { join } from "node:path";
 import type { TourScript } from "@dg/common";
 import { chromium } from "playwright-core";
 import type { PlayerJob } from "../src/demo/player-job";
-import { type PlayerSession, runPlayer } from "../src/demo/player-process";
+import { type PlayerSession, runPlayer as runPlayerWith } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
 import { OVERLAY_IDS } from "../src/demo/recorder/overlays";
 import { findInstalledChromium } from "../src/utils/find-browser";
+
+const runPlayer: typeof runPlayerWith = (job, hooks) => runPlayerWith(job, { phiSites: () => [], ...hooks });
 
 setDefaultTimeout(180_000);
 

@@ -157,7 +157,7 @@ describe("a local recording that reaches a PHI site", () => {
 		writeFileSync(config, `[pw]\nphi_sites = ["${SITES[0]}"]\n`);
 		const browser = fakeBrowser({ dir });
 
-		const code = await runPlayer(job({ script: script({ startUrl: `${LISTED}/chart` }), phiSites: [] } as never), { launch: browser.launch });
+		const code = await runPlayer(job({ script: script({ startUrl: `${LISTED}/chart` }), phiSites: [] } as never), { launch: browser.launch, phiSites: localPhiSites });
 
 		expect(code).toBe(1);
 		expect(browser.opens).toHaveLength(0);
@@ -170,10 +170,18 @@ describe("a local recording that reaches a PHI site", () => {
 		writeFileSync(config, "[pw\nphi_sites = ");
 		const browser = fakeBrowser({ dir });
 
-		expect(await runPlayer(job(), { launch: browser.launch })).toBe(1);
+		expect(await runPlayer(job(), { launch: browser.launch, phiSites: localPhiSites })).toBe(1);
 
 		expect(browser.opens).toHaveLength(0);
 		expect(result().error).toContain("cannot tell which sites are PHI");
+	});
+
+	test("opens no browser when it is not told how to read the listed sites", async () => {
+		const browser = fakeBrowser({ dir });
+
+		expect(await runPlayer(job(), { launch: browser.launch })).toBe(1);
+
+		expect(browser.opens).toHaveLength(0);
 	});
 
 	test("opens no browser when the plan starts on a listed site", async () => {

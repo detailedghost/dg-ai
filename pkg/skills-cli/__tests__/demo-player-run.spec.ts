@@ -5,10 +5,12 @@ import { join } from "node:path";
 import type { TourScript } from "@dg/common";
 import { SETUP_NEEDS_PERSON, SetupRefusedError } from "../src/demo/player-job";
 import type { PlayerJob } from "../src/demo/player-job";
-import { runPlayer } from "../src/demo/player-process";
+import { runPlayer as runPlayerWith } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
 import { isolatedHome, releaseFetch } from "./demo-run-fixtures";
+
+const runPlayer: typeof runPlayerWith = (job, hooks) => runPlayerWith(job, { phiSites: () => [], ...hooks });
 
 const START = "https://example.test/";
 

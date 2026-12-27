@@ -271,9 +271,9 @@ export async function playLocal(
 	return 0;
 }
 
-export async function servePlayer(json: string): Promise<number> {
+export async function servePlayer(json: string, phiSites: () => readonly string[]): Promise<number> {
 	const { runPlayer } = await import("./player-process");
 	const argv = JSON.parse(json) as PlayerArgv;
 	const job: PlayerJob = { ...argv, script: await loadScript(argv.planPath) };
-	return runPlayer(job);
+	return runPlayer(job, { phiSites });
 }
