@@ -119,6 +119,91 @@ export async function killAndWait(
 	await proc.exited.catch(() => undefined);
 }
 
+const GUARD_SCRIPT = `
+read -r pid
+read -r _
+await_group_exit() {
+	polls=0
+	while kill -0 "-$pid"; do
+		[ "$polls" -ge 40 ] && return 1
+		polls=$((polls + 1))
+		sleep 0.05
+	done
+}
+only_zombies_left() {
+	rows=$(ps -A -o pgid= -o stat=) || return 1
+	while read -r group stat; do
+		case "$group $stat" in
+			"$pid Z"*) ;;
+			"$pid "*) return 1 ;;
+		esac
+	done <<ROWS
+$rows
+ROWS
+}
+failed=0
+if [ -n "$pid" ]; then
+	kill -TERM "-$pid"
+	if ! await_group_exit; then
+		kill -KILL "-$pid"
+		await_group_exit || only_zombies_left || failed=1
+	fi
+fi
+rm -rf -- "$1" || failed=1
+exit "$failed"
+`;
+
+const LAUNCH_SCRIPT = `read -r go && exec "$@" </dev/null`;
+
+type VerifyBrowser = {
+	stderr: ReadableStream<Uint8Array>;
+	stop(): Promise<void>;
+};
+
+/** Start a browser that cannot outlive this process, whatever ends it. */
+async function spawnVerifyBrowser(
+	command: string[],
+	profileDir: string,
+): Promise<VerifyBrowser> {
+	if (process.platform === "win32") {
+		const proc = Bun.spawn(command, { stdout: "ignore", stderr: "pipe" });
+		return {
+			stderr: proc.stderr,
+			stop: async () => {
+				await killAndWait(proc);
+				rmSync(profileDir, { recursive: true, force: true });
+			},
+		};
+	}
+	const guard = Bun.spawn(
+		["/bin/sh", "-c", GUARD_SCRIPT, "dg-browser-guard", profileDir],
+		{ stdin: "pipe", stdout: "ignore", stderr: "ignore", detached: true },
+	);
+	const stop = async (): Promise<void> => {
+		await guard.stdin.end();
+		const code = await guard.exited;
+		if (code !== 0)
+			throw new Error(
+				`browser cleanup failed (guard exit ${code}); check for a leftover ${profileDir}`,
+			);
+	};
+	try {
+		const proc = Bun.spawn(
+			["/bin/sh", "-c", LAUNCH_SCRIPT, "dg-browser-launch", ...command],
+			{ stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true },
+		);
+		guard.stdin.write(`${proc.pid}\n`);
+		await guard.stdin.flush();
+		proc.stdin.write("go\n");
+		await proc.stdin.end();
+		void proc.exited.then(() => guard.stdin.end());
+		return { stderr: proc.stderr, stop };
+	} catch (err) {
+		await stop();
+		throw err;
+	}
+}
+
 /** Scan the browser's stderr for the `DevTools listening on ws://...` line CLI prints
  *  once `--remote-debugging-port` is bound (port 0 means "OS picks one, tell me which"). */
 export async function waitForDevtoolsUrl(
@@ -442,9 +527,8 @@ function extensionOriginOf(url: string): string {
 /** A cold-started, extension-loaded, throwaway-profile browser for one verify run. */
 export class DemoVerifyHarness {
 	private constructor(
-		private readonly proc: ReturnType<typeof Bun.spawn>,
+		private readonly browser: VerifyBrowser,
 		private readonly conn: CdpConnection,
-		private readonly profileDir: string,
 	) {}
 
 	static async launch(
@@ -452,27 +536,25 @@ export class DemoVerifyHarness {
 	): Promise<DemoVerifyHarness> {
 		const bin = resolveBrowserBinary();
 		const profileDir = mkdtempSync(join(tmpdir(), "dg-verify-profile-"));
-		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
-		// so profileDir is never orphaned regardless of where launch fails.
 		try {
-			const proc = Bun.spawn(
+			const browser = await spawnVerifyBrowser(
 				[
 					bin,
 					...browserArgs(profileDir, extensionDir, sandboxDisabled()),
 					...wslChromiumArgs(),
 					"about:blank",
 				],
-				{ stdout: "ignore", stderr: "pipe" },
+				profileDir,
 			);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
-					proc.stderr,
+					browser.stderr,
 					DEVTOOLS_URL_TIMEOUT_MS,
 				);
 				const conn = await CdpConnection.connect(wsUrl);
-				return new DemoVerifyHarness(proc, conn, profileDir);
+				return new DemoVerifyHarness(browser, conn);
 			} catch (err) {
-				proc.kill();
+				await browser.stop();
 				throw err;
 			}
 		} catch (err) {
@@ -483,8 +565,7 @@ export class DemoVerifyHarness {
 
 	async close(): Promise<void> {
 		this.conn.close();
-		await killAndWait(this.proc);
-		rmSync(this.profileDir, { recursive: true, force: true });
+		await this.browser.stop();
 	}
 
 	/**
