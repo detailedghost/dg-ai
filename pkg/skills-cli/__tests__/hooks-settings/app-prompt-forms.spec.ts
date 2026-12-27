@@ -212,6 +212,33 @@ test("enable fails when the state after the write is refused", async () => {
 	}
 });
 
+describe.skipIf(process.platform === "win32")("a named pipe in place of a file", () => {
+	const pipe = (file: string) => {
+		mkdirSync(dirname(file), { recursive: true });
+		expect(Bun.spawnSync(["mkfifo", file]).exitCode).toBe(0);
+	};
+
+	test.each([
+		["claude", join(".claude", "settings.json")],
+		["claude", join(".claude", "settings.local.json")],
+		["codex", join(".codex", "config.toml")],
+		["qwen", join(".qwen", "settings.json")],
+	])("%s with %s in the project is missing and does not wait", async (app, rel) => {
+		await adapter(app).add(world.launcher);
+		pipe(join(project, rel));
+		expect(adapter(app).state().kind).toBe("missing");
+	});
+
+	test("claude with a pipe as the commondir of a worktree is missing and does not wait", async () => {
+		await adapter("claude").add(world.launcher);
+		const gitDir = join(world.home, "git", "worktrees", "x");
+		pipe(join(gitDir, "commondir"));
+		rmSync(join(project, ".git"), { recursive: true });
+		writeFileSync(join(project, ".git"), `gitdir: ${gitDir}\n`);
+		expect(adapter("claude").state().kind).toBe("missing");
+	});
+});
+
 describe("codex rules file with changes", () => {
 	test("add, remove and disable --all keep it and change nothing", async () => {
 		await adapter("codex").add(world.launcher);
@@ -311,6 +338,21 @@ describe("owned entries", () => {
 		for (const g of doc.hooks!.PreToolUse) for (const h of g.hooks) h.command = `${launcher} hooks run pw-remote-approve-${app}`;
 		world.seed(file, doc);
 		expect(adapter(app).state().kind).toBe("missing");
+	});
+
+	test.each(Object.keys(FILES))("%s looks for a bare launcher in the given PATH", async (app) => {
+		await adapter(app).add(world.launcher);
+		const active = adapter(app).state().kind;
+		const file = join(world.home, FILES[app] ?? "");
+		const doc = world.readJson(file);
+		for (const g of doc.hooks!.PreToolUse) for (const h of g.hooks) h.command = `dg hooks run pw-remote-approve-${app}`;
+		world.seed(file, doc);
+		const folder = dirname(world.launcher);
+		const kindWith = (env: Record<string, string>) => adapter(app, env).state().kind;
+		expect(kindWith({ PATH: folder })).toBe(active);
+		expect(kindWith({ PATH: join(world.home, "empty") })).toBe("missing");
+		expect(kindWith({ PATH: relative(process.cwd(), folder) })).toBe("missing");
+		expect(kindWith({})).toBe("missing");
 	});
 
 	test.each(Object.keys(FILES))("%s with a second broken copy is missing, and a second add repairs it", async (app) => {

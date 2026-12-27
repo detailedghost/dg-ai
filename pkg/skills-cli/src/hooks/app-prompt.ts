@@ -11,7 +11,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { writeTarget } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
@@ -164,11 +164,18 @@ function runnable(path: string): boolean {
 	}
 }
 
-const launcherLives = (command: unknown): boolean => {
+/** Throws for a pipe or a device, because a read of one can wait forever. */
+function readRegularFile(file: string): string {
+	if (!statSync(file).isFile()) throw new Error(`${file} is not a regular file`);
+	return readFileSync(file, "utf8");
+}
+
+const launcherLives = (command: unknown, env: HookEnv): boolean => {
 	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
 	if (launcher === undefined) return false;
 	if (isAbsolute(launcher)) return runnable(launcher);
-	return basename(launcher) === launcher && Bun.which(launcher) !== null;
+	const folders = (env["PATH"] ?? "").split(delimiter).filter((folder) => isAbsolute(folder));
+	return basename(launcher) === launcher && Bun.which(launcher, { PATH: folders.join(delimiter) }) !== null;
 };
 
 const runsAlways = (entry: JsonObject): boolean =>
@@ -191,7 +198,7 @@ async function installEntry(
 	await writer.enable([def], launcher);
 }
 
-function hasEntry(file: string, def: HookDefinition, fields: JsonObject = {}): boolean {
+function hasEntry(file: string, def: HookDefinition, env: HookEnv, fields: JsonObject = {}): boolean {
 	const entries = ownedHookEntries(file, def.id);
 	return (
 		entries.length > 0 &&
@@ -199,7 +206,7 @@ function hasEntry(file: string, def: HookDefinition, fields: JsonObject = {}): b
 			(found) =>
 				found.event === def.event &&
 				runsAlways(found.entry) &&
-				launcherLives(found.entry.command) &&
+				launcherLives(found.entry.command, env) &&
 				found.matcher === def.matcher &&
 				Object.entries(fields).every(([key, value]) => found.entry[key] === value),
 		)
@@ -247,7 +254,7 @@ function failedLayer(error: unknown): "absent" | "unreadable" {
 function readLayer(file: string, parse: (text: string) => unknown): Layer {
 	let text: string;
 	try {
-		text = readFileSync(file, "utf8");
+		text = readRegularFile(file);
 	} catch (error) {
 		return failedLayer(error);
 	}
@@ -304,11 +311,11 @@ function projectDirs(...starts: (string | undefined)[]): string[] {
 function mainCheckout(folder: string): string[] {
 	const git = join(folder, ".git");
 	if (statSync(git, { throwIfNoEntry: false })?.isFile() !== true) return [];
-	const pointer = /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))?.[1];
+	const pointer = /^gitdir: (.+)$/m.exec(readRegularFile(git))?.[1];
 	if (!pointer) throw new Error(`${git} names no git folder`);
 	const gitDir = resolve(folder, pointer.trim());
 	if (!readdirSync(gitDir).includes("commondir")) return [];
-	const common = resolve(gitDir, readFileSync(join(gitDir, "commondir"), "utf8").trim());
+	const common = resolve(gitDir, readRegularFile(join(gitDir, "commondir")).trim());
 	return basename(common) === ".git" ? [dirname(common)] : [];
 }
 
@@ -435,7 +442,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 					CLAUDE_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, CLAUDE_SWITCHES) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
-					!hasEntry(file, def)
+					!hasEntry(file, def, io.env)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Claude Code", [
@@ -515,7 +522,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	const hooksFile = join(dir, "hooks.json");
 	const writer = codexWriter(home, io.env["CODEX_HOME"]);
 	const def = definitionOf("codex");
-	const ownsRules = () => readFileSync(rules, "utf8") === CODEX_RULES;
+	const ownsRules = () => readRegularFile(rules) === CODEX_RULES;
 	const requireOwnFiles = () => {
 		requireAbsolute(io, "CODEX_HOME");
 		if (existsSync(writeTarget(rules)) && !ownsRules())
@@ -525,7 +532,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	};
 	const installed = () => {
 		try {
-			return ownsRules() && hasEntry(hooksFile, def);
+			return ownsRules() && hasEntry(hooksFile, def, io.env);
 		} catch {
 			return false;
 		}
@@ -626,7 +633,7 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 					QWEN_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, QWEN_SWITCHES) ||
 					layers.some(qwenDropsShell) ||
-					!hasEntry(file, def, OWNED_BLOCK)
+					!hasEntry(file, def, io.env, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Qwen Code", [
