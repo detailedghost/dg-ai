@@ -71,6 +71,12 @@ describe("a dropped verb leaves none of its files", () => {
 		expect(readdirSync(dir)).toEqual([]);
 	});
 
+	test("a download that could not be deleted is named, so the agent can delete it", async () => {
+		const { ctx } = fakeCtx(dir, undefined, { dropDownloads: () => ["/out/rows.csv"] });
+		const out = await dispatch(async () => ({}), snapshotSpec, parse(["snapshot"], snapshotSpec), ctx, { ...gateOptions({ phiSites: [], listedSites: [ENTRY], launchSites: [] }), afterVerb: async () => true });
+		expect(out.text).toContain("dg could not undo /out/rows.csv");
+	});
+
 	test("the ended text wins over the text about a new host", async () => {
 		const out = await verb(async () => ({ result: "PAGE-TEXT" }), true, { recheck: () => [ENTRY] });
 		expect(out.text).toContain(ENDED_ERROR);

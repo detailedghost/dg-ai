@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
+import { sisterOrigin } from "../../utils/phi-block";
 import { proveBlock } from "../../utils/phi-probe";
 import { purgeSessionCookies, type SharedLogins } from "./cookies";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
@@ -118,6 +119,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 		listedSites: list.all?.() ?? list.get(),
+		closedSister: (address) => sisterOrigin(address, list.sisters?.()) !== undefined,
 		...(logins ? { hiddenCookie: logins.isRestored } : {}),
 	};
 	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };

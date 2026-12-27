@@ -4,7 +4,7 @@ import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock, type SisterBlock } from "../../utils/phi-block";
-import { freshCache } from "../../utils/stored-pages";
+import { forgetStoredPages, freshCache } from "../../utils/stored-pages";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -219,6 +219,7 @@ export async function start(
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
 	if (spec.profileDir) {
+		if (sisters && sisters.parents.length > 0) forgetStoredPages(spec.profileDir);
 		const cache = chromiumBased ? freshCache([...sites, ...(sisters?.parents ?? [])]) : freshCache([]);
 		try {
 			context = await type.launchPersistentContext(spec.profileDir, {

@@ -737,6 +737,16 @@ describe("sister hosts of an allowed entry stay closed", () => {
 		expect(["lab.clinic.example", "ehr.clinic.example", PORTAL_HOST].map((host) => closed(r, host))).toEqual([false, false, true]);
 	});
 
+	test("a host that two allowed entries can share a login with needs a Yes for each of them", async () => {
+		const r = rig({ entries: [EHR, LAB] });
+		await allow(r, EHR);
+		await allow(r, PORTAL);
+		const plan = await r.flow.plan(LAB, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, r.launch);
+		expect(closed(r, PORTAL_HOST)).toBe(true);
+	});
+
 	test("an entry with no parent domain closes nothing, and an unknown parent gives no access", async () => {
 		const r = rig({ entries: ["https://example.test"] });
 		await allow(r, "https://example.test");

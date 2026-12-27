@@ -6,7 +6,7 @@ import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal, sisterOrigin } from "../../../src/utils/phi-block";
-import { PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
+import { PROXY_BLOCK_ERROR, probeUrls, probeVerdict } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
@@ -318,7 +318,14 @@ describe("the block for sister hosts of an allowed entry", () => {
 		expect(phiBlock([], { http_proxy: "http://proxy.example:1" }, sisters).env["no_proxy"]).toContain(".clinic.example");
 	});
 
-	test("the probe skips the open hosts and needs a name error for the others", () => {
+	test("the probe skips an open host and needs a name error for the others", () => {
+		const sites = ["https://clinic.example"];
+		const errors = new Map(probeUrls(sites, "n").map((url) => [url, url.includes("canary") ? "net::ERR_CONNECTION_REFUSED" : new URL(url).hostname.startsWith("dg-probe") ? "net::ERR_NAME_NOT_RESOLVED" : "net::ERR_UNSAFE_PORT"]));
+		expect(() => probeVerdict(sites, "n", errors)).toThrow();
+		expect(() => probeVerdict(sites, "n", errors, (url) => /^clinic\.example\.?$/.test(new URL(url).hostname))).not.toThrow();
+	});
+
+	test("the address of a closed sister host is found in each spelling", () => {
 		expect(sisterOrigin("blob:https://third.clinic.example/1", sisters)).toBe("https://third.clinic.example");
 		expect(sisterOrigin("https://THIRD.clinic.example./a", sisters)).toBeDefined();
 		expect(sisterOrigin("https://portal.clinic.example/a", sisters)).toBeUndefined();

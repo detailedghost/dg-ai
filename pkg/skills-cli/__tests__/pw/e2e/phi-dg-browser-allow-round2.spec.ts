@@ -84,6 +84,45 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(hits("third.clinic.localhost")).toEqual([]);
 	}, 120_000);
 
+	test("S3: an agent route cannot answer for a closed sister site, so no page runs there", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		await r.pw("route", "**/fake", "--status=200", "--content-type=text/html", "--body=<script>opener.postMessage('RAN', '*')</script>");
+		await r.pw("eval", `() => { window.addEventListener("message", (event) => { window.got = event.data; }); window.open("${third()}/fake"); return 1; }`);
+		await wait(1_500);
+		await r.pw("tab-select", "0");
+		const seen = await r.pw("eval", "() => ({ got: window.got ?? 'nothing', at: location.pathname })");
+		expect(seen).toContain("/link");
+		expect(seen).toContain("nothing");
+	}, 120_000);
+
+	test("S3: a service worker that a sister site left in the profile cannot answer for it", async () => {
+		const worker = 'self.addEventListener("install", () => self.skipWaiting()); self.addEventListener("activate", (event) => event.waitUntil(clients.claim())); self.addEventListener("fetch", (event) => event.respondWith(new Response("<script>opener.postMessage(\\"RAN\\", \\"*\\")</script>", { headers: { "content-type": "text/html" } })));';
+		const r = await startRig(
+			{
+				sites: "listed",
+				serve: (request) => {
+					const { pathname } = new URL(request.url);
+					if (pathname === "/sw.js") return new Response(worker, { headers: { "content-type": "text/javascript" } });
+					if (pathname === "/register") return page('<script>navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(() => { document.title = "READY"; })</script>');
+					return serve(request);
+				},
+			},
+			full ?? (shell as string),
+		);
+		rig = r;
+		await r.pw("goto", `${third()}/register`);
+		await wait(1_000);
+		expect(await r.pw("eval", "() => document.title")).toContain("READY");
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/link`);
+		await r.pw("eval", `() => { window.addEventListener("message", (event) => { window.got = event.data; }); window.open("${third()}/any"); return 1; }`);
+		await wait(1_500);
+		await r.pw("tab-select", "0");
+		expect(await r.pw("eval", "() => ({ got: window.got ?? 'nothing', at: location.pathname })")).toContain("nothing");
+	}, 120_000);
+
 	test("S3: a page of a sister site that the profile stored before does not come back from the cache", async () => {
 		const r = await startRig({ sites: "listed", serve: (request) => (new URL(request.url).pathname === "/stored" ? page("<p>STORED-PAGE</p>", [["cache-control", "max-age=86400"]]) : serve(request)) }, full ?? (shell as string));
 		rig = r;

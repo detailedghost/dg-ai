@@ -117,7 +117,7 @@ export async function addRoute(ctx: Ctx, entry: RouteEntry): Promise<void> {
 	const guarded: RouteEntry = {
 		...entry,
 		handler: (route) =>
-			ctx.phiSites.length > 0 && phiOrigin(route.request().url(), ctx.phiSites)
+			(ctx.phiSites.length > 0 && phiOrigin(route.request().url(), ctx.phiSites)) || ctx.closedSister?.(route.request().url())
 				? route.fallback()
 				: entry.handler(route),
 	};
