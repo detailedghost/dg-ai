@@ -133,7 +133,7 @@ internal sealed partial class RelayConnection(
         sub.NotifyClosed("closed by caller");
     }
 
-    /// <summary><paramref name="sent"/> ends when the frame has left, or when it can no longer leave.</summary>
+    /// <summary><paramref name="sent"/> ends when the frame has left, or when it can no longer leave. A cancel drops a frame that still waits.</summary>
     public async Task<PublishAck> PublishAsync(
         NostrEvent value,
         TimeSpan confirm,
@@ -155,7 +155,7 @@ internal sealed partial class RelayConnection(
                     return new PublishAck(false, Closed);
                 if (!_acks.TryAdd(value.Id!, ack))
                     return new PublishAck(false, "duplicate event");
-                overflowed = Enqueue(frame, sent);
+                overflowed = Enqueue(frame, sent, cancellationToken);
                 queued = overflowed is null;
                 if (queued)
                     BeginOperation();
@@ -447,8 +447,18 @@ internal sealed partial class RelayConnection(
     }
 
     /// <summary>Queues a frame under the gate. Returns the socket to abort when its queue is full.</summary>
-    private ClientWebSocket? Enqueue(byte[] frame, TaskCompletionSource? sent = null) =>
-        _outbound is { } outbound && !outbound.Writer.TryWrite(new OutboundFrame(frame, sent)) ? _socket : null;
+    private ClientWebSocket? Enqueue(
+        byte[] frame,
+        TaskCompletionSource? sent = null,
+        CancellationToken canceled = default
+    ) =>
+        _outbound is { } outbound && !outbound.Writer.TryWrite(new OutboundFrame(frame, sent, canceled))
+            ? _socket
+            : null;
 
-    private readonly record struct OutboundFrame(byte[] Bytes, TaskCompletionSource? Sent = null);
+    private readonly record struct OutboundFrame(
+        byte[] Bytes,
+        TaskCompletionSource? Sent = null,
+        CancellationToken Canceled = default
+    );
 }

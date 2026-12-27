@@ -789,6 +789,26 @@ public sealed class RelayPoolTests : IAsyncLifetime
         Assert.False(early);
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task PublishAsync_CanceledWhileTheFrameIsInTheQueue_DropsTheFrameAndSendsTheNextOne()
+    {
+        var (reads, _) = await BlockedPublishesAsync();
+        using var stop = new CancellationTokenSource();
+        var canceled = Wrapped("canceled");
+        var publish = _pool.PublishAsync([_relay.Url], canceled, QueryWait, stop.Token).AsTask();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publish);
+        var next = Wrapped("next");
+        await _pool.PublishAsync([_relay.Url], next, TimeSpan.Zero, TestContext.Current.CancellationToken);
+        reads.SetResult();
+        await _relay.WaitUntilAsync(() => _relay.PublishedIds.Contains(next.Id), "the next publish");
+
+        Assert.DoesNotContain(canceled.Id, _relay.PublishedIds);
+        await _pool.FlushAsync(QueryWait);
+    }
+
     private async Task<(TaskCompletionSource Reads, string Second)> BlockedPublishesAsync()
     {
         var reads = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

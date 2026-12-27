@@ -113,7 +113,8 @@ internal sealed partial class RelayConnection
             {
                 try
                 {
-                    await socket.SendAsync(frame.Bytes, WebSocketMessageType.Text, true, token);
+                    if (!frame.Canceled.IsCancellationRequested)
+                        await socket.SendAsync(frame.Bytes, WebSocketMessageType.Text, true, token);
                 }
                 finally
                 {
