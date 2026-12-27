@@ -562,43 +562,20 @@ public sealed class LocalSocketTests
         Assert.Equal("phone-held-threads", reader.Current.Id);
     }
 
-    [Theory]
-    [InlineData(LocalProtocol.HelloOp)]
-    [InlineData(LocalProtocol.PublishOp)]
-    [InlineData(LocalProtocol.SubscribeOp)]
-    [InlineData(LocalProtocol.LinksOp)]
-    public async Task Client_ReplyForAnotherOperation_IsNoAnswer(string wrong)
+    [Fact]
+    public async Task Connect_HelloReplyForAnotherOperation_ReturnsNull()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         var root = Directory.CreateTempSubdirectory("dgo").FullName;
         try
         {
             await using var server = Dg.Core.Transport.Ipc.IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
-            var serving = Task.Run(
-                async () =>
-                {
-                    await using var served = new LocalConnection(await server.AcceptAsync(Ct));
-                    while (await served.ReadAsync(Ct) is { } frame)
-                    {
-                        var op = LocalJson.ReadRequest(frame.Payload)!.Op;
-                        var reply = new LocalReply { Op = op == wrong ? "other" : op, Ok = true, Protocol = LocalProtocol.Version };
-                        await served.WriteAsync(FrameFlags.Response, frame.Header.RequestId, LocalJson.Write(reply), Ct);
-                    }
-                },
-                Ct
-            );
-            await using (var client = await LocalClient.ConnectAsync(root, Ct))
-            {
-                Assert.Equal(wrong == LocalProtocol.HelloOp, client is null);
-                if (client is not null)
-                {
-                    var (wrap, to) = Wrap();
-                    Assert.Equal(wrong == LocalProtocol.PublishOp, await PublishAsync(client, wrap, to) is null);
-                    Assert.Equal(wrong == LocalProtocol.LinksOp, await client.LinksAsync(Ct) is null);
-                    Assert.Equal(wrong == LocalProtocol.SubscribeOp, await client.SubscribeAsync(Ct) is null);
-                }
-            }
-            await serving;
+            var connecting = LocalClient.ConnectAsync(root, Ct).AsTask();
+            await using var served = new LocalConnection(await server.AcceptAsync(Ct));
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(new LocalReply { Op = "other", Ok = true, Protocol = LocalProtocol.Version }), Ct);
+
+            Assert.Null(await connecting);
         }
         finally
         {

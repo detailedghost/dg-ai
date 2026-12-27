@@ -87,7 +87,11 @@ internal sealed class LocalClient : IAsyncDisposable
             await _call.WaitAsync(bounded.Token).ConfigureAwait(false);
             try
             {
-                return _subscribed ? null : await SubscribeOnceAsync(bounded.Token, ct).ConfigureAwait(false);
+                if (_subscribed)
+                    return null;
+                var (id, reply) = await ExchangeAsync(new LocalRequest { Op = LocalProtocol.SubscribeOp }, bounded.Token).ConfigureAwait(false);
+                _subscribed = reply is { Ok: true };
+                return _subscribed ? Rows(id, ct) : null;
             }
             finally
             {
@@ -97,31 +101,6 @@ internal sealed class LocalClient : IAsyncDisposable
         catch (Exception e) when (IsUnavailable(e, ct))
         {
             return null;
-        }
-    }
-
-    private async ValueTask<IAsyncEnumerable<MessageInserted>?> SubscribeOnceAsync(CancellationToken limit, CancellationToken ct)
-    {
-        LocalReply? answer = null;
-        try
-        {
-            var id = Interlocked.Increment(ref _next);
-            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), limit).ConfigureAwait(false);
-            while (answer is null && await _connection.ReadAsync(limit).ConfigureAwait(false) is { } frame)
-            {
-                if (frame.Header.RequestId != id || !frame.IsJson(FrameFlags.Response))
-                    continue;
-                if (LocalJson.ReadReply(frame.Payload) is not { Op: LocalProtocol.SubscribeOp } reply)
-                    break;
-                answer = reply;
-            }
-            _subscribed = answer is { Ok: true };
-            return _subscribed ? Rows(id, ct) : null;
-        }
-        finally
-        {
-            if (answer is null)
-                await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -172,20 +151,42 @@ internal sealed class LocalClient : IAsyncDisposable
         {
             if (_subscribed)
                 return null;
-            var id = Interlocked.Increment(ref _next);
             if (request.Op == LocalProtocol.PublishOp)
                 late.CancelAfter(limit);
-            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), bounded.Token).ConfigureAwait(false);
-            while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
-            {
-                if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
-                    return LocalJson.ReadReply(frame.Payload) is { } reply && reply.Op == request.Op ? reply : null;
-            }
-            return null;
+            var (_, reply) = await ExchangeAsync(request, bounded.Token).ConfigureAwait(false);
+            return reply;
         }
         finally
         {
             _call.Release();
+        }
+    }
+
+    /// <summary>Closes the connection when a sent request gets no clear answer.</summary>
+    private async ValueTask<(uint Id, LocalReply? Reply)> ExchangeAsync(LocalRequest request, CancellationToken ct)
+    {
+        var id = ++_next;
+        var payload = LocalJson.Write(request);
+        if (payload.Length > LocalProtocol.MaxFrameBytes)
+            return (id, null);
+        LocalReply? answer = null;
+        try
+        {
+            await _connection.WriteAsync(FrameFlags.None, id, payload, ct).ConfigureAwait(false);
+            while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
+            {
+                if (frame.Header.RequestId != id || !frame.IsJson(FrameFlags.Response))
+                    continue;
+                if (LocalJson.ReadReply(frame.Payload) is { } reply && reply.Op == request.Op)
+                    answer = reply;
+                break;
+            }
+            return (id, answer);
+        }
+        finally
+        {
+            if (answer is null)
+                await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
 

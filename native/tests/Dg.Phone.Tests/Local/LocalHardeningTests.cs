@@ -1,5 +1,6 @@
 using System.Text;
 using Dg.Core.Plugins.Contract;
+using Dg.Core.Transport.Framing;
 using Dg.Core.Transport.Ipc;
 using Dg.Phone.Local;
 using Dg.Phone.Relay;
@@ -302,37 +303,6 @@ public sealed class LocalHardeningTests
     }
 
     [Fact]
-    public async Task Client_CallAfterOneThatGaveUp_IsStillAnswered()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
-        var root = Directory.CreateTempSubdirectory("dgw").FullName;
-        try
-        {
-            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
-            var time = new ManualTime();
-            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
-            await using var served = await ServeHelloAsync(server);
-            await using var client = (await connecting)!;
-            var first = AskAsync(client, LocalProtocol.LinksOp);
-            var late = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
-            await time.WaitForTimerAsync(LocalProtocol.AnswerLimit);
-            time.Advance(LocalProtocol.AnswerLimit);
-            Assert.False(await first.WaitAsync(TimeSpan.FromSeconds(5), Ct));
-
-            var second = AskAsync(client, LocalProtocol.LinksOp);
-            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
-            await served.WriteAsync(FrameFlags.Response, late, LocalJson.Write(new LocalReply { Op = LocalProtocol.LinksOp, Ok = false }), Ct);
-            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(LinksHandler.Handle()), Ct);
-
-            Assert.True(await second.WaitAsync(TimeSpan.FromSeconds(5), Ct));
-        }
-        finally
-        {
-            Directory.Delete(root, true);
-        }
-    }
-
-    [Fact]
     public async Task Subscribe_NoRowForLongerThanTheLimit_KeepsTheStreamOpen()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
@@ -372,12 +342,15 @@ public sealed class LocalHardeningTests
         }
     }
 
+    public static TheoryData<string, string> UnclearAnswers =>
+        new MatrixTheoryData<string, string>(
+            [LocalProtocol.PublishOp, LocalProtocol.LinksOp, LocalProtocol.SubscribeOp],
+            ["no-answer", "other-operation", "not-json", "bad-header", "over-the-limit", "canceled"]
+        );
+
     [Theory]
-    [InlineData("no-answer")]
-    [InlineData("other-operation")]
-    [InlineData("not-json")]
-    [InlineData("canceled")]
-    public async Task SubscribeAsync_AnswerIsNotClear_ClosesTheConnection(string answer)
+    [MemberData(nameof(UnclearAnswers))]
+    public async Task Client_SentRequestWithoutAClearAnswer_ClosesTheConnection(string op, string answer)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         var root = Directory.CreateTempSubdirectory("dgw").FullName;
@@ -387,22 +360,31 @@ public sealed class LocalHardeningTests
             var time = new ManualTime();
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
-            await using var served = await ServeHelloAsync(server);
+            var stream = await server.AcceptAsync(Ct);
+            await using var served = await ServeHelloAsync(stream);
             await using var client = (await connecting)!;
-            var subscribing = client.SubscribeAsync(stop.Token).AsTask();
+            var asking = AskUntilAsync(client, op, stop.Token);
             var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
 
             switch (answer)
             {
                 case "no-answer":
-                    await time.WaitForTimerAsync(LocalProtocol.AnswerLimit);
-                    time.Advance(LocalProtocol.AnswerLimit);
+                    var limit = op == LocalProtocol.PublishOp ? LocalProtocol.PublishLimit : LocalProtocol.AnswerLimit;
+                    await time.WaitForTimerAsync(limit);
+                    time.Advance(limit);
                     break;
                 case "other-operation":
-                    await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(LinksHandler.Handle()), Ct);
+                    await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(new LocalReply { Op = "other", Ok = true }), Ct);
                     break;
                 case "not-json":
                     await served.WriteAsync(FrameFlags.Response, id, "{"u8.ToArray(), Ct);
+                    break;
+                case "bad-header":
+                    await stream.WriteAsync(Enumerable.Repeat((byte)0xFF, PluginProtocol.HeaderBytes).ToArray(), Ct);
+                    break;
+                case "over-the-limit":
+                    using (var frame = FrameWriter.Encode(FrameEncoding.Json, FrameFlags.Response, id, new byte[LocalProtocol.MaxFrameBytes + 1]))
+                        await stream.WriteAsync(frame.Memory[..PluginProtocol.HeaderBytes], Ct);
                     break;
                 default:
                     await stop.CancelAsync();
@@ -410,16 +392,31 @@ public sealed class LocalHardeningTests
             }
 
             if (answer == "canceled")
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => subscribing);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking);
             else
-                Assert.Null(await subscribing.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+                Assert.False(await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct));
             Assert.Null(await served.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
-            Assert.Null(await client.LinksAsync(Ct));
+            Assert.False(await AskAsync(client, LocalProtocol.PublishOp));
         }
         finally
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public async Task PublishAsync_RequestOverTheFrameLimit_SendsNothingAndLeavesTheClientUsable()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var to = TestKeys.New("to");
+        var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
+
+        var reply = await client.PublishAsync(wrap, new string('n', LocalProtocol.MaxFrameBytes), [], LocalProtocol.Full, Ct);
+
+        Assert.Null(reply);
+        Assert.NotNull(await client.LinksAsync(Ct));
     }
 
     private static async Task<bool> AnsweredAsync(LocalClient client, LocalConnection served, LocalReply reply)
@@ -430,16 +427,20 @@ public sealed class LocalHardeningTests
         return await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct);
     }
 
-    private static async Task<LocalConnection> ServeHelloAsync(IpcUnixServer server)
+    private static async Task<LocalConnection> ServeHelloAsync(IpcUnixServer server) => await ServeHelloAsync(await server.AcceptAsync(Ct));
+
+    private static async Task<LocalConnection> ServeHelloAsync(Stream stream)
     {
-        var served = new LocalConnection(await server.AcceptAsync(Ct));
+        var served = new LocalConnection(stream);
         var hello = (await served.ReadAsync(Ct))!.Value;
         var reply = new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version };
         await served.WriteAsync(FrameFlags.Response, hello.Header.RequestId, LocalJson.Write(reply), Ct);
         return served;
     }
 
-    private static async Task<bool> AskAsync(LocalClient client, string op)
+    private static Task<bool> AskAsync(LocalClient client, string op) => AskUntilAsync(client, op, Ct);
+
+    private static async Task<bool> AskUntilAsync(LocalClient client, string op, CancellationToken ct)
     {
         var to = TestKeys.New("to");
         return op switch
@@ -449,11 +450,11 @@ public sealed class LocalHardeningTests
                 Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
                 [],
                 LocalProtocol.Full,
-                Ct
+                ct
             )
                 is not null,
-            LocalProtocol.LinksOp => await client.LinksAsync(Ct) is not null,
-            _ => await client.SubscribeAsync(Ct) is not null,
+            LocalProtocol.LinksOp => await client.LinksAsync(ct) is not null,
+            _ => await client.SubscribeAsync(ct) is not null,
         };
     }
 
