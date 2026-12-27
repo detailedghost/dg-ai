@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { isAbsolute, win32 } from "node:path";
+import { isAbsolute, join, win32 } from "node:path";
 import { skillFilesCheck } from "../doctor/checks";
 import { CLI_PATH, readAllowRules, whichBinary } from "../doctor/probes";
 import {
@@ -12,10 +12,11 @@ import {
 	describeStripResolution,
 	resolveStripAiCoauthors,
 } from "./defs/strip-ai-coauthors";
-import { claudeWriter } from "./settings/claude";
+import { HOOKS, isAppPromptHook } from "./manifest";
+import { claudeDir, claudeWriter, hookGroupsWriter } from "./settings/claude";
 import { codexWriter } from "./settings/codex";
 import { opencodeWriter } from "./settings/opencode";
-import { ownedEntries } from "./settings/owned";
+import { type OwnedEntry, ownedEntries } from "./settings/owned";
 import type { HookRuntime, SettingsWriter } from "./types";
 
 const RUNTIMES: readonly HookRuntime[] = ["claude", "codex", "opencode"];
@@ -24,6 +25,21 @@ function writerFor(runtime: HookRuntime, ctx: DoctorContext): SettingsWriter {
 	if (runtime === "claude") return claudeWriter(ctx.home);
 	if (runtime === "codex") return codexWriter(ctx.home, ctx.env.CODEX_HOME);
 	return opencodeWriter(ctx.home, "dg", ctx.env.XDG_CONFIG_HOME);
+}
+
+const isAppPrompt = ({ id }: OwnedEntry): boolean =>
+	HOOKS.some((def) => def.id === id && isAppPromptHook(def));
+
+/** The entries that `dg hooks disable` changes: CLAUDE_CONFIG_DIR moves only the app prompt hooks. */
+function entriesFor(runtime: HookRuntime, ctx: DoctorContext): OwnedEntry[] {
+	const entries = ownedEntries(runtime, writerFor(runtime, ctx));
+	if (runtime !== "claude") return entries;
+	const dir = claudeDir(ctx.home, ctx.env.CLAUDE_CONFIG_DIR);
+	const selected = hookGroupsWriter(dir, join(dir, "settings.json"));
+	return [
+		...entries.filter((entry) => !isAppPrompt(entry)),
+		...ownedEntries(runtime, selected).filter(isAppPrompt),
+	];
 }
 
 function resolves(launcher: string, ctx: DoctorContext): boolean {
@@ -96,7 +112,7 @@ const staleEntriesCheck: DoctorCheck = {
 		const unreadable: HookRuntime[] = [];
 		for (const runtime of RUNTIMES) {
 			try {
-				for (const entry of ownedEntries(runtime, writerFor(runtime, ctx)))
+				for (const entry of entriesFor(runtime, ctx))
 					if (!resolves(entry.launcher, ctx))
 						stale.set(runtime, [...(stale.get(runtime) ?? []), entry.id]);
 			} catch {

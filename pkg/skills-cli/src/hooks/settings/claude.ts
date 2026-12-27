@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { HookDefinition, SettingsWriter } from "../types";
 import { type JsonObject, readJsonObject, updateJsonFile } from "./json-file";
 import { ownedCommand, ownedId } from "./marker";
@@ -191,6 +191,10 @@ export function ownedHookEntries(file: string, doc: JsonObject, id: string): Own
 		),
 	);
 }
+
+/** The Claude Code config folder that app prompt hooks use. */
+export const claudeDir = (home: string, configDir?: string): string =>
+	configDir && isAbsolute(configDir) ? configDir : join(home, ".claude");
 
 export const claudeWriter = (home: string): SettingsWriter =>
 	hookGroupsWriter(

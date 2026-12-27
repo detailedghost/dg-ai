@@ -17,7 +17,7 @@ import { realpathOrSelf, writeTarget } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
-import { hookGroupsWriter, ownedHookEntries } from "./settings/claude";
+import { claudeDir, hookGroupsWriter, ownedHookEntries } from "./settings/claude";
 import { codexDir, codexWriter } from "./settings/codex";
 import { ownedLauncher } from "./settings/marker";
 import {
@@ -410,9 +410,7 @@ function qwenDenyRules(layer: JsonObject): readonly unknown[] {
 const CLAUDE_FOLDERS = ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"] as const;
 
 function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
-	const dir = io.env["CLAUDE_CONFIG_DIR"] && isAbsolute(io.env["CLAUDE_CONFIG_DIR"])
-		? io.env["CLAUDE_CONFIG_DIR"]
-		: join(home, ".claude");
+	const dir = claudeDir(home, io.env["CLAUDE_CONFIG_DIR"]);
 	const file = join(dir, "settings.json");
 	const def = definitionOf("claude");
 	const writer = hookGroupsWriter(dir, file);

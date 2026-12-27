@@ -121,6 +121,27 @@ describe("stale-entries", () => {
 		expect(result.fix).not.toContain("hooks enable");
 	});
 
+	test("looks for an app prompt entry of claude in the folder that disable changes", async () => {
+		const other = join(newWorld().home, "profile");
+		const { world, run, claudeWith } = setup({ PATH: "", CLAUDE_CONFIG_DIR: other });
+		const APP_PROMPT = "pw-remote-approve-claude";
+		claudeWith(ownedCommand(missing(world), APP_PROMPT));
+		expect((await run("stale-entries")).status).toBe("ok");
+		world.seed(join(other, "settings.json"), {
+			hooks: {
+				PreToolUse: [
+					{ matcher: "Bash", hooks: [{ type: "command", command: ownedCommand(missing(world), APP_PROMPT) }] },
+				],
+			},
+		});
+		claudeWith(ownedCommand(missing(world), "format"));
+		const result = await run("stale-entries");
+		expect(result.detail).toContain(`claude:format,${APP_PROMPT}`);
+		const fix = (result.fix ?? "").split(";")[0]?.replace(/^dg hooks /, "").split(" ") ?? [];
+		expect((await world.cli(fix, { env: { CLAUDE_CONFIG_DIR: other } })).code).toBe(0);
+		expect((await run("stale-entries")).status).toBe("ok");
+	});
+
 	test("warns on a codex entry with a missing launcher", async () => {
 		const { world, run, codexWith } = setup();
 		codexWith(ownedCommand(missing(world), "spelling"));
