@@ -72,7 +72,7 @@ export function dgSiteView(request: DgSiteRequest): PromptView {
 		return {
 			title: "Use a shared login in the browser that dg opens?",
 			subject: site,
-			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site} only, not to any other site below the same parent domain. Agents cannot read its value. The Yes is for this agent; while another agent in this browser has its own Yes for ${site}, a Stop of one agent leaves the login in the browser for the other. Default: No.`,
+			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site} only, not to any other site below the same parent domain. Agents do not get its value from dg, but a script on an allowed or approved page can read a login cookie that has no HttpOnly mark. The Yes is for this agent; while another agent in this browser has its own Yes for ${site}, a Stop of one agent leaves the login in the browser for the other. Default: No.`,
 			lines: askerLines(request),
 			cards: [deny, { choice: "allow", title: "Yes, use the login", hint: "It works on that site only, until the browser closes or opens again, or you click Stop. If a listed site is open in this browser, the browser opens again and that closes its tabs." }],
 			durations: false,

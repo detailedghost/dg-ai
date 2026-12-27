@@ -419,6 +419,13 @@ describe("the popup for dg's own browser", () => {
 		expect(view.intro).not.toContain("https://ehr.example.org shares a login with https://ehr.example.org");
 	});
 
+	it("says that agents get no login value from dg, and that a page script can read a cookie without HttpOnly", () => {
+		const { intro } = dgSiteView(ask({ kind: "login", site: "https://portal.example.org" }));
+		expect(intro).not.toContain("Agents cannot read its value");
+		expect(intro).toContain("Agents do not get its value from dg");
+		expect(intro).toMatch(/script on an allowed or approved page can read a login cookie that has no HttpOnly mark/);
+	});
+
 	it("reads the text from the request, so a real-browser request keeps its own view", () => {
 		expect(promptViewOf({ sessionId: "s", siteKey: ENTRY }).cards.map((card) => card.choice)).toContain("phi");
 		expect(promptViewOf(ask()).cards.map((card) => card.choice)).not.toContain("phi");
