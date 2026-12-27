@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
-import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, openedTab, pageUrl, parseCount, parseCurrent, tabAddress } from "./driver";
+import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, countId, openedTab, pageUrl, parseCount, parseCurrent, tabAddress } from "./driver";
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
-import { type DirectRecipe, fitsText, isWhole, recipeHash } from "./recipe";
+import { type DirectRecipe, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
 import {
 	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
 	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
@@ -91,6 +91,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 
 	/** Each address that a look or a page read gave since the last clear. */
 	const looks = new Set<string>();
+	/** True from the first address of a challenge page on, also when the tab went on after it. */
+	let challenged = false;
+	const note = (address: string | undefined): void => {
+		looks.add(address ?? "");
+		if (address !== undefined && CHALLENGE_PATH.test(pathOf(address)) && (stage === "link" || [originOf(options.item), identity.payOrigin].includes(originOf(address)))) challenged = true;
+	};
 	let pageChanges = 0;
 	let sends = 0;
 	let checked: { at: number; sends: number } | undefined;
@@ -110,7 +116,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			const address = read((text) => tabAddress(text, tab), reply.text);
 			if (address === null) throw new Stop("no-tab");
 			shownAt = address;
-			looks.add(address ?? "");
+			note(address);
 			const field = strangeNow(address);
 			checked = field === undefined ? { at: time(), sends: before } : undefined;
 			strange = field;
@@ -136,7 +142,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
 			if (reply.class === "ok") {
 				const address = pageUrl(reply.text) ?? "";
-				looks.add(address);
+				note(address);
 				if (address !== shownAt) checked = undefined;
 				const other = stage === "pay" || stage === "home" ? strangeNow(address) : undefined;
 				if (other !== undefined) throw new Elsewhere(other);
@@ -153,7 +159,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (reply.class !== "ok") throw stopFor(reply);
 		return reply.text;
 	};
-	const count = async (target: string) => read(parseCount, await pageText("count", [target]));
+	const count = async (target: string) => {
+		const text = await pageText("count", [target]);
+		return { ...read(parseCount, text), id: countId(text) };
+	};
 	const phiChecked = new Set<Stage | "home">();
 	/** Stops the run on a bot check, on a `stopIf` target and on a PHI site. What one read found counts, also when another one failed. */
 	const clearPage = async (): Promise<void> => {
@@ -164,7 +173,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			Promise.allSettled((recipe.stopIf ?? []).map(({ target }) => count(target))),
 		]);
 		const stops = shown.status === "fulfilled" ? shown.value : [];
-		if (found(frame) || (here.status === "fulfilled" && (CHALLENGE_TITLE.test(here.value.title) || CHALLENGE_PATH.test(pathOf(here.value.url))))) throw new Stop("challenge");
+		if (challenged || found(frame) || (here.status === "fulfilled" && CHALLENGE_TITLE.test(here.value.title))) throw new Stop("challenge");
 		const blocked = stops.findIndex(found);
 		if (blocked >= 0) {
 			where = { ...where, step: recipe.stopIf?.[blocked]?.name ?? null };
@@ -195,6 +204,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const seen = pageChanges;
 		const [variant, cart] = await all<[VariantState, LinkFacts["cart"], void]>([variantState(), cartState(), clearPage()]);
 		await look();
+		if (challenged) throw new Stop("challenge");
 		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
 	};
 
@@ -224,9 +234,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		await openPage(options.item, "item");
 		const deadline = time() + TARGET_WAIT_MS;
 		for (;;) {
-			const address = await look();
+			await look();
+			if (challenged) throw new Stop("challenge");
 			if (strange === undefined) break;
-			if (address !== undefined && originOf(address) === originOf(options.item) && CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
 			if (time() >= deadline) throw new Stop(strange === "shop" ? "off-site" : "page-changed");
 			await deps.sleep(POLL_MS);
 		}
@@ -239,8 +249,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
 			const address = await look();
+			if (challenged) throw new Stop("challenge");
 			if (address !== undefined && strange === undefined && address === before) {
-				if (CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
 				if (pathOf(address) !== "/") return deps.log(NO_START_PAGE);
 				homePage = address;
 				return clearPage().catch((error: unknown) => {
@@ -332,7 +342,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		for (;;) {
 			const address = await look();
 			const id = address === undefined || strange !== undefined ? undefined : checkoutId(address);
-			if (address !== undefined && CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
+			if (challenged) throw new Stop("challenge");
 			if (strange === "checkout") throw new Elsewhere(strange);
 			if (strange === "shop" && address !== undefined) return false;
 			if (id !== undefined) identity.checkout ??= id;
@@ -371,18 +381,27 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			}
 		}
 	};
+	const nameOf = async (target: string): Promise<string | undefined> => {
+		const { matches, label } = await count(target);
+		return matches === 1 && isWhole(label) ? label : undefined;
+	};
+	/** The text of the one element of a target. Undefined when a label can name it, because its text can then be another one. */
+	const textOf = async (target: string): Promise<string | undefined> => {
+		const [every, own] = await all<Awaited<ReturnType<typeof count>>[]>([count(target), count(ownText(target))]);
+		if (every?.matches !== 1 || own?.matches !== 1 || !isWhole(own.label)) return undefined;
+		return own.id !== undefined && (await count(labelsFor(own.id))).matches > 0 ? undefined : own.label;
+	};
 	/** Reads the order once. */
 	const orderFacts = async (): Promise<OrderFacts> => {
-		const targets = [...review.ready.map(({ target }) => target), review.item.target, review.quantity, review.total.target];
-		const [, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearCheckout(), count(PROMPTS), ...targets.map(count)]);
-		const texts = seen.map(({ matches, label }) => (matches === 1 && isWhole(label) ? label : undefined));
-		const ready = texts.slice(0, review.ready.length);
-		const [item, quantity, sum] = texts.slice(review.ready.length);
+		const texts = all<(string | undefined)[]>([...review.ready.map(({ target }) => nameOf(target)), ...[review.item.target, review.quantity, review.total.target].map(textOf)]);
+		const [, prompts, seen] = await all<[void, Awaited<ReturnType<typeof count>>, (string | undefined)[]]>([clearCheckout(), count(PROMPTS), texts]);
+		const ready = seen.slice(0, review.ready.length);
+		const [item, quantity, sum] = seen.slice(review.ready.length);
 		await look();
 		if (strange !== undefined) throw new Elsewhere(strange);
 		return {
 			ready,
-			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
+			missing: [...(prompts.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
 			item,
 			quantity: isOneUnit(quantity ?? "") ? 1 : undefined,
 			total: sum === undefined ? undefined : parseTotal(sum, review.total),

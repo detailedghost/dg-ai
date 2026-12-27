@@ -333,7 +333,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		}
 		if (target.startsWith("getBy")) return `${target} is not a supported getBy locator in the fake shop. Use a CSS selector.`;
 		try {
-			return Array.from(doc.querySelectorAll(target));
+			const found = Array.from(doc.querySelectorAll(target));
+			return target.endsWith(",label *)") ? found.filter((el) => !el.closest("label")) : found;
 		} catch {
 			return `${target} is not a valid CSS selector or ref.`;
 		}

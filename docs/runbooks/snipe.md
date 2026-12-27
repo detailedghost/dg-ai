@@ -268,11 +268,11 @@ The review page lacks a `review.ready` target, such as the payment or the addres
 
 ### `quantity-not-one`
 
-The quantity target did not match 1 element, or on Shop Pay its text is not `1` or a form such as `Quantity: 1`, `Qty 1`, `x1` or `1 item`. Set the cart to one item and empty the rest.
+The quantity target did not match 1 element, or on Shop Pay its text is not `1` or a form such as `Quantity: 1`, `Qty 1`, `x1` or `1 item`. An `aria-label`, a `title` or a `<label>` on the target also gives this reason. Set the cart to one item and empty the rest.
 
 ### `total-unreadable`
 
-The runner could not read the total. Repair the total target. Its text must be the amount.
+The runner could not read the total. Repair the total target. Its text must be the amount. With `direct`, the target can have no `aria-label`, `title` or `<label>`.
 
 ### `no-max-total`
 

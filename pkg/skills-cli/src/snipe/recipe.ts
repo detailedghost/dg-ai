@@ -216,6 +216,18 @@ export const isWhole = (shown: string | undefined): shown is string => shown !==
 export const fitsText = (shown: string | undefined, wanted: string): boolean =>
 	isWhole(shown) && plainText(wanted) !== "" && plainText(shown) === plainText(wanted);
 
+/** The element of a CSS target, only when nothing but its own text gives it a name. A label from an attribute can differ from the text. */
+export const ownText = (goal: string): string => `:is(${goal}):not([aria-label],[aria-labelledby],[alt],[title],[placeholder],label,label *)`;
+
+/** The labels that can name the element with this id. An id that was cut, masked or has a space can be any one. */
+export const labelsFor = (id: string): string => (isWhole(id) && !/\s/.test(id) ? `label[for="${id.replace(/["\\]/g, "\\$&")}"]` : "label[for]");
+
+function textTarget(goal: string, path: string): string {
+	if (goal.trim().startsWith("getBy")) fail(path, "is a getBy locator. dg checks the text of this element, so it needs a CSS selector.");
+	target(ownText(goal), path);
+	return goal;
+}
+
 function directReview(value: unknown): DirectRecipe["review"] {
 	const raw = object(value, "review", ["total", "confirmation", "ready", "quantity", "item"]);
 	const { ready, quantity, ...base } = reviewParts(raw);
@@ -226,7 +238,8 @@ function directReview(value: unknown): DirectRecipe["review"] {
 	actsOnBotCheck("review.item.target", goal);
 	const wanted = text(line.text, "review.item.text");
 	if (plainText(wanted) === "") fail("review.item.text", "needs a letter or a digit");
-	return { ...base, ready, quantity, item: { target: goal, text: wanted } };
+	textTarget(base.total.target, "review.total.target");
+	return { ...base, ready, quantity: textTarget(quantity, "review.quantity"), item: { target: textTarget(goal, "review.item.target"), text: wanted } };
 }
 
 const isDay = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);

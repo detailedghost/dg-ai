@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DgCliError } from "@dg/common";
+import { DgCliError, PW_EXT_MAX_TARGET_BYTES } from "@dg/common";
 import { runSnipe } from "../src/snipe";
 import { LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } from "../src/snipe/checks";
 import { DIRECT_VERBS, createDriver } from "../src/snipe/driver";
@@ -429,6 +429,29 @@ describe("the Shop Pay page", () => {
 		expect(result).toMatchObject(one ? { reason: "pay-by-hand", checkout: { quantity: 1 } } : { reason: "quantity-not-one", checkout: { quantity: null } });
 	});
 
+	test.each<["item" | "quantity" | "total", string, string]>([
+		["item", '<p class="own" aria-label="Item A Extra-Large">Item B</p>', "item-not-confirmed"],
+		["quantity", '<span class="own" aria-label="Quantity: 1">2</span>', "quantity-not-one"],
+		["quantity", '<span class="own" title="1">2</span>', "quantity-not-one"],
+		["quantity", '<i id="one">1</i><span class="own" aria-labelledby="one">1</span>', "quantity-not-one"],
+		["quantity", '<label>1 <span class="own"></span></label>', "quantity-not-one"],
+		["total", '<label for="sum">$123.45</label><p id="sum" class="own">$999.00</p>', "total-unreadable"],
+	])("a name of the %s that can differ from its text stops the run: %s", async (part, extra, reason) => {
+		const { item, total } = directRecipe().review;
+		await use(directRecipe({}, part === "quantity" ? { quantity: ".own" } : part === "item" ? { item: { ...item, target: ".own" } } : { total: { ...total, target: ".own" } }));
+		arm({ pay: { extra } });
+		expect((await run()).result).toMatchObject({ status: "at-review", reason });
+	});
+
+	test("an id that dg cannot read stops the run only on a page with a label for a field", async () => {
+		const hidden = '<p id="a1b2c3d4e5f6a7b8c9" class="sum">$123.45</p>';
+		await use(directRecipe({}, { total: { target: ".sum", currency: "$", decimal: "." } }));
+		arm({ pay: { extra: hidden } });
+		expect((await run()).result.reason).toBe("pay-by-hand");
+		arm({ pay: { extra: `${hidden}<label for="other">Other</label>` } });
+		expect((await run({ allowRepeat: true })).result.reason).toBe("total-unreadable");
+	});
+
 	test("a quantity text that is cut stops the run", async () => {
 		await use(directRecipe({}, { quantity: ".cut" }));
 		arm({ pay: { extra: `<p class="cut">${"x".repeat(79)}10</p>` } });
@@ -596,6 +619,58 @@ describe("the way to Shop Pay", () => {
 			fake.movePath(`${PAY_ORIGIN}/challenge`);
 		});
 		expect(left).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test("a challenge page that only a read sees in the redirect stops the run", async () => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step === 1 && verb === "current") {
+				step = 2;
+				fake.failNext("current", MOVED);
+				fake.movePath(`${PAY_ORIGIN}/challenge`);
+			}
+		}, (verb, url) => {
+			if (verb === "open" && url?.includes("/cart/")) {
+				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
+				step = 1;
+			} else if (step === 2 && verb === "tabs" && fake.url().endsWith("/challenge")) {
+				step = 3;
+				fake.leave(PAY_PAGE);
+			}
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test("a challenge page that only one read of the shop sees stops a timed run", async () => {
+		let step = 0;
+		const { result } = await run({ at: AT }, () => {}, (verb, target) => {
+			if (step === 1) {
+				step = 2;
+				fake.movePath(DIRECT_ITEM);
+			} else if (step === 0 && clock.now().getTime() >= DROP && verb === "count" && target !== "#security-code") {
+				step = 1;
+				fake.movePath(`${FAKE_ORIGIN}/challenge`);
+			}
+		});
+		expect(step).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a challenge page that shows for one moment in place of the start page of Shop Pay stops the run", async () => {
+		let step = 0;
+		const { result } = await run({}, () => {}, (verb, url) => {
+			if (verb === "open" && url === `${PAY_ORIGIN}/`) {
+				step = 1;
+				fake.movePath(`${PAY_ORIGIN}/challenge`);
+			} else if (step === 1 && verb === "tabs") {
+				step = 2;
+				fake.leave(`${PAY_ORIGIN}/`);
+			}
+		});
+		expect(step).toBe(2);
 		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
 	});
 
@@ -944,6 +1019,10 @@ test.each<[string, (recipe: Record<string, any>) => void]>([
 	["recipe.review.ready needs the entries address and card with direct", (recipe) => void recipe.review.ready.pop()],
 	["recipe.review.ready needs the entries address and card with direct", (recipe) => void recipe.review.ready.shift()],
 	["recipe.review.quantity is required with direct", (recipe) => void delete recipe.review.quantity],
+	["recipe.review.item.target is a getBy locator. dg checks the text of this element, so it needs a CSS selector.", (recipe) => void (recipe.review.item.target = "getByText('Item A')")],
+	["recipe.review.quantity is a getBy locator.", (recipe) => void (recipe.review.quantity = "getByText('1')")],
+	["recipe.review.total.target is a getBy locator.", (recipe) => void (recipe.review.total.target = "getByTestId('total')")],
+	["recipe.review.quantity is longer than", (recipe) => void (recipe.review.quantity = `.${"q".repeat(PW_EXT_MAX_TARGET_BYTES - 1)}`)],
 	["recipe.review.item.text needs a letter or a digit", (recipe) => void (recipe.review.item.text = " - ")],
 	["recipe.origins needs exactly one site with direct", (recipe) => void recipe.origins.push("https://two.example.test")],
 	["recipe.direct must be shopify-cart-link", (recipe) => void (recipe.direct = "other")],
