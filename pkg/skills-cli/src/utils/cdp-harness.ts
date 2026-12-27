@@ -130,11 +130,24 @@ await_group_exit() {
 		sleep 0.05
 	done
 }
+live_members() {
+	ps -A -o pgid= -o stat= | while read -r group stat; do
+		case "$group $stat" in
+			"$pid Z"*) ;;
+			"$pid "*) echo "$stat" ;;
+		esac
+	done
+}
+failed=0
 if [ -n "$pid" ]; then
 	kill -TERM "-$pid"
-	await_group_exit || { kill -KILL "-$pid"; await_group_exit; }
+	if ! await_group_exit; then
+		kill -KILL "-$pid"
+		await_group_exit || [ -z "$(live_members)" ] || failed=1
+	fi
 fi
-rm -rf -- "$1"
+rm -rf -- "$1" || failed=1
+exit "$failed"
 `;
 
 const LAUNCH_SCRIPT = `read -r go && exec "$@" </dev/null`;

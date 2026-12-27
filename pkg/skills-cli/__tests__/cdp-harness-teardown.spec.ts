@@ -40,9 +40,15 @@ function recordPath(tag: string): string {
 	return join(root, `${tag}.record`);
 }
 
+function linkTools(names: string[]): string {
+	const bin = mkdtempSync(join(root, "bin-"));
+	for (const name of names) symlinkSync(Bun.which(name) as string, join(bin, name));
+	return bin;
+}
+
 function fakeEnv(
 	tag: string,
-	mode: "serve" | "silent" | "refuse" | "stubborn",
+	mode: "serve" | "silent" | "refuse" | "stubborn" | "zombie",
 ): Record<string, string> {
 	const url =
 		mode === "refuse"
@@ -58,6 +64,8 @@ done
 ${mode === "stubborn" ? "trap '' TERM" : ""}
 sleep 300 &
 child=$!
+${mode === "zombie" ? `/bin/sh -c '"$0" 300 & exec setsid "$0" 300' '${linkTools(["sleep"])}/sleep' >/dev/null 2>&1 &
+sleep 0.3` : ""}
 printf '%s\\n%s\\n%s\\n' "$$" "$child" "$profile" > '${recordPath(tag)}'
 ${mode === "silent" ? "" : `echo "DevTools listening on ${url}" >&2`}
 wait
@@ -128,38 +136,39 @@ function withEnv<T>(env: Record<string, string>, run: () => Promise<T>) {
 	});
 }
 
-beforeAll(() => {
-	root = mkdtempSync(join(tmpdir(), "dg-teardown-spec-"));
-	wsServer = Bun.serve({
-		port: 0,
-		fetch(req, server) {
-			if (server.upgrade(req, { data: undefined })) return undefined;
-			return new Response("no", { status: 400 });
-		},
-		websocket: { message() {} },
-	});
-});
-
-afterAll(() => {
-	for (const proc of spawned) proc.kill("SIGKILL");
-	const records = readdirSync(root)
-		.filter((name) => name.endsWith(".record"))
-		.map((name) => readFileSync(join(root, name), "utf8").trim().split("\n"));
-	const groups = new Set(records.map(([main]) => Number(main)));
-	for (const { pid, group, args } of processes()) {
-		if (args.includes(root) || (groups.has(group) && args === "sleep 300"))
-			killQuietly(pid);
-	}
-	for (const [, , profile] of records) {
-		if (profile) rmSync(profile, { recursive: true, force: true });
-	}
-	wsServer.stop(true);
-	rmSync(root, { recursive: true, force: true });
-});
-
 describe.skipIf(process.platform === "win32")(
 	"a verify browser and its profile are gone afterwards",
 	() => {
+	beforeAll(() => {
+		wsServer = Bun.serve({
+			port: 0,
+			fetch(req, server) {
+				if (server.upgrade(req, { data: undefined })) return undefined;
+				return new Response("no", { status: 400 });
+			},
+			websocket: { message() {} },
+		});
+		root = mkdtempSync(join(tmpdir(), "dg-teardown-spec-"));
+	});
+
+	afterAll(() => {
+		if (!root) return;
+		for (const proc of spawned) proc.kill("SIGKILL");
+		const records = readdirSync(root)
+			.filter((name) => name.endsWith(".record"))
+			.map((name) => readFileSync(join(root, name), "utf8").trim().split("\n"));
+		const groups = new Set(records.map(([main]) => Number(main)));
+		for (const { pid, group, args } of processes()) {
+			if (args.includes(root) || (groups.has(group) && args === "sleep 300"))
+				killQuietly(pid);
+		}
+		for (const [, , profile] of records) {
+			if (profile) rmSync(profile, { recursive: true, force: true });
+		}
+		wsServer.stop(true);
+		rmSync(root, { recursive: true, force: true });
+	});
+
 	test.each([
 		["after a clean close, including the browser's own child process", "serve"],
 		["after a clean close of a browser that ignores SIGTERM", "stubborn"],
@@ -206,9 +215,7 @@ describe.skipIf(process.platform === "win32")(
 		});
 	});
 
-	test("unless the cleanup fails, and then close reports it", async () => {
-		const bin = mkdtempSync(join(root, "bin-"));
-		symlinkSync(Bun.which("sleep") as string, join(bin, "sleep"));
+	async function closeMessage(env: Record<string, string>): Promise<string> {
 		const proc = track(
 			Bun.spawn(
 				[
@@ -216,19 +223,43 @@ describe.skipIf(process.platform === "win32")(
 					"-e",
 					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
 const harness = await DemoVerifyHarness.launch();
-await harness.close().catch((error) => console.log(error.message));`,
+await harness.close().then(() => console.log("closed"), (error) => console.log(error.message));`,
 				],
-				{
-					env: { ...process.env, ...fakeEnv("no-rm", "serve"), PATH: bin },
-					stdout: "pipe",
-					stderr: "ignore",
-				},
+				{ env: { ...process.env, ...env }, stdout: "pipe", stderr: "ignore" },
 			),
 		);
-		expect(await new Response(proc.stdout).text()).toContain("cleanup failed");
-		const record = await readRecord("no-rm");
-		expect(survivors(record)).toEqual(["profile"]);
+		return new Response(proc.stdout).text();
+	}
+
+	test("unless the profile cannot be removed, and then close reports it", async () => {
+		const env = { ...fakeEnv("no-rm", "serve"), PATH: linkTools(["sleep"]) };
+		expect(await closeMessage(env)).toContain("cleanup failed");
+		expect(survivors(await readRecord("no-rm"))).toEqual(["profile"]);
 	});
+
+	describe.skipIf(process.platform !== "linux")(
+		"when a group member stays after SIGKILL",
+		() => {
+			test("a zombie counts as gone", async () => {
+				expect(await closeMessage(fakeEnv("zombie", "zombie"))).toBe("closed\n");
+				expect(survivors(await readRecord("zombie"))).toEqual([]);
+			});
+
+			test("a live member makes close report a failure", async () => {
+				const tag = "undead";
+				const env = fakeEnv(tag, "zombie");
+				const bin = linkTools(["sleep", "rm", "setsid"]);
+				writeFileSync(
+					join(bin, "ps"),
+					`#!/bin/sh\nread -r main < '${recordPath(tag)}'\necho "$main D"\n`,
+					{ mode: 0o755 },
+				);
+				expect(await closeMessage({ ...env, PATH: bin })).toContain(
+					"cleanup failed",
+				);
+			});
+		},
+	);
 
 	test("after SIGKILL of the harness right after it spawns the browser", async () => {
 		const tag = "spawn-gap";
