@@ -47,6 +47,14 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 	}
 }
 
+/** The list as it is now. Throws when the config cannot be read. */
+export function liveSites(list: PhiList): readonly string[] {
+	const live = list.refresh();
+	const failure = list.failure();
+	if (failure !== undefined) throw new Error(failure);
+	return live;
+}
+
 /** Reads the live list, cuts what it now lists, drops recordings of a browser that has no block for a new host, and returns what dispatch needs. The daemon and the tests run each verb through it. */
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
@@ -63,12 +71,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 		launchSites: session.launchSites,
 		configError,
 		clearError,
-		recheck: () => {
-			const live = list.refresh();
-			const failure = list.failure();
-			if (failure !== undefined) throw new Error(failure);
-			return live;
-		},
+		recheck: () => liveSites(list),
 	};
 }
 

@@ -71,6 +71,8 @@ export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
 	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
 	swap(pick: LaunchPick): Promise<boolean>;
+	/** True when a site joined the list after Chromium started, so that no reply names the address. */
+	listChanged(): boolean;
 	run(request: RunRequest, secondRun: boolean): Promise<VerbResult>;
 };
 
@@ -131,7 +133,8 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
-	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
+	const shown = steps.listChanged() ? undefined : again;
+	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, shown)].filter(Boolean).join("\n"), exitCode: 1 };
 	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
-	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
+	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, shown) };
 }

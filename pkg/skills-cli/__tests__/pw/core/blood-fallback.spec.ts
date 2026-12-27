@@ -129,6 +129,7 @@ function harness(replies: VerbResult[] = [], overrides: Partial<SwitchSteps> = {
 	const second: boolean[] = [];
 	const steps: SwitchSteps = {
 		pickLaunch: () => (calls.push("pick"), { channel: "chrome" }),
+		listChanged: () => false,
 		swap: async () => (calls.push("swap"), true),
 		run: async (again, secondRun) => (calls.push("run"), sent.push(again), second.push(secondRun), replies.shift() ?? { text: "chromium text", exitCode: 0 }),
 		...overrides,

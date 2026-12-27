@@ -80,7 +80,7 @@ export function createBloodCheck(seams: {
 }): DoctorCheck {
 	return {
 		id: "blood",
-		run() {
+		run({ env }) {
 			let program: BloodProgram;
 			try {
 				program = seams.resolveBlood();
@@ -89,6 +89,8 @@ export function createBloodCheck(seams: {
 				return ok("blood browser: not installed (optional; dg does not download it)");
 			}
 			const found = `blood browser: ${program.path} (${program.version})`;
+			const override = ["DG_BROWSER", "DG_VERIFY_BROWSER"].find((name) => env[name]);
+			if (override) return ok(`${found}, not in use: ${override} is set`);
 			if (!seams.bloodEnabled()) return ok(`${found}, not in use: pw.blood is off`);
 			if (seams.phiSites().length > 0) return ok(`${found}, not in use: [pw] phi_sites is not empty`);
 			return ok(`${found}, first for a headless --scratch open`);

@@ -226,7 +226,7 @@ function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] 
 	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
 }
 
-function staleAfterVerb(options: DispatchOptions): string | undefined {
+export function staleAfterVerb(options: Pick<VerbGate, "launchSites" | "recheck">): string | undefined {
 	try {
 		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
 	} catch (error) {

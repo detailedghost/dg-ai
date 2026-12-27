@@ -12,9 +12,9 @@ import { resolveBlood } from "./core/blood";
 import { chromiumSpec, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch } from "./core/dispatch";
+import { describeError, dispatch, staleAfterVerb } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
-import { openSession, prepareVerb, type Session } from "./core/session";
+import { liveSites, openSession, prepareVerb, type Session } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -47,7 +47,7 @@ const SWAP_CLOSE_MS = 10_000;
 const SWAP_OPEN_MS = 20_000;
 const LEFT_CLOSE_MS = 3_000;
 
-export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick };
+export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number };
 
 function late(message: string): never {
 	throw new Error(message);
@@ -60,6 +60,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	let leftFor: string | undefined;
 	let leaving: BrowserHandle | undefined;
 	let swapping: Promise<boolean> | undefined;
+	let opening: Promise<Session> | undefined;
+	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
 	let lost = false;
 	const startedAt = new Date().toISOString();
@@ -67,7 +69,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
-	const closeLeft = (): Promise<boolean> => withTimeout(session.handle.close().catch(() => undefined), LEFT_CLOSE_MS).then(() => true);
+	const closeLeft = (): Promise<boolean> => withTimeout(Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close())]), LEFT_CLOSE_MS).then(() => true);
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
@@ -97,7 +99,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			await withTimeout(leaving.close(), SWAP_CLOSE_MS, () => late(`Blood Browser did not close in ${SWAP_CLOSE_MS / 1000} s`));
 			if (closing) return false;
 			const next = chromiumSpec(spec, pick);
-			session = await withTimeout(deps.openSession(next, list), SWAP_OPEN_MS, () => late(`Chromium did not start in ${SWAP_OPEN_MS / 1000} s`));
+			opening = deps.openSession(next, list);
+			session = await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
 			if (closing) return false;
 			leftFor = reason;
 			publish(next);
@@ -173,6 +176,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
+			listChanged: () => staleAfterVerb({ launchSites: session.launchSites, recheck: () => liveSites(list) }) !== undefined,
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);

@@ -289,6 +289,11 @@ describe("pwChecks blood check", () => {
 		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: pw.blood is off" });
 	});
 
+	test.each(["DG_BROWSER", "DG_VERIFY_BROWSER"])("says that %s is set", async (name) => {
+		const result = await check().run({ ...context(), env: { [name]: "/usr/bin/chromium" } });
+		expect(result).toEqual({ status: "ok", detail: `blood browser: /opt/blood-browser (0.1.1), not in use: ${name} is set` });
+	});
+
 	test("says that phi_sites is not empty", async () => {
 		const result = await check({ phiSites: () => ["https://ehr.test"] }).run(context());
 		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: [pw] phi_sites is not empty" });

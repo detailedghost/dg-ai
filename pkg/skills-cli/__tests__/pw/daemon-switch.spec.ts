@@ -263,6 +263,28 @@ describe("the switch inside the session daemon", () => {
 		expect(log()).toEqual(["open blood", `blood goto ${address}`, "blood snapshot", "blood close", "open chromium with https://ehr.example.org"]);
 	});
 
+	test("a site that joins the list during the second run keeps its address out of the reply", async () => {
+		const address = "https://ehr.example.org/later";
+		await open({ listAtSnapshot: "https://ehr.example.org" });
+		await pw("goto", address);
+		const moved = await pw("snapshot");
+		expect(moved.code).toBe(1);
+		expect(moved.err).toContain(NOTICE("the page script failed", "snapshot"));
+		expect([moved.out, ...moved.err].join("\n")).not.toContain(address);
+	});
+
+	test("a Chromium that starts after the time limit is closed before the session ends", async () => {
+		await open({ openMs: 50 });
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("open chromium"));
+		await settled();
+		release("open-chromium");
+		expect((await moving).err[0]).toContain("but Chromium did not start. No session is open.");
+		expect(await child?.exited).toBe(1);
+		expect(log()).toContain("chromium close");
+	});
+
 	test("a session of --browser=blood never switches", async () => {
 		await open({}, {});
 		const stayed = await pw("goto", REFUSED);

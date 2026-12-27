@@ -54,7 +54,7 @@ Start notice, on stderr, when Blood Browser does not start:
 
     - Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.
 
-Switch notice, on stderr. The address part is empty for `goto` and when no address is known. For each other verb with an address it is `, after it loaded <address> again`:
+Switch notice, on stderr. The address part is empty for `goto`, when no address is known, and when a site joined `[pw] phi_sites` during the switch. For each other verb with an address it is `, after it loaded <address> again`:
 
     - Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium<address part>. Element refs from before are stale.
 

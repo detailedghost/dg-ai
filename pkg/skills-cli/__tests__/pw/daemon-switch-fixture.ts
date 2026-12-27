@@ -6,7 +6,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string; lateDialog?: true };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string; lateDialog?: true; listAtSnapshot?: string; openMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -16,6 +16,12 @@ const log = (line: string): void => appendFileSync(path.join(dir, "log"), `${lin
 
 async function gate(name: string): Promise<void> {
 	while (existsSync(path.join(dir, name))) await Bun.sleep(5);
+}
+
+function listSite(site: string): void {
+	const file = resolveDgPaths({ env: process.env }).configTomlPath;
+	mkdirSync(path.dirname(file), { recursive: true });
+	writeFileSync(file, `[pw]\nphi_sites = ["${site}"]\n`);
 }
 
 function session(browser: string, current: LaunchSpec, sites: readonly string[]): Session {
@@ -47,6 +53,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	page.ariaSnapshot = async () => {
 		check();
 		log(`${browser} snapshot`);
+		if (!blood && plan.listAtSnapshot && ++snapshots === 2) listSite(plan.listAtSnapshot);
 		if (blood && page.url().endsWith("/later") && ++snapshots > 1) throw new Error("ariaSnapshot: RangeError: Page memory limit exceeded");
 		return "- generic [ref=e1]";
 	};
@@ -67,11 +74,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 				log(`${browser} close`);
 				await gate(`close-${browser}`);
 				if (blood && plan.firstClose && ++closes === 1) throw new Error("close failed");
-				if (blood && plan.listAtClose) {
-					const file = resolveDgPaths({ env: process.env }).configTomlPath;
-					mkdirSync(path.dirname(file), { recursive: true });
-					writeFileSync(file, `[pw]\nphi_sites = ["${plan.listAtClose}"]\n`);
-				}
+				if (blood && plan.listAtClose) listSite(plan.listAtClose);
 				open = false;
 				end();
 			},
@@ -87,6 +90,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 }
 
 await serveSession(spec, {
+	...(plan.openMs === undefined ? {} : { swapOpenMs: plan.openMs }),
 	pickLaunch: () => {
 		if (plan.chromium === "missing") throw new BrowserMissingError([]);
 		return { executablePath: "/dl/chromium/chrome" };
