@@ -80,4 +80,54 @@ public sealed class LinkSeenTests
         Assert.True(second.Accepted);
         Assert.Equal(1, calls);
     }
+
+    [Fact]
+    public void AdmitRelayed_ControlHandledByALink_IsNotHandledAgain()
+    {
+        var seen = new LinkSeen();
+        var calls = 0;
+        seen.Admit("control", () => { calls++; return LiveVerdict.Known; }, static () => false);
+
+        var relayed = seen.AdmitRelayed("control", () => { calls++; return LiveVerdict.Known; });
+
+        Assert.Equal(LiveVerdict.Known, relayed);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void AdmitCaught_ControlHandledByALink_IsRememberedAndNotHandledAgain()
+    {
+        var key = TestKeys.New();
+        var wrap = TestKeys.Wrap(key, "control", ManualTime.Start);
+        var seen = new LinkSeen();
+        seen.Admit(wrap.Id!, static () => LiveVerdict.Known, static () => false);
+        IReadOnlyList<OpenedWrap>? judged = null;
+
+        var caught = seen.AdmitCaught(
+            [new OpenedWrap(wrap, Nip59.Unwrap(wrap, [key]).Rumor!, key)],
+            rest =>
+            {
+                judged = rest;
+                return new CaughtUp([], []);
+            }
+        );
+
+        Assert.Empty(judged!);
+        Assert.Equal([wrap.Id!], caught.Remembered);
+    }
+
+    [Fact]
+    public void AdmitRelayed_ControlHandledByARelay_IsJudgedAgainForARelayAndNotForALink()
+    {
+        var seen = new LinkSeen();
+        var calls = 0;
+        LiveVerdict Judge() { calls++; return LiveVerdict.Known; }
+
+        seen.AdmitRelayed("control", Judge);
+        seen.AdmitRelayed("control", Judge);
+        var linked = seen.Admit("control", Judge, static () => false);
+
+        Assert.True(linked.Accepted);
+        Assert.Equal(2, calls);
+    }
 }

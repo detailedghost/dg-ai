@@ -7,6 +7,7 @@ internal sealed class LinkSeen
 {
     private readonly Lock _gate = new();
     private readonly BoundedIdSet _known = new(Seen.IdLimit);
+    private readonly BoundedIdSet _linked = new(Seen.IdLimit);
     private readonly BoundedIdSet _admitted = new(Seen.IdLimit);
 
     /// <summary>The link path. It judges no handled wrap again, and it accepts a stored one only while the row is kept.</summary>
@@ -19,18 +20,22 @@ internal sealed class LinkSeen
             var isAccepted = _admitted.Contains(id)
                 ? isKept()
                 : _known.Contains(id) || IsHandled(Record(id, admit()));
+            if (_known.Contains(id))
+                _linked.Add(id);
             return isAccepted
                 ? new PublishAck(true)
                 : new PublishAck(false, "blocked: not admitted");
         }
     }
 
-    /// <summary>The relay path. It skips stored messages only, because a held wrap can be judged again.</summary>
+    /// <summary>The relay path. It skips stored messages and the controls of a link, and it judges each other wrap again.</summary>
     public LiveVerdict AdmitRelayed(string id, Func<LiveVerdict> admit)
     {
         ArgumentNullException.ThrowIfNull(admit);
         lock (_gate)
-            return _admitted.Contains(id) ? LiveVerdict.Admitted : Record(id, admit());
+            return _admitted.Contains(id) ? LiveVerdict.Admitted
+                : _linked.Contains(id) ? LiveVerdict.Known
+                : Record(id, admit());
     }
 
     /// <summary>Relay catch-up. It holds the lock while it stores, so a link cannot admit the same wrap.</summary>
@@ -47,7 +52,7 @@ internal sealed class LinkSeen
             List<string> handled = [];
             foreach (var item in batch)
             {
-                if (item.Wrap.Id is { } id && _admitted.Contains(id))
+                if (item.Wrap.Id is { } id && (_admitted.Contains(id) || _linked.Contains(id)))
                     handled.Add(id);
                 else
                     rest.Add(item);
