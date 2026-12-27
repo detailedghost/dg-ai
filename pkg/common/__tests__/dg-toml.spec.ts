@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
@@ -283,6 +283,32 @@ describe("writeDgToml", () => {
 			writeDgToml("pw.phi_sites", ["https://test.a.test", "https://b.test", "https://a.test", "https://c.test"], env);
 
 			expect(readDgToml(env).pw.phi_sites).toHaveLength(4);
+		});
+
+		test.each([
+			["is not TOML", '[pw\nphi_sites = [ "https://a.test" ]\n'],
+			["holds a list of another type", '[pw]\nphi_sites = "https://a.test"\n'],
+			["holds an entry that is no site", '[pw]\nphi_sites = [ "https://a.test/chart" ]\n'],
+		])("writeDgTomlDoc refuses to replace a file that %s", (_name, text) => {
+			writeFileSync(file, text);
+
+			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
+			expect(readFileSync(file, "utf8")).toBe(text);
+		});
+
+		test.skipIf(process.getuid?.() === 0)("writeDgTomlDoc refuses to replace a file that it cannot read", () => {
+			chmodSync(file, 0o000);
+
+			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
+			chmodSync(file, 0o600);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
+		});
+
+		test("writeDgTomlDoc repairs another section and keeps the list", () => {
+			writeFileSync(file, '[pw]\nphi_sites = [ "https://a.test" ]\n[install]\ncli_only = "yes"\n');
+
+			writeDgTomlDoc({ pw: { phi_sites: ["https://a.test"] } }, file);
+			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test"]);
 		});
 
 		test("an unrelated write keeps the list", () => {

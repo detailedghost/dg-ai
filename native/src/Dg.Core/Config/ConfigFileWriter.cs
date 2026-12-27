@@ -39,8 +39,8 @@ public static class ConfigFileWriter
             return null;
         var before = DgConfig.Parse(File.ReadAllText(path), path);
         var after = DgConfig.Parse(text, path);
-        if (!before.IsOk || !after.IsOk)
-            return null;
+        if ((before.Error ?? after.Error) is { } unknown)
+            throw new ConfigRefusedException(ConfigErrorText.Render(unknown));
         return before.Value!.PwPhiSites.FirstOrDefault(site => !after.Value!.PwPhiSites.Any(kept => SiteKey.Covers(kept, site)));
     }
 }

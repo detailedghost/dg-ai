@@ -576,12 +576,18 @@ export function writeDgTomlDoc(raw: Table, file: string): DgToml {
 	return doc;
 }
 
+/** The sites that `file` lists now; it throws when they cannot be told, and accepts a mistake in another section so a write can repair it. */
 function listedPhiSites(file: string): string[] {
+	assertConfigLookup(file);
+	let text: string;
 	try {
-		return parseDgToml(readText(file), file).pw.phi_sites;
-	} catch {
-		return [];
+		text = readText(file);
+	} catch (error) {
+		throw new DgCliError(`dg config: ${file} cannot be read (${(error as NodeJS.ErrnoException).code}). Next: fix the file permissions.`);
 	}
+	const listed = dgTomlValue(parseToml({ file, text }), "pw.phi_sites") ?? [];
+	if (Array.isArray(listed) && listed.every((site) => typeof site === "string")) return listed;
+	throw new DgCliError(`dg config: pw.phi_sites in ${file} is not a list of sites. Next: the person edits config.toml.`);
 }
 
 function assertMigrated(file: string, env: Env): void {
