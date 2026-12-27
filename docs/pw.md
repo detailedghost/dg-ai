@@ -547,7 +547,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   They are used only for `fetch --auth page` and `credential save --from
   header:`. A change of an account header such as `X-AnchorMailbox` drops them.
   A revoke of the site drops them too, and clears the captured requests of the
-  open page.
+  open page. When that page was open before an extension update, its capture
+  ends and starts again after a reload of the page.
   `fetch` does not follow redirects, so a sign-in header never goes to another
   origin.
 - `credential save` reads a cookie through the browser's cookie API (so

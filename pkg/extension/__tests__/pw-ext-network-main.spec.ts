@@ -336,21 +336,41 @@ describe("sealed sign-in headers, agent fetch and storage", () => {
 		expect(JSON.stringify(read(true))).not.toContain(MARKER);
 	});
 
-	it("forgets the sign-in header on an unseal of a slot from the build before unseal", async () => {
+	it("lets a request with a header from before an unseal give no sign-in header after a new approval", async () => {
+		pwExtNetwork({ kind: "install", seal: true });
+		const xhr = new (page().XMLHttpRequest)();
+		xhr.open("GET", "https://mail.example.test/x");
+		xhr.setRequestHeader("Authorization", `Bearer ${MARKER}`);
+
+		pwExtNetwork({ kind: "unseal" });
+		pwExtNetwork({ kind: "seal" });
+		FakeXhr.next = { ...FakeXhr.next, body: JSON.stringify({ echo: MARKER }) };
+		xhr.send();
+		await settle();
+		FakeXhr.next = { ...FakeXhr.next, body: "{}" };
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(read(true)).toHaveLength(1);
+		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+	});
+
+	it("ends the capture on an unseal of a slot from the build before unseal", async () => {
 		pwExtNetwork({ kind: "install", seal: true });
 		const slot = (window as unknown as Record<symbol, { unseal?: () => void }>)[Symbol.for("dg.pwExt.network")];
 		delete slot?.unseal;
 		await signIn();
-		await page().fetch(`/echo?code=${MARKER}`);
-		await settle();
+		const xhr = new (page().XMLHttpRequest)();
+		xhr.open("GET", "https://mail.example.test/x");
+		xhr.setRequestHeader("Authorization", `Bearer ${MARKER}`);
 
-		expect(pwExtNetwork({ kind: "unseal" })).toEqual({ entries: [] });
+		pwExtNetwork({ kind: "unseal" });
+		pwExtNetwork({ kind: "install", seal: true });
+		xhr.send();
 		await signIn();
 		await settle();
-		pwExtNetwork({ kind: "seal" });
 
-		expect(sealedGet("authorization")).toEqual({ missing: true });
-		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+		expect(sealedGet("authorization")).toMatchObject({ error: expect.stringContaining("Capture starts again when the page loads") });
+		expect(slotEntries()).toEqual([]);
 	});
 
 	it("keeps the captured requests on an unseal of a page that was never sealed", async () => {

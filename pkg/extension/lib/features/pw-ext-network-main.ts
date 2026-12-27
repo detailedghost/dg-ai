@@ -215,6 +215,7 @@ export function pwExtNetwork(
 			const pageOrigin = win.location.origin;
 			const sealed = {
 				on: false,
+				term: 0,
 				anchor: undefined as string | undefined,
 				values: new Map<string, string>(),
 				seen: [] as string[],
@@ -394,13 +395,13 @@ export function pwExtNetwork(
 				);
 				return sent;
 			};
-			type Tracked = { method: string; url: string; headers: NetworkHeader[]; sensitive: [string, string][] };
+			type Tracked = { method: string; url: string; headers: NetworkHeader[]; sensitive: [string, string][]; term: number };
 			const tracked = new WeakMap<XMLHttpRequest, Tracked>();
 			const wrappers = {
 				open: function open(this: XMLHttpRequest, ...args: unknown[]) {
 					try {
 						if (fresh.active)
-							tracked.set(this, { method: methodOf(args[0]), url: absolute(args[1]), headers: [], sensitive: [] });
+							tracked.set(this, { method: methodOf(args[0]), url: absolute(args[1]), headers: [], sensitive: [], term: sealed.term });
 					} catch {}
 					return (native.open as (...args: unknown[]) => void).apply(this, args);
 				},
@@ -428,7 +429,7 @@ export function pwExtNetwork(
 								requestHeaders: held.headers,
 								responseHeaders: [],
 							};
-							sealHeaders(held.url, held.sensitive);
+							if (held.term === sealed.term) sealHeaders(held.url, held.sensitive);
 							keepOwn(entry, held.sensitive);
 							held.sensitive = [];
 							const sentBody = requestBody(body, contentType(held.headers));
@@ -491,6 +492,7 @@ export function pwExtNetwork(
 				seal(on) {
 					sealed.on = on;
 					if (!on) {
+						sealed.term++;
 						sealed.values.clear();
 						sealed.seen.length = 0;
 						sealed.anchor = undefined;
@@ -591,7 +593,7 @@ export function pwExtNetwork(
 			Object.defineProperty(win, KEY, { value: fresh, configurable: false });
 			slot = fresh;
 		}
-		if (action.kind === "remove") slot.unwrap();
+		if (action.kind === "remove" || (action.kind === "unseal" && !slot.unseal)) slot.unwrap();
 		if (slot.removed)
 			return action.kind !== "install" && action.kind !== "remove"
 				? {
@@ -606,13 +608,7 @@ export function pwExtNetwork(
 		}
 		if (!slot.active) slot.wrap();
 		if ((action.kind === "install" && action.seal) || action.kind === "seal") slot.seal(true);
-		if (action.kind === "unseal") {
-			if (slot.unseal) slot.unseal();
-			else {
-				slot.entries.length = 0;
-				slot.seal(false);
-			}
-		}
+		if (action.kind === "unseal") slot.unseal?.();
 		if (action.kind === "sealed-get") {
 			const value = slot.sealedGet(action.name);
 			return value === undefined ? { missing: true } : { value };
