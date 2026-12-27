@@ -177,7 +177,7 @@ public sealed partial class InboxPipeline
             var stored = AdmitMessage(message, keys, arrived, reaccept);
             if (stored == AdmitStore.Rejected)
                 refused.Add(message.From);
-            else
+            if (stored is AdmitStore.Stored or AdmitStore.Duplicate)
                 storedWraps.Add(message.Id);
             if (stored != AdmitStore.Stored)
                 continue;

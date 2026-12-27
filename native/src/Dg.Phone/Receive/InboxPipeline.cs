@@ -137,7 +137,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
         _options.OnMail?.Invoke();
         return stored switch
         {
-            AdmitStore.Rejected => LiveVerdict.Rejected,
+            AdmitStore.Rejected or AdmitStore.Expired => LiveVerdict.Rejected,
             AdmitStore.Held => LiveVerdict.Held,
             _ => LiveVerdict.Admitted,
         };

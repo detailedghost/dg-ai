@@ -11,6 +11,7 @@ public sealed partial class InboxPipeline
         Stored,
         Duplicate,
         Held,
+        Expired,
         Rejected,
     }
 
@@ -99,7 +100,7 @@ public sealed partial class InboxPipeline
             ),
             NowSeconds()
         );
-        return inserted ? AdmitStore.Stored : AdmitStore.Duplicate;
+        return inserted ? AdmitStore.Stored : NotInserted(message.Id);
     }
 
     private AdmitStore AdmitDirectMessage(
@@ -159,11 +160,15 @@ public sealed partial class InboxPipeline
             NowSeconds()
         );
         if (!inserted)
-            return AdmitStore.Duplicate;
+            return NotInserted(message.Id);
         if (reaccept is not null)
             PhoneStore.SetContactKeyId(_db, reaccept.Npub, reaccept.KeyId);
         return AdmitStore.Stored;
     }
+
+    /// <summary>The store also refuses a message whose row expired, and that one is not kept.</summary>
+    private AdmitStore NotInserted(string id) =>
+        _db.GetMessage(id) is null ? AdmitStore.Expired : AdmitStore.Duplicate;
 
     private List<GateContact> ThreadContacts()
     {
@@ -191,7 +196,7 @@ public sealed partial class InboxPipeline
             )
         );
         if (!inserted)
-            return true;
+            return _db.PendingByRumor(held.RumorId) is not null;
         var pending = _db.ListPending();
         List<PendingCapRow> rows = new(pending.Count);
         foreach (var row in pending)
