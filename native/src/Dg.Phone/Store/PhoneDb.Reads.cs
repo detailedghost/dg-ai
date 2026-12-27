@@ -6,6 +6,8 @@ public readonly record struct TakenRow(MessageRow Row, string Text, long At, boo
 
 public sealed partial class PhoneDb
 {
+    private const string SameRow = "id = $id AND ts = $ts AND text = $text AND file IS $file";
+
     private const string ReadOrder = "ORDER BY ts, rowid";
 
     [MethodImpl(MethodImplOptions.Synchronized)]
@@ -53,6 +55,7 @@ public sealed partial class PhoneDb
         }, lockWait);
     }
 
+    /// <summary>Gives back marks of one take. A row that changed since then was unread again, so its mark belongs to another reader.</summary>
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void ReleaseUnread(string? ext, IEnumerable<TakenRow> rows, TimeSpan? lockWait = null)
     {
@@ -63,19 +66,22 @@ public sealed partial class PhoneDb
             {
                 if (!taken.Marked)
                     continue;
-                if (ext is null)
-                    Run(
-                        "UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $at",
-                        ("$id", taken.Row.Id),
-                        ("$at", taken.At)
-                    );
-                else
-                    Run(
-                        "DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $at",
-                        ("$id", taken.Row.Id),
-                        ("$ext", ext),
-                        ("$at", taken.At)
-                    );
+                List<(string, object?)> args =
+                [
+                    ("$id", taken.Row.Id),
+                    ("$ts", taken.Row.Ts),
+                    ("$text", taken.Row.Text),
+                    ("$file", taken.Row.File),
+                    ("$at", taken.At),
+                ];
+                if (ext is not null)
+                    args.Add(("$ext", ext));
+                Run(
+                    ext is null
+                        ? $"UPDATE messages SET read_at = NULL WHERE {SameRow} AND read_at = $at"
+                        : $"DELETE FROM ext_reads WHERE message_id = (SELECT id FROM messages WHERE {SameRow}) AND ext = $ext AND read_at = $at",
+                    [.. args]
+                );
             }
             return true;
         }, lockWait);

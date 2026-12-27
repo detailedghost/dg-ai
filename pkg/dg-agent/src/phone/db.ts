@@ -1053,16 +1053,15 @@ export class PhoneDb {
 		});
 	}
 
-	/** Gives back the read marks that one `takeUnreadFor` call made at `at`. */
-	releaseUnread(ext: string | null, ids: string[], at: number): void {
+	/** Gives back the read marks that one `takeUnreadFor` call made at `at`. A row that changed since then was unread again, so its mark belongs to another reader. */
+	releaseUnread(ext: string | null, rows: readonly MessageRow[], at: number): void {
+		const same = "id = $id AND ts = $ts AND text = $text AND file IS $file";
 		this.transaction(() => {
-			if (ext === null) {
-				const release = this.db.query("UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $at");
-				for (const id of ids) release.run({ id, at });
-				return;
-			}
-			const release = this.db.query("DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $at");
-			for (const id of ids) release.run({ id, ext, at });
+			const release =
+				ext === null
+					? this.db.query(`UPDATE messages SET read_at = NULL WHERE ${same} AND read_at = $at`)
+					: this.db.query(`DELETE FROM ext_reads WHERE message_id = (SELECT id FROM messages WHERE ${same}) AND ext = $ext AND read_at = $at`);
+			for (const { id, ts, text, file } of rows) release.run({ id, ts, text, file, at, ...(ext === null ? {} : { ext }) });
 		});
 	}
 

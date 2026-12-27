@@ -60,6 +60,20 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread("kit")).toEqual([]);
 	});
 
+	it.each([undefined, "merc"])("keeps the mark of a reader that took the changed row in the same second (%p)", async (as) => {
+		open(0);
+		const write = deps.write;
+		deps.write = (text) => {
+			deps.db.finishImage("m2", "[image]", null);
+			deps.db.takeUnreadFor(as ?? null);
+			return write(text);
+		};
+
+		await expect(phoneVoicemail(deps, { as })).rejects.toThrow(CLOSED);
+
+		expect(unread(as ?? null)).toEqual(["m1", "m3"]);
+	});
+
 	it("reports a database fault as it is and leaves the rows unread", async () => {
 		open(3);
 		const fault = Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });

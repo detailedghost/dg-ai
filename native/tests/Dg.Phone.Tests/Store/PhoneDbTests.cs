@@ -73,6 +73,22 @@ public sealed class PhoneDbTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void ReleaseUnread_RowChangedAndAnotherReaderTookItInTheSameSecond_KeepsTheMarkOfThatReader(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("img", "in", Start, "npub1them", "npub1them", "[image pending]", 0));
+        _db.AddMessage(new MessageWrite("txt", "in", Start, "npub1them", "npub1them", "hi", 0));
+        var first = _db.TakeUnreadFor(ext, null, static row => row.Id);
+        _db.FinishImage("img", "[image]", FileJson(Sha));
+        _db.TakeUnreadFor(ext, null, static row => row.Id);
+
+        _db.ReleaseUnread(ext, first);
+
+        Assert.Equal(["txt"], _db.UnreadFor(ext).Select(static row => row.Id));
+    }
+
+    [Theory]
     [InlineData(600, true)]
     [InlineData(601, false)]
     public void AddMessage_HeldReceiptGetsOld_CountsForTenMinutesWithNoPruneBefore(long age, bool delivered)

@@ -720,11 +720,12 @@ function stageOutbox(deps: PhoneDeps, image: PreparedImage, keyId: string, recip
 
 /** For a message that already left: a failed cleanup must not lose its report. These members never got the file key. */
 function dropMissedRecipients(deps: PhoneDeps, x: string, members: readonly MemberReport[]): void {
-	try {
-		for (const member of members) {
-			if (!member.self && member.relays_ok.length === 0 && member.relays_unconfirmed.length === 0) deps.db.removeOutboxRecipient(x, pubkeyHex(member.npub));
-		}
-	} catch {}
+	for (const member of members) {
+		if (member.self || member.relays_ok.length > 0 || member.relays_unconfirmed.length > 0) continue;
+		try {
+			deps.db.removeOutboxRecipient(x, pubkeyHex(member.npub));
+		} catch {}
+	}
 }
 
 /** Where a send is addressed on the far machine and which agent here sent it. */
@@ -1143,7 +1144,7 @@ async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: Reado
 			}
 		}
 	} catch (error) {
-		deps.db.releaseUnread(ext ?? null, rows.slice(printed).map((row) => row.id), at);
+		deps.db.releaseUnread(ext ?? null, rows.slice(printed), at);
 		throw error;
 	}
 	return rows;

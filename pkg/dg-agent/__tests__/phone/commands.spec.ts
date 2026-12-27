@@ -1202,7 +1202,7 @@ describe("text --image", () => {
 		expect(d.db.recentMessages(20, undefined, thread?.id)).toMatchObject([{ id: first.id, text: "[image]" }]);
 	});
 
-	it.each([false, true])("keeps the row and reports the member behind when a later thread send throws, also when the outbox cleanup fails (%p)", async (cleanupFails) => {
+	it("keeps the outbox and the row and reports the member behind when a later thread send throws", async () => {
 		const { d, home, contactSk } = await ready();
 		const otherSk = generateSecretKey();
 		addTestContact(d.db, { npub: nip19.npubEncode(getPublicKey(otherSk)), handle: "grok" });
@@ -1214,11 +1214,6 @@ describe("text --image", () => {
 			if (event.tags.some(([name, value]) => name === "p" && value === getPublicKey(otherSk))) throw new Error("socket closed");
 			return publish(relays, event);
 		};
-		if (cleanupFails) {
-			(d.db as unknown as { db: Database }).db.run(
-				"CREATE TRIGGER keep_recipients BEFORE DELETE ON outbox_recipients BEGIN SELECT RAISE(ABORT, 'busy'); END",
-			);
-		}
 		let thrown: unknown;
 		try {
 			await phoneSay("#room", undefined, d, { image });
@@ -1233,10 +1228,38 @@ describe("text --image", () => {
 		const wrap = pool.events.findLast((event) => event.tags.some(([name, value]) => name === "p" && value === getPublicKey(contactSk)));
 		const x = nip59.unwrapEvent(wrap as NostrEvent, contactSk).tags.find(([name]) => name === "x")?.[1] as string;
 		expect(outboxFiles(d)).toEqual([x]);
-		if (!cleanupFails) expect(d.db.outboxRecipients(x)).toEqual([getPublicKey(contactSk)]);
+		expect(d.db.outboxRecipients(x)).toEqual([getPublicKey(contactSk)]);
 		const thread = d.db.getThreadByHandle("#room");
 		expect(d.db.recentMessages(20, undefined, thread?.id)).toMatchObject([{ text: "[image]" }]);
 		expect(lines().at(-1)).toMatchObject({ handle: "#room", behind: ["+grok"] });
+	});
+
+	it("keeps the row and the report when one missed member cannot be removed, and removes the other", async () => {
+		const { d, home, contactSk } = await ready();
+		const stuck = getPublicKey(generateSecretKey());
+		const missed = getPublicKey(generateSecretKey());
+		addTestContact(d.db, { npub: nip19.npubEncode(stuck), handle: "grok" });
+		addTestContact(d.db, { npub: nip19.npubEncode(missed), handle: "kit" });
+		await phoneThreadNew("#room", ["+velora", "+grok", "+kit"], { subject: "room" }, d);
+		out = [];
+		const image = writeImage(home);
+		(d.db as unknown as { db: Database }).db.run(
+			`CREATE TRIGGER keep_recipient BEFORE DELETE ON outbox_recipients WHEN OLD.pubkey = '${stuck}' BEGIN SELECT RAISE(ABORT, 'busy'); END`,
+		);
+		const publish = pool.publish;
+		pool.publish = (relays, event) => {
+			if (event.tags.some(([name, value]) => name === "p" && (value === stuck || value === missed))) throw new Error("socket closed");
+			return publish(relays, event);
+		};
+		try {
+			await expect(phoneSay("#room", undefined, d, { image })).rejects.toThrow("members behind: +grok, +kit");
+		} finally {
+			pool.publish = publish;
+		}
+
+		expect(d.db.outboxRecipients(outboxFiles(d)[0]!)).toEqual([stuck, getPublicKey(contactSk)].sort());
+		expect(d.db.recentMessages(20, undefined, d.db.getThreadByHandle("#room")?.id)).toMatchObject([{ text: "[image]" }]);
+		expect(lines().at(-1)).toMatchObject({ handle: "#room", behind: ["+grok", "+kit"] });
 	});
 
 	it("wires --phi on text and image says, and on and off on files", async () => {
