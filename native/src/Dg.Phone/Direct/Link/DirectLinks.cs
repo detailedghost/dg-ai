@@ -348,11 +348,12 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         entry.RetryAt = 0;
     }
 
+    /// <summary>An offer that won a crossing keeps the key that the peer wrote to, which can differ from the contact key.</summary>
     private bool HoldsValidOffer(string npub) =>
         _entries.TryGetValue(npub, out var entry)
-        && entry.State.Phase == LinkPhase.Offered
-        && LinkPeer.Find(_o.Db, _o.Keys(), npub) is { } peer
-        && peer.IsSame(entry.Peer!);
+        && entry is { State.Phase: LinkPhase.Offered, Peer: { } sent }
+        && LinkPeer.Find(_o.Db, _o.Keys(), npub, sent.Key.Id) is { } peer
+        && peer.IsSame(sent);
 
     private bool HoldsRoom(string npub) =>
         _entries.TryGetValue(npub, out var entry)

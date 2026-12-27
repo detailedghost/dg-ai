@@ -999,6 +999,26 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_CrossingOfferToAnotherOwnKey_TheAnswerToTheReplacementCounts()
+    {
+        PhoneDbHarness.SeedKey(_a.Rig.Db, "extra", ListenerRig.Start);
+        var extra = Low(wantLower: true, _b.Me);
+        _a.Rig.Keys.Set("extra", extra.Secret);
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        LinkWire.Send(_pool, _b.Me, extra, Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+        var replacement = await LinkWire.OfferAsync(_pool, extra, _b.Me);
+        PhoneStore.BumpAdmissionEpoch(_a.Rig.Db);
+        _a.Links.Refresh();
+        _a.Links.Offer(_b.Me.Npub);
+
+        LinkWire.Send(_pool, _b.Me, extra, Body(DirectOp.Answer, replacement.Sid, Certificate().Fingerprint), ListenerRig.Start);
+
+        await _a.UntilStateAsync(_b.Me, "connecting");
+    }
+
+    [Fact]
     public async Task Run_OptOutAndOptInWithinOneSecond_LinksAgain()
     {
         await LinkedAsync();

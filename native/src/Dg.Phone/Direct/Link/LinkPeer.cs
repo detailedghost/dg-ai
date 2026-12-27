@@ -21,6 +21,7 @@ internal sealed record LinkPeer(
     /// <summary>True when an offer to the other one still reaches this one.</summary>
     public bool IsSame(LinkPeer other) =>
         Pub == other.Pub
+        && ContactKeyId == other.ContactKeyId
         && Key.Id == other.Key.Id
         && Key.Pub == other.Key.Pub
         && RelayLists.Same(Relays, other.Relays);
