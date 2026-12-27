@@ -138,7 +138,7 @@ function harness(replies: VerbResult[] = [], overrides: Partial<SwitchSteps> = {
 	const second: boolean[] = [];
 	const steps: SwitchSteps = {
 		pickLaunch: () => (calls.push("pick"), { channel: "chrome" }),
-		listChanged: () => false,
+		stale: () => undefined,
 		swap: async () => (calls.push("swap"), true),
 		run: async (again, secondRun) => (calls.push("run"), sent.push(again), second.push(secondRun), replies.shift() ?? { text: "chromium text", exitCode: 0 }),
 		...overrides,
@@ -195,13 +195,19 @@ describe("switchToChromium", () => {
 		});
 	});
 
-	test("drops the text of the address load when a site joined the list since then", async () => {
-		for (const last of [{ staleRef: true }, { dialog: true }] as const) {
-			const h = harness([{ text: `loaded ${ADDRESS}`, exitCode: 0 }, { text: "refused", exitCode: 1, ...last }], { listChanged: () => true });
-			const out = await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps);
-			expect(out.text).not.toContain(ADDRESS);
-			expect(out.exitCode).toBe(1);
+	test("gives only the refusal when a site joined the list since Chromium started, for each kind of last reply", async () => {
+		const loaded = { text: `loaded ${ADDRESS}`, exitCode: 0 };
+		const last: VerbResult[] = [{ text: "page text", exitCode: 0 }, { text: "", exitCode: 1, staleRef: true }, { text: "", exitCode: 1, dialog: true }];
+		for (const replies of [...last.map((reply) => [loaded, reply]), [{ text: "goto failed", exitCode: 1 }]]) {
+			const h = harness(replies, { stale: () => "the list changed" });
+			expect(await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({ text: "the list changed", exitCode: 1 });
 		}
+		const h = harness([loaded, { text: "the list changed. Delete a.png.", exitCode: 1, withheld: true }], { stale: () => "the list changed" });
+		expect(await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({
+			text: "the list changed. Delete a.png.",
+			exitCode: 1,
+			notice: "- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw snapshot one time in Chromium. Element refs from before are stale.",
+		});
 	});
 
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {

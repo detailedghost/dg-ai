@@ -66,7 +66,7 @@ export const limitedLine = (reason: string, verb: string): string =>
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true; withheld?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -74,8 +74,8 @@ export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
 	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
 	swap(pick: LaunchPick): Promise<boolean>;
-	/** True when a site joined the list after Chromium started, so that no reply names the address or what it loaded. */
-	listChanged(): boolean;
+	/** The refusal when a site joined the list after Chromium started, so that no reply names the address or what it loaded. */
+	stale(): string | undefined;
 	run(request: RunRequest, secondRun: boolean): Promise<VerbResult>;
 };
 
@@ -133,13 +133,15 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
 		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } }, false);
-		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
+		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) {
+			const stale = steps.stale();
+			return stale === undefined ? { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) } : { text: stale, exitCode: 1 };
+		}
 	}
 	const result = await steps.run(request, true);
-	const changed = steps.listChanged();
-	const shown = changed ? undefined : again;
-	const loadedText = changed ? undefined : loaded?.text;
-	if (result.dialog) return { text: [loadedText, dialogLine(reason, verb, shown)].filter(Boolean).join("\n"), exitCode: 1 };
-	if (result.staleRef) return { text: [loadedText, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
-	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, shown) };
+	const stale = steps.stale();
+	if (stale !== undefined) return result.withheld ? { text: result.text, exitCode: 1, notice: switchNotice(reason, verb, undefined) } : { text: stale, exitCode: 1 };
+	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
+	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
+	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
 }

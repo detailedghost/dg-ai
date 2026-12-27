@@ -176,7 +176,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
-			listChanged: () => staleAfterVerb({ launchSites: session.launchSites, recheck: () => liveSites(list) }) !== undefined,
+			stale: () => staleAfterVerb({ launchSites: session.launchSites, recheck: () => liveSites(list) }),
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);

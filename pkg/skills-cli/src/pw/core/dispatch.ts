@@ -70,8 +70,8 @@ function bloodVerdict(
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
-	const page = currentPage(ctx);
-	const status = page && ctx.events.documentStatus(page) === outcome.status ? outcome.status : undefined;
+	const { answered } = outcome;
+	const status = answered && ctx.events.documentStatus(answered.page) === answered.status ? answered.status : undefined;
 	const handlerError = outcome.error;
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
@@ -249,7 +249,7 @@ export async function dispatch(
 	if (!stale) return result;
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
-	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
+	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1, withheld: true };
 }
 
 async function dispatchVerb(

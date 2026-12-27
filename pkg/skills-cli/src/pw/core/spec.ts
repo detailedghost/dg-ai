@@ -92,8 +92,8 @@ export type HandlerResult = {
 	code?: string;
 	error?: string;
 	snapshot?: true | SnapshotRequest;
-	/** The HTTP status of the document that a goto loaded. */
-	status?: number;
+	/** The page that a goto used and the HTTP status that it got there. */
+	answered?: { page: Page; status: number };
 };
 
 export type DaemonHandler = (

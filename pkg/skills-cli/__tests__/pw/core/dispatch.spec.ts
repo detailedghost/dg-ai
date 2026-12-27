@@ -539,7 +539,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	};
 	const answering = (status: number | undefined, result: HandlerResult = {}): DaemonHandler => async (ctx) => {
 		answer(ctx, status);
-		return { ...result, status };
+		return { ...result, ...(status === undefined ? {} : { answered: { page: ctx.page(), status } }) };
 	};
 	const failing = (message: string, ...status: [(number | undefined)?]): DaemonHandler => async (ctx) => {
 		if (status.length > 0) answer(ctx, status[0]);
@@ -560,11 +560,23 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	});
 
 	test("a 403 of another document than the one that the goto loaded starts no switch, in both directions", async () => {
-		for (const [own, last] of [[200, 403], [403, 200], [undefined, 403]] as const) {
+		for (const [own, last] of [[200, 403], [403, 200]] as const) {
 			const { ctx } = fakeCtx(scratch.dir, undefined, { documentStatus: () => last });
-			const out = await run(returning({ status: own }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+			const out = await run(returning({ answered: { page: ctx.page(), status: own } }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 			expect([out.exitCode, out.fallback]).toEqual([0, undefined]);
 		}
+	});
+
+	test("a 403 page that opens a tab still starts the switch", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const asked = ctx.page();
+		const tab = fakeCtx(scratch.dir).ctx.page();
+		ctx.events.documentStatus = (page) => (page === asked ? 403 : 200);
+		const opensTab: DaemonHandler = async (own) => {
+			own.page = () => tab;
+			return { answered: { page: asked, status: 403 } };
+		};
+		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood())).fallback).toEqual({ reason: "the site answered 403" });
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

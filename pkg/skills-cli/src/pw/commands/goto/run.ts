@@ -6,7 +6,7 @@ const goto: DaemonHandler = async (ctx, args) => {
 	const page =
 		ctx.context.pages().length === 0 ? await ctx.context.newPage() : ctx.page();
 	const response = await page.goto(url, { waitUntil: "load" });
-	return { code: `await page.goto(${JSON.stringify(url)});`, snapshot: true, status: response?.status() };
+	return { code: `await page.goto(${JSON.stringify(url)});`, snapshot: true, ...(response ? { answered: { page, status: response.status() } } : {}) };
 };
 
 export default goto;
