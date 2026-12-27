@@ -955,6 +955,32 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Refresh_OptOutWhileTheRelayIsSlow_SendsNoOfferAfterTheClose()
+    {
+        const string slow = "wss://slow.example";
+        var contact = PhoneStore.FindContactByNpub(_a.Rig.Db, _b.Me.Npub)!;
+        PhoneStore.AddContact(_a.Rig.Db, contact with { Relays = [slow] });
+        var ready = new TaskCompletionSource();
+        _pool.Slow = new() { [slow] = ready.Task };
+        _a.OptIn(_b.Me);
+        await using var links = LinksWithNoTicks(() => [_a.Me.Key()]);
+        links.Refresh();
+        await LinkHost.UntilAsync(() => Volatile.Read(ref _pool.Waiting) == 1, "the slow relay");
+
+        _pool.Slow = [];
+        _a.OptIn();
+        links.Refresh();
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, _b.Me).Exists(static body => body.Op == DirectOp.Close),
+            "the close"
+        );
+        ready.SetResult();
+        await Task.Delay(200, Token);
+
+        Assert.DoesNotContain(LinkWire.Bodies(_pool, _a.Me, _b.Me), static body => body.Op == DirectOp.Offer);
+    }
+
+    [Fact]
     public async Task Refresh_OptedOutContactWhoseLastOfferExpired_IsForgotten()
     {
         _a.OptIn(_b.Me);

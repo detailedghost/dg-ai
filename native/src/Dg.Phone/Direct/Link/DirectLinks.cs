@@ -536,12 +536,13 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 op == DirectOp.Close ? [] : entry.Attempt!.Candidates
             )
         );
+        var stop = op == DirectOp.Close ? _stop.Token : entry.Attempt!.Stopped;
         _work.Run(async () =>
         {
             var isRefused = true;
             try
             {
-                isRefused = await PublishAsync(peer, body).ConfigureAwait(false)
+                isRefused = await PublishAsync(peer, body, stop).ConfigureAwait(false)
                     is { Ok: [], Unconfirmed: [] };
             }
             finally
@@ -552,8 +553,13 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         });
     }
 
-    private ValueTask<PublishReport> PublishAsync(LinkPeer peer, string body)
+    private ValueTask<PublishReport> PublishAsync(
+        LinkPeer peer,
+        string body,
+        CancellationToken cancellationToken
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var wrap = _wrapper.WrapTagged(
             new RumorDraft(NostrKinds.DirectOffer, "", [[NostrTags.Direct, body]]),
             peer.Key.Secret,
@@ -565,7 +571,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             wrap,
             new PublishOptions { ConfirmMs = _o.ConfirmMs, ConfirmById = false },
             _o.Time,
-            _stop.Token
+            cancellationToken
         );
     }
 

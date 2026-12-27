@@ -14,6 +14,11 @@ internal sealed class SwitchPool : IRelayPool
 
     public Func<PublishAck>? Refuses { get; set; }
 
+    /// <summary>The relays that wait before they take an event.</summary>
+    public Dictionary<string, Task> Slow { get; set; } = [];
+
+    public int Waiting;
+
     public IReadOnlyList<NostrEvent> Events
     {
         get
@@ -51,7 +56,7 @@ internal sealed class SwitchPool : IRelayPool
         CancellationToken cancellationToken
     ) => ValueTask.FromResult<IReadOnlyList<NostrEvent>>([.. Events.Where(filter.Matches)]);
 
-    public ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
+    public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
         IReadOnlyList<string> relays,
         NostrEvent value,
         TimeSpan confirm,
@@ -59,12 +64,17 @@ internal sealed class SwitchPool : IRelayPool
     )
     {
         if (Refuses is { } refuse)
-            return ValueTask.FromResult<IReadOnlyList<PublishAck>>([.. relays.Select(_ => refuse())]);
+            return [.. relays.Select(_ => refuse())];
+        foreach (var relay in relays)
+        {
+            if (!Slow.TryGetValue(relay, out var ready))
+                continue;
+            Interlocked.Increment(ref Waiting);
+            await ready.WaitAsync(cancellationToken);
+        }
         LastRelays = relays;
         Push(value);
-        return ValueTask.FromResult<IReadOnlyList<PublishAck>>(
-            [.. relays.Select(static _ => new PublishAck(true))]
-        );
+        return [.. relays.Select(static _ => new PublishAck(true))];
     }
 
     public void Push(NostrEvent value)

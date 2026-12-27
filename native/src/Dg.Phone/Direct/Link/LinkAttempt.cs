@@ -67,6 +67,9 @@ internal sealed class LinkAttempt : IAsyncDisposable
 
     public IReadOnlyList<DirectCandidate> Candidates { get; }
 
+    /// <summary>Canceled when the attempt ends, so its offer or answer goes to no more relays.</summary>
+    public CancellationToken Stopped => _stop.Token;
+
     public string Fingerprint => _o.Link.Certificate.Fingerprint;
 
     public LinkStack? Stack =>
