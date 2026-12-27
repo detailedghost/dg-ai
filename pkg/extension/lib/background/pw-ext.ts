@@ -862,8 +862,9 @@ export function createPwExtHandler({
 	let verbs = 0;
 
 	/** Asks the person once per registrable domain and session before the agent reads or changes a page there. */
-	async function allowSite(url: string | undefined, context: PwExtContext, signal: AbortSignal, verb: number): Promise<void> {
+	async function allowSite(url: string | undefined, context: PhiScoped<PwExtContext>, signal: AbortSignal, verb: number): Promise<void> {
 		if (!url || !isPwExtWebUrl(url)) return;
+		context.gate.watch(url);
 		const site = siteOf(url);
 		const named = site.grouped ? `${site.name} and its subdomains` : site.name;
 		if (await control.allowed(context.sessionId, site.key)) return;
@@ -879,6 +880,7 @@ export function createPwExtHandler({
 				if (answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(reason)}`);
 				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
+			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 			await control.allow(context.sessionId, site.key);
 			return;
 		}
@@ -900,7 +902,7 @@ export function createPwExtHandler({
 				});
 				if (choice.answer === "deny")
 					deniedThrough.set(key, { verb: verbs, ...(choice.reason === undefined ? {} : { reason: choice.reason }) });
-				if (choice.answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key);
+				if (choice.answer === "allow" && !signal.aborted && !context.gate.revoked()) await control.allow(context.sessionId, site.key);
 				return choice;
 			})();
 			asking.set(key, pending);
@@ -910,6 +912,7 @@ export function createPwExtHandler({
 		if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 		if (choice.answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(choice.reason)}`);
 		if (choice.answer !== "allow") throw new Refusal(`${SITE_REFUSED[choice.answer]}; the agent may not use ${named}. Nothing ran.`);
+		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		await control.allow(context.sessionId, site.key);
 	}
 
@@ -2081,14 +2084,14 @@ export function createPwExtHandler({
 
 	async function openInGroup(
 		address: string,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		signal: AbortSignal,
 	): Promise<PwExtResult> {
-		const { sessionId, agentIdentity } = context;
+		const { sessionId, agentIdentity, gate } = context;
 		const url = withoutTextDirective(address);
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 		const { tabId, recoveredTabIds } = await agentTabs
-			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted })
+			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted || gate.revoked() })
 			.catch((error: unknown) => {
 				if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
 				if (error instanceof AgentTabOpenCanceledError || error instanceof AgentSessionEndedError) throw new Refusal(error.message);
@@ -2221,6 +2224,7 @@ export function createPwExtHandler({
 			case "open": {
 				if (signal?.aborted) return CANCELED;
 				const address = withoutTextDirective(request.url as string);
+				if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 				await api.tabs.update(tab.id, { url: address });
 				return ok(`### Result\nOpened ${address} in tab ${tab.id}`);
 			}
@@ -3288,18 +3292,18 @@ export function createPwExtHandler({
 				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				const reply = scrub(result, await held());
-				if (!(await gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
-				return gate.revoked() ? { ok: false, error: REVOKED_DURING } : reply;
+				return (await gate.open()) ? reply : { ok: false, error: PHI_FLAGGED_DURING };
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
+				const masks = { secrets: await held() };
 				if (await targetHidden(request, sessionId, phiSites, acted, gate)) return { ok: false, error: PHI_BROWSER_FAILED };
-				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
+				if (error instanceof PageError) return { ok: false, error: clean(error.message, masks) };
 				return {
 					ok: false,
 					error: clean(
 						`pw --ext failed in the browser: ${error instanceof Error ? error.message : String(error)}`,
-						{ secrets: await held() },
+						masks,
 					).slice(0, 2048),
 				};
 			}
@@ -3308,7 +3312,8 @@ export function createPwExtHandler({
 		if (activeStep) endStep(sessionId, activeStep);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
-		return isHalted(sessionId) ? resultOfEnd(halted.get(sessionId)?.by) : outcome;
+		if (isHalted(sessionId)) return resultOfEnd(halted.get(sessionId)?.by);
+		return gate.revoked() ? { ok: false, error: REVOKED_DURING } : outcome;
 	};
 	/** Gives tabs a session took back from its parked group their dialog shim and ghost. */
 	function adopted(tabIds: readonly number[]): void {

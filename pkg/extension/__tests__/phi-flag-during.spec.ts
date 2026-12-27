@@ -15,7 +15,7 @@ const REVOKED = "The person revoked this site while the request ran, so nothing 
 
 type Call = { func: string; args: unknown[] };
 
-function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk }: { onAsk?: () => void; flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number, url: string) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
+function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk, onSiteAsk }: { onAsk?: () => void; onSiteAsk?: () => Promise<void>; flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number, url: string) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -46,7 +46,10 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 			},
 		},
 		siteAllow: {
-			requestSiteAllow: async () => ({ answer: "allow" }),
+			requestSiteAllow: async () => {
+				await onSiteAsk?.();
+				return { answer: "allow" };
+			},
 			assertCaptureAllowed: async (_session, url) => {
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
 				afterCheck?.(++checks, url);
@@ -491,6 +494,43 @@ describe("a revoke while a request runs", () => {
 		revoke = () => void h.control.dropAllSites();
 
 		expect(textOf(await h.run(request))).toBe(REVOKED);
+	});
+
+	it.each([
+		["open", { verb: "open", url: "https://next.test/" }],
+		["new", { verb: "new", url: "https://next.test/" }],
+	])("of the address of %s after its approval check opens nothing", async (_name, request) => {
+		const h = harness();
+		await h.control.allow(SESSION, "https://next.test");
+		const held = h.control.allowed;
+		h.control.allowed = async (sessionId, site) => {
+			const answer = await held(sessionId, site);
+			await h.control.dropSite("https://next.test");
+			return answer;
+		};
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect([...h.fake.tabs.values()].map(({ url }) => url)).toEqual([`${SITE}/home`]);
+	});
+
+	it("drops the text of a browser error", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func }) => {
+				if (func !== "pwExtPageAction") return undefined;
+				void h.control.dropSite(SITE);
+				throw new Error("Cannot access contents of url https://example.test/home?name=Alpha");
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(REVOKED);
+	});
+
+	it("does not give the approval back when it comes with the answer to the site question", async () => {
+		const h: ReturnType<typeof harness> = harness({ onSiteAsk: () => h.control.dropSite(SITE) });
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(REVOKED);
+		expect(await h.control.allowed(SESSION, SITE)).toBe(false);
 	});
 
 	it("of another site or another group keeps the reply", async () => {

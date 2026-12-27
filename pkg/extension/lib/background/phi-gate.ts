@@ -9,6 +9,8 @@ export type PhiGate = {
 	enter(url: string | undefined, question: PhiQuestion): Promise<boolean>;
 	/** Adds an address whose page the request acts in or shows. */
 	use(url: string | undefined, question?: PhiQuestion): void;
+	/** Adds an address for the revoke check alone, for example one that the request opens. */
+	watch(url: string): void;
 	/** True while each address that was open to the agent still is; false stays false. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
 	/** True when the person revoked the site of an address that the request uses; it needs no wait, so it can be the last check. */
@@ -49,6 +51,7 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	};
 	return {
 		use,
+		watch: (url) => void touched.add(url),
 		revoked: () => [...touched].some(revoked),
 		async enter(url, question) {
 			if (url !== undefined) touched.add(url);
