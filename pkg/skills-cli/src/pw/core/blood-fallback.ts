@@ -66,7 +66,7 @@ export const limitedLine = (reason: string, verb: string): string =>
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true; withheld?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -140,7 +140,7 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	}
 	const result = await steps.run(request, true);
 	const stale = steps.stale();
-	if (stale !== undefined) return result.withheld ? { text: result.text, exitCode: 1, notice: switchNotice(reason, verb, undefined) } : { text: stale, exitCode: 1 };
+	if (stale !== undefined) return { text: stale, exitCode: 1 };
 	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
 	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };

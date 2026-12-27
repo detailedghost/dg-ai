@@ -6,7 +6,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string; lateDialog?: true; listAtSnapshot?: string; openMs?: number };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; listAtClose?: string; lateDialog?: true; listAtSnapshot?: { site: string; count: number }; openMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -54,7 +54,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	page.ariaSnapshot = async () => {
 		check();
 		log(`${browser} snapshot`);
-		if (!blood && plan.listAtSnapshot && ++snapshots === 2) listSite(plan.listAtSnapshot);
+		if (!blood && plan.listAtSnapshot && ++snapshots === plan.listAtSnapshot.count) listSite(plan.listAtSnapshot.site);
 		if (blood && page.url().endsWith("/later") && ++snapshots > 1) throw new Error("ariaSnapshot: RangeError: Page memory limit exceeded");
 		return "- generic [ref=e1]";
 	};
@@ -74,7 +74,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			close: async () => {
 				log(`${browser} close`);
 				await gate(`close-${browser}`);
-				if (blood && plan.firstClose && ++closes === 1) throw new Error("close failed");
+				if (blood && (plan.eachClose || (plan.firstClose && ++closes === 1))) throw new Error("close failed");
 				if (blood && plan.listAtClose) listSite(plan.listAtClose);
 				open = false;
 				end();

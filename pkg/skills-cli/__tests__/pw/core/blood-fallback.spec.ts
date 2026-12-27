@@ -202,12 +202,6 @@ describe("switchToChromium", () => {
 			const h = harness(replies, { stale: () => "the list changed" });
 			expect(await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({ text: "the list changed", exitCode: 1 });
 		}
-		const h = harness([loaded, { text: "the list changed. Delete a.png.", exitCode: 1, withheld: true }], { stale: () => "the list changed" });
-		expect(await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({
-			text: "the list changed. Delete a.png.",
-			exitCode: 1,
-			notice: "- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw snapshot one time in Chromium. Element refs from before are stale.",
-		});
 	});
 
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {

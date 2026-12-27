@@ -12,7 +12,7 @@ import { resolveBlood } from "./core/blood";
 import { chromiumSpec, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch, staleAfterVerb } from "./core/dispatch";
+import { describeError, dispatch, outputFiles, withheldError } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
 import { liveSites, openSession, prepareVerb, type Session } from "./core/session";
 import {
@@ -69,14 +69,18 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
-	const closeLeft = (): Promise<boolean> => withTimeout(Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close())]), LEFT_CLOSE_MS).then(() => true);
+	const closeLeft = async (): Promise<void> => {
+		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), () => undefined)]);
+		const results = await withTimeout(closes, LEFT_CLOSE_MS, () => late(`no close in ${LEFT_CLOSE_MS / 1000} s`));
+		for (const result of results) if (result.status === "rejected") throw result.reason;
+	};
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
 		closing = true;
 		cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
-			const closed = lost ? await closeLeft() : await session.handle.close().then(
+			const closed = await (lost ? closeLeft() : session.handle.close()).then(
 				() => true,
 				(error) => {
 					console.error(`browser close failed: ${describeError(error)}`);
@@ -170,13 +174,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
+		const before = outputFiles(spec.outputDir);
 		const response = await run(request, from);
 		if ("error" in response) return response;
 		const { text, exitCode, fallback } = response.result;
 		if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
-			stale: () => staleAfterVerb({ launchSites: session.launchSites, recheck: () => liveSites(list) }),
+			stale: () => withheldError({ launchSites: session.launchSites, recheck: () => liveSites(list) }, spec.outputDir, before),
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { staleRefLine } from "../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../src/pw/core/browser";
 import { forward, notOpenMessage } from "../../src/pw/core/client";
 import { read, resolve, sessionKey, socketPathFor, stopSession } from "../../src/pw/core/registry";
-import { BLOCKED_ERROR } from "../../src/pw/core/phi-guard";
+import { BLOCKED_ERROR, STALE_ERROR } from "../../src/pw/core/phi-guard";
 import { restoreState } from "../../src/pw/core/state-restore";
 import type { ParsedArgs } from "../../src/pw/core/spec";
 import { save } from "../../src/pw/core/states";
@@ -263,14 +263,25 @@ describe("the switch inside the session daemon", () => {
 		expect(log()).toEqual(["open blood", `blood goto ${address}`, "blood snapshot", "blood close", "open chromium with https://ehr.example.org"]);
 	});
 
-	test("a site that joins the list during the second run keeps its address out of the reply", async () => {
+	test.each([1, 2])("a site that joins the list at snapshot %i in Chromium gives only the refusal, which names each saved file", async (count) => {
 		const address = "https://ehr.example.org/later";
-		await open({ listAtSnapshot: "https://ehr.example.org" });
+		await open({ listAtSnapshot: { site: "https://ehr.example.org", count } });
 		await pw("goto", address);
+		const before = new Set(readdirSync(dir));
 		const moved = await pw("snapshot");
-		expect(moved.code).toBe(1);
-		expect(moved.err).toContain(NOTICE("the page script failed", "snapshot"));
-		expect([moved.out, ...moved.err].join("\n")).not.toContain(address);
+		expect([moved.code, moved.out, moved.err.length]).toEqual([1, "", 1]);
+		expect(moved.err[0]).toStartWith(STALE_ERROR);
+		expect(moved.err[0]).not.toContain(address);
+		const saved = readdirSync(dir).filter((name) => name.endsWith(".yml") && !before.has(name));
+		expect(saved.length).toBeGreaterThan(0);
+		for (const name of saved) expect(moved.err[0]).toContain(name);
+	});
+
+	test("a browser that never closes after a failed switch keeps the session record", async () => {
+		await open({ eachClose: "fails" });
+		expect((await pw("goto", REFUSED)).err[0]).toContain("No session is open.\nclose failed");
+		expect(await child?.exited).toBe(1);
+		expect(read(KEY)).not.toBeNull();
 	});
 
 	test("a Chromium that starts after the time limit is closed before the session ends", async () => {
