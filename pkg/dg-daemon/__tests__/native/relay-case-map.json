@@ -166,6 +166,11 @@
 		"pw --ext revoked sessions > refuses a revoked session and forgets it when the session closes": "PwExtStopTests.Revocation_IsDroppedWhenTheSessionCloses",
 		"pw --ext revoked sessions > holds no revocation for a session that is not active": "none:a Stop needs a live capability and an active session, so a closed session cannot report one; PwExtStopTests.Stop_ReportedOnOneSession_DoesNotRefuseARequestOnAnotherSession covers the isolation",
 		"pw --ext step > adds a plain-English step to a request that has none": "PwExtRelayTests.Prepare_FillsAMissingStepFromTheVerbForAnExtensionThatUnderstandsIt",
-		"pw --ext step > keeps the step a newer CLI already set": "PwExtRelayTests.BrowserRequest_CarriesTheStepOnlyForAnExtensionFromTheStepVersion"
+		"pw --ext step > keeps the step a newer CLI already set": "PwExtRelayTests.BrowserRequest_CarriesTheStepOnlyForAnExtensionFromTheStepVersion",
+		"pw --ext dg-site > answers a revoked session in alive with the Stop text and relays nothing": "PwExtStopTests.DgSiteRequest_AfterTheExtensionReportsStop_IsRefusedWithTheStopTextInAliveAndAskAndNeverForwarded",
+		"pw --ext dg-site > answers a revoked session in ask with the Stop text and relays nothing": "PwExtStopTests.DgSiteRequest_AfterTheExtensionReportsStop_IsRefusedWithTheStopTextInAliveAndAskAndNeverForwarded",
+		"pw --ext dg-site > relays alive for a live session and does not touch the revoke list": "PwExtRelayTests.CliRequest_ForDgSiteOnAnExtensionThatListsIt_IsForwardedAndAnsweredByTheExtensionResult",
+		"pw --ext dg-site > keeps a second session live when the first is revoked": "PwExtStopTests.Stop_ReportedOnOneSession_DoesNotRefuseARequestOnAnotherSession",
+		"pw --ext dg-site > lets the question carry no answer: the relayed request has only the members of the verb and the list": "none:the C# daemon relays the validated request as it is and adds no member; PwExtFormat rejects an answer member, which the wire fixtures cover"
 	}
 }

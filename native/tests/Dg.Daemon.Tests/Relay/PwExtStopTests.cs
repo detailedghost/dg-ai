@@ -48,6 +48,23 @@ public sealed class PwExtStopTests
     }
 
     [Fact]
+    public void DgSiteRequest_AfterTheExtensionReportsStop_IsRefusedWithTheStopTextInAliveAndAskAndNeverForwarded()
+    {
+        using var rig = new RelayRig();
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension(verbs: new JsonArray([(JsonNode)"current", "dg-site"]));
+        rig.Post(extension, Stop(rig));
+
+        rig.Post(cli, RelayRig.PwRequest("r-1", new JsonObject { ["verb"] = "dg-site", ["mode"] = "alive", ["session"] = "default" }));
+        rig.Post(cli, RelayRig.PwRequest("r-2", new JsonObject { ["verb"] = "dg-site", ["mode"] = "ask", ["session"] = "default", ["url"] = "https://ehr.example.org", ["id"] = "0123456789abcdef", ["instance"] = 1 }));
+
+        var results = rig.Sent(cli, Result);
+        Assert.Equal(2, results.Count);
+        Assert.All(results, frame => Assert.Equal(RelayTexts.PwExtStopped, frame.GetProperty("error").GetString()));
+        Assert.Empty(rig.Sent(extension, Forward));
+    }
+
+    [Fact]
     public void Stop_FromACliSocket_IsIgnored()
     {
         using var rig = new RelayRig();
