@@ -130,7 +130,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 			if (standing) refuseRepeat(standing);
 		}
 		if (isDirect(recipe) && mode !== "dry-run" && !allowRepeat) {
-			const standing = standingProduct(readState(paths), key);
+			const standing = standingProduct(readState(paths), key, variant);
 			if (standing) refuseRepeat(standing);
 		}
 		const request = { item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) } as const;

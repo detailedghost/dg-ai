@@ -8,7 +8,7 @@ import { type AnyRecipe, SHOP_NAME, parseRecipe } from "./recipe";
 
 export type Proof = { hash: string; provenAt: string; run: string };
 export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent" | "handed-off";
-export type OrderRecord = { key: string; run: string; state: OrderState; at: string };
+export type OrderRecord = { key: string; run: string; state: OrderState; at: string; variant?: string };
 export type SnipeState = { version: 1; proofs: Record<string, Proof>; orders: OrderRecord[] };
 
 const PRIVATE_FILE = 0o600;
@@ -92,9 +92,9 @@ function productOf(key: string): string {
 	return handle === undefined ? address : `${new URL(address).host.replace(/^www\./, "")}/${plainHandle(handle)}`;
 }
 
-/** The newest order record that blocks a direct run: of the same product, for each recipe name and each address of the product. */
-export const standingProduct = (state: SnipeState, key: string): OrderRecord | undefined =>
-	state.orders.findLast((order) => productOf(order.key) === productOf(key) && order.state !== "not-sent");
+/** The newest order record that blocks a direct run: of the same product, for each recipe name and each address of the product, or of the same variant, since a product can have more than one name. */
+export const standingProduct = (state: SnipeState, key: string, variant: string): OrderRecord | undefined =>
+	state.orders.findLast((order) => (order.variant === variant || productOf(order.key) === productOf(key)) && order.state !== "not-sent");
 
 /** Adds the records in one write, or replaces the record of the same run and item, and keeps the last 200. */
 export function saveOrder(paths: DgPaths, ...records: OrderRecord[]): Promise<void> {

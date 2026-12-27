@@ -39,7 +39,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or until the reads end after some seconds. Then it compares the total with `--max-total`.
 4. It ends as `pay-by-hand`. Tell the person at once: the order is NOT placed, the total, and that they must check the item and the total on the page and then click Pay. dg does not know if a text on the page is covered.
 
-With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Tell the person that.
+With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the same variant under another product name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Tell the person that.
 
 The result has two more keys. `message` is the text for the person. `checkout` has `item`, `quantity` and `variant`, or is `null`.
 

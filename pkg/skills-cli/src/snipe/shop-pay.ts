@@ -96,6 +96,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	let checked: { at: number; sends: number } | undefined;
 	let shownAt: string | undefined;
 	let looking: Promise<string | undefined> | undefined;
+	const strangeNow = (address: string | undefined): Field | undefined => {
+		if (stage !== "home") return strangeField(identity, stage, address);
+		return (homePage === undefined ? originOf(address ?? "") === identity.payOrigin : address === homePage) ? undefined : "shop";
+	};
 	/** Reads the address of the tab of the run from the tab list, the one read that raises no site question. */
 	const look = (): Promise<string | undefined> => {
 		looking ??= (async () => {
@@ -107,7 +111,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (address === null) throw new Stop("no-tab");
 			shownAt = address;
 			looks.add(address ?? "");
-			const field = stage === "home" ? (homePage === undefined ? originOf(address ?? "") === identity.payOrigin : address === homePage) ? undefined : "shop" : strangeField(identity, stage, address);
+			const field = strangeNow(address);
 			checked = field === undefined ? { at: time(), sends: before } : undefined;
 			strange = field;
 			return address;
@@ -122,7 +126,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		sends += 1;
 		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
 	};
-	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. */
+	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. An answer from another page than the last look saw makes a new look. */
 	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
@@ -133,7 +137,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (reply.class === "ok") {
 				const address = pageUrl(reply.text) ?? "";
 				looks.add(address);
-				const other = stage === "pay" ? strangeField(identity, stage, address) : undefined;
+				if (address !== shownAt) checked = undefined;
+				const other = stage === "pay" || stage === "home" ? strangeNow(address) : undefined;
 				if (other !== undefined) throw new Elsewhere(other);
 				return reply;
 			}
@@ -268,7 +273,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const record = async (state: OrderRecord["state"]): Promise<void> => {
 		if (!buying) return;
 		try {
-			await deps.saveOrder({ key: options.orderKey, run, state, at: deps.now().toISOString() });
+			await deps.saveOrder({ key: options.orderKey, run, state, at: deps.now().toISOString(), variant: identity.variant });
 		} catch {
 			throw new Stop("state-error");
 		}

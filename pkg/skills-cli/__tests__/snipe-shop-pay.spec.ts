@@ -679,6 +679,13 @@ describe("the order record", () => {
 		expect((await run({ allowRepeat: true })).result.reason).toBe("pay-by-hand");
 	});
 
+	test("the same variant under another name of the product is refused too, and another product is not", async () => {
+		await run();
+		arm();
+		expect(await refusal({ item: DIRECT_ITEM.replace("item-a", "item-renamed") })).toContain("An order record exists for this item (handed-off, 2027-01-15).");
+		expect((await run({ item: `${FAKE_ORIGIN}/products/item-b?variant=8` })).result.reason).toBe("not-available");
+	});
+
 	test.each([{ stopAtReview: true }, { maxTotal: undefined }])("the next run with %p opens no second checkout either", async (extra) => {
 		await run();
 		arm();
@@ -794,6 +801,36 @@ describe("a timed run", () => {
 		expect(read).toEqual([]);
 		expect(result.reason).toBe("pay-by-hand");
 		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test.each(["current", "count"])("a %s answer from another page of Shop Pay stops the reads of the preparation", async (wanted) => {
+		const orders = `${PAY_ORIGIN}/orders`;
+		let [used, selections] = [false, 0];
+		const { result } = await run({}, (verb) => {
+			if (fake.url() === orders && verb === "selection") selections += 1;
+			if (used || fake.url() !== `${PAY_ORIGIN}/` || verb !== wanted) return;
+			used = true;
+			fake.movePath(orders);
+		});
+		expect(used).toBe(true);
+		expect(selections).toBe(0);
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("an answer from another page than the one of the last look makes dg look again before it reads more", async () => {
+		const notes = "https://notes.example.test/";
+		let [used, selections] = [false, 0];
+		const { result } = await run({}, (verb) => {
+			if (fake.url() === notes && verb === "selection") selections += 1;
+			if (used || fake.url() !== DIRECT_ITEM || verb !== "current") return;
+			used = true;
+			fake.leave(notes);
+		});
+		expect(used).toBe(true);
+		expect(selections).toBe(0);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+		expect(linkOpens()).toEqual([]);
 	});
 
 	test("a challenge page in place of the start page of Shop Pay stops the run", async () => {

@@ -92,7 +92,7 @@ dg snipe run <shop> --item "https://<shop>/products/<name>?variant=<id>" --ext -
 
 dg reads the text of the page. It does not see that a text is hidden or covered. The page can also change after the check. So the page that you see decides, not the message.
 
-With `--max-total`, dg saves an order record `handed-off` before it opens the link. Each later run for that product needs `--allow-repeat`, also a test drive. A dry run does not. Check your orders first. A test drive and a run with no `--max-total` save no record, but the checkout page that they leave open can be paid. Their message says so. Close that page when you do not want the item.
+With `--max-total`, dg saves an order record `handed-off` before it opens the link. Each later run for that product, or for the same variant under another product name, needs `--allow-repeat`, also a test drive. A dry run does not. Check your orders first. A test drive and a run with no `--max-total` save no record, but the checkout page that they leave open can be paid. Their message says so. Close that page when you do not want the item.
 
 ## Notice
 
