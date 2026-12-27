@@ -61,8 +61,9 @@ public sealed class FactSources(DgPaths paths)
         {
             for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
             {
-                if (new FileInfo(probe).ResolveLinkTarget(returnFinalTarget: true) is { } target)
-                    return !Path.Exists(target.FullName);
+                var info = new FileInfo(probe);
+                if (info.LinkTarget is not null)
+                    return !Path.Exists(info.ResolveLinkTarget(returnFinalTarget: true)?.FullName);
                 if (Path.Exists(probe))
                     return false;
             }
