@@ -168,6 +168,23 @@ describe("a PHI flag that arrives while a request runs", () => {
 		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toContain('clicked button "Go"');
 	});
 
+	it("keeps the reply of a click that moves the tab to a PHI page and names nothing of that page", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			flagged: ["https://chart.test"],
+			onScript: (call) => {
+				if (call.func !== "pwExtPageAction") return undefined;
+				Object.assign(h.fake.tabs.get(TAB) ?? {}, { url: "https://chart.test/records/12345", title: "Test Patient Alpha" });
+				return { detail: 'clicked link "Records"' };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
+
+		const text = textOf(await h.run({ verb: "click", target: "#go" }));
+
+		expect(text).toContain('clicked link "Records"');
+		expect(text).not.toMatch(/chart\.test|12345|Alpha/);
+	});
+
 	it("keeps the reply of a request that was already hidden when it began", async () => {
 		const h = harness({
 			flagged: [SITE],
