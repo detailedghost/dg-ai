@@ -203,6 +203,25 @@ public sealed class FileKeyListenerTests : IDisposable
     }
 
     [Fact]
+    public async Task Listener_StoreFailsAfterTheNumberKeyWasRead_StillSubscribesToTheNumber()
+    {
+        var rig = NewRig();
+        _credentials.Set(KeyStore.CredentialName("default"), Nip19.EncodeNsec(rig.Me.Secret));
+        ToStore(rig, "default");
+        var keys = new CountingKeys(new KeyStore(rig.Db, _credentials)) { FailFirstLoadAll = true };
+
+        _run = new ListenerRunner(rig.Options() with { Keys = keys }).RunAsync(_stop.Token);
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+
+        var pid = await File.ReadAllTextAsync(PidFile.PathIn(rig.Paths), TestContext.Current.CancellationToken);
+        Assert.Contains(rig.Me.Pub, pid, StringComparison.Ordinal);
+        var queried = rig.Pool.Queried.Count;
+        await TickAsync(rig, keys);
+        Assert.Equal(queried, rig.Pool.Queried.Count);
+        Assert.DoesNotContain(rig.Notices(), static text => text.Contains("key", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Listener_FileKeyAndNoSession_LeavesTheKeyInTheFile()
     {
         var rig = NewRig();
@@ -351,12 +370,15 @@ public sealed class FileKeyListenerTests : IDisposable
 
         public int LoadAllCalls => Volatile.Read(ref _loadAllCalls);
 
+        public bool FailFirstLoadAll { get; init; }
+
         public ValueTask<LoadedKey?> LoadAsync(string id, CancellationToken cancellationToken) =>
             inner.LoadAsync(id, cancellationToken);
 
         public ValueTask<LoadedKeys> LoadAllAsync(CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref _loadAllCalls);
+            if (Interlocked.Increment(ref _loadAllCalls) == 1 && FailFirstLoadAll)
+                return ValueTask.FromResult(new LoadedKeys([], ["default"]));
             return inner.LoadAllAsync(cancellationToken);
         }
 

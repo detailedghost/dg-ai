@@ -37,13 +37,7 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
             try
             {
                 if (await LoadAsync(id, cancellationToken) is { } loaded)
-                    keys.Add(
-                        new KeyEntry(
-                            id,
-                            loaded.PubHex ?? Convert.ToHexStringLower(Schnorr.GetPublicKey(loaded.Secret)),
-                            loaded.Secret
-                        )
-                    );
+                    keys.Add(loaded.ToEntry(id));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

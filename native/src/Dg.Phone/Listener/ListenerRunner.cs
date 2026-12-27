@@ -158,15 +158,15 @@ public sealed class ListenerRunner(ListenerOptions options)
         private async Task<LoadedKeys> LoadInitialKeysAsync()
         {
             PhoneStore.RetryPendingCheckpoint(_o.Db);
-            if (
-                _o.EnsureNumberKey is { } ensure
-                && PhoneStore.NumberKeyId(_o.Db) is { } numberKey
-                && _o.Db.GetKey(numberKey) is { Nsec: not null }
-            )
-                await ensure(numberKey, _stopToken);
-            _ = await _o.Keys.LoadNumberKeyAsync(_stopToken)
+            var id = PhoneStore.NumberKeyId(_o.Db);
+            if (_o.EnsureNumberKey is { } ensure && id is not null && _o.Db.GetKey(id) is { Nsec: not null })
+                await ensure(id, _stopToken);
+            var number = await _o.Keys.LoadNumberKeyAsync(_stopToken)
                 ?? throw new KeyException("the phone number key is missing");
-            return await _o.Keys.LoadAllAsync(_stopToken);
+            var loaded = await _o.Keys.LoadAllAsync(_stopToken);
+            return id is null
+                ? loaded
+                : loaded with { Keys = ListenerKeys.MergeHeld(loaded, [number.ToEntry(id)]) };
         }
 
         private void Build(LivenessOptions liveness)
