@@ -2030,10 +2030,11 @@ export function createPwExtHandler({
 	}
 
 	async function tabListing(rows: readonly AgentTab[], secrets: string[], context: PhiScoped<PwExtContext>): Promise<string> {
+		const pass: CapturePass = {};
 		const lines = await Promise.all(
 			rows.slice(0, MAX_AGENT_TABS).map(async (row) => {
 				const mark = row.selected ? "[selected] " : "";
-				if (await hidesPage(row.url, context.sessionId, context.phiSites)) return `- ${mark}${row.tabId}: (${PHI_HIDDEN}) — ${phiAddress(row.url)}`;
+				if (await hidesPage(row.url, context.sessionId, context.phiSites, pass)) return `- ${mark}${row.tabId}: (${PHI_HIDDEN}) — ${phiAddress(row.url)}`;
 				context.gate.use(row.url, "hide");
 				const title = shownTitle(row, false, secrets);
 				return `- ${mark}${row.tabId}: ${title ? `${title} — ` : ""}${shownUrl(row, false, secrets)}`;
@@ -2974,7 +2975,8 @@ export function createPwExtHandler({
 		const [covered, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
 		const gates = new Map(covered.map((tab) => [tab, gateFor(context.sessionId, context.phiSites, context.revokes.site)] as const));
 		const gateOf = (tab: LiveTab) => gates.get(tab) as PhiGate;
-		const refused = await Promise.all(covered.map((tab) => gateOf(tab).enter(tab.url, "read")));
+		const pass: CapturePass = {};
+		const refused = await Promise.all(covered.map((tab) => gateOf(tab).enter(tab.url, "read", pass)));
 		if (covered.some((tab) => gateOf(tab).unsure)) throw new Refusal(PHI_BROWSER_FAILED);
 		const tabs = covered.filter((_, index) => !refused[index]);
 		if (signal.aborted) return CANCELED;
@@ -3087,10 +3089,11 @@ export function createPwExtHandler({
 		if (refusal) throw new Refusal(refusal);
 	}
 
-	/** True when a frame or the tab the request acted on, or else the one it targets, was or is a PHI page, or when that cannot be told. */
+	/** True when a frame or the tab the request acted on, or else the one it targets, was or is a PHI page, when the request opens one, or when that cannot be told. */
 	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[], { tab: acted }: PhiScoped<PwExtContext>["acted"], gate: PhiGate): Promise<boolean> {
 		try {
 			if (gate.entersHidden || !(await gate.open())) return true;
+			if (request.url !== undefined && (await hidesPage(request.url, sessionId, phiSites))) return true;
 			if (acted) return (await hidesPage(acted.url, sessionId, phiSites)) || (await hidesPage((await api.tabs.get(acted.id)).url, sessionId, phiSites));
 			const tab = await resolveTab(request, sessionId);
 			return tab !== undefined && (await hidesPage(tab.url, sessionId, phiSites));

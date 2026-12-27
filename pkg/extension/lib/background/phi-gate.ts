@@ -5,8 +5,8 @@ export type PhiQuestion = "read" | "hide";
 
 /** The PHI state and the site approval of each page and frame that one request uses. Every injection, input and reply passes it. */
 export type PhiGate = {
-	/** True when the page is hidden from the agent. The first answer for an address stands for the whole request. */
-	enter(url: string | undefined, question: PhiQuestion): Promise<boolean>;
+	/** True when the page is hidden from the agent. The first answer for an address stands for the whole request. Gates that enter together can share one pass. */
+	enter(url: string | undefined, question: PhiQuestion, pass?: CapturePass): Promise<boolean>;
 	/** Adds an address whose page the request acts in or shows. */
 	use(url: string | undefined, question?: PhiQuestion): void;
 	/** Adds an address for the revoke check alone, for example one that the request opens. */
@@ -57,14 +57,14 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		watch: (url) => void touched.add(url),
 		rely: (revokedSince) => void relied.push(revokedSince),
 		revoked: () => [...touched].some(revoked) || relied.some((revokedSince) => revokedSince()),
-		async enter(url, question) {
+		async enter(url, question, pass) {
 			if (url !== undefined) touched.add(url);
 			if (hidden.has(url)) return true;
 			if (used.has(url)) {
 				use(url, question);
 				return false;
 			}
-			if (await ask(url, question)) hidden.add(url);
+			if (await ask(url, question, pass)) hidden.add(url);
 			else use(url, question);
 			return hidden.has(url);
 		},

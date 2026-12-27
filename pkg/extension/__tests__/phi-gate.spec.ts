@@ -296,6 +296,21 @@ describe("createPhiGate", () => {
 		expect(await gate.open()).toBe(false);
 	});
 
+	it("asks with the pass that the caller shares between gates", async () => {
+		const passes: unknown[] = [];
+		const gates = [0, 1].map(() =>
+			createPhiGate(async (_url, _question, pass) => {
+				passes.push(pass);
+				return false;
+			}),
+		);
+		const pass = {};
+
+		await Promise.all(gates.map((gate) => gate.enter("https://a.test/", "read", pass)));
+
+		expect(passes.map((given) => given === pass)).toEqual([true, true]);
+	});
+
 	it("shares one pass between checks that wait at the same time", async () => {
 		let asked = 0;
 		const gate = createPhiGate(async () => {

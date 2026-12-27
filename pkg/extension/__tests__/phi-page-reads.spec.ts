@@ -332,3 +332,15 @@ describe("screenshot with a PHI frame", () => {
 		expect(h.fake.raw.tabs.captureVisibleTab).toHaveBeenCalled();
 	});
 });
+
+describe("tabs", () => {
+	it("reads the grants once for all rows and again for the check of the reply", async () => {
+		const h = harness();
+		for (const id of [20, 21, 22]) h.fake.tabs.set(id, tabOf({ id, windowId: WINDOW, groupId: GROUP, url: `https://site-${id}.test/home` }));
+
+		await h.run({ verb: "tabs" });
+
+		expect(h.passes).not.toContain(undefined);
+		expect([...new Set(h.passes)].map((pass) => h.passes.filter((other) => other === pass).length)).toEqual([4, 4]);
+	});
+});
