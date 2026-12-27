@@ -21,3 +21,9 @@ export function commitLease(state: LeaseState, lease: string, now = Date.now()):
 export function releaseLease(state: LeaseState, lease: string): void {
 	if (state.leaving?.lease === lease) delete state.leaving;
 }
+
+export const leaseRefuses = (state: LeaseState, requestLease: string | undefined, now = Date.now()): boolean =>
+	leaseHeld(state, now) && state.leaving?.lease !== requestLease;
+
+export const initialLease = (lease: string | undefined, now = Date.now()): LeaseState =>
+	lease === undefined ? {} : { leaving: { lease, until: now + LEASE_MS } };

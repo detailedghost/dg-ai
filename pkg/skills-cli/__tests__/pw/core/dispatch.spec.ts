@@ -761,6 +761,41 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(state.dirty).toBeUndefined();
 	});
 
+	test("a request that carries the lease passes while the lease is held, and a chromium session with a lease refuses the rest", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state: DispatchOptions["state"] = { leaving: { lease: "L1", until: Date.now() + 10_000 } };
+		const other = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, chromium(state));
+		expect(other.exitCode).toBe(1);
+		expect(other.text).toContain("dg did not run this command");
+		const holder = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
+		expect(holder.exitCode).toBe(0);
+	});
+
+	test("a goto that keeps the 429 document gives no fallback when its automatic snapshot fails", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		page.urlOverride = "http://127.0.0.1:1/a";
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.urlOverride = "http://127.0.0.1:1/a#s";
+		page.ariaSnapshot = async () => {
+			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
+		};
+		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "http://127.0.0.1:1/a#s"), ctx, blood(state));
+		expect(out.exitCode).toBe(1);
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a goto to the 429 address that fails with a timeout gives no fallback, and a goto to another address still does", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		page.urlOverride = "http://127.0.0.1:1/a";
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const same = await run(failing("page.goto: Timeout 30000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/a#s"), ctx, blood(state));
+		expect(same.fallback).toBeUndefined();
+		const other = await run(failing("page.goto: Timeout 30000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		expect(other.fallback).toEqual({ reason: "the page did not load: timeout" });
+	});
+
 	test("an expired lease no longer refuses commands", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state: DispatchOptions["state"] = {};

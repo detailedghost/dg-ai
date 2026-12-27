@@ -75,7 +75,7 @@ export type LeaveSeams = {
 	call: typeof call;
 };
 
-export function chromiumSpec(target: LeaveTarget, pick: LaunchPick): LaunchSpec {
+export function chromiumSpec(target: LeaveTarget, pick: LaunchPick, lease?: string): LaunchSpec {
 	return {
 		name: target.name,
 		key: target.key,
@@ -88,6 +88,7 @@ export function chromiumSpec(target: LeaveTarget, pick: LaunchPick): LaunchSpec 
 		headless: true,
 		scratch: true,
 		profileDir: null,
+		...(lease === undefined ? {} : { lease }),
 		...launchTarget(pick),
 	};
 }
@@ -177,16 +178,25 @@ export async function leaveBlood(
 		return { text: reply.text, exitCode: 1 };
 	}
 	try {
-		await seams.startDaemon(chromiumSpec(target, pick));
+		await seams.startDaemon(chromiumSpec(target, pick, reply.lease));
 	} catch (error) {
 		return { text: `${chromiumStartLine(reason)}\n${startDetail(target.key, error)}`, exitCode: 1 };
 	}
+	try {
+		return await replay(seams, target, request, reply, env, reason);
+	} finally {
+		await stay(seams, target, reply.lease);
+	}
+}
+
+async function replay(seams: LeaveSeams, target: LeaveTarget, request: RunRequest, reply: DaemonResult, env: ClientEnv, reason: string): Promise<DaemonResult> {
+	const params = { ...request.params, ...(reply.lease === undefined ? {} : { lease: reply.lease }) };
 	const argv = normalize(request.params.argv);
 	const verb = commandName(argv) ?? "";
 	const address = verb === "goto" ? undefined : reply.fallback?.address;
 	let loaded: DaemonResult | undefined;
 	if (address !== undefined) {
-		loaded = await send(seams, target, { ...request, params: { ...request.params, argv: ["goto", address] } });
+		loaded = await send(seams, target, { ...request, params: { ...params, argv: ["goto", address] } });
 		if (loaded.exitCode !== 0) {
 			env.err(switchNotice(reason, "goto", undefined));
 			return { text: loaded.text, exitCode: loaded.exitCode };
@@ -194,7 +204,7 @@ export async function leaveBlood(
 	}
 	const ref = elementOf(verb, argv);
 	if (ref !== undefined) return { text: [loaded?.text, staleRefLine(reason, verb, ref)].filter(Boolean).join("\n"), exitCode: 1 };
-	const result = await send(seams, target, request);
+	const result = await send(seams, target, { ...request, params });
 	env.err(switchNotice(reason, verb, address));
 	return { text: result.text, exitCode: result.exitCode };
 }

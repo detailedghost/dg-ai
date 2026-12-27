@@ -43,6 +43,7 @@ export type SessionRecord = {
 	winPid?: number;
 	launchSites?: readonly string[];
 	fallback?: true;
+	lease?: string;
 	guard?: number;
 	startedAt: string;
 };

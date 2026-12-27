@@ -6,7 +6,7 @@ import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
 import { statusOf } from "./http-status";
-import { leaseHeld, type LeaseState, openLease } from "./lease";
+import { leaseRefuses, type LeaseState, openLease } from "./lease";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -52,6 +52,7 @@ export type DispatchOptions = VerbGate & {
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
+	lease?: string;
 };
 
 export type Dispatched = DaemonResult;
@@ -73,6 +74,14 @@ function withoutFragment(address: string | undefined): string | undefined {
 	}
 }
 
+function normalizedAddress(address: string | undefined): string | undefined {
+	try {
+		return address === undefined ? undefined : normalizeUrl(address);
+	} catch {
+		return undefined;
+	}
+}
+
 function bloodVerdict(
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -86,17 +95,18 @@ function bloodVerdict(
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
+	let retained = false;
 	if (verb === "goto") {
-		const here = withoutFragment(pageUrl);
 		const loaded = handlerError === undefined;
-		const sameDocument = loaded && status === undefined && here !== undefined && here === state.limitedDocument;
-		if (!sameDocument && (loaded || status === 429)) {
+		const here = withoutFragment(loaded || status !== undefined ? pageUrl : normalizedAddress(args.positionals[0]));
+		retained = status === undefined && here !== undefined && here === state.limitedDocument;
+		if (!retained && (loaded || status === 429)) {
 			state.limited = status === 429;
 			state.limitedDocument = status === 429 ? here : undefined;
 		}
 		if (loaded) state.address = args.positionals[0];
 	}
-	if (reason === undefined || (state.limited && verb !== "goto" && verb !== "state-load")) return {};
+	if (reason === undefined || (state.limited && (retained || (verb !== "goto" && verb !== "state-load")))) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
@@ -265,7 +275,7 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	if (options.blood?.fallback && leaseHeld(options.state)) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
+	if (leaseRefuses(options.state, options.lease)) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);

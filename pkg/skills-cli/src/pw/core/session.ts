@@ -1,3 +1,4 @@
+import { initialLease } from "./lease";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
@@ -123,5 +124,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, blood: spec.browser === "blood" ? { fallback: spec.fallback === true } : undefined, launchSites };
+	return { handle, ctx, events, state: initialLease(spec.lease), guard, unguarded: !guardable, blood: spec.browser === "blood" ? { fallback: spec.fallback === true } : undefined, launchSites };
 }

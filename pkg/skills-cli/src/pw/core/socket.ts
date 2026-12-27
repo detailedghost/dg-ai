@@ -7,6 +7,7 @@ export type RunParams = {
 	cwd: string;
 	raw: boolean;
 	snapshotDepth?: number;
+	lease?: string;
 };
 
 export type DaemonResult = {

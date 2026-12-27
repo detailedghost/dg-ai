@@ -137,6 +137,8 @@ const request = (...argv: string[]): Extract<DaemonRequest, { params: unknown }>
 	params: { argv, cwd: "/work", raw: true, snapshotDepth: 3 },
 });
 
+const withLease = (message: ReturnType<typeof request>): ReturnType<typeof request> => ({ ...message, params: { ...message.params, lease: "L1" } });
+
 const BLOOD_REPLY = (address?: string): DaemonResult => ({
 	text: "blood text",
 	exitCode: 1,
@@ -170,9 +172,9 @@ describe("leaveBlood", () => {
 	test("for a goto request it calls pickLaunch, releaseKey, one daemon start and one socket call with the request unchanged", async () => {
 		const h = harness();
 		const out = await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/"), BLOOD_REPLY(), h.env, h.seams);
-		expect(h.calls).toEqual(["pickLaunch", "call:commit", "releaseKey", "startDaemon", "call:run"]);
+		expect(h.calls).toEqual(["pickLaunch", "call:commit", "releaseKey", "startDaemon", "call:run", "call:stay"]);
 		expect(h.sent[0]).toEqual({ id: "commit", method: "commit", lease: "L1" });
-		expect(h.runs()).toEqual([request("goto", "http://127.0.0.1:1/")]);
+		expect(h.runs()).toEqual([withLease(request("goto", "http://127.0.0.1:1/"))]);
 		expect(h.released).toEqual([{ key: "main@0123abcd", scratch: true }]);
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw goto one time in Chromium. Element refs from before are stale.",
@@ -245,7 +247,7 @@ describe("leaveBlood", () => {
 	test("a goto request loads no address first even when the reply holds one", async () => {
 		const h = harness();
 		await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/b"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.runs()).toEqual([request("goto", "http://127.0.0.1:1/b")]);
+		expect(h.runs()).toEqual([withLease(request("goto", "http://127.0.0.1:1/b"))]);
 		expect(h.env.stderr[0]).not.toContain("again");
 	});
 
@@ -267,6 +269,7 @@ describe("leaveBlood", () => {
 				headless: true,
 				scratch: true,
 				profileDir: null,
+				lease: "L1",
 			},
 		]);
 		expect("fallback" in (h.specs[0] as object)).toBe(false);
@@ -312,10 +315,34 @@ describe("leaveBlood", () => {
 		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
 	});
 
-	test("a switch that goes through never sends stay", async () => {
+	test("a switch that goes through commits, runs with the lease and then sends stay to the new daemon", async () => {
 		const h = harness();
 		await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
-		expect(h.sent.map((message) => message.method)).toEqual(["commit", "run"]);
+		expect(h.sent.map((message) => message.method)).toEqual(["commit", "run", "stay"]);
+		expect(h.sent.at(-1)).toEqual({ id: "stay", method: "stay", lease: "L1" });
+	});
+
+	test("the address goto and the replayed verb both carry the lease, and stay still goes out when the goto fails", async () => {
+		const h = harness({}, [{ text: "goto failed", exitCode: 1 }]);
+		await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.runs().map((message) => (message.method === "run" ? message.params.lease : undefined))).toEqual(["L1"]);
+		expect(h.sent.at(-1)?.method).toBe("stay");
+		const ok = harness({}, [{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }]);
+		await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), ok.env, ok.seams);
+		expect(ok.runs().map((message) => (message.method === "run" ? message.params.lease : undefined))).toEqual(["L1", "L1"]);
+	});
+
+	test("stay goes out when the replay throws", async () => {
+		const h = harness({
+			call: async (_record, message) => {
+				h.sent.push(message);
+				if (message.method === "run") throw new Error("socket gone");
+				return { id: message.id, result: { text: "", exitCode: 0 } };
+			},
+		});
+		const out = await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
+		expect(out.exitCode).toBe(1);
+		expect(h.sent.at(-1)?.method).toBe("stay");
 	});
 
 	test.each([["snapshot", "e12"], ["screenshot", "f1e3"]])("a %s of the ref %s is not replayed: Chromium loads the address and the caller gets a new-ref line", async (verb, ref) => {

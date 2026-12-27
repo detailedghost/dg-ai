@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { commitLease, LEASE_MS, leaseHeld, type LeaseState, openLease, releaseLease } from "../../../src/pw/core/lease";
+import { commitLease, initialLease, LEASE_MS, leaseHeld, leaseRefuses, type LeaseState, openLease, releaseLease } from "../../../src/pw/core/lease";
 
 describe("lease of a switch", () => {
 	test("holds from the open until the end of its term and not after", () => {
@@ -38,5 +38,23 @@ describe("lease of a switch", () => {
 		expect(leaseHeld(state, 1)).toBe(true);
 		releaseLease(state, lease);
 		expect(leaseHeld(state, 1)).toBe(false);
+	});
+});
+
+describe("lease and the request that carries it", () => {
+	test("refuses a request with no lease or another lease while the lease is held, and lets the lease holder through", () => {
+		const state: LeaseState = {};
+		const lease = openLease(state, 0);
+		expect(leaseRefuses(state, undefined, 1)).toBe(true);
+		expect(leaseRefuses(state, "other", 1)).toBe(true);
+		expect(leaseRefuses(state, lease, 1)).toBe(false);
+		expect(leaseRefuses(state, undefined, LEASE_MS + 1)).toBe(false);
+		expect(leaseRefuses({}, undefined, 1)).toBe(false);
+	});
+
+	test("a session that starts with a lease holds it for one term", () => {
+		expect(initialLease(undefined, 0)).toEqual({});
+		const state = initialLease("L1", 5);
+		expect(state.leaving).toEqual({ lease: "L1", until: 5 + LEASE_MS });
 	});
 });

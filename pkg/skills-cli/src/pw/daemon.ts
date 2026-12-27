@@ -41,6 +41,8 @@ import {
 import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
 import { exitAfterDrain } from "@dg/common/exit";
 
+const withoutLease = ({ lease: _lease, ...rest }: LaunchSpec): LaunchSpec => rest;
+
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const list = configPhiList();
 	const session = await openSession(spec, list);
@@ -101,6 +103,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
+				lease: request.params.lease,
 				...gate,
 			});
 			return { id: request.id, result };
@@ -140,7 +143,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
+		write({ ...withoutLease(spec), pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;
@@ -266,6 +269,16 @@ function fallback(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "fallback"
 	return { fallback: true };
 }
 
+const LEASE_ID = /^[0-9a-f-]{36}$/;
+
+function lease(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "lease"> {
+	const value = wire["lease"];
+	if (value === undefined) return {};
+	if (browser === "blood") invalid("lease", "is not for browser blood");
+	if (typeof value !== "string" || !LEASE_ID.test(value)) invalid("lease", "must be a lease id");
+	return { lease: value };
+}
+
 function localTarget(wire: Wire, scratch: boolean): Target {
 	const browser = BROWSERS.find((known) => known === wire["browser"]);
 	if (!browser) invalid("browser", `must be one of ${BROWSERS.join(", ")}`);
@@ -349,6 +362,7 @@ export function validateSpec(input: unknown): LaunchSpec {
 		...storageState(wire),
 		...launchSites(wire),
 		...fallback(wire, target.browser),
+		...lease(wire, target.browser),
 		...target,
 	};
 }
