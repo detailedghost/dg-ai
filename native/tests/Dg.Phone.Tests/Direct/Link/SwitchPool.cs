@@ -23,6 +23,9 @@ internal sealed class SwitchPool : IRelayPool
         }
     }
 
+    /// <summary>The relays that the last publish named.</summary>
+    public IReadOnlyList<string> LastRelays { get; private set; } = [];
+
     public int Subscribers(string pub)
     {
         lock (_gate)
@@ -57,6 +60,7 @@ internal sealed class SwitchPool : IRelayPool
     {
         if (Refuses is { } refuse)
             return ValueTask.FromResult<IReadOnlyList<PublishAck>>([.. relays.Select(_ => refuse())]);
+        LastRelays = relays;
         Push(value);
         return ValueTask.FromResult<IReadOnlyList<PublishAck>>(
             [.. relays.Select(static _ => new PublishAck(true))]

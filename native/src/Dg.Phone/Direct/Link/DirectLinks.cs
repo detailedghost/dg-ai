@@ -263,6 +263,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             var isKeyGone = entry.Peer is { } peer && !HoldsKey(peer.Key);
             if (isKeyGone && entry.Attempt is null)
                 entry.Peer = null;
+            if (entry.Peer is not null)
+                Guarded(() => ReadCloseRelays(entry));
             if (!optedIn.Contains(entry.Npub))
             {
                 Step(entry, new OptedOut());
@@ -294,6 +296,13 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             _offered.Add(npub);
             isFull = IsFull();
         }
+    }
+
+    /// <summary>A removed contact keeps its last known relays.</summary>
+    private void ReadCloseRelays(Entry entry)
+    {
+        if (PhoneStore.FindContactByNpub(_o.Db, entry.Npub) is not null)
+            entry.CloseRelays = PhoneStore.ContactRelays(_o.Db, entry.Npub);
     }
 
     private bool HoldsValidOffer(string npub) =>
@@ -451,6 +460,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     {
         var certificate = LinkCertificate.Create(_o.Time);
         entry.Peer = peer;
+        entry.CloseRelays = peer.Relays;
         entry.Fingerprint = certificate.Fingerprint;
         try
         {
@@ -486,6 +496,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private void Send(Entry entry, DirectOp op, OfferTerms terms)
     {
         var peer = entry.Peer!;
+        if (op == DirectOp.Close)
+            peer = peer with { Relays = entry.CloseRelays };
         var body = DirectBodyCodec.Encode(
             new DirectBody(
                 op,
@@ -580,6 +592,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
 
         /// <summary>The peer of the last attempt. It stays after the attempt, so an opt-out can still send a close.</summary>
         public LinkPeer? Peer { get; set; }
+
+        /// <summary>The relays that reach the peer now. An open offer still compares the relays of <see cref="Peer"/>.</summary>
+        public IReadOnlyList<string> CloseRelays { get; set; } = [];
 
         public string Fingerprint { get; set; } = "";
 

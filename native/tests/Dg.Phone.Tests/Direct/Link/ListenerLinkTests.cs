@@ -760,6 +760,47 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Equal(0, _a.Network.Open);
     }
 
+    [Theory]
+    [InlineData("live", false)]
+    [InlineData("live", true)]
+    [InlineData("reset", false)]
+    public async Task Run_ContactMovesToAnotherRelayBeforeTheOptOut_TheCloseGoesToTheNewRelay(
+        string phase,
+        bool isRemoved
+    )
+    {
+        const string moved = "wss://other.example";
+        var (peer, offer, certificate) = await AnsweredAsync();
+        await using var stack = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
+        await _a.UntilStateAsync(peer, "live");
+        if (phase == "reset")
+        {
+            await stack.DisposeAsync();
+            await _a.UntilStateAsync(peer, phase);
+        }
+        var contact = PhoneStore.FindContactByNpub(_a.Rig.Db, peer.Npub)!;
+        PhoneStore.AddContact(_a.Rig.Db, contact with { Relays = [moved] });
+        PhoneStore.BumpAdmissionEpoch(_a.Rig.Db);
+        if (isRemoved)
+        {
+            _a.Links.Refresh();
+            await Task.Delay(200, Token);
+            PhoneStore.RemoveContact(_a.Rig.Db, "raw");
+        }
+        else
+        {
+            _a.OptIn();
+        }
+
+        _a.Links.Refresh();
+
+        await LinkHost.UntilAsync(
+            () => LinkWire.Bodies(_pool, _a.Me, peer).Exists(body => body.Op == DirectOp.Close && body.Sid == offer.Sid),
+            "the close"
+        );
+        Assert.Equal([moved], _pool.LastRelays);
+    }
+
     [Fact]
     public async Task Run_NpubLeavesTheListAfterItsKeyIsGone_SendsNoClose()
     {
