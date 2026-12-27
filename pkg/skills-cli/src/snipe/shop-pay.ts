@@ -181,11 +181,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
 	};
 
+	let homePage: string | undefined;
 	/** False when the person closed the tab of the run or uses it for another page. */
 	const ownsTab = async (): Promise<boolean> => {
 		try {
-			await look();
-			return strange === undefined;
+			const address = await look();
+			return strange === undefined && (stage !== "home" || address === homePage);
 		} catch (error) {
 			if (error instanceof Stop && error.reason === "no-tab") return false;
 			throw error;
@@ -221,7 +222,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
 			const address = await look();
-			if (strange === undefined && address === before) return clearPage();
+			if (strange === undefined && address === before) {
+				homePage = address;
+				return clearPage();
+			}
 			if (time() >= deadline) return deps.log("snipe: the start page of Shop Pay did not show, so its site question can come later");
 			before = address;
 			await deps.sleep(HOME_POLL_MS);
@@ -284,10 +288,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(Math.max(0, next - time()));
 		}
 	};
-	/** Does the checks of `clearPage` and stops the run on a confirmation. */
+	/** Stops the run on a confirmation, and then on all that `clearPage` stops. */
 	const clearCheckout = async (): Promise<void> => {
-		const [, { matches }] = await all<[void, { matches: number }]>([clearPage(), count(review.confirmation)]);
-		if (matches > 0) throw new Stop("already-ordered");
+		const page = clearPage();
+		const [shown] = await Promise.allSettled([count(review.confirmation), page]);
+		if (shown.status === "fulfilled" && shown.value.matches > 0) throw new Stop("already-ordered");
+		await page;
+		if (shown.status === "rejected") throw shown.reason;
 	};
 	/** Waits until the tab shows the Shop Pay page of the checkout that the link opened. False when the shop keeps the checkout. */
 	const reachShopPay = async (): Promise<boolean> => {
@@ -350,13 +357,14 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			wanted: review.item.text,
 		};
 	};
-	/** Reads the order until two reads after each other show the same, since Shop Pay adds shipping and tax late. */
+	/** Reads the order until two whole reads after each other show the same, since Shop Pay adds shipping and tax late. */
 	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
 		let before: string | undefined;
 		for (let reads = 0; reads < ORDER_READS; reads++) {
+			const seen = pageChanges;
 			const facts = await orderFacts();
-			const shown = JSON.stringify(facts);
-			if (shown === before) return facts;
+			const shown = pageChanges === seen ? JSON.stringify(facts) : undefined;
+			if (shown !== undefined && shown === before) return facts;
 			before = shown;
 			await deps.sleep(ORDER_POLL_MS);
 		}

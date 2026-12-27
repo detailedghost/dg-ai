@@ -219,6 +219,26 @@ describe("the Shop Pay page", () => {
 		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
 	});
 
+	test.each(['<div id="security-code"></div>', '<div class="g-recaptcha"></div>'])("a confirmation counts more than %s on the same page", async (extra) => {
+		arm({ pay: { extra: `<p id="confirmation"></p>${extra}` } });
+		expect((await run()).result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		arm({ checkoutTo: "/done/thank-you" });
+		const { result } = await run({ allowRepeat: true }, () => void (fake.url().endsWith("/done/thank-you") && fake.add(extra)));
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	});
+
+	test("reads that a page change interrupts give no order and no proof", async () => {
+		await use(directRecipe(), false);
+		let failed = false;
+		const { result } = await run(TEST_DRIVE, (verb, target) => {
+			if (verb !== "count" || target !== "#pay-total" || fake.url() !== PAY_PAGE) return;
+			failed = !failed;
+			if (failed) fake.failNext("count", MOVED);
+		});
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
 	test("a total that is equal to the limit is under it", async () => {
 		expect((await run({ maxTotal: "123.45" })).result.reason).toBe("pay-by-hand");
 	});
@@ -577,6 +597,18 @@ describe("a timed run", () => {
 			used = true;
 			fake.leave("https://notes.example.test/");
 		});
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("a page of Shop Pay that the person opens in the preparation stays as it is", async () => {
+		let [home, used] = [0, false];
+		const { result } = await run({}, (verb) => {
+			if (used || fake.url() !== `${PAY_ORIGIN}/` || verb !== "selection" || ++home !== 1) return;
+			used = true;
+			fake.movePath(`${PAY_ORIGIN}/orders`);
+		});
+		expect(used).toBe(true);
 		expect(result.reason).toBe("pay-by-hand");
 		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
 	});
