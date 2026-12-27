@@ -160,11 +160,13 @@ function unfinishedKey(db: PhoneDb, id: string, held: string | undefined): Uint8
 
 async function resumeKey(deps: KeyDeps, id: string, client: KeyClient): Promise<Uint8Array | undefined> {
 	if (deps.db.get(keyStorePending(id)) === undefined) return undefined;
-	try {
-		return unfinishedKey(deps.db, id, (await client.get(keyName(id)))?.value);
-	} catch {
-		return undefined;
-	}
+	return unfinishedKey(deps.db, id, (await client.get(keyName(id)))?.value);
+}
+
+function reportNotTaken(err: unknown): void {
+	process.stderr.write(
+		`phone: the dg credential store did not take the key, so it stays in the phone database: ${describeError(err)}\n`,
+	);
 }
 
 function holdsSameKey(value: string, sk: Uint8Array): boolean {
@@ -191,7 +193,7 @@ async function putInStore(
 	let wrote = false;
 	try {
 		let held = await client.get(name);
-		if (held && !holdsSameKey(held.value, sk) && unfinishedKey(deps.db, id, held.value)) {
+		if (!created && held && !holdsSameKey(held.value, sk) && unfinishedKey(deps.db, id, held.value)) {
 			await client.delete(name);
 			held = undefined;
 		}
@@ -215,9 +217,7 @@ async function putInStore(
 		return false;
 	} catch (err) {
 		if (wrote && created) await cleanUpOrphan(client, name, nsec);
-		process.stderr.write(
-			`phone: the dg credential store did not take the key, so it stays in the phone database: ${describeError(err)}\n`,
-		);
+		reportNotTaken(err);
 		return false;
 	}
 }
@@ -229,7 +229,14 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 		if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
 		return existing;
 	}
-	const sk = (client && (await resumeKey(deps, id, client))) ?? generateSecretKey();
+	let unfinished: Uint8Array | undefined;
+	try {
+		if (client) unfinished = await resumeKey(deps, id, client);
+	} catch (err) {
+		reportNotTaken(err);
+		client = undefined;
+	}
+	const sk = unfinished ?? generateSecretKey();
 	if (client && (await putInStore(deps, id, client, sk, true))) return { sk, mode: "store" };
 	const created = createFileKey(deps.db, id, sk);
 	if (created) return { sk: created, mode: "file" };

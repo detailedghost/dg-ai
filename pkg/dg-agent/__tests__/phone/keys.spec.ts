@@ -301,6 +301,26 @@ describe("ensureKey", () => {
 		expect(db.get("key_store_pending:default")).toBeUndefined();
 	});
 
+	it("leaves the stored key of a killed process and uses a file key when the store read fails once", async () => {
+		const stored = killAfterStoreWrite();
+		let reads = 0;
+		const get: KeyClient["get"] = async (name) => {
+			reads += 1;
+			if (reads === 1) throw new Error("timed out");
+			const value = store.get(name);
+			return value === undefined ? undefined : { value, meta: {}, updatedAt: "" };
+		};
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			expect((await ensureKey(deps({ session: true, client: { get } }), "default")).mode).toBe("file");
+			expect(stderr.mock.calls).toHaveLength(1);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.filter((call) => /^(set|delete)/.test(call))).toEqual([]);
+	});
+
 	it("replaces the unused stored key of a killed process with the file key made after it", async () => {
 		const stored = killAfterStoreWrite();
 		const file = await ensureKey(deps(), "default");

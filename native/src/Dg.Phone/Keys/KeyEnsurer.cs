@@ -79,7 +79,18 @@ internal sealed class KeyEnsurer(
             return session && await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken)
                 ? existing with { Mode = KeyStoreMode.Store }
                 : existing;
-        var secret = (session ? await ResumeAsync(id, cancellationToken) : null) ?? NewSecret();
+        byte[]? unfinished = null;
+        try
+        {
+            if (session)
+                unfinished = await ResumeAsync(id, cancellationToken);
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            ReportNotTaken(e);
+            session = false;
+        }
+        var secret = unfinished ?? NewSecret();
         return session && await PutInStoreAsync(id, secret, created: true, cancellationToken)
             ? new LoadedKey(secret, KeyStoreMode.Store)
             : await MakeFileKeyAsync(id, secret, cancellationToken);
@@ -105,7 +116,7 @@ internal sealed class KeyEnsurer(
         try
         {
             var held = await vault.GetAsync(name, cancellationToken);
-            if (held is not null && !HoldsSameKey(held, secret) && UnfinishedKey(id, held) is not null)
+            if (!created && held is not null && !HoldsSameKey(held, secret) && UnfinishedKey(id, held) is not null)
             {
                 await vault.DeleteAsync(name, cancellationToken);
                 held = null;
@@ -139,27 +150,23 @@ internal sealed class KeyEnsurer(
         {
             if (wrote && created)
                 await CleanUpOrphanAsync(name, nsec, cancellationToken);
-            writeErr?.Invoke(
-                $"phone: the dg credential store did not take the key, so it stays in the phone database: {e.Message}"
-            );
+            ReportNotTaken(e);
             return false;
         }
     }
+
+    private void ReportNotTaken(Exception e) =>
+        writeErr?.Invoke(
+            $"phone: the dg credential store did not take the key, so it stays in the phone database: {e.Message}"
+        );
 
     private async ValueTask<byte[]?> ResumeAsync(string id, CancellationToken cancellationToken)
     {
         if (PhoneStore.ReadUnfinishedKey(db, id) is null)
             return null;
-        try
-        {
-            return await vault.GetAsync(KeyStore.CredentialName(id), cancellationToken) is { } held
-                ? UnfinishedKey(id, held)
-                : null;
-        }
-        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
-        {
-            return null;
-        }
+        return await vault.GetAsync(KeyStore.CredentialName(id), cancellationToken) is { } held
+            ? UnfinishedKey(id, held)
+            : null;
     }
 
     /// <summary>The held secret when an earlier call made it and stopped before it saved a key row.</summary>

@@ -62,6 +62,8 @@ public sealed class KeyEnsurerTests : IDisposable
 
         private bool _refuseRead;
 
+        public void RefuseNextRead() => _refuseRead = true;
+
         public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken)
         {
             OnSessionLookup?.Invoke();
@@ -446,6 +448,20 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.Equal(1, _db.GetKey(Id)!.InStore);
         Assert.Empty(_errors);
         Assert.Null(_db.GetJson("key_store_pending:" + Id));
+    }
+
+    [Fact]
+    public async Task EnsureAsync_StoreReadFailsAfterACanceledCall_LeavesTheStoredKeyAndUsesAFileKey()
+    {
+        var stored = await CancelAfterStoreWriteAsync();
+        _vault.RefuseNextRead();
+
+        var made = await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(KeyStoreMode.File, made.Mode);
+        Assert.Equal(stored, _vault.Values[Name]);
+        Assert.Empty(_vault.Calls);
+        Assert.Single(_errors);
     }
 
     [Fact]
