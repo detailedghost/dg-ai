@@ -20,13 +20,13 @@
 	},
 	"dependencies": {
 		"@dg/common": "workspace:*",
-		"age-encryption": "0.3.1",
+		"age-encryption": "0.4.0",
 		"commander": "^15.1.0",
 		"croner": "^11"
 	},
 	"devDependencies": {
-		"@scure/base": "2.0.0",
-		"bun-types": "^1.4.5",
-		"typescript": "^7.0.2"
+		"@scure/base": "2.5.1",
+		"bun-types": "^1.5.0",
+		"typescript": "^7.1.2"
 	}
 }

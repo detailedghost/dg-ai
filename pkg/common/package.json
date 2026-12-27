@@ -38,11 +38,11 @@
 		"test": "bun test"
 	},
 	"devDependencies": {
-		"bun-types": "^1.4.5",
-		"typescript": "^7.0.2"
+		"bun-types": "^1.5.0",
+		"typescript": "^7.1.2"
 	},
 	"dependencies": {
-		"@azure/msal-node": "^7.2.3",
+		"@azure/msal-node": "^7.2.5",
 		"smol-toml": "1.9.1",
 		"unique-names-generator": "^4.7.1",
 		"zod": "^4.6.7"
