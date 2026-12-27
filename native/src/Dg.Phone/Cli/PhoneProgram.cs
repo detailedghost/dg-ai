@@ -1,6 +1,7 @@
 using Dg.Core.Abstractions;
 using Dg.Core.Cli;
 using Dg.Core.Output;
+using Dg.Core.Paths;
 
 namespace Dg.Phone.Cli;
 
@@ -67,7 +68,7 @@ public sealed class PhoneProgram(
     {
         if (!parsed.Options.TryGetValue(DgHomeOption, out var home) || home.Value is not string { Length: > 0 } dir)
             return env;
-        return new Dictionary<string, string?>(env, StringComparer.Ordinal) { ["DG_HOME"] = dir };
+        return ProcessEnvironment.With(env, "DG_HOME", dir);
     }
 
     private static CommandNode Node(CommandNode root, IReadOnlyList<string> path) =>

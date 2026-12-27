@@ -22,10 +22,10 @@ public sealed class PhoneListenCommand : IPhoneVerb
     {
         if (run.Parsed.Options.ContainsKey("session") || run.Parsed.RawArgs.Count < 2 || ListenArgs.Parse(run.Parsed.RawArgs.ToArray().AsSpan(2)) is not { } parsed)
             return ExitCodes.NotNative;
-        var env = new Dictionary<string, string?>(run.Home.Env, StringComparer.Ordinal);
+        var env = run.Home.Env;
         if (parsed.DgHome is { } home)
         {
-            env["DG_HOME"] = home;
+            env = ProcessEnvironment.With(env, "DG_HOME", home);
             Environment.SetEnvironmentVariable("DG_HOME", home);
         }
         var resolved = DgPaths.Resolve(DgPathSeams.Current(env));

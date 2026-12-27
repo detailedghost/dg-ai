@@ -41,6 +41,15 @@ public static class ProcessEnvironment
         return false;
     }
 
+    public static Dictionary<string, string?> With(IReadOnlyDictionary<string, string?> env, string name, string value) =>
+        With(env, name, value, OperatingSystem.IsWindows());
+
+    public static Dictionary<string, string?> With(IReadOnlyDictionary<string, string?> env, string name, string value, bool windows)
+    {
+        ArgumentNullException.ThrowIfNull(env);
+        return new(env, ComparerFor(windows)) { [name] = value };
+    }
+
     public static Dictionary<string, string?> Capture()
     {
         var source = Environment.GetEnvironmentVariables();
