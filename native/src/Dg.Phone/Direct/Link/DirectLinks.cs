@@ -163,6 +163,15 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
+    internal int EntryCount
+    {
+        get
+        {
+            lock (_gate)
+                return _entries.Count;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync().ConfigureAwait(false);
@@ -269,6 +278,10 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             {
                 Step(entry, new OptedOut());
                 Retire(entry);
+                if (Now() < Math.Max(entry.LastExp, entry.State.StaleUntil))
+                    continue;
+                lock (_gate)
+                    _entries.Remove(entry.Npub);
             }
             else if (isKeyGone && entry.Attempt is not null)
             {
@@ -297,7 +310,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
     }
 
-    /// <summary>The entry stays, because a later offer must expire after each earlier offer and close.</summary>
+    /// <summary>The entry stays until its last expiry, because a later offer must expire after each earlier offer and close.</summary>
     private void Retire(Entry entry)
     {
         lock (_gate)

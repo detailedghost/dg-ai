@@ -34,6 +34,18 @@ public sealed class InboundOfferRateTests
     }
 
     [Fact]
+    public void TryTake_NewContact_ForgetsTheContactsThatWereIdleForOneHour()
+    {
+        var rate = new InboundOfferRate();
+        rate.TryTake("npub1a", 1000);
+        rate.TryTake("npub1b", 2000);
+
+        rate.TryTake("npub1c", 1000 + 60 * 60);
+
+        Assert.Equal(2, rate.Count);
+    }
+
+    [Fact]
     public void TryTake_ManyThreads_NeverAdmitsMoreThanTheMinuteCap()
     {
         var rate = new InboundOfferRate();

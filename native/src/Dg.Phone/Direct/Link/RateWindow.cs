@@ -13,11 +13,16 @@ internal sealed class RateWindow(int cap, long seconds)
 
     public static RateWindow OfOneHour() => new(HourCap, 60 * 60);
 
-    public bool TryTake(long now)
+    public bool IsIdle(long now)
     {
         while (_taken.TryPeek(out var at) && at <= now - seconds)
             _taken.Dequeue();
-        if (_taken.Count >= cap)
+        return _taken.Count == 0;
+    }
+
+    public bool TryTake(long now)
+    {
+        if (!IsIdle(now) && _taken.Count >= cap)
             return false;
         _taken.Enqueue(now);
         return true;

@@ -954,6 +954,25 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _b.UntilStateAsync(_a.Me, "live");
     }
 
+    [Fact]
+    public async Task Refresh_OptedOutContactWhoseLastOfferExpired_IsForgotten()
+    {
+        _a.OptIn(_b.Me);
+        await using var links = LinksWithNoTicks(() => [_a.Me.Key()]);
+        links.Refresh();
+        await LinkHost.UntilAsync(() => links.States().Count == 1, "the offer");
+        _a.OptIn();
+        links.Refresh();
+        await LinkHost.UntilAsync(() => links.States().Count == 0, "the opt-out");
+        await Task.Delay(200, Token);
+        Assert.Equal(1, links.EntryCount);
+
+        _a.Rig.Time.Advance(LinkAttempt.OfferLife);
+        links.Refresh();
+
+        await LinkHost.UntilAsync(() => links.EntryCount == 0, "the removal");
+    }
+
     /// <summary>The links of A with no listener, so only the test starts a refresh.</summary>
     private DirectLinks LinksWithNoTicks(Func<IReadOnlyList<KeyEntry>> keys) =>
         new(
