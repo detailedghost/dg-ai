@@ -83,9 +83,9 @@ function currentPage(ctx: Ctx): Page | undefined {
 async function headerOf(
 	ctx: Ctx,
 	page: Page,
-	sites: readonly string[],
+	options: DispatchOptions,
 ): Promise<PageHeader> {
-	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
+	return listedHeader(await pageHeader(page, ctx.events.totals(page)), options.phiSites, options.listedSites);
 }
 
 async function attachSnapshot(
@@ -142,7 +142,7 @@ function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
 }
 
 function hiddenOf(ctx: Ctx, options: DispatchOptions): string | undefined {
-	return hiddenPage(currentPage(ctx)?.url(), options.phiSites);
+	return hiddenPage(currentPage(ctx)?.url(), options.phiSites, options.listedSites);
 }
 
 export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
@@ -176,10 +176,10 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	if (options.unguarded) return UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
 	if (spec.runsCode) return RUN_CODE_ERROR;
-	if (spec.recordsPages && sites.length > 0 && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
+	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
-	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
+	const blocked = address === undefined ? undefined : refusedAddress(address, sites, options.listedSites) ?? refusedAddress(normalizeUrl(address), sites, options.listedSites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
@@ -236,7 +236,7 @@ async function dispatchVerb(
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
-	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());
+	const newTabBefore = options.listedSites.length > 0 && isNewTab(currentPage(ctx)?.url());
 	if (spec.readsPage && newTabBefore)
 		return { text: render({ error: NEW_TAB_ERROR }, options), exitCode: 1 };
 	const hiddenBefore = hiddenOf(ctx, options);
@@ -284,7 +284,7 @@ async function dispatchVerb(
 			parts.error = describeError(error);
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, options.phiSites);
+		const header = await headerOf(ctx, page, options);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;

@@ -76,6 +76,7 @@ export async function installPhiGuard(
 	onSharedLogin: () => Promise<void> | void = ignore,
 	logins?: SharedLogins,
 ): Promise<PhiGuard> {
+	const wholeList = (): readonly string[] => list.all?.() ?? list.get();
 	const closedSister = (address: string): string | undefined => sisterOrigin(address, list.sisters?.());
 	const active = (): boolean => list.get().length > 0 || (list.sisters?.().parents.length ?? 0) > 0;
 	const listed = (url: URL | string): boolean => {
@@ -83,7 +84,7 @@ export async function installPhiGuard(
 		return phiOrigin(address, list.get()) !== undefined || closedSister(address) !== undefined;
 	};
 	const noticeFor = (address: string): string | undefined => {
-		const what = blockedAddress(address, list.get());
+		const what = blockedAddress(address, list.get(), wholeList());
 		if (what !== undefined) return blockedNotice(what);
 		const sister = closedSister(address);
 		return sister === undefined ? undefined : sisterNotice(sister);
@@ -152,7 +153,7 @@ export async function installPhiGuard(
 	};
 
 	const inspect = (page: Page, frame: Frame): Promise<void> => {
-		if (list.get().length > 0 && isNewTab(frame.url())) onNewTab();
+		if (wholeList().length > 0 && isNewTab(frame.url())) onNewTab();
 		const notice = noticeFor(frame.url());
 		return notice === undefined ? Promise.resolve() : cut(page, frame, notice);
 	};
@@ -179,7 +180,7 @@ export async function installPhiGuard(
 	let clearFailure: string | undefined;
 	const withholdSharedLogins = async (): Promise<void> => {
 		try {
-			const cleared = await within(clearSharedLogins(context, list.all?.() ?? list.get(), logins), MOVE_MS);
+			const cleared = await within(clearSharedLogins(context, wholeList(), logins), MOVE_MS);
 			if (cleared === "timeout") throw new Error("it took too long");
 			clearFailure = undefined;
 			if (cleared.length === 0) return;

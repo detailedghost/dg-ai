@@ -56,7 +56,7 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	await session.guard?.enforce();
 	const configError = list.failure();
 	const clearError = session.guard?.clearFailure();
-	if (configError !== undefined || clearError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
+	if (configError !== undefined || clearError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (listedSites.length > 0 && newTabOpen(session.ctx)))
 		await discardRecordings(session.ctx);
 	return {
 		phiSites,

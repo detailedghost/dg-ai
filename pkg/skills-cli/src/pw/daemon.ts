@@ -223,7 +223,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 				const tab = session.ctx.page();
 				const sites = view.refresh();
 				const failure = view.failure();
-				return failure === undefined ? pingText(tab, session.events.totals(tab), sites) : CONFIG_ERROR(failure);
+				return failure === undefined ? pingText(tab, session.events.totals(tab), sites, view.all?.() ?? sites) : CONFIG_ERROR(failure);
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}

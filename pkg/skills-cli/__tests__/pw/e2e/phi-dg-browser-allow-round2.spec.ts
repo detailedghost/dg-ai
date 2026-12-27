@@ -192,6 +192,16 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		for (const value of ["CUSTOM-TOKEN", "API-KEY"]) expect(text).not.toContain(value);
 	}, 120_000);
 
+	test("N1: the pages of the browser itself stay closed while the only entry of the list is allowed", async () => {
+		const r = await start(full);
+		r.answer({ ask: "yes", alive: "yes" });
+		expect(await r.pw("goto", `${r.listed}/link`)).toContain(SECRET);
+		for (const address of ["chrome://version", "chrome://history", "chrome://settings/content/all", "chrome://net-export", "chrome://newtab", "devtools://devtools/bundled/inspector.html", "view-source:chrome://version"])
+			for (const verb of ["goto", "tab-new"]) expect(await r.pw(verb, address)).toContain("Pages of the browser itself stay closed");
+		expect(await r.pw("tab-list")).toContain("/link");
+		expect(await r.pw("snapshot")).toContain(SECRET);
+	}, 120_000);
+
 	test.skipIf(full === undefined)("S2: a hard kill of full Chromium after the flush does not give the login to the next start", async () => {
 		const r = await start(full);
 		await r.pw("goto", `${portal()}/sso`);

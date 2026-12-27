@@ -19,7 +19,7 @@ export async function listTabs(ctx: Ctx): Promise<string> {
 	}
 	const lines: string[] = [];
 	for (const [index, page] of pages.entries()) {
-		const listed = hiddenPage(page.url(), ctx.phiSites);
+		const listed = hiddenPage(page.url(), ctx.phiSites, ctx.listedSites);
 		const title = listed
 			? `(${listed === BROWSER_PAGE_LABEL ? `hidden: ${BROWSER_PAGE_LABEL}` : PHI_HIDDEN})`
 			: ctx.events.hasDialog(page)

@@ -272,13 +272,13 @@ describe("the reply of open and the session ping on a listed site", () => {
 	const totals = { errors: 0, warnings: 0 };
 
 	test("gives the origin only for a restored page on a listed site", async () => {
-		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites);
+		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://example.test");
 	});
 
 	test("gives the address and the title for a page that is not listed", async () => {
-		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites);
+		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://other.org/home\n- Page Title: Home");
 	});

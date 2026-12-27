@@ -5,6 +5,9 @@ import path from "node:path";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
 import goto from "../../../src/pw/commands/goto/spec";
+import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
+import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
+import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateLoad from "../../../src/pw/commands/state-load/run";
 import stateLoadSpec from "../../../src/pw/commands/state-load/spec";
@@ -17,7 +20,10 @@ import { createAllowFlow, ENDED_ERROR, withAllowances } from "../../../src/pw/co
 import { RUN_CODE_ERROR, TRACE_REFUSED_ERROR } from "../../../src/pw/core/phi-guard";
 import { prepareVerb } from "../../../src/pw/core/session";
 import type { Session } from "../../../src/pw/core/session";
-import { fakeCtx, gateOptions } from "../../../src/pw/test-support";
+import { BLOCKED_ERROR, installPhiGuard, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR } from "../../../src/pw/core/phi-guard";
+import { BROWSER_PAGE_LABEL, blockedAddress, pingText } from "../../../src/pw/core/phi";
+import { listTabs } from "../../../src/pw/core/tabs";
+import { fakeCtx, fakeEvents, gateOptions } from "../../../src/pw/test-support";
 
 const parentOf = async (_context: unknown, host: string): Promise<string | undefined> => (host.endsWith(".clinic.example") ? "clinic.example" : undefined);
 const ENTRY = "https://ehr.clinic.example";
@@ -136,5 +142,61 @@ describe("prepareVerb gives the whole list next to the list that the browser see
 		expect(gate.phiSites).toEqual([]);
 		expect(gate.listedSites).toEqual([ENTRY]);
 		expect(ctx.listedSites).toEqual([ENTRY]);
+	});
+});
+
+describe("the pages of the browser itself follow the whole list, also while each entry is allowed", () => {
+	const BROWSER_PAGES = ["chrome://version", "CHROME://history", "chrome://settings/content/all", "chrome://net-export", "edge://settings", "brave://history", "opera://about", "vivaldi://about", "devtools://devtools/bundled/inspector.html", "chrome-untrusted://print/", "chrome-search://local-ntp/", "about:version", "view-source:chrome://history"];
+	const NEW_TABS = ["chrome://newtab", "chrome://new-tab-page/", "edge://newtab", "https://ntp.msn.com/edge/ntp", "view-source:chrome://newtab"];
+	const at = (url: string) => {
+		const made = fakeCtx(dir);
+		(made.page as unknown as { url(): string }).url = () => url;
+		return made;
+	};
+
+	test.each([...BROWSER_PAGES, ...NEW_TABS])("goto and tab-new refuse %s", async (address) => {
+		for (const spec of [goto, tabNewSpec]) {
+			let ran = false;
+			const out = await dispatch(async () => ((ran = true), {}), spec, args(spec, address), fakeCtx(dir).ctx, allowedGate());
+			expect(ran).toBe(false);
+			expect(out.text).toContain(BLOCKED_ERROR(BROWSER_PAGE_LABEL));
+		}
+	});
+
+	test.each(BROWSER_PAGES)("the guard closes a tab that shows %s", async (address) => {
+		const moved: string[] = [];
+		const frame = { url: () => address };
+		const page = { isClosed: () => false, frames: () => [frame], mainFrame: () => frame, goto: async (url: string) => void moved.push(url), on: () => undefined, off: () => undefined };
+		const context = { pages: () => [page], on: () => undefined, cookies: async () => [], route: async () => undefined, routeWebSocket: async () => undefined };
+		await installPhiGuard(context as never, fakeEvents(), { get: () => [], refresh: () => [], all: () => [ENTRY], failure: () => undefined });
+		expect(moved).toEqual(["about:blank"]);
+	});
+
+	test("an open new tab page shows no address, title or text, and no recording starts", async () => {
+		const { ctx } = at("chrome://newtab/");
+		Object.assign(ctx, { phiSites: [], listedSites: [ENTRY] });
+		expect(await listTabs(ctx)).not.toContain("chrome://");
+		expect(await pingText(ctx.page(), { errors: 0, warnings: 0 }, [], [ENTRY])).not.toContain("chrome://");
+		expect((await dispatch(async () => ({ result: "TILES" }), snapshotSpec, args(snapshotSpec), ctx, allowedGate())).text).toContain(NEW_TAB_ERROR);
+		expect((await dispatch(async () => ({ result: "TILES" }), videoStartSpec, args(videoStartSpec), ctx, allowedGate())).text).toContain(RECORDING_NEW_TAB_ERROR);
+	});
+
+	test("a recording that runs is discarded when a new tab page opens", async () => {
+		const { ctx } = at("chrome://newtab/");
+		const view = { get: () => [], refresh: () => [], all: () => [ENTRY], failure: () => undefined };
+		ctx.state.tracing = true;
+		await prepareVerb({ ctx, guard: undefined, unguarded: false, launchSites: [], handle: { context: ctx.context } } as unknown as Session, view);
+		expect(ctx.state.tracing).toBe(false);
+		let opened = 0;
+		const frame = { url: () => "chrome://newtab/" };
+		const page = { isClosed: () => false, frames: () => [frame], mainFrame: () => frame, on: () => undefined, off: () => undefined };
+		await installPhiGuard({ pages: () => [page], on: () => undefined, cookies: async () => [] } as never, fakeEvents(), view, () => void (opened += 1));
+		expect(opened).toBe(1);
+	});
+
+	test("the allowed entry itself and its source stay open, and an empty list closes nothing", () => {
+		expect(blockedAddress(`${ENTRY}/chart`, [], [ENTRY])).toBeUndefined();
+		expect(blockedAddress(`view-source:${ENTRY}/chart`, [], [ENTRY])).toBeUndefined();
+		for (const address of BROWSER_PAGES) expect(blockedAddress(address, [], [])).toBeUndefined();
 	});
 });

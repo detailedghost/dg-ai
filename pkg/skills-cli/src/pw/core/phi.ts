@@ -40,24 +40,22 @@ export const isNewTab = (url: string | undefined): boolean => {
 };
 
 export function browserInternal(url: string): boolean {
-	return isBrowserPage(url) && !isNewTab(url);
+	return isBrowserPage(phiPageAddress(url)) && !isNewTab(url);
 }
 
-/** The address a guarded browser must not hold: a listed origin, or a page of the browser itself. */
-export function blockedAddress(url: string, sites: readonly string[] | undefined, opener?: string): string | undefined {
-	if (!sites?.length) return undefined;
-	return phiOrigin(url, sites, opener) ?? (browserInternal(url) ? BROWSER_PAGE_LABEL : undefined);
+/** The address a guarded browser must not hold: an origin in `sites`, or a page of the browser itself while the whole list, `listedSites`, is not empty. */
+export function blockedAddress(url: string, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (listedSites.length > 0 && browserInternal(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** The address `goto` and `tab-new` refuse: what the guard cuts, and the new tab page, which the person may open by hand but an agent may not. */
-export function refusedAddress(url: string, sites: readonly string[]): string | undefined {
-	if (sites.length === 0) return undefined;
-	return blockedAddress(url, sites) ?? (isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+export function refusedAddress(url: string, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return blockedAddress(url, sites, listedSites) ?? (listedSites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** The origin of a listed page, or the label of the new tab page, whose title, address and content stay hidden from the agent. */
-export function hiddenPage(url: string | undefined, sites: readonly string[]): string | undefined {
-	return phiOrigin(url, sites) ?? (sites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+export function hiddenPage(url: string | undefined, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (listedSites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */
@@ -66,11 +64,11 @@ export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | und
 	return phiLookupRefusal(targets, { byValue: spec.looksUpValue === true });
 }
 
-export function listedHeader(header: PageHeader, sites: readonly string[]): PageHeader {
-	const hidden = hiddenPage(header.url, sites);
+export function listedHeader(header: PageHeader, sites: readonly string[], listedSites: readonly string[]): PageHeader {
+	const hidden = hiddenPage(header.url, sites, listedSites);
 	return hidden ? { ...header, url: hidden, title: "" } : header;
 }
 
-export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[]): Promise<string> {
-	return render({ page: listedHeader(await pageHeader(page, totals), sites) }, { raw: false, codegen: false });
+export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[], listedSites: readonly string[]): Promise<string> {
+	return render({ page: listedHeader(await pageHeader(page, totals), sites, listedSites) }, { raw: false, codegen: false });
 }

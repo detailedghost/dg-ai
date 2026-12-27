@@ -188,10 +188,10 @@ describe("an address that dg's own browser would open", () => {
 	});
 
 	test("names a browser page and a listed host for the guard", () => {
-		expect(blockedAddress("chrome://history", sites)).toBe("a browser page");
-		expect(blockedAddress("chrome-error://chromewebdata/", sites)).toBeUndefined();
-		expect(blockedAddress("https://ehr.test:8443/x", sites)).toBe("https://ehr.test:8443");
-		expect(blockedAddress("chrome://history", [])).toBeUndefined();
+		expect(blockedAddress("chrome://history", sites, sites)).toBe("a browser page");
+		expect(blockedAddress("chrome-error://chromewebdata/", sites, sites)).toBeUndefined();
+		expect(blockedAddress("https://ehr.test:8443/x", sites, sites)).toBe("https://ehr.test:8443");
+		expect(blockedAddress("chrome://history", [], [])).toBeUndefined();
 		expect(browserInternal("about:blank")).toBe(false);
 	});
 });
