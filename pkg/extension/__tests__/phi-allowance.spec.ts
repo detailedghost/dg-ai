@@ -396,6 +396,14 @@ describe("the capture gate", () => {
 			}
 		});
 
+		it("refuses when a frame of the tab has no address, or takes it from a frame that is not listed", async () => {
+			for (const frame of [{ frameId: 2, parentFrameId: 0 }, { frameId: 2, parentFrameId: 9, url: "about:blank" }]) {
+				const { gate } = await tabGate([top(`${plain}/p`), frame]);
+
+				expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("cannot be listed");
+			}
+		});
+
 		it("refuses the page itself before it lists any frame", async () => {
 			const { gate } = await tabGate(undefined);
 

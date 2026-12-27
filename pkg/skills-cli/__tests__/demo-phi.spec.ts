@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { resolveDgPaths } from "@dg/common/node";
 import type { TourScript } from "@dg/common";
+import { localPhiSites } from "../src/demo/cli";
 import { playLocal } from "../src/demo/local";
+import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
@@ -80,6 +83,22 @@ describe("the local demo recorder on a PHI site", () => {
 		expect(code).toBe(1);
 		expect(world.spawned).toHaveLength(0);
 		expect(errors()).toContain("cannot tell which sites are PHI");
+	});
+
+	test.skipIf(process.platform === "win32")("refuses when config.toml is a link to a file that is gone", async () => {
+		const config = resolveDgPaths().configTomlPath;
+		mkdirSync(dirname(config), { recursive: true });
+		symlinkSync(join(dirname(config), "gone.toml"), config);
+
+		const code = await playLocal(script(), {}, deps({ phiSites: localPhiSites }));
+
+		expect(code).toBe(1);
+		expect(world.spawned).toHaveLength(0);
+		expect(errors()).toContain("cannot tell which sites are PHI");
+	});
+
+	test.each([`blob:${LISTED}/5f1c`, `view-source:${LISTED}/chart`, `filesystem:${LISTED}/temporary/a`])("counts %s by the site it belongs to", (url) => {
+		expect(listedUrl(url, SITES)).toBe(true);
 	});
 
 	test("records a plan that touches no listed site", async () => {

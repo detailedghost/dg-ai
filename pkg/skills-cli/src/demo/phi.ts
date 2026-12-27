@@ -1,5 +1,4 @@
-import { isPhiSite, type TourScript } from "@dg/common";
-
+import { isPhiSite, phiPageAddress, type TourScript } from "@dg/common";
 
 export const DEMO_PHI_UNREADABLE =
 	"demo: config.toml could not be read, so dg cannot tell which sites are PHI. Fix config.toml, then run the command again.";
@@ -14,7 +13,7 @@ export class DemoPhiRefusedError extends Error {
 
 function origin(url: string): string {
 	try {
-		return new URL(url).origin;
+		return new URL(phiPageAddress(url)).origin;
 	} catch {
 		return "that site";
 	}
@@ -23,7 +22,7 @@ function origin(url: string): string {
 export function listedUrl(url: string | undefined, sites: readonly string[]): boolean {
 	if (!url || sites.length === 0) return false;
 	try {
-		return isPhiSite(url, sites);
+		return isPhiSite(phiPageAddress(url), sites);
 	} catch {
 		return false;
 	}

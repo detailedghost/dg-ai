@@ -162,6 +162,21 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		expect(await world.gate.captureRefusal(PHI)).toBeUndefined();
 	});
 
+	it("tells the capture watchers of a mark even when the lasting flag cannot be written", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		let told = 0;
+		world.gate.onChange(() => void told++);
+		world.local.set = async () => Promise.reject(new Error("the disk is full"));
+
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY }).catch(() => undefined);
+		await settle();
+		world.siteAllow.answer(world.ids.at(-1) as string, { choice: "phi", scope: "session", remember: "session" });
+		await asked;
+
+		expect(told).toBeGreaterThan(0);
+	});
+
 	it("counts a 30-day PHI grant of another group that cannot be verified", async () => {
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);

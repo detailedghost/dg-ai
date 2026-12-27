@@ -12,7 +12,7 @@ export const PW_EXT_STOPPED = "The person clicked Stop in the browser; pw --ext 
 /** The PHI list as the extension gets it: the sites, or an unreadable flag with none. */
 export function readPhiSitesFrame(deps: Pick<FrameHandlerDeps, "paths">): { sites: string[]; readable: boolean } {
 	try {
-		return { sites: [...readDgTomlFor(deps.paths).pw.phi_sites], readable: true };
+		return { sites: readPhiSitesFor(deps.paths), readable: true };
 	} catch {
 		return { sites: [], readable: false };
 	}

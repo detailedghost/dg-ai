@@ -7,7 +7,7 @@
  * Compile-once, play-many — no live channel.
  */
 
-import { readDgToml, tryOpen } from "@dg/common/node";
+import { readPhiSites, tryOpen } from "@dg/common/node";
 import type { LocalDeps, LocalOpts } from "./local";
 import { findPlan, loadScript, savePlan } from "./plan-file";
 import { addDemoMarker } from "../utils/demo-marker";
@@ -39,9 +39,11 @@ const defaultVerify: VerifyFn = async (script, { ext }) => {
 	return (await import("./verify-local")).verifyLocal(script);
 };
 
+export const localPhiSites = (): string[] => readPhiSites(process.env);
+
 const defaultDemoDeps = async (): Promise<DemoDeps> => ({
 	play: (script, opts) => playScript(script, opts),
-	local: { ...(await import("./local")).defaultLocalDeps, phiSites: () => readDgToml(process.env).pw.phi_sites },
+	local: { ...(await import("./local")).defaultLocalDeps, phiSites: localPhiSites },
 	verify: defaultVerify,
 });
 

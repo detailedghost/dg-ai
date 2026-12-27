@@ -170,11 +170,11 @@ export function createSiteAllow({
 	async function mark(sessionId: string, siteKey: string): Promise<void> {
 		const flag = phiKey(sessionId, siteKey);
 		await storage.session.set({ [flag]: true, [captureMarkKey(siteKey)]: true });
+		for (const listener of markListeners) listener();
 		if (!storage.local) return;
 		await storage.local.set({ [flag]: { at: now() } });
 		const groupKey = await control.phiGroupKey(sessionId);
 		if (groupKey !== undefined) await storage.local.set({ [groupPhiKey(groupKey, siteKey)]: { at: now() } });
-		for (const listener of markListeners) listener();
 	}
 
 	async function unmark(sessionId: string, siteKey: string): Promise<void> {

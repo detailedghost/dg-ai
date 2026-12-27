@@ -1,6 +1,6 @@
 import { isPhiSite, phiPageAddress, withoutFinalDots } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
-import { type FramesApi, listEveryFrame } from "./frames";
+import { frameAddressUnknown, type FramesApi, listEveryFrame } from "./frames";
 import { createRejectingQueue } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
@@ -196,6 +196,8 @@ export function createPhiGate({
 			if (tab?.id === undefined) return FRAMES_UNKNOWN;
 			const listed = await listEveryFrame(frames, tab.id).catch(() => undefined);
 			if (!listed) return FRAMES_UNKNOWN;
+			const byId = new Map(listed.map((frame) => [frame.frameId, frame]));
+			if (listed.some((frame) => frameAddressUnknown(frame, byId))) return FRAMES_UNKNOWN;
 			for (const frame of listed) {
 				const refusal = await gate.captureRefusal(frame.url);
 				if (refusal && frame.parentFrameId === -1) return refusal;
