@@ -657,6 +657,40 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_PeerClosesAfterItsAnswerFoundNoSlot_IsNotOfferedAgain()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 9).Select(static _ => Person.New())];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        await _a.StartAsync();
+        List<DirectBody> offers = [];
+        foreach (var peer in peers)
+            offers.Add(await LinkWire.OfferAsync(_pool, _a.Me, peer));
+        foreach (var (peer, offer) in peers.Zip(offers))
+        {
+            LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, offer.Sid, Certificate().Fingerprint), ListenerRig.Start);
+            await _a.UntilStateAsync(peer, peer == peers[8] ? "closed" : "connecting");
+        }
+
+        LinkWire.Send(
+            _pool,
+            peers[8],
+            _a.Me,
+            Body(DirectOp.Close, offers[8].Sid, Certificate().Fingerprint) with { Candidates = [] },
+            ListenerRig.Start
+        );
+        await Task.Delay(200, Token);
+        _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+        await _a.UntilStateAsync(peers[7], "unreachable");
+        _a.Tick();
+        await Task.Delay(300, Token);
+
+        Assert.Equal("closed", _a.StateOf(peers[8]));
+        Assert.Single(LinkWire.Bodies(_pool, _a.Me, peers[8]), static body => body.Op == DirectOp.Offer);
+    }
+
+    [Fact]
     public async Task Offer_AnOfferIsOpen_KeepsItsSid()
     {
         _a.OptIn(_b.Me);

@@ -31,6 +31,7 @@ public sealed class LinkReducerTests
                     SendClose close => $" close({close.Sid})",
                     ConnectPeer => " connect",
                     DropSockets => " drop",
+                    StopRetries => " stop",
                     RaiseChange change => $" raise({change.Phase})",
                     _ => " ?",
                 }
@@ -148,13 +149,13 @@ public sealed class LinkReducerTests
 
     [Theory]
     [InlineData("Idle", "Idle:")]
-    [InlineData("Offered", "Closed:aa drop raise(Closed)")]
-    [InlineData("Connecting", "Closed:aa drop raise(Closed)")]
-    [InlineData("Live", "Closed:aa drop raise(Closed)")]
-    [InlineData("Reset", "Closed:aa raise(Closed)")]
-    [InlineData("Closed", "Closed:aa")]
-    [InlineData("Unreachable", "Closed:aa raise(Closed)")]
-    [InlineData("NoAnswer", "Closed:aa raise(Closed)")]
+    [InlineData("Offered", "Closed:aa drop stop raise(Closed)")]
+    [InlineData("Connecting", "Closed:aa drop stop raise(Closed)")]
+    [InlineData("Live", "Closed:aa drop stop raise(Closed)")]
+    [InlineData("Reset", "Closed:aa stop raise(Closed)")]
+    [InlineData("Closed", "Closed:aa stop")]
+    [InlineData("Unreachable", "Closed:aa stop raise(Closed)")]
+    [InlineData("NoAnswer", "Closed:aa stop raise(Closed)")]
     public void Reduce_PeerClosed_GivesOneStateAndEffects(string phase, string expected) =>
         Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Sid, 0))));
 
@@ -267,7 +268,7 @@ public sealed class LinkReducerTests
     [InlineData("Reset")]
     public void Reduce_PeerClosesAfterTheAttemptFailed_EndsClosed(string phase) =>
         Assert.Equal(
-            "Closed:aa raise(Closed)",
+            "Closed:aa stop raise(Closed)",
             Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Sid, 0)))
         );
 
@@ -337,18 +338,19 @@ public sealed class LinkReducerTests
     }
 
     [Theory]
-    [InlineData("Offered", "Closed:aa drop raise(Closed)")]
+    [InlineData("Offered", "Closed:aa drop stop raise(Closed)")]
     [InlineData("Connecting", "Connecting:aa")]
     [InlineData("Live", "Live:aa")]
-    [InlineData("Reset", "Closed:aa raise(Closed)")]
-    [InlineData("Unreachable", "Closed:aa raise(Closed)")]
-    [InlineData("NoAnswer", "Closed:aa raise(Closed)")]
+    [InlineData("Closed", "Closed:aa stop")]
+    [InlineData("Reset", "Closed:aa stop raise(Closed)")]
+    [InlineData("Unreachable", "Closed:aa stop raise(Closed)")]
+    [InlineData("NoAnswer", "Closed:aa stop raise(Closed)")]
     public void Reduce_LateCloseOfAnEarlierSid_EndsTheRetriesButNoNewerLink(string phase, string expected) =>
         Assert.Equal(expected, Describe(LinkReducer.Reduce(In(phase), new PeerClosed(Other, 300))));
 
     [Theory]
     [InlineData(301, "Unreachable:bb")]
-    [InlineData(300, "Closed:bb raise(Closed)")]
+    [InlineData(300, "Closed:bb stop raise(Closed)")]
     public void Reduce_LateCloseAfterALaterPeerOffer_IsIgnored(long offered, string expected)
     {
         var state = OnPeerOffer(DirectLinkState.Idle, offered).State;

@@ -380,10 +380,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 Step(entry, new PeerAnswered(body.Sid, terms, HasRoom(entry)));
                 break;
             case DirectOp.Close:
-                var wasClosed = entry.State.Phase == LinkPhase.Closed;
                 Step(entry, new PeerClosed(body.Sid, body.Exp - DirectOfferGuard.SkewSeconds));
-                if (!wasClosed && entry.State.Phase == LinkPhase.Closed)
-                    entry.RetryAt = long.MaxValue;
                 break;
         }
         if (!hadRoom && entry.State.Phase != LinkPhase.Offered)
@@ -444,6 +441,9 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     entry.Attempt = null;
                 attempt.Stop();
                 _work.Run(attempt.DisposeAsync);
+                break;
+            case StopRetries:
+                entry.RetryAt = long.MaxValue;
                 break;
             case RaiseChange change:
                 Changed?.Invoke(new LinkChange(entry.Npub, change.Phase));

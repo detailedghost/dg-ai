@@ -98,21 +98,22 @@ internal static class LinkReducer
     {
         var isLatest = close.OffersUntil > state.StaleUntil;
         state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
-        var ends = state.Phase switch
+        var counts = state.Phase switch
         {
-            LinkPhase.Closed => false,
             LinkPhase.Connecting or LinkPhase.Live => state.Sid == close.Sid,
             _ => isLatest || state.Sid == close.Sid,
         };
-        return ends
-            ? new(
-                state with
-                {
-                    Phase = LinkPhase.Closed,
-                },
-                [.. Release(state), new RaiseChange(LinkPhase.Closed)]
-            )
-            : Stay(state);
+        if (!counts)
+            return Stay(state);
+        if (state.Phase == LinkPhase.Closed)
+            return new(state, [new StopRetries()]);
+        return new(
+            state with
+            {
+                Phase = LinkPhase.Closed,
+            },
+            [.. Release(state), new StopRetries(), new RaiseChange(LinkPhase.Closed)]
+        );
     }
 
     private static LinkStep OnOptedOut(DirectLinkState state) =>
