@@ -25,7 +25,7 @@ public sealed class LinkSeenTests
                     {
                         storing.SetResult();
                         release.Wait(token);
-                        return new CaughtUp([wrap.Id!], [wrap.Id!]);
+                        return new CaughtUp([wrap.Id!], [wrap.Id!], []);
                     }
                 ),
             token
@@ -108,12 +108,66 @@ public sealed class LinkSeenTests
             rest =>
             {
                 judged = rest;
-                return new CaughtUp([], []);
+                return new CaughtUp([], [], []);
             }
         );
 
         Assert.Empty(judged!);
         Assert.Equal([wrap.Id!], caught.Remembered);
+    }
+
+    [Fact]
+    public void Admit_ControlHandledByCatchUp_IsNotHandledAgain()
+    {
+        var key = TestKeys.New();
+        var wrap = TestKeys.Wrap(key, "control", ManualTime.Start);
+        var seen = new LinkSeen();
+        var calls = 0;
+        seen.AdmitCaught(
+            [new OpenedWrap(wrap, Nip59.Unwrap(wrap, [key]).Rumor!, key)],
+            _ => new CaughtUp([wrap.Id!], [], [wrap.Id!])
+        );
+
+        var linked = seen.Admit(
+            wrap.Id!,
+            () => { calls++; return LiveVerdict.Known; },
+            static () => false
+        );
+
+        Assert.True(linked.Accepted);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Admit_SkippedWrapOfCatchUp_IsJudged()
+    {
+        var key = TestKeys.New();
+        var wrap = TestKeys.Wrap(key, "held", ManualTime.Start);
+        var seen = new LinkSeen();
+        seen.AdmitCaught(
+            [new OpenedWrap(wrap, Nip59.Unwrap(wrap, [key]).Rumor!, key)],
+            _ => new CaughtUp([wrap.Id!], [], [])
+        );
+
+        var linked = seen.Admit(wrap.Id!, static () => LiveVerdict.Rejected, static () => false);
+
+        Assert.False(linked.Accepted);
+    }
+
+    [Fact]
+    public void Admit_LinkControlReplayedAfterManyRelayControls_IsNotHandledAgain()
+    {
+        var seen = new LinkSeen();
+        var calls = 0;
+        LiveVerdict Judge() { calls++; return LiveVerdict.Known; }
+        seen.Admit("control", Judge, static () => false);
+        for (var i = 0; i < Seen.IdLimit; i++)
+            seen.AdmitRelayed($"relay-{i}", static () => LiveVerdict.Known);
+
+        var again = seen.Admit("control", Judge, static () => false);
+
+        Assert.True(again.Accepted);
+        Assert.Equal(1, calls);
     }
 
     [Fact]

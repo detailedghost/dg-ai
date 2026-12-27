@@ -23,7 +23,11 @@ public sealed partial class InboxPipeline
                 foreach (var message in chosen.Messages)
                     remembered.Add(message.Id);
                 remembered.AddRange(chosen.Skipped);
-                return new CaughtUp(remembered, stored);
+                return new CaughtUp(
+                    remembered,
+                    stored,
+                    [.. chosen.Controls.Select(static control => control.WrapId)]
+                );
             }
         }
     }

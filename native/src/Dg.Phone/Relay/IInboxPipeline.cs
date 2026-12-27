@@ -15,9 +15,11 @@ public enum LiveVerdict
 
 /// <param name="Remembered">Each wrap that catch-up must not fetch again.</param>
 /// <param name="Stored">Each wrap that has a message row.</param>
+/// <param name="Controls">Each control wrap that catch-up handled.</param>
 public readonly record struct CaughtUp(
     IReadOnlyList<string> Remembered,
-    IReadOnlyList<string> Stored
+    IReadOnlyList<string> Stored,
+    IReadOnlyList<string> Controls
 );
 
 public interface ICatchUpSession

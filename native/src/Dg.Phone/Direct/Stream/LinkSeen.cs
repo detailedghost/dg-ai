@@ -19,7 +19,7 @@ internal sealed class LinkSeen
         {
             var isAccepted = _admitted.Contains(id)
                 ? isKept()
-                : _known.Contains(id) || IsHandled(Record(id, admit()));
+                : _known.Contains(id) || _linked.Contains(id) || IsHandled(Record(id, admit()));
             if (_known.Contains(id))
                 _linked.Add(id);
             return isAccepted
@@ -60,6 +60,8 @@ internal sealed class LinkSeen
             var caught = admit(rest);
             foreach (var id in caught.Stored)
                 Record(id, LiveVerdict.Admitted);
+            foreach (var id in caught.Controls)
+                Record(id, LiveVerdict.Known);
             return caught with { Remembered = [.. handled, .. caught.Remembered] };
         }
     }

@@ -1,3 +1,5 @@
+using Dg.Phone.Direct;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Relay;
@@ -453,6 +455,25 @@ public sealed class RosterServiceTests : IDisposable
         Assert.Equal("reply", Tag(OnlyRoster(box).Rumor, RosterDocument.IntentTag));
         Assert.Equal("offer", Tag(OnlyRoster(caller).Rumor, RosterDocument.IntentTag));
         Assert.Equal(["hi"], _rig.Texts());
+    }
+
+    [Fact]
+    public async Task Apply_RosterThatThenArrivesOnALink_IsAnsweredOnce()
+    {
+        LiveAgent();
+        var box = _rig.Befriend("box");
+        var body = RosterDocument.Serialize([Foreign("kit2", "claude")]);
+        var wrap = RosterWraps.Of(box, _rig.Me.Pub, "offer", body, Start);
+        var seen = new LinkSeen();
+        new RelaySeenPipeline(_rig.Pipeline, seen)
+            .BeginCatchUp()
+            .Apply([_rig.Open(wrap)], _rig.Keys, _rig.Now);
+
+        var linked = seen.Admit(wrap.Id!, () => _rig.Live(wrap), static () => false);
+        await _rig.SettleAsync();
+
+        Assert.True(linked.Accepted);
+        Assert.Equal("reply", Tag(OnlyRoster(box).Rumor, RosterDocument.IntentTag));
     }
 
     [Fact]

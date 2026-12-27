@@ -80,11 +80,11 @@ internal sealed class RecordingPipeline : IInboxPipeline
                 owner.StartedAt.Add(startedAt);
             }
             if (owner.Remember is { } remember)
-                return new CaughtUp(remember(batch), []);
+                return new CaughtUp(remember(batch), [], []);
             List<string> ids = [];
             foreach (var item in batch)
                 ids.Add(item.Wrap.Id!);
-            return new CaughtUp(ids, ids);
+            return new CaughtUp(ids, ids, []);
         }
     }
 }
