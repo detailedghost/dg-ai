@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import {
 	type AppPromptAdapter,
 	appPromptAdapters,
 	unknownSettingsWarning,
 } from "../../src/hooks/app-prompt";
+import * as appPrompt from "../../src/hooks/app-prompt";
 import { settingsWorld } from "./settings-fixtures";
 
 let world: ReturnType<typeof settingsWorld>;
@@ -174,6 +175,35 @@ describe("codex forms", () => {
 	});
 });
 
+test("codex names a reviewer value with control characters without printing it", async () => {
+	await adapter("codex").add(world.launcher);
+	world.seed(join(project, ".codex", "config.toml"), 'approvals_reviewer = "\\u001b[2Jx\\ny"\n');
+	expect(adapter("codex").state()).toEqual({
+		kind: "refused",
+		text: 'Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "an unusual value"). Approval in the agent app is off for Codex. Use the link from remote-ask.',
+	});
+});
+
+test("enable fails when the state after the write is refused", async () => {
+	const claude: AppPromptAdapter = {
+		app: "claude",
+		hookId: "pw-remote-approve-codex",
+		add: async () => {},
+		check: () => {},
+		remove: async () => false,
+		state: () => ({ kind: "refused", text: "a reviewer answers" }),
+	};
+	const refusing = spyOn(appPrompt, "appPromptAdapters").mockReturnValue([claude]);
+	try {
+		const result = await world.cli(["enable", "pw-remote-approve-codex"], { cwd: project });
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("written but not active; a reviewer answers");
+		expect(result.stdout).not.toContain("enabled");
+	} finally {
+		refusing.mockRestore();
+	}
+});
+
 describe("owned entries", () => {
 	const FILES: Record<string, string> = {
 		claude: join(".claude", "settings.json"),
@@ -201,6 +231,18 @@ describe("owned entries", () => {
 		expect(adapter(app).state().kind).toBe(active);
 	});
 
+	test.each(Object.keys(FILES))("%s with a launcher on a relative path is missing", async (app) => {
+		await adapter(app).add(world.launcher);
+		const file = join(world.home, FILES[app] ?? "");
+		mkdirSync(join(world.home, "bin"), { recursive: true });
+		writeFileSync(join(world.home, "bin", "dg"), "", { mode: 0o755 });
+		const launcher = relative(process.cwd(), join(world.home, "bin", "dg"));
+		const doc = world.readJson(file);
+		for (const g of doc.hooks!.PreToolUse) for (const h of g.hooks) h.command = `${launcher} hooks run pw-remote-approve-${app}`;
+		world.seed(file, doc);
+		expect(adapter(app).state().kind).toBe("missing");
+	});
+
 	test.each(Object.keys(FILES))("%s with a second broken copy is missing, and a second add repairs it", async (app) => {
 		await adapter(app).add(world.launcher);
 		const active = adapter(app).state().kind;
@@ -223,6 +265,8 @@ describe("a relative config folder", () => {
 
 	test.each([
 		...FOLDERS,
+		["claude", "CLAUDE_PROJECT_DIR", ""],
+		["qwen", "QWEN_PROJECT_DIR", ""],
 		["qwen", "QWEN_CODE_SYSTEM_SETTINGS_PATH", ""],
 		["qwen", "QWEN_CODE_SYSTEM_DEFAULTS_PATH", ""],
 	])("%s with a relative %s gives missing", async (app, name) => {
@@ -234,11 +278,11 @@ describe("a relative config folder", () => {
 		await adapter(app).add(world.launcher);
 		const file = join(world.home, rel);
 		const before = readFileSync(file, "utf8");
-		const relative = adapter(app, { [name]: "relative/folder" });
+		const broken = adapter(app, { [name]: "relative/folder" });
 		const text = `${name} must be an absolute path`;
-		expect(() => relative.check()).toThrow(text);
-		await expect(relative.add("/other/dg")).rejects.toThrow(text);
-		await expect(relative.remove()).rejects.toThrow(text);
+		expect(() => broken.check()).toThrow(text);
+		await expect(broken.add("/other/dg")).rejects.toThrow(text);
+		await expect(broken.remove()).rejects.toThrow(text);
 		expect(readFileSync(file, "utf8")).toBe(before);
 	});
 

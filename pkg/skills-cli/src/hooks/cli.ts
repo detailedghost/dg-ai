@@ -361,9 +361,13 @@ async function enableAppPrompts(
 		}
 		changed.push(`app prompt ${adapter.app}`);
 		const state = adapter.state();
-		if (state.kind === "missing") {
+		if (state.kind === "missing" || state.kind === "refused") {
+			const cause =
+				state.kind === "refused"
+					? state.text
+					: "check that hooks are not turned off in the app settings";
 			io.seams.stderr(
-				`app prompt ${adapter.app}: settings written but not active; check that hooks are not turned off in the app settings\n`,
+				`app prompt ${adapter.app}: settings written but not active; ${cause}\n`,
 			);
 			io.seams.stderr(summary());
 			return false;

@@ -158,7 +158,8 @@ function runnable(path: string): boolean {
 const launcherLives = (command: unknown): boolean => {
 	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
 	if (launcher === undefined) return false;
-	return isAbsolute(launcher) ? runnable(launcher) : Bun.which(launcher) !== null;
+	if (isAbsolute(launcher)) return runnable(launcher);
+	return basename(launcher) === launcher && Bun.which(launcher) !== null;
 };
 
 const runsAlways = (entry: JsonObject): boolean =>
@@ -354,7 +355,7 @@ function denyFindings(
 function stateFrom(io: AppPromptIo, label: string, findings: readonly Finding[]): AppPromptState {
 	if (findings.includes("off")) return { kind: "missing" };
 	const names = new Set(
-		findings.flatMap((found) => (found === "off" ? [] : [printable(found.unknown)])),
+		findings.flatMap((found) => (found === "off" ? [] : [printable(found.unknown, "a setting with an unusual name")])),
 	);
 	const warnings = [
 		...(names.size > 0 ? [unknownSettingsWarning(label, [...names])] : []),
@@ -365,8 +366,9 @@ function stateFrom(io: AppPromptIo, label: string, findings: readonly Finding[])
 		: { kind: "ready" };
 }
 
-const printable = (name: string): string =>
-	/^[\w.$-]{1,80}$/.test(name) ? name : "a setting with an unusual name";
+/** A project file can hold terminal control characters. */
+const printable = (text: string, otherwise: string): string =>
+	/^[\w.$-]{1,80}$/.test(text) ? text : otherwise;
 
 const claudeDenyRules = (layer: JsonObject): readonly unknown[] =>
 	listOf(asObject(layer.permissions)?.deny);
@@ -379,6 +381,8 @@ function qwenDenyRules(layer: JsonObject): readonly unknown[] {
 		...listOf(tools?.disabled),
 	];
 }
+
+const CLAUDE_FOLDERS = ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"] as const;
 
 function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
 	const dir = io.env["CLAUDE_CONFIG_DIR"] && isAbsolute(io.env["CLAUDE_CONFIG_DIR"])
@@ -419,7 +423,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				const doc = user === "absent" ? {} : user;
 				const others = claudeLayers(io, file, cwd);
 				if (
-					relativeFolder(io.env["CLAUDE_CONFIG_DIR"]) ||
+					CLAUDE_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, CLAUDE_SWITCHES) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
 					!hasEntry(file, def)
@@ -438,7 +442,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 }
 
 function codexRefusal(value: string): string {
-	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${value}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
+	return `Codex lets an AI reviewer answer approval prompts (approvals_reviewer = "${printable(value, "an unusual value")}"). Approval in the agent app is off for Codex. Use the link from remote-ask.`;
 }
 
 function codexSystemDir(io: AppPromptIo): string {
@@ -562,6 +566,7 @@ function qwenLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 
 const QWEN_FOLDERS = [
 	"QWEN_HOME",
+	"QWEN_PROJECT_DIR",
 	"QWEN_CODE_SYSTEM_SETTINGS_PATH",
 	"QWEN_CODE_SYSTEM_DEFAULTS_PATH",
 ] as const;
