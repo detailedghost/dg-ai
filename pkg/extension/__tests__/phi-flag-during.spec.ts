@@ -194,6 +194,7 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 				const action = (args[0] ?? {}) as { kind?: string; refPrefix?: string };
 				if (flagOn(func, action.kind ?? "", action.refPrefix)) h.flagged.push(CHILD);
 				if (func === "pwExtInputAction" || func === "pwExtPointerAction") return { detail: `did "${NAMED}"` };
+				if (func === "pwExtTrustedProbe") return { error: `"${NAMED}" is covered` };
 				if (func !== "pwExtPageAction") return undefined;
 				if (action.kind !== "snapshot") return { detail: `did "${NAMED}"` };
 				return action.refPrefix ? { tree: `- button "${NAMED}" [ref=f1e1]`, text: NAMED } : { tree: "- iframe [frame=0]", text: "top text" };
@@ -229,6 +230,13 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 
 		expect(textOf(await h.run(request))).toBe(FLAGGED);
 	});
+
+	it("drops the refusal of real input that names the element", async () => {
+		const h = await framed((func) => func === "pwExtTrustedProbe");
+		expect(textOf(await h.run({ verb: "snapshot" }))).toContain(NAMED);
+
+		expect(textOf(await h.run({ verb: "click", target: "f1e1", trusted: true }))).toBe(FLAGGED);
+	});
 });
 
 describe("a PHI flag that arrives while real input is sent", () => {
@@ -242,6 +250,19 @@ describe("a PHI flag that arrives while real input is sent", () => {
 			h.flagged.push(SITE);
 			return detach(target);
 		};
+
+		expect(textOf(await h.run({ verb: "click", at: [10, 10], trusted: true }))).toBe(FLAGGED);
+	});
+
+	it("drops the refusal that names the element under the point", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func }) => {
+				if (func !== "pwExtPointInfo") return undefined;
+				h.flagged.push(SITE);
+				return { vw: 800, vh: 600, desc: "iframe#test-patient-alpha", overFrame: true };
+			},
+		});
+		await h.control.allow(SESSION, SITE);
 
 		expect(textOf(await h.run({ verb: "click", at: [10, 10], trusted: true }))).toBe(FLAGGED);
 	});

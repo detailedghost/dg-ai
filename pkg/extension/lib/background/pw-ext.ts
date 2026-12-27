@@ -1482,6 +1482,7 @@ export function createPwExtHandler({
 		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
 		if (block) return { ok: false, error: `${target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
 		const url = effectiveFrameUrl(frame, byId, tab.url);
+		context.acted.frames = [...(context.acted.frames ?? []), url];
 		const grant = await grants.activeFrame(context.sessionId, { url, groupId: tab.groupId });
 		return { ok: true, frame: bindFrame(frame), target: located.target, url, ...(grant ? { grant } : {}) };
 	}
@@ -1599,6 +1600,7 @@ export function createPwExtHandler({
 				if (injected.canceled) throw new Refusal(STOPPED_WORK);
 				return { ok: false, error: injected.error };
 			}
+			if (frame !== undefined) context.acted.frames = [...(context.acted.frames ?? []), effectiveFrameUrl(here, byId, tab.url)];
 			const seen = injected.value[0]?.result as { inner: number | null } | { error: string } | undefined;
 			if (!seen || !("inner" in seen)) return { ok: false, error: seen && "error" in seen ? seen.error : "The page returned an unexpected result." };
 			if (seen.inner === null)
@@ -1626,6 +1628,19 @@ export function createPwExtHandler({
 	 * Every step reruns the tab, grant, frame and abort checks through guardedInject.
 	 */
 	async function trustedAction(
+		request: PwExtRequest,
+		tab: LiveTab,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal | undefined,
+	): Promise<PwExtResult> {
+		const hiddenBefore = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		const result = await trustedRun(request, tab, context, signal);
+		for (const url of [...(hiddenBefore ? [] : [tab.url]), ...(context.acted.frames ?? [])])
+			if (await hidesPage(url, context.sessionId, context.phiSites)) return { ok: false, error: PHI_FLAGGED_DURING };
+		return result;
+	}
+
+	async function trustedRun(
 		request: PwExtRequest,
 		tab: LiveTab,
 		context: PhiScoped<PwExtContext>,
@@ -1898,7 +1913,6 @@ export function createPwExtHandler({
 			},
 			press: () => `pressed ${request.key}`,
 		};
-		for (const url of [tab.url, where.url]) if (await hidesPage(url, context.sessionId, context.phiSites)) return { ok: false, error: PHI_FLAGGED_DURING };
 		return ok(`### Result\n${done[kind]()} with real input`);
 	}
 
@@ -3065,9 +3079,10 @@ export function createPwExtHandler({
 		if (refusal) throw new Refusal(refusal);
 	}
 
-	/** True when the tab the request acted on, or else the one it targets, was or is a PHI page, or when that cannot be told. */
-	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[], acted: LiveTab | undefined): Promise<boolean> {
+	/** True when a frame or the tab the request acted on, or else the one it targets, was or is a PHI page, or when that cannot be told. */
+	async function targetHidden(request: PwExtRequest, sessionId: string, phiSites: readonly string[], { tab: acted, frames = [] }: PhiScoped<PwExtContext>["acted"]): Promise<boolean> {
 		try {
+			for (const url of frames) if (await hidesPage(url, sessionId, phiSites)) return true;
 			if (acted) return (await hidesPage(acted.url, sessionId, phiSites)) || (await hidesPage((await api.tabs.get(acted.id)).url, sessionId, phiSites));
 			const tab = await resolveTab(request, sessionId);
 			return tab !== undefined && (await hidesPage(tab.url, sessionId, phiSites));
@@ -3273,7 +3288,7 @@ export function createPwExtHandler({
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };
-				if (await targetHidden(request, sessionId, phiSites, acted.tab)) return { ok: false, error: PHI_BROWSER_FAILED };
+				if (await targetHidden(request, sessionId, phiSites, acted)) return { ok: false, error: PHI_BROWSER_FAILED };
 				if (error instanceof PageError) return { ok: false, error: clean(error.message, { secrets: await held() }) };
 				return {
 					ok: false,
