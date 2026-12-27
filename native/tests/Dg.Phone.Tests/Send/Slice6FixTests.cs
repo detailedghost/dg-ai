@@ -2,6 +2,7 @@ using Dg.Phone.Local;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Send;
+using Dg.Phone.Store;
 using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
 
@@ -181,6 +182,30 @@ public sealed class Slice6FixTests
         Assert.False(reply.Ok);
         Assert.Equal("bad-relays", reply.Error);
         Assert.Empty(seen);
+    }
+
+    [Fact]
+    public async Task WriteInboxRelayCache_TwoConnectionsAtTheSameTime_KeepsEachEntry()
+    {
+        using var harness = new PhoneDbHarness();
+        using var listener = harness.Open();
+        using var sender = harness.Open();
+        const int Each = 60;
+
+        await Task.WhenAll(Write(listener, "listener"), Write(sender, "sender"));
+
+        foreach (var name in new[] { "listener", "sender" })
+        {
+            for (var i = 0; i < Each; i++)
+                Assert.NotNull(listener.ReadInboxRelayCache($"{name}{i}", PhoneDbHarness.Start, 3600));
+        }
+
+        static Task Write(PhoneDb db, string name) =>
+            Task.Run(() =>
+            {
+                for (var i = 0; i < Each; i++)
+                    db.WriteInboxRelayCache($"{name}{i}", [], PhoneDbHarness.Start);
+            });
     }
 
     [Theory]

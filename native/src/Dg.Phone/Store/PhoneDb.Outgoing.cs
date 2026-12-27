@@ -56,7 +56,11 @@ public sealed partial class PhoneDb
     {
         ArgumentNullException.ThrowIfNull(pubkey);
         ArgumentNullException.ThrowIfNull(relays);
-        var existing = GetJson(InboxRelaysSetting);
+        Transaction(() => SetJson(InboxRelaysSetting, MergeInboxRelays(GetJson(InboxRelaysSetting), pubkey, relays, now)));
+    }
+
+    private static string MergeInboxRelays(string? existing, string pubkey, IReadOnlyList<string> relays, long now)
+    {
         using var stream = new MemoryStream();
         using (
             var writer = new Utf8JsonWriter(
@@ -91,7 +95,7 @@ public sealed partial class PhoneDb
             }
             writer.WriteEndObject();
         }
-        SetJson(InboxRelaysSetting, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static JsonDocument? OpenCache(string? json)
