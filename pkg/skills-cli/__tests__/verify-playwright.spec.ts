@@ -2,12 +2,13 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { type CaptureRequest, type CaptureShot, pngSize } from "../src/verify/capture-model";
 import { type Difference, diffReadings } from "../src/layout/diff";
 import type { ControlRow } from "../src/layout/fingerprint";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { type StorageState, StateNotFoundError, save as saveState } from "../src/pw/core/states";
 import { useTempEnv } from "../src/pw/test-support";
+import { callInSubprocess } from "./module-call";
 import { readVerdicts, verifyPaths, writeBoard } from "../src/verify/board";
 import { captureSession, sectionFromCapture } from "../src/verify/capture";
 import { parseManifest } from "../src/verify/manifest";
@@ -30,6 +31,24 @@ describe("resolveVerifyBrowser with a DG_BROWSER that is not a path", () => {
 		} finally {
 			if (saved === undefined) delete process.env["DG_BROWSER"];
 			else process.env["DG_BROWSER"] = saved;
+		}
+	});
+});
+
+describe("resolveVerifyBrowser with a google-chrome that is a link to Blood Browser", () => {
+	test("does not return the link", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "verify-blood-"));
+		try {
+			writeFileSync(join(dir, "blood-browser"), "#!/bin/sh\n", { mode: 0o755 });
+			symlinkSync(join(dir, "blood-browser"), join(dir, "google-chrome"));
+			const found = await callInSubprocess(join(import.meta.dir, "../src/verify/playwright-capturer.ts"), "resolveVerifyBrowser", {
+				PATH: dir,
+				DG_BROWSER: undefined,
+				DG_VERIFY_BROWSER: undefined,
+			});
+			expect(found).not.toEqual({ ok: true, value: join(dir, "google-chrome") });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
 	});
 });

@@ -34,7 +34,7 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - Blood Browser does not start or fails its start check.
 - `pw state-load` runs. It never runs in Blood Browser.
 - A `goto` fails with a `net::ERR_` error or a timeout.
-- The page script fails with `Page memory limit exceeded` or a timeout, as on a very large page.
+- The page script fails with `Page memory limit exceeded` or a timeout, as on a very large page. A timeout of `snapshot <element>` or `screenshot <element>` starts nothing, because the element can be missing.
 - A page crashes inside a verb.
 - A `goto` gets status 403.
 

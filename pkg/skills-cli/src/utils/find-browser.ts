@@ -117,5 +117,5 @@ export function findInstalledChromium(
 		const found = seams.which(name);
 		if (found && !isBloodBrowser(found)) return found;
 	}
-	return appPaths(seams).find((file) => seams.exists(file)) ?? null;
+	return appPaths(seams).find((file) => seams.exists(file) && !isBloodBrowser(file)) ?? null;
 }

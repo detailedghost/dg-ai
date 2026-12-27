@@ -31,18 +31,12 @@ export function loopbackStorageState(saved: StorageState) {
 	};
 }
 
-const STABLE_BROWSERS = ["google-chrome", "google-chrome-stable"];
-
-/** Prefer the CDP harness browsers, then Chrome stable, which can screenshot without an extension. */
+/** The browser of the CDP harness, with an error text for verify. */
 export function resolveVerifyBrowser(): string {
 	try {
 		return resolveBrowserBinary();
 	} catch (error) {
 		if (error instanceof DgCliError) throw error;
-		for (const name of STABLE_BROWSERS) {
-			const found = Bun.which(name);
-			if (found) return found;
-		}
 		throw new Error(
 			"verify capture needs a Chromium-family browser on PATH, or pass --engine=http. Set DG_VERIFY_BROWSER to a binary.",
 		);

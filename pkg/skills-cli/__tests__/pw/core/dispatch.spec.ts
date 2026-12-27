@@ -5,6 +5,7 @@ import evalSpec from "../../../src/pw/commands/eval/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import clickSpec from "../../../src/pw/commands/click/spec";
 import fillSpec from "../../../src/pw/commands/fill/spec";
+import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
 import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
@@ -546,6 +547,24 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const out = await run(returning({ status: 403 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 		expect(out.exitCode).toBe(0);
 		expect(out.fallback).toEqual({ reason: "the site answered 403" });
+	});
+
+	test("a screenshot and a snapshot of an element that time out start no switch", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const timeout = failing("screenshot: Timeout 5000ms exceeded.");
+		for (const spec of [screenshotSpec, snapshotSpec]) {
+			expect((await run(timeout, spec, argsFor(spec, "#missing"), ctx, blood())).fallback).toBeUndefined();
+			expect((await run(timeout, spec, argsFor(spec), ctx, blood())).fallback).toEqual({ reason: "the page script failed" });
+		}
+	});
+
+	test("the address for a switch is the one that the goto loaded, with no text directive", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "a.test/chart#:~:text=Ali"), ctx, blood(state));
+		const out = await run(returning({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		expect(out.fallback?.address).toStartWith("https://a.test/chart");
+		expect(out.fallback?.address).not.toContain("Ali");
 	});
 
 	test("a goto with status 429 gives no fallback member", async () => {

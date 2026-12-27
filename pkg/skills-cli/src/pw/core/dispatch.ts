@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
-import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, type VerbResult } from "./blood-fallback";
+import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, namesElement, type VerbResult } from "./blood-fallback";
 import { statusOf } from "./http-status";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
@@ -90,7 +90,7 @@ function bloodVerdict(
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
-	const reason = failureOf(verb, handlerError, snapshotError, status);
+	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	let retained = false;
 	if (verb === "goto" && interrupted) {
 		state.limited = true;
@@ -103,7 +103,7 @@ function bloodVerdict(
 			state.limited = status === 429;
 			state.limitedDocument = status === 429 ? here : undefined;
 		}
-		if (loaded) state.address = args.positionals[0];
+		if (loaded) state.address = normalizedAddress(args.positionals[0]);
 	}
 	if (reason === undefined || (state.limited && (retained || (verb !== "goto" && verb !== "state-load")))) return {};
 	if (state.dirty !== undefined) {

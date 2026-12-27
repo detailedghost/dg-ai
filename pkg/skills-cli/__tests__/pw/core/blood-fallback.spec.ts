@@ -66,6 +66,13 @@ describe("failureOf", () => {
 		expect(failureOf("snapshot", "ariaSnapshot: Timeout 5000ms exceeded.", undefined, undefined)).toBe("the page script failed");
 	});
 
+	test("gives nothing for a timeout of a verb that names an element, because the element can be missing, and keeps the memory limit", () => {
+		const text = "screenshot: Timeout 5000ms exceeded.";
+		expect(failureOf("screenshot", text, undefined, undefined, true)).toBeUndefined();
+		expect(failureOf("snapshot", undefined, "ariaSnapshot: Timeout 5000ms exceeded.", undefined, true)).toBeUndefined();
+		expect(failureOf("screenshot", "screenshot: RangeError: Page memory limit exceeded", undefined, undefined, true)).toBe("the page script failed");
+	});
+
 	test("gives the page crashed reason", () => {
 		expect(failureOf("click", "click: Target crashed", undefined, undefined)).toBe("the page crashed");
 		expect(failureOf("snapshot", "Page crashed", undefined, undefined)).toBe("the page crashed");

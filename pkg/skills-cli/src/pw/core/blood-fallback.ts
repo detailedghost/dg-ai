@@ -35,6 +35,7 @@ export function failureOf(
 	rawError: string | undefined,
 	rawSnapshotError: string | undefined,
 	status: number | undefined,
+	namesElement = false,
 ): string | undefined {
 	if (verb === "state-load") return STATE_LOAD_REASON;
 	const error = firstLine(rawError);
@@ -48,8 +49,8 @@ export function failureOf(
 		if (TIMEOUT.test(error)) return "the page did not load: timeout";
 	}
 	if (errors.some((text) => text?.includes("Page memory limit exceeded"))) return "the page script failed";
-	if (snapshotError !== undefined && TIMEOUT.test(snapshotError)) return "the page script failed";
-	if (error !== undefined && READ_VERBS.includes(verb) && TIMEOUT.test(error)) return "the page script failed";
+	if (!namesElement && snapshotError !== undefined && TIMEOUT.test(snapshotError)) return "the page script failed";
+	if (!namesElement && error !== undefined && READ_VERBS.includes(verb) && TIMEOUT.test(error)) return "the page script failed";
 	if (errors.some((text) => text?.includes("Target crashed") || text?.includes("Page crashed"))) return "the page crashed";
 	if (verb === "goto" && error === undefined && status === 403) return "the site answered 403";
 	return undefined;
@@ -89,12 +90,15 @@ const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${
 
 const ELEMENT_POSITIONAL = /^(?:target|element|startElement|endElement)$/;
 
+const elementsOf = (spec: CommandSpec, args: ParsedArgs): string[] =>
+	args.positionals.filter((_value, index) => ELEMENT_POSITIONAL.test(spec.positionals[index]?.name ?? ""));
+
+export const namesElement = (spec: CommandSpec, args: ParsedArgs): boolean => elementsOf(spec, args).length > 0;
+
 /** The element ref that a verb names, which means nothing in another browser. Code can hold one anywhere, so it always counts. */
 export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefined {
 	if (spec.runsCode) return "with this code";
-	return args.positionals.find(
-		(value, index) => ELEMENT_POSITIONAL.test(spec.positionals[index]?.name ?? "") && (isRef(value) || value.includes("aria-ref=")),
-	);
+	return elementsOf(spec, args).find((value) => isRef(value) || value.includes("aria-ref="));
 }
 
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>
