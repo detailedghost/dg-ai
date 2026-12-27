@@ -46,7 +46,11 @@ const sk = generateSecretKey();
 const pubkey = getPublicKey(sk);
 
 function list(relay: string, createdAt: number): NostrEvent {
-	return finalizeEvent({ kind: INBOX_RELAY_KIND, created_at: createdAt, tags: [["relay", relay]], content: "" }, sk);
+	return signedList([["relay", relay]], createdAt);
+}
+
+function signedList(tags: string[][], createdAt: number): NostrEvent {
+	return finalizeEvent({ kind: INBOX_RELAY_KIND, created_at: createdAt, tags, content: "" }, sk);
 }
 
 function relay(opts: { event?: NostrEvent; stalls?: boolean } = {}): string {
@@ -107,6 +111,27 @@ describe("inbox relay lookup over sockets", () => {
 	it("keeps an empty answer when every relay gave one", async () => {
 		expect(await lookup([relay(), relay()])).toEqual([]);
 		expect(fresh()).toEqual([]);
+	});
+
+	it("falls back to the last known list when the only list that arrived names no relay", async () => {
+		inboxLookupCache(db, pubkey, () => now - 10 * INBOX_RELAY_CACHE_SECONDS).write([LAST], true);
+
+		expect(await lookup([relay({ event: signedList([], 100) }), relay({ stalls: true })])).toEqual([LAST]);
+		expect(fresh()).toBeUndefined();
+	});
+
+	it("uses the found list when it cannot be saved", async () => {
+		const url = relay({ event: list(INBOX, 100) });
+		used.push(url);
+		const cache = {
+			read: () => undefined,
+			write: () => {
+				throw new Error("database is locked");
+			},
+			last: () => [LAST],
+		};
+
+		expect(await lookupInboxRelays(pool, [url], pubkey, cache, LOOKUP_MS)).toEqual([INBOX]);
 	});
 
 	it("falls back to the last known list when no relay answers", async () => {

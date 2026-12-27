@@ -164,9 +164,11 @@ export async function lookupInboxRelays(
 		const { events, complete } = await queryInbox(pool, relays, pubkey, timeoutMs);
 		const trusted = events.filter((event) => event.kind === INBOX_RELAY_KIND && event.pubkey === pubkey && verifyEvent(event));
 		const newest = [...trusted].sort((a, b) => b.created_at - a.created_at)[0];
-		if (!newest && !complete) return cache.last?.() ?? [];
 		const found = newest ? relaysFromInboxEvent(newest) : [];
-		cache.write(found, complete);
+		if (found.length === 0 && !complete) return cache.last?.() ?? [];
+		try {
+			cache.write(found, complete);
+		} catch {}
 		return found;
 	} catch {
 		return cache.last?.() ?? [];

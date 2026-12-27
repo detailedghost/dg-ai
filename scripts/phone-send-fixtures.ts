@@ -248,6 +248,14 @@ async function lookupVectors() {
 			pool: "partial",
 			events: [{ author: "peer", relays: ["wss://inbox.example"], createdAt: NOW - 10, aux: "partial" }],
 		},
+		{
+			name: "partial-list-names-no-relay-keeps-last-known",
+			relays: ["wss://a.example", "wss://b.example"],
+			author: "peer",
+			pool: "partial",
+			events: [{ author: "peer", relays: [], createdAt: NOW - 10, aux: "partial-empty" }],
+			cacheBefore: { relays: ["wss://last.example"], at: NOW - INBOX_RELAY_CACHE_SECONDS },
+		},
 		{ name: "partial-nothing", relays: ["wss://a.example", "wss://b.example"], author: "peer", pool: "partial" },
 		{
 			name: "partial-nothing-keeps-last-known",

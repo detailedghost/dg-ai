@@ -116,9 +116,9 @@ internal static class SendRelays
                 )
                     newest = found;
             }
-            if (newest is null && !answer.Complete)
-                return LastKnown(db, pubkey, now);
             var list = newest is null ? [] : RelaysFromInboxEvent(newest);
+            if (list.Count == 0 && !answer.Complete)
+                return LastKnown(db, pubkey, now);
             try
             {
                 db.WriteInboxRelayCache(
