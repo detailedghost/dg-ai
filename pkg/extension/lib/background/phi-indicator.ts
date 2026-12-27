@@ -1,5 +1,5 @@
 import { PHI_ALLOWANCE_LABELS, type PhiAllowanceLevel } from "@/lib/phi-allowance-messages";
-import type { PhiAllowances } from "./phi-allowance";
+import { originOf, type PhiAllowances } from "./phi-allowance";
 
 /** Runs in the page: shows or removes a small fixed note that says an allowance is on. */
 export function phiAllowanceBadge(text: string | null): void {
@@ -30,9 +30,15 @@ type IndicatorApi = {
 };
 
 /** Keeps the on-page note in step with the allowances, in every tab of an allowed origin. */
-export function registerPhiIndicator({ api, allowances }: { api: IndicatorApi; allowances: Pick<PhiAllowances, "levelOf" | "onChange"> }): void {
+export function registerPhiIndicator({ api, allowances }: { api: IndicatorApi; allowances: Pick<PhiAllowances, "all" | "levelOf" | "onChange"> }): void {
 	const shown = new Set<number>();
+	const restored = Promise.all([allowances.all(), api.tabs.query({})])
+		.then(([levels, tabs]) => {
+			for (const { id, url } of tabs) if (id !== undefined && levels[originOf(url) ?? ""]) shown.add(id);
+		})
+		.catch(() => undefined);
 	const paint = async (tabId: number, url: string | undefined): Promise<void> => {
+		await restored;
 		const level = await allowances.levelOf(url);
 		if (!level && !shown.has(tabId)) return;
 		if (level) shown.add(tabId);

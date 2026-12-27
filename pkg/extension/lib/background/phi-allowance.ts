@@ -5,6 +5,7 @@ import { createRejectingQueue } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
 
+import type { CapturePass } from "./site-allow-prompt";
 import type { PhiAllowanceChoice, PhiAllowanceLevel, PhiAllowanceView } from "@/lib/phi-allowance-messages";
 import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 
@@ -118,7 +119,7 @@ export type PhiAllowances = ReturnType<typeof createPhiAllowances>;
 type AllowanceReader = Pick<PhiAllowances, "levelOf" | "onChange">;
 
 type SiteMarks = {
-	siteMarked(siteKey: string): Promise<boolean>;
+	siteMarked(siteKey: string, pass?: CapturePass): Promise<boolean>;
 	onMark?(listener: () => void): void;
 };
 
@@ -145,7 +146,16 @@ export function createPhiGate({
 	allowances.onChange(changed);
 	siteAllow.onMark?.(changed);
 
+	/** The lists that the storage did not keep; they count at once and go into the next write. */
+	let unsaved: ConfigList | undefined;
+	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
+
 	async function configList(): Promise<ConfigList | undefined> {
+		const held = await storedList();
+		return unsaved ? joined(held, unsaved) : held;
+	}
+
+	async function storedList(): Promise<ConfigList | undefined> {
 		const held = (await storage.session.get(CONFIG_LIST_KEY))[CONFIG_LIST_KEY] as { readable?: unknown; sites?: unknown } | undefined;
 		if (!held || typeof held.readable !== "boolean") return undefined;
 		const sites = Array.isArray(held.sites) ? held.sites.filter((site): site is string => typeof site === "string") : [];
@@ -158,11 +168,18 @@ export function createPhiGate({
 		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
 			return enqueue(async () => {
-				const held = await configList();
-				const sites = [...new Set([...(held?.sites ?? []), ...(list.readable ? list.sites : [])])];
-				const next: ConfigList = { readable: list.readable, sites };
-				if (JSON.stringify(held) === JSON.stringify(next)) return;
-				await storage.session.set({ [CONFIG_LIST_KEY]: next });
+				const given = joined(unsaved, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
+				try {
+					const held = await storedList();
+					const next = joined(held, given);
+					if (JSON.stringify(held) === JSON.stringify(next) && !unsaved) return;
+					await storage.session.set({ [CONFIG_LIST_KEY]: next });
+				} catch (error) {
+					unsaved = given;
+					changed();
+					throw error;
+				}
+				unsaved = undefined;
 				changed();
 			});
 		},
@@ -172,12 +189,12 @@ export function createPhiGate({
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
-		async captureRefusal(url: string | undefined, opener?: string): Promise<string | undefined> {
+		async captureRefusal(url: string | undefined, opener?: string, pass?: CapturePass): Promise<string | undefined> {
 			const origin = originOf(url, opener);
 			if (!origin) return undefined;
 			try {
 				const allowed = (await allowances.levelOf(url, opener)) !== undefined;
-				if (await siteAllow.siteMarked(siteOf(origin).key)) return allowed ? undefined : phiRefusal(origin);
+				if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
 				if (allowed) return undefined;
 				const list = await configList();
 				if (!list) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
@@ -191,18 +208,23 @@ export function createPhiGate({
 
 		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. */
 		async tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined> {
-			const top = await gate.captureRefusal(tab?.url);
+			const pass: CapturePass = {};
+			const top = await gate.captureRefusal(tab?.url, undefined, pass);
 			if (top) return top;
 			if (tab?.id === undefined) return FRAMES_UNKNOWN;
 			const listed = await listEveryFrame(frames, tab.id).catch(() => undefined);
 			if (!listed) return FRAMES_UNKNOWN;
 			const byId = new Map(listed.map((frame) => [frame.frameId, frame]));
 			if (listed.some((frame) => frameAddressUnknown(frame, byId))) return FRAMES_UNKNOWN;
+			const checked = new Set([originOf(tab?.url)]);
 			for (const frame of listed) {
-				const refusal = await gate.captureRefusal(frame.url);
+				const origin = originOf(frame.url);
+				if (checked.has(origin)) continue;
+				checked.add(origin);
+				const refusal = await gate.captureRefusal(frame.url, undefined, pass);
 				if (refusal && frame.parentFrameId === -1) return refusal;
 				if (refusal) {
-					const site = originOf(frame.url) ?? "another site";
+					const site = origin ?? "another site";
 					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
 				}
 			}

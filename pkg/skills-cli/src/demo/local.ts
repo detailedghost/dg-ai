@@ -254,7 +254,6 @@ export async function playLocal(
 		startUrl: script.startUrl,
 		plan,
 		...(out ? { out } : {}),
-		...(sites.length > 0 ? { phiSites: [...sites] } : {}),
 		...(opts.narration ? { narration: true } : {}),
 		timeoutMin: opts.timeout ?? DEFAULT_TIMEOUT_MIN,
 	};

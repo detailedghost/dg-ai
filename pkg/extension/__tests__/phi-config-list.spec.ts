@@ -58,6 +58,37 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await gate.captureRefusal("https://other.phi.test/")).toContain("PHI site");
 	});
 
+	it("applies a list that the storage did not keep, tells its listeners, and keeps it with the next list", async () => {
+		const { gate, session } = gateOf();
+		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
+		let told = 0;
+		gate.onChange(() => void told++);
+		const set = session.set;
+		session.set = async () => Promise.reject(new Error("the quota is used up"));
+
+		await expect(gate.noteConfigList({ sites: [PHI_SITE], readable: true })).rejects.toThrow("quota");
+
+		expect(told).toBe(1);
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal(OTHER_PAGE)).toContain("PHI site");
+		expect(await gate.configSites()).toEqual([OTHER_SITE, PHI_SITE]);
+
+		session.set = set;
+		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
+
+		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: true, sites: [OTHER_SITE, PHI_SITE] });
+	});
+
+	it("refuses every page when a list that could not be read was not kept", async () => {
+		const { gate, session } = gateOf();
+		await gate.noteConfigList({ sites: [], readable: true });
+		session.set = async () => Promise.reject(new Error("the quota is used up"));
+
+		await gate.noteConfigList({ sites: [], readable: false }).catch(() => undefined);
+
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
+	});
+
 	it("keeps the sites when the daemon cannot read config.toml, and still refuses everything", async () => {
 		const { gate } = gateOf();
 		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });

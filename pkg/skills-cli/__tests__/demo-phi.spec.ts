@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
 import type { TourScript } from "@dg/common";
-import { localPhiSites } from "../src/demo/cli";
 import { playLocal } from "../src/demo/local";
+import { localPhiSites } from "../src/demo/local-phi-sites";
 import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
@@ -132,6 +132,48 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(result().video).toBeUndefined();
 		expect(encode.commands).toHaveLength(0);
 		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
+	test.each([
+		["passes through a listed page", { clickPasses: { "#go": [`${LISTED}/chart`, START] } }],
+		["loads a frame on a listed site", { clickPasses: { "#go": [`${LISTED}/embed`] } }],
+		["opens a new page on a listed site", { clickOpens: { "#go": `${LISTED}/chart` } }],
+	])("keeps no video when a step %s between two checks", async (_, moves) => {
+		const browser = fakeBrowser({ dir, ...moves });
+		const encode = fakeEncode();
+
+		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => SITES });
+
+		expect(code).toBe(1);
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+		expect(encode.commands).toHaveLength(0);
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
+	test("reads the listed sites itself, whatever the job says", async () => {
+		const config = resolveDgPaths().configTomlPath;
+		mkdirSync(dirname(config), { recursive: true });
+		writeFileSync(config, `[pw]\nphi_sites = ["${SITES[0]}"]\n`);
+		const browser = fakeBrowser({ dir });
+
+		const code = await runPlayer(job({ script: script({ startUrl: `${LISTED}/chart` }), phiSites: [] } as never), { launch: browser.launch });
+
+		expect(code).toBe(1);
+		expect(browser.opens).toHaveLength(0);
+		expect(result().error).toContain("phi_sites");
+	});
+
+	test("opens no browser when the listed sites cannot be read", async () => {
+		const config = resolveDgPaths().configTomlPath;
+		mkdirSync(dirname(config), { recursive: true });
+		writeFileSync(config, "[pw\nphi_sites = ");
+		const browser = fakeBrowser({ dir });
+
+		expect(await runPlayer(job(), { launch: browser.launch })).toBe(1);
+
+		expect(browser.opens).toHaveLength(0);
+		expect(result().error).toContain("cannot tell which sites are PHI");
 	});
 
 	test("opens no browser when the plan starts on a listed site", async () => {

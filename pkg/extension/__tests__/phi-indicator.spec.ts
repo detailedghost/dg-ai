@@ -17,8 +17,8 @@ function area() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-function harness() {
-	const allowances = createPhiAllowances({ storage: { session: area() } });
+function harness(session = area()) {
+	const allowances = createPhiAllowances({ storage: { session } });
 	const calls: { tabId: number; text: string | null }[] = [];
 	const tabs = [{ id: 1, url: `${PHI}/a` }, { id: 2, url: "https://plain.test/" }];
 	let updated!: (tabId: number, change: { status?: string }, tab: { url?: string }) => void;
@@ -58,6 +58,19 @@ describe("the on-page PHI allowance note", () => {
 		await flush();
 
 		expect(h.calls.at(-1)).toEqual({ tabId: 1, text: null });
+	});
+
+	it("removes the note of an allowance that was given before the service worker restarted", async () => {
+		const session = area();
+		await harness(session).allowances.set(PHI, "all");
+		await flush();
+		const h = harness(session);
+
+		await h.allowances.set(PHI, "off");
+		await flush();
+
+		expect(h.calls.filter(({ tabId }) => tabId === 1).at(-1)?.text).toBeNull();
+		expect(h.calls.filter(({ tabId }) => tabId === 2)).toEqual([]);
 	});
 
 	it("paints a tab that finishes loading on an allowed origin", async () => {

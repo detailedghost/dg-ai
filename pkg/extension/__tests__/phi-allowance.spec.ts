@@ -404,6 +404,27 @@ describe("the capture gate", () => {
 			}
 		});
 
+		it("asks once for each origin and shares one pass between them", async () => {
+			const asked: string[] = [];
+			const passes = new Set<unknown>();
+			const session = area();
+			const gate = createPhiGate({
+				siteAllow: { siteMarked: async (key, pass) => (asked.push(key), passes.add(pass), false) },
+				allowances: createPhiAllowances({ storage: { session } }),
+				storage: { session },
+				frames: { webNavigation: { getAllFrames: async () => [top(`${plain}/p`), ...["https://a.example/1", "https://a.example/2", "https://b.example/"].map((url, n) => ({ frameId: n + 1, parentFrameId: 0, url }))] } },
+			});
+			await gate.noteConfigList({ sites: [], readable: true });
+
+			expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+			expect(asked).toEqual([plain, "https://a.example", "https://b.example"]);
+			expect(passes.size).toBe(1);
+			expect(passes.has(undefined)).toBe(false);
+
+			await gate.tabRefusal({ id: 1, url: `${plain}/p` });
+			expect(passes.size).toBe(2);
+		});
+
 		it("refuses the page itself before it lists any frame", async () => {
 			const { gate } = await tabGate(undefined);
 

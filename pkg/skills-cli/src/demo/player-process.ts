@@ -14,9 +14,10 @@ import {
 	wslChromiumArgs,
 	writeFileAtomic,
 } from "@dg/common/node";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import pkg from "../../package.json" with { type: "json" };
 import { DemoPhiRefusedError, listedInPlan, listedUrl } from "./phi";
+import { localPhiSites } from "./local-phi-sites";
 import { ensureNarrationAssets, isNetworkFailure } from "./narration-assets";
 import { assembleNarrationWav } from "./narration";
 import { profileDir } from "./paths";
@@ -360,6 +361,17 @@ function finishVideo(
 	return { video: kept, encoded: false, audio };
 }
 
+/** Keeps the first listed address that a frame of any page of the context loads, so a visit between two checks still drops the recording. */
+function watchForListed(context: BrowserContext, sites: readonly string[]): () => string | undefined {
+	let first: string | undefined;
+	const watch = (page: Page) =>
+		void page.on("framenavigated", (frame) => {
+			if (listedUrl(frame.url(), sites)) first ??= frame.url();
+		});
+	context.on("page", watch);
+	return () => first;
+}
+
 export async function runPlayer(
 	job: PlayerJob,
 	hooks: PlayerHooks = {},
@@ -424,7 +436,7 @@ export async function runPlayer(
 	};
 
 	const run = async (): Promise<void> => {
-		const sites = hooks.phiSites?.() ?? job.phiSites ?? [];
+		const sites = (hooks.phiSites ?? localPhiSites)();
 		const planned = listedInPlan(job.script, sites);
 		if (planned) throw new DemoPhiRefusedError(planned);
 		const steps = playbackSteps(job.script);
@@ -462,6 +474,7 @@ export async function runPlayer(
 		}
 
 		const context = await open(true, state);
+		const reached = watchForListed(context, sites);
 		if (tab && tab.items.length > 0) await context.addInitScript(seedTabStorage, tab);
 		const texts = steps.map(({ step }) => step.body);
 		const clips = job.narration ? await narrate(job, context, texts, hooks) : undefined;
@@ -469,7 +482,8 @@ export async function runPlayer(
 		const holds = clips ? narrationHolds(recorded, clips) : recorded.map((step) => holdFor(step, null));
 		const { page: live, openedAt: recordingStart } = await freshPage(context);
 		const watchPage = (): void => {
-			if (listedUrl(live.url(), sites)) throw new DemoPhiRefusedError(live.url());
+			const url = reached() ?? live.url();
+			if (listedUrl(url, sites)) throw new DemoPhiRefusedError(url);
 		};
 		const result = await recordTour(live, job.script, {
 			env: process.env,
@@ -486,6 +500,7 @@ export async function runPlayer(
 		startOffsetMs = result.startMs;
 		const video = live.video();
 		await close(context);
+		watchPage();
 		if (cancelled) return;
 		const webm = video ? await video.path().catch(() => undefined) : undefined;
 		if (!webm) throw new Error("no video was written: the browser could not record this run");

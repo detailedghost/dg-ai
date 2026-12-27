@@ -16,7 +16,6 @@ export type PlayerJob = {
 	timeoutMin?: number;
 	profile?: string;
 	narration?: boolean;
-	phiSites?: string[];
 };
 
 /** What travels in the player argv: the plan reloads from planPath, so argv stays small and the script stays out of ps. */
