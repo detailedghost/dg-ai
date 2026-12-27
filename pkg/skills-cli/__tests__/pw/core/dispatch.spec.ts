@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { symlinkSync } from "node:fs";
+import path from "node:path";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
 import evalSpec from "../../../src/pw/commands/eval/spec";
@@ -9,6 +11,7 @@ import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
 import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
+import type { Response } from "playwright-core";
 import { UsageError } from "../../../src/pw/core/args";
 import {
 	type DispatchOptions,
@@ -533,13 +536,16 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	const chromium = (state: DispatchOptions["state"] = {}) => options({ state });
 	const LIMITED = (reason: string, verb: string) =>
 		`dg stayed in Blood Browser (${reason}): a page answered 429 in this session, so dg does not switch it to Chromium. dg did not run pw ${verb} again. Next: give the site time, then start fresh with pw open.`;
-	const answer = (ctx: Ctx, status: number | undefined): void => {
-		ctx.events.documentStatus = () => status;
+	const response = (status: number) => ({ status: () => status }) as Response;
+	const answer = (ctx: Ctx, status: number | undefined): Response | undefined => {
+		const given = status === undefined ? undefined : response(status);
+		ctx.events.document = () => given;
 		if (status === 429) ctx.events.rateLimited = () => true;
+		return given;
 	};
 	const answering = (status: number | undefined, result: HandlerResult = {}): DaemonHandler => async (ctx) => {
-		answer(ctx, status);
-		return { ...result, ...(status === undefined ? {} : { answered: { page: ctx.page(), status } }) };
+		const answered = answer(ctx, status);
+		return { ...result, ...(answered ? { answered } : {}) };
 	};
 	const failing = (message: string, ...status: [(number | undefined)?]): DaemonHandler => async (ctx) => {
 		if (status.length > 0) answer(ctx, status[0]);
@@ -559,10 +565,10 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.fallback).toEqual({ reason: "the site answered 403" });
 	});
 
-	test("a 403 of another document than the one that the goto loaded starts no switch, in both directions", async () => {
-		for (const [own, last] of [[200, 403], [403, 200]] as const) {
-			const { ctx } = fakeCtx(scratch.dir, undefined, { documentStatus: () => last });
-			const out = await run(returning({ answered: { page: ctx.page(), status: own } }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+	test("a 403 of another document than the one that the goto loaded starts no switch, also when both have status 403", async () => {
+		for (const [own, last] of [[200, 403], [403, 200], [403, 403]] as const) {
+			const { ctx } = fakeCtx(scratch.dir, undefined, { document: () => response(last) });
+			const out = await run(returning({ answered: response(own) }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 			expect([out.exitCode, out.fallback]).toEqual([0, undefined]);
 		}
 	});
@@ -571,12 +577,21 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const asked = ctx.page();
 		const tab = fakeCtx(scratch.dir).ctx.page();
-		ctx.events.documentStatus = () => 403;
+		const [first, second] = [response(403), response(403)];
+		ctx.events.document = (page) => (page === asked ? first : second);
 		const opensTab: DaemonHandler = async (own) => {
 			own.page = () => tab;
-			return { answered: { page: asked, status: 403 } };
+			return { answered: first };
 		};
 		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood())).fallback).toBeUndefined();
+	});
+
+	test("an output folder with a link that points at itself stops no verb, and the other files are still named", async () => {
+		symlinkSync("loop", path.join(scratch.dir, "loop"));
+		const { ctx } = fakeCtx(scratch.dir);
+		expect((await run(returning({}), goto, argsFor(goto, "a.test"), ctx, chromium())).exitCode).toBe(0);
+		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
+		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml;/);
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

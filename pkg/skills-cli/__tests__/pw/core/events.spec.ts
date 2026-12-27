@@ -51,10 +51,10 @@ function setup(outputDir = "/tmp") {
 	};
 }
 
-describe("documentStatus", () => {
-	test("is the status of the last main document, and nothing while a new one did not answer", () => {
+describe("document", () => {
+	test("is the answer of the last main document, and nothing while a new one did not answer", () => {
 		const { existing, events, asPage } = setup();
-		const status = () => events.documentStatus(asPage(existing));
+		const status = () => events.document(asPage(existing))?.status();
 		expect(status()).toBeUndefined();
 		existing.request(true, "a");
 		existing.answer(429);
@@ -91,7 +91,7 @@ describe("documentStatus", () => {
 		existing.answer(429);
 		existing.address = "about:blank";
 		existing.emit("framenavigated", existing.main);
-		expect(events.documentStatus(asPage(existing))).toBeUndefined();
+		expect(events.document(asPage(existing))).toBeUndefined();
 	});
 });
 

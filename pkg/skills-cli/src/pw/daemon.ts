@@ -13,7 +13,7 @@ import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLin
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
-import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
+import { CONFIG_ERROR, configPhiList, type PhiList } from "./core/phi-guard";
 import { openSession, prepareVerb, type Session } from "./core/session";
 import {
 	BROWSERS,
@@ -54,7 +54,10 @@ function late(message: string): never {
 }
 
 export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSession, pickLaunch: () => pickLaunch() }): Promise<void> {
-	const list = configPhiList();
+	const config = configPhiList();
+	let listed = false;
+	const noted = (sites: readonly string[]) => ((listed ||= sites.length > 0 || config.failure() !== undefined), sites);
+	const list: PhiList = { get: () => noted(config.get()), refresh: () => noted(config.refresh()), failure: config.failure };
 	let session = await deps.openSession(spec, list);
 	let known = session;
 	let leftFor: string | undefined;
@@ -64,14 +67,13 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
 	let lost = false;
-	let listed = false;
 	const startedAt = new Date().toISOString();
 	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, startedAt });
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
-	/** True from the first read in a switch that finds a site on the list or cannot read it. */
-	const listChanged = (): boolean => (listed ||= list.refresh().length > 0 || list.failure() !== undefined);
+	/** True when this read, or a read of any other part since the verb started, found a site on the list or could not read it. */
+	const listChanged = (): boolean => (list.refresh(), listed);
 
 	const closeLeft = async (): Promise<void> => {
 		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), () => undefined)]);
@@ -178,6 +180,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
+		listed = false;
 		const response = await run(request, from);
 		if ("error" in response) return response;
 		const { text, exitCode, fallback, before } = response.result;

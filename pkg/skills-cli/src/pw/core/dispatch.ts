@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
@@ -70,8 +70,8 @@ function bloodVerdict(
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
-	const { answered } = outcome;
-	const status = answered && answered.page === currentPage(ctx) && ctx.events.documentStatus(answered.page) === answered.status ? answered.status : undefined;
+	const page = currentPage(ctx);
+	const status = page && ctx.events.document(page) === outcome.answered ? outcome.answered?.status() : undefined;
 	const handlerError = outcome.error;
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
@@ -82,8 +82,10 @@ function bloodVerdict(
 	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
-const withLine = (error: string | undefined, verdict: Verdict): string | undefined =>
-	error !== undefined && verdict.line !== undefined ? `${error}\n${verdict.line}` : error;
+function settle(parts: Parts, options: DispatchOptions, { line, fallback }: Verdict): Dispatched {
+	const error = parts.error && line ? `${parts.error}\n${line}` : parts.error;
+	return { text: render({ ...parts, error }, options), exitCode: error ? 1 : 0, ...(fallback ? { fallback } : {}) };
+}
 
 const ERROR_LINES = 12;
 const ERROR_LINE_MAX = 300;
@@ -216,13 +218,20 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 }
 
 function modified(file: string): number | undefined {
-	const stat = statSync(file, { throwIfNoEntry: false });
-	return stat?.isFile() ? stat.mtimeMs : undefined;
+	try {
+		const stat = statSync(file);
+		return stat.isFile() ? stat.mtimeMs : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** The time of each file in the output folder and of each file in `named`, which can be in another folder. */
 function outputFiles(dir: string, named: Iterable<string>): SavedBefore {
-	const names = existsSync(dir) ? readdirSync(dir) : [];
+	let names: string[] = [];
+	try {
+		names = readdirSync(dir);
+	} catch {}
 	return new Map([...named, ...names].map((name) => path.resolve(dir, name)).map((file) => [file, modified(file)]));
 }
 
@@ -265,14 +274,8 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
-	if (options.blood && spec.name === "state-load") {
-		const verdict = bloodVerdict(spec, args, ctx, options, {}, undefined);
-		return {
-			text: render({ error: withLine(BLOOD_STATE_LOAD_ERROR, verdict) }, options),
-			exitCode: 1,
-			...(verdict.fallback ? { fallback: verdict.fallback } : {}),
-		};
-	}
+	if (options.blood && spec.name === "state-load")
+		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined));
 	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
 	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());
@@ -311,9 +314,7 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			const verdict = bloodVerdict(spec, args, ctx, options, outcome, undefined);
-			parts.error = withLine(parts.error, verdict);
-			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
+			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined));
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -342,12 +343,6 @@ async function dispatchVerb(
 		parts.modal = modalOf(listed);
 	}
 
-	const verdict = bloodVerdict(spec, args, ctx, options, outcome, snapshotError);
-	parts.error = withLine(parts.error, verdict);
-	return {
-		text: render(parts, options),
-		exitCode: parts.error ? 1 : 0,
-		...(snapshotError === undefined ? {} : { snapshotFailed: true }),
-		...(verdict.fallback ? { fallback: verdict.fallback } : {}),
-	};
+	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError));
+	return snapshotError === undefined ? settled : { ...settled, snapshotFailed: true };
 }

@@ -12,6 +12,6 @@ covers: ["pkg/skills-cli/src/pw/core/blood.ts","pkg/skills-cli/src/pw/core/blood
 - A switch to Chromium runs at most one time for a session and only for a clean session. A verb outside `CLEAN_VERBS` is never run again by dg, and a new verb is not clean until a person adds it to the list with a reason.
 - No code changes the identity of a browser to pass a refusal (no user agent, no automation mark, no wait and retry), and a 429 answer never starts a switch.
 - After one main document answered 429 (`events.rateLimited`), the session never switches. Do not compare addresses and do not clear the limit.
-- A switch completes only while `pw.phi_sites` is empty. `listChanged` in `daemon.ts` is the only gate: before Chromium starts and after the last browser work. When it is true, end the session and give `LIST_CHANGED_LINE`. Do not filter parts of a reply for this case.
+- A switch completes only while `pw.phi_sites` is empty. `listChanged` in `daemon.ts` is the only gate: before Chromium starts and after the last browser work. It also counts each other read of the list since the verb started, so a list that is empty again does not hide a change. When it is true, end the session and give `LIST_CHANGED_LINE`. Do not filter parts of a reply for this case.
 - A 403 page that opened another tab does not switch.
 - The dialog check of a switch stays at one place: in `dispatch`, directly before the handler of the second run.

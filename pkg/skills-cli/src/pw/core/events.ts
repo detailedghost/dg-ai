@@ -7,6 +7,7 @@ import type {
 	FileChooser,
 	Page,
 	Request,
+	Response,
 } from "playwright-core";
 import { restrictFile } from "./files";
 import { resolveOutput, timestampedName } from "./response";
@@ -30,8 +31,8 @@ export type Events = {
 	console(page: Page): ConsoleEntry[];
 	clearConsole(page: Page): void;
 	requests(page: Page): Request[];
-	/** The status of the last main document, or nothing when it has none or did not answer yet. */
-	documentStatus(page: Page): number | undefined;
+	/** The answer of the last main document, or nothing when it has none or did not answer yet. */
+	document(page: Page): Response | undefined;
 	/** True from the first main document of this browser that answered 429. */
 	rateLimited(): boolean;
 	clearRequests(page: Page): void;
@@ -54,7 +55,7 @@ type Tab = {
 	notices: string[];
 	errors: number;
 	warnings: number;
-	status?: number;
+	document?: Response;
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	waiters: Set<() => void>;
@@ -180,21 +181,21 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			if (request.serviceWorker()) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
 				tab.requests = [];
-				tab.status = undefined;
+				tab.document = undefined;
 			}
 			push(tab.requests, request);
 		});
 		page.on("response", (response) => {
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
-			tab.status = response.status();
+			tab.document = response;
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			tab.errors = 0;
 			tab.warnings = 0;
 			tab.retained = [];
-			if (!/^https?:/.test(frame.url())) tab.status = undefined;
+			if (!/^https?:/.test(frame.url())) tab.document = undefined;
 		});
 		page.on("dialog", (dialog) => {
 			tab.dialog = dialog;
@@ -232,7 +233,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			tab.warnings = 0;
 		},
 		requests: (page) => [...tabFor(page).requests],
-		documentStatus: (page) => tabFor(page).status,
+		document: (page) => tabFor(page).document,
 		rateLimited: () => rateLimited,
 		clearRequests(page) {
 			tabFor(page).requests = [];

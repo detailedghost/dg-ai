@@ -140,7 +140,7 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
-	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, again)].filter(Boolean).join("\n"), exitCode: 1 };
-	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
+	if (result.dialog || result.staleRef)
+		return { text: [loaded?.text, result.dialog ? dialogLine(reason, verb, again) : result.text].filter(Boolean).join("\n"), exitCode: 1 };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
 }

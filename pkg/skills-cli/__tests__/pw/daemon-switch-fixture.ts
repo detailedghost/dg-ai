@@ -1,12 +1,13 @@
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
+import type { Response } from "playwright-core";
 import { BrowserMissingError, type LaunchSpec } from "../../src/pw/core/browser";
 import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: true }; openMs?: number };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: string }; openMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -22,10 +23,9 @@ function writeConfig(text: string): void {
 
 function log(line: string): void {
 	appendFileSync(path.join(dir, "log"), `${line}\n`);
-	if (!plan.config || !line.startsWith(plan.config.at)) return;
-	const over = ++seen - (plan.config.count ?? 1);
-	if (over === 0) writeConfig(plan.config.text);
-	if (over === 1 && plan.config.undo) writeConfig("");
+	if (!plan.config) return;
+	if (seen > 0 && line === plan.config.undo) writeConfig("");
+	if (line.startsWith(plan.config.at) && ++seen === (plan.config.count ?? 1)) writeConfig(plan.config.text);
 }
 
 async function gate(name: string): Promise<void> {
@@ -39,7 +39,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	let open = true;
 	let snapshots = 0;
 	let closes = 0;
-	let status: number | undefined;
+	let answered: Response | undefined;
 	const page = new FakePage();
 	page.urlOverride = "about:blank";
 	const check = (): void => {
@@ -56,8 +56,9 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			check();
 		}
 		page.urlOverride = url;
-		status = blood && url.includes("/refused") ? 403 : 200;
-		return { status: () => status };
+		const status = blood && url.includes("/refused") ? 403 : 200;
+		answered = { status: () => status } as Response;
+		return answered;
 	}) as unknown as typeof page.goto;
 	page.ariaSnapshot = async () => {
 		check();
@@ -68,7 +69,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	let dialog = false;
 	let limited = false;
 	const { ctx } = fakeCtx(current.outputDir, page, {
-		documentStatus: () => status,
+		document: () => answered,
 		hasDialog: () => dialog,
 		rateLimited: () => limited,
 		modal: () => {
@@ -109,6 +110,10 @@ await serveSession(spec, {
 	openSession: async (current, list) => {
 		const sites = list.refresh();
 		log(`open ${current.browser}${sites.length > 0 ? ` with ${sites.join(",")}` : ""}`);
+		if (plan.config?.undo === "read") {
+			list.refresh();
+			log("read");
+		}
 		await gate(`open-${current.browser}`);
 		if (current.browser !== "blood" && plan.chromium === "fails") throw new Error("spawn failed");
 		return session(current.browser, current, sites);

@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Route } from "playwright-core";
+import type { BrowserContext, Page, Response, Route } from "playwright-core";
 import type { Events } from "./events";
 
 export type FlagSpec = {
@@ -92,8 +92,8 @@ export type HandlerResult = {
 	code?: string;
 	error?: string;
 	snapshot?: true | SnapshotRequest;
-	/** The page that a goto used and the HTTP status that it got there. */
-	answered?: { page: Page; status: number };
+	/** The answer that a goto got. */
+	answered?: Response;
 };
 
 export type DaemonHandler = (
