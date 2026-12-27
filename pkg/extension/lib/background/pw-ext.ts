@@ -3014,7 +3014,7 @@ export function createPwExtHandler({
 		if (!tab) {
 			const refusedTabs = covered.filter((_, index) => refused[index]);
 			const refusedListings = await Promise.all(refusedTabs.map(toolsOf));
-			for (const tab of refusedTabs) context.gate.watch(tab.url as string);
+			for (const tab of covered) context.gate.watch(tab.url as string);
 			if (signal.aborted) return CANCELED;
 			const offered = refusedListings.some((tools) => tools.some((entry) => entry.name === tool));
 			return { ok: false, error: offered ? phiToolRefusal(tool) : noWebMcpTab(tool) };

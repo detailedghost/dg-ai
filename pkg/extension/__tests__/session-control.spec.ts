@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import { createUnmaskGrants, type UnmaskGrant } from "@/lib/background/unmask-grants";
 import { createSessionControl, MAX_SESSION_SITES, STOP_TTL_MS } from "@/lib/background/session-control";
 
 function memoryStorage() {
@@ -458,5 +459,70 @@ describe("session control stop expiry", () => {
 
 		expect(await control.valuesAllowed("s1", "https://example.test")).toBe(false);
 		expect(await control.valuesAllowed("s2", "https://example.test")).toBe(true);
+	});
+});
+
+describe("a site revoke and the unmask, iframe and real input approvals", () => {
+	const until = Date.now() + 60 * 60_000;
+	const approvalsOf = (origin: string): UnmaskGrant[] => [
+		{ origin, groupId: 1, until },
+		{ origin, groupId: 1, until, frame: true },
+		{ origin, groupId: 1, until, trusted: "mouse" },
+		{ origin, groupId: 1, until, trusted: "keyboard", frame: true },
+	];
+	const approved = async (...sessions: string[]) => {
+		const storage = memoryStorage();
+		const grants = createUnmaskGrants({ storage });
+		for (const sessionId of sessions)
+			for (const grant of ["https://app.example.test", "https://other.test"].flatMap(approvalsOf)) await grants.grant(sessionId, grant);
+		return { storage, grants, control: createSessionControl({ storage }), held: (sessionId: string) => storage.data[`pwExtUnmask:${sessionId}`] };
+	};
+
+	it("drops those of one site and its subdomains in every session", async () => {
+		const { control, held } = await approved("s1", "s2");
+
+		await control.dropSite("https://example.test");
+
+		for (const sessionId of ["s1", "s2"]) expect(held(sessionId)).toEqual(approvalsOf("https://other.test"));
+	});
+
+	it("limits the drop to the sessions of the given group key", async () => {
+		const { control, held } = await approved("s1", "s2", "s3");
+		await control.adoptSites("s1", "key-1");
+		await control.adoptSites("s2", "key-2");
+
+		await control.dropSite("https://example.test", "key-1");
+
+		expect(held("s1")).toEqual(approvalsOf("https://other.test"));
+		for (const sessionId of ["s2", "s3"]) expect(held(sessionId)).toHaveLength(8);
+	});
+
+	it("drops each one with all sites and keeps the values to mask", async () => {
+		const { control, grants, held } = await approved("s1", "s2");
+		await grants.reserve("s1", "orchid-maple");
+
+		await control.dropAllSites();
+
+		for (const sessionId of ["s1", "s2"]) expect(held(sessionId)).toBeUndefined();
+		expect(await grants.secrets("s1")).toEqual(["orchid-maple"]);
+	});
+
+	it("does not bring a revoked unmask back when an approval for another site is written at the same time", async () => {
+		const { control, grants, held } = await approved("s1");
+
+		await Promise.all([control.dropSite("https://example.test"), ...approvalsOf("https://third.test").map((grant) => grants.grant("s1", grant))]);
+
+		expect(held("s1")).toEqual(["https://other.test", "https://third.test"].flatMap(approvalsOf));
+	});
+
+	it("reports a revoke that left an unmask approval behind", async () => {
+		const { control, storage } = await approved("s1");
+		const { set } = storage.session;
+		storage.session.set = async (items) => {
+			if ("pwExtUnmask:s1" in items) throw new Error("storage broke");
+			return set(items);
+		};
+
+		await expect(control.dropSite("https://example.test")).rejects.toThrow("storage broke");
 	});
 });

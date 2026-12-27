@@ -636,6 +636,82 @@ describe("a revoke while a request runs", () => {
 		expect(written.filter((key) => key.startsWith("pwExtUnmask:"))).toEqual([]);
 	});
 
+	const PANEL = "https://panel.test";
+	const PASSWORD = { verb: "fill", target: "f1e1", value: "hunter2-secret", secret: true };
+	const framed = async (options: Parameters<typeof harness>[0] = {}) => {
+		const filled: unknown[] = [];
+		const h = harness({
+			frames: [
+				{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "d0" },
+				{ frameId: 1, parentFrameId: 0, url: `${PANEL}/login`, documentId: "d1" },
+			],
+			onScript: ({ func, args }) => {
+				if (func !== "pwExtPageAction") return undefined;
+				const { kind, refPrefix } = args[0] as { kind: string; refPrefix?: string };
+				if (kind === "fill") return filled.push(args[0]), { detail: "filled" };
+				return refPrefix ? { tree: '- textbox "Password" [ref=f1e1]', text: "" } : { tree: "- iframe [frame=0]", text: "" };
+			},
+			...options,
+		});
+		for (const site of [SITE, PANEL]) await h.control.allow(SESSION, site);
+		expect(textOf(await h.run({ verb: "snapshot" }))).toContain("f1e1");
+		return { h, filled };
+	};
+	const unmaskKeys = async (h: ReturnType<typeof harness>) => Object.keys(await h.fake.api.storage.session.get(null)).filter((key) => key.startsWith("pwExtUnmask:"));
+
+	it("of a frame while its password approval waits for its write keeps no approval and fills nothing", async () => {
+		let asked = false;
+		const { h, filled } = await framed({ onAsk: () => void (asked = true) });
+		const { get, set } = h.fake.api.storage.session;
+		const written: string[] = [];
+		Object.assign(h.fake.api.storage.session, {
+			get: async (key: string | null) => {
+				const held = await get(key);
+				if (asked && key?.startsWith("pwExtUnmask:")) void h.control.dropSite(PANEL);
+				return held;
+			},
+			set: async (items: Record<string, unknown>) => {
+				written.push(...Object.keys(items));
+				return set(items);
+			},
+		});
+
+		expect(textOf(await h.run(PASSWORD))).toBe(REVOKED);
+		expect(asked).toBe(true);
+		expect(written.filter((key) => key.startsWith("pwExtUnmask:"))).toEqual([]);
+		expect(filled).toEqual([]);
+	});
+
+	it.each([
+		["the site", (h: ReturnType<typeof harness>) => h.control.dropSite(PANEL)],
+		["all sites", (h: ReturnType<typeof harness>) => h.control.dropAllSites()],
+	])("of %s asks again for a password fill in a frame that was approved before", async (_name, revoke) => {
+		let asked = 0;
+		const { h, filled } = await framed({ onAsk: () => void asked++ });
+		for (let n = 0; n < 2; n++) expect(textOf(await h.run(PASSWORD))).toContain("filled");
+		expect(asked).toBe(1);
+
+		await revoke(h);
+
+		expect(await unmaskKeys(h)).toEqual([]);
+		for (const site of [SITE, PANEL]) await h.control.allow(SESSION, site);
+		expect(textOf(await h.run(PASSWORD))).toContain("filled");
+		expect(asked).toBe(2);
+		expect(filled).toHaveLength(3);
+	});
+
+	it("ends an unmask that was approved before", async () => {
+		const h = harness({ onScript: ({ func }) => (func === "pwExtPageAction" ? { tree: "- text: alpha@example.test", text: "alpha@example.test" } : undefined) });
+		await h.control.allow(SESSION, SITE);
+		await h.run({ verb: "unmask", minutes: 5 });
+		expect(textOf(await h.run({ verb: "snapshot" }))).toContain("alpha@example.test");
+
+		await h.control.dropSite(SITE);
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "snapshot" }))).not.toContain("alpha@example.test");
+	});
+
 	it("of the site while the approval of a Web MCP tool waits keeps no tool grant", async () => {
 		const h: ReturnType<typeof harness> = harness({
 			onAsk: () => void h.control.dropSite("https://live.com"),
@@ -683,6 +759,23 @@ describe("a revoke while a request runs", () => {
 
 		expect(textOf(await h.run({ verb: "webmcp-tools" }))).not.toContain("dg_outlook_search");
 		expect(kinds).toEqual([]);
+	});
+
+	it.each([
+		["a PHI site", ["https://outlook.live.com"], [{ name: "dg_outlook_search", description: "Search" }]],
+		["a site with no such tool", [], []],
+	])("of %s drops the reply that no tab can run the tool", async (_name, flagged, tools) => {
+		const h: ReturnType<typeof harness> = harness({
+			flagged: [...flagged],
+			onScript: ({ func }) => {
+				if (func !== "pwExtWebMcp") return undefined;
+				void h.control.dropSite("https://live.com");
+				return { api: "modelContext", tools };
+			},
+		});
+		mailTab(h);
+
+		expect(textOf(await h.run({ verb: "webmcp-call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
 	});
 
 	it("of a tool while the tabs are searched does not run it with another grant", async () => {

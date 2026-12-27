@@ -1,6 +1,7 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { createRevokeMarks } from "./revoke-marks";
+import { createUnmaskGrants } from "./unmask-grants";
 
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
@@ -61,6 +62,7 @@ const queueOf = (storage: object | undefined) => {
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = queueOf(storage);
 	const marks = createRevokeMarks();
+	const unmaskGrants = createUnmaskGrants({ storage });
 	const subjectOf = (site: string, groupKey?: string) => (groupKey === undefined ? [site] : [site, groupKey]);
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -272,7 +274,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists, the values approvals and the unmask, iframe and real-input approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
 		dropSite(site: string, groupKey?: string, forgetGrants?: () => Promise<unknown>): Promise<void> {
 			const drop = async () => {
 				const without = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
@@ -285,29 +287,25 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: without(held.sites) } });
 				}
 				const all = await storage.session.get(null);
+				const covers = (sessionId: string) => groupKey === undefined || all[sessionKeyKey(sessionId)] === groupKey;
 				for (const [key, listed] of Object.entries(all)) {
-					if (!key.startsWith(SITES_PREFIX)) continue;
-					const sessionId = key.slice(SITES_PREFIX.length);
-					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
+					const prefix = [SITES_PREFIX, VALUES_PREFIX].find((candidate) => key.startsWith(candidate));
+					if (prefix === undefined || !covers(key.slice(prefix.length))) continue;
 					await storage.session.set({ [key]: without(listed) });
 				}
-				for (const [key, listed] of Object.entries(all)) {
-					if (!key.startsWith(VALUES_PREFIX)) continue;
-					const sessionId = key.slice(VALUES_PREFIX.length);
-					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
-					await storage.session.set({ [key]: without(listed) });
-				}
+				await unmaskGrants.dropSite(site, covers);
 			};
 			return revoke(subjectOf(site, groupKey), drop, forgetGrants);
 		},
 
-		/** Removes every kept group list and every live session allowlist, so each session asks again. forgetGrants removes every kept grant. */
+		/** Removes every kept group list and every allowlist and approval of the live sessions, so each session asks again. forgetGrants removes every kept grant. */
 		dropAllSites(forgetGrants?: () => Promise<unknown>): Promise<void> {
 			const drop = async () => {
 				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
 					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
+				await unmaskGrants.dropSite(undefined);
 			};
 			return revoke(undefined, drop, forgetGrants);
 		},
