@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import {
 	type AppPromptAdapter,
@@ -229,6 +229,30 @@ describe("codex rules file with changes", () => {
 		expect(readFileSync(rules, "utf8")).toBe(changed);
 		expect(readFileSync(join(world.home, ".codex", "hooks.json"), "utf8")).toBe(hooks);
 		expect(adapter("claude").state().kind).toBe("ready");
+	});
+
+	test("remove keeps a file that changes while the hook entry is removed", async () => {
+		await adapter("codex").add(world.launcher);
+		const rules = join(world.home, ".codex", "rules", "dg-pw-remote-approve.rules");
+		const removing = adapter("codex").remove();
+		writeFileSync(rules, "# mine\n");
+		await expect(removing).rejects.toThrow("has changes that dg did not make");
+		expect(readFileSync(rules, "utf8")).toBe("# mine\n");
+	});
+
+	test.skipIf(process.platform === "win32")("add keeps a symlink, also one to a missing file", async () => {
+		await adapter("codex").add(world.launcher);
+		const rules = join(world.home, ".codex", "rules", "dg-pw-remote-approve.rules");
+		const target = join(world.home, "dotfiles.rules");
+		renameSync(rules, target);
+		symlinkSync(target, rules);
+		await adapter("codex").add(world.launcher);
+		expect(readlinkSync(rules)).toBe(target);
+		expect(adapter("codex").state().kind).toBe("unverified");
+		rmSync(target);
+		await expect(adapter("codex").add(world.launcher)).rejects.toThrow("symlink to a missing file");
+		await expect(adapter("codex").remove()).rejects.toThrow("symlink to a missing file");
+		expect(readlinkSync(rules)).toBe(target);
 	});
 });
 

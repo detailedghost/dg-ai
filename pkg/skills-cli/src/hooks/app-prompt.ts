@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { writeFileAtomic } from "@dg/common/node";
+import { writeFileAtomic, writeTarget } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
@@ -509,7 +509,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	const ownsRules = () => readFileSync(rules, "utf8") === CODEX_RULES;
 	const requireOwnFiles = () => {
 		requireAbsolute(io, "CODEX_HOME");
-		if (existsSync(rules) && !ownsRules())
+		if (existsSync(writeTarget(rules)) && !ownsRules())
 			throw new Error(
 				`${rules} has changes that dg did not make; move your rules to another file there and delete this one`,
 			);
@@ -531,7 +531,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 				codexReviewer(codexLayers(io, dir, cwd)) ?? codexRequiredReviewer(codexRequirements(io));
 			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
-			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
+			if (!existsSync(rules)) writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
 			await installEntry(writer, def, launcher);
 		},
 		check() {
@@ -541,6 +541,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 		async remove() {
 			requireOwnFiles();
 			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
+			requireOwnFiles();
 			rmSync(rules, { force: true });
 			return removed;
 		},
