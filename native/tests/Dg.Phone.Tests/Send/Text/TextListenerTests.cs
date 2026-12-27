@@ -342,6 +342,49 @@ public sealed class TextListenerTests
     private const int RoomFanoutWidth = 4;
 
     [Fact]
+    public async Task Run_AnOldFileCannotBeRemoved_SavesTheRowAndExitsZero()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix folder modes");
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        var folder = Directory.CreateDirectory(Path.Join(rig.Paths.PhoneRoot, "outbox"));
+        var old = Path.Join(folder.FullName, new string('a', 64));
+        await File.WriteAllTextAsync(old, "old", TestContext.Current.CancellationToken);
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(9000));
+        var pool = new ScriptedPool(TimeProvider.System)
+        {
+            Accepts = _ =>
+            {
+                File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-9000));
+                Block(folder);
+                return true;
+            },
+        };
+
+        var run = await rig.RunAsync(rig.Seams(pool), "+velora", "hi");
+        Unblock(folder);
+
+        Assert.Equal((0, ""), (run.Exit, run.Stderr));
+        Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatformGuard("windows")]
+    private static bool HasModes => !OperatingSystem.IsWindows();
+
+    private static void Block(DirectoryInfo folder)
+    {
+        if (HasModes)
+            folder.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+    }
+
+    private static void Unblock(DirectoryInfo folder)
+    {
+        if (HasModes)
+            folder.UnixFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    }
+
+    [Fact]
     public async Task Run_SavingTheRowFails_PrintsTheJsonThenOneStderrLineAndExitsOne()
     {
         using var rig = new TextRig();

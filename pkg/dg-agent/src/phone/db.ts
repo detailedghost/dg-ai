@@ -354,6 +354,14 @@ const SCHEMA: MigrationStep[] = [
 	},
 ];
 
+export type NewMessage = Omit<MessageRow, "read_at" | "attempts" | "thread_id" | "file" | "phi" | "received_at" | "delivered_at" | "ext" | "peer_ext"> & {
+	thread_id?: string | null;
+	file?: string | null;
+	phi?: boolean;
+	ext?: string | null;
+	peer_ext?: string | null;
+};
+
 /** One SQLite file for every key, contact, invite, and message, shared across the whole phone. */
 export class PhoneDb {
 	private constructor(
@@ -808,16 +816,21 @@ export class PhoneDb {
 		return result.changes > 0;
 	}
 
-	addMessage(
-		message: Omit<MessageRow, "read_at" | "attempts" | "thread_id" | "file" | "phi" | "received_at" | "delivered_at" | "ext" | "peer_ext"> & {
-			thread_id?: string | null;
-			file?: string | null;
-			phi?: boolean;
-			ext?: string | null;
-			peer_ext?: string | null;
-		},
-	): boolean {
-		this.pruneMessages();
+	addMessage(message: NewMessage): boolean {
+		if (message.direction !== "out") this.pruneMessages();
+		const added = this.insertMessage(message);
+		if (message.direction === "out") this.tryPruneMessages();
+		return added;
+	}
+
+	/** For a message that already left: a failed cleanup must not lose its row. The next prune tries again. */
+	private tryPruneMessages(): void {
+		try {
+			this.pruneMessages();
+		} catch {}
+	}
+
+	private insertMessage(message: NewMessage): boolean {
 		if (message.ts < this.cutoff() || this.expiredId(message.id)) return false;
 		const result = this.db
 			.query(

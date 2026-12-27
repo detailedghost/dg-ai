@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
@@ -122,6 +122,12 @@ function addTestContact(db: PhoneDb, overrides: Partial<ContactRecord> = {}): Co
 	};
 	addContact(db, record);
 	return record;
+}
+
+function blockMessageRows(db: PhoneDb): void {
+	(db as unknown as { db: Database }).db.run(
+		"CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no'); END",
+	);
 }
 
 beforeEach(() => {
@@ -718,6 +724,57 @@ describe("text", () => {
 		const numberKey = await ensureNumberKey(d);
 		expect(rumor.pubkey).toBe(getPublicKey(legacySk));
 		expect(rumor.pubkey).not.toBe(getPublicKey(numberKey.sk));
+	});
+
+	it.skipIf(process.platform === "win32")("saves a sent message when an old file cannot be removed", async () => {
+		const home = freshHome();
+		const d = deps(home);
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const folder = join(d.paths.phoneRoot, OUTBOX_DIR);
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, "a".repeat(64)), "old");
+		utimesSync(join(folder, "a".repeat(64)), NOW - 3 * 86_400, NOW - 3 * 86_400);
+		chmodSync(folder, 0o500);
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("prints the result and exits 1 when a sent message cannot be saved", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		blockMessageRows(d.db);
+		out = [];
+
+		const thrown = await phoneSay("+velora", "hello", d).then(
+			() => undefined,
+			(err: unknown) => err,
+		);
+
+		expect(thrown).toBeInstanceOf(DgCliError);
+		expect(thrown).toMatchObject({ message: "the message was sent but could not be saved", exitCode: 1 });
+		expect(lines()).toMatchObject([{ handle: "+velora", delivered: false }]);
+	});
+
+	it("prints the result and exits 1 when a sent group message cannot be saved", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		blockMessageRows(d.db);
+		out = [];
+
+		await expect(phoneSay("#all", "hello", d)).rejects.toThrow("the message was sent but could not be saved");
+
+		expect(lines()).toMatchObject([{ handle: "#all", behind: [] }]);
 	});
 
 	it("fails on an unknown handle", async () => {

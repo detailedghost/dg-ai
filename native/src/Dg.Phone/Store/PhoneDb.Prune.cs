@@ -39,6 +39,16 @@ public sealed partial class PhoneDb
             lockWait
         );
 
+    /// <summary>For a message that already left: a failed cleanup must not lose its row. The next prune tries again.</summary>
+    private void TryPruneMessages()
+    {
+        try
+        {
+            PruneMessages();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
+    }
+
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void PruneMessages()
     {

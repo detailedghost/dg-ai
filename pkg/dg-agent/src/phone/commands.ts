@@ -760,17 +760,25 @@ async function prepareOutgoing(textArg: string | undefined, opts: SayOpts, deps:
 	return { image: prepareImage(item.plain), phi: true, vault: opts.vault };
 }
 
+const SAVE_FAILED = "the message was sent but could not be saved";
+
+/** False when the row could not be written. The message already left, so the caller still reports it. */
 function saveOutgoing(
 	deps: PhoneDeps,
 	row: { id: string; ts: number; sender: string; contact: string; text: string; thread_id?: string; ext?: string; peer_ext?: string },
 	sent: Outgoing,
-): void {
+): boolean {
 	const stored = sent.vault !== undefined
 		? { text: vaultPlaceholder(sent.vault), file: null }
 		: sent.image
 			? { text: IMAGE_TEXT, file: JSON.stringify(sent.image.file) }
 			: { text: sent.phi ? PHI_NOT_STORED_TEXT : row.text, file: null };
-	deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
+	try {
+		deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export function phonePresence(state: string | undefined, deps: PhoneDeps): void {
@@ -848,9 +856,10 @@ async function phoneSayThread(
 		});
 		const behind = behindHandles(delivered.members);
 		const kept = threadSendKept(delivered.members);
+		let saved = true;
 		if (kept) {
 			if (image) dropMissedRecipients(deps, image.x, delivered.members);
-			saveOutgoing(
+			saved = saveOutgoing(
 				deps,
 				{ id: delivered.rumorId, ts: createdAt, sender: selfNpub, contact: selfNpub, text: body, thread_id: thread.id, ...(fromExt ? { peer_ext: fromExt } : {}) },
 				sent,
@@ -875,9 +884,11 @@ async function phoneSayThread(
 		};
 		if (!threadSendSucceeded(delivered.members)) {
 			if (kept) printJson(deps, payload);
+			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
 		printJson(deps, payload);
+		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, relaysUsed);
 	}
@@ -914,9 +925,10 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			unstage?.();
 			throw err;
 		}
-		saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
+		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
 		await restartStaleListener(deps, { spawn: true });
 		printJson(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false });
+		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
 	}

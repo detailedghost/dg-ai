@@ -16,7 +16,16 @@ public sealed partial class PhoneDb
     public bool AddMessage(MessageWrite message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        PruneMessages();
+        if (message.Direction != "out")
+            PruneMessages();
+        var changes = Insert(message);
+        if (message.Direction == "out")
+            TryPruneMessages();
+        return changes;
+    }
+
+    private bool Insert(MessageWrite message)
+    {
         if (message.Ts < Now - MessageTtlSeconds || ExpiredId(message.Id))
             return false;
         var changes = Run(
