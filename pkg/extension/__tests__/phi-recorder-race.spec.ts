@@ -313,6 +313,26 @@ describe("two takes in one tab", () => {
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["refuses the first", async () => `${PHI} is a PHI site.`],
+		["lets the first through", async () => undefined],
+	])("leaves the next take alone when it began during the last check, which %s", async (_, verdict) => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "first" };
+		const { gate } = harness();
+		const next: typeof gate.tabRefusal = async () => {
+			storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "second" };
+			await stored("second");
+			return verdict();
+		};
+
+		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal: next }, { tabId: TAB, takeId: "first" });
+
+		expect(await hasRecording(TAB)).toBe(true);
+		expect(storageData.demo_active_recording).toMatchObject({ takeId: "second" });
+		expect(tabMessages).toEqual([]);
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
 	const begin = async (start: () => Promise<void>) => {
 		storageData[`demo_tour:${TAB}`] = { script, phase: "tutorial" };
 		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, harness().gate);

@@ -442,8 +442,9 @@ export async function handleRecordingSaved(
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && active && tabId != null) {
 		const refusal = await finalRefusal(gate, active);
+		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(() => {});
+		if ((await getActive())?.takeId !== active.takeId) return;
 		if (refusal) {
-			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });
 			await releaseSlot(active);
 			return;

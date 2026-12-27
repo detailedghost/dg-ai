@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { MSG } from "@/lib/demo-messages";
 import { watchRecordingForPhi } from "@/lib/features/demo-recorder";
 import { createGrantStore, createSharedGrants } from "@/lib/background/grant-store";
@@ -367,6 +367,19 @@ describe("the take of a session that ends under an allowance", () => {
 
 		expect(sent.filter((message) => message.type === MSG.abortRecording)).toHaveLength(1);
 	});
+});
+
+it("reads the flags once for all the addresses of one pass", async () => {
+	const world = browser();
+	const read = spyOn(world.local, "get");
+	const pass = {};
+
+	for (const page of ["https://a.test/", "https://b.test/", "https://c.test/"]) {
+		await world.siteAllow.assertCaptureAllowed("s1", page, pass);
+		await world.siteAllow.siteMarked(new URL(page).origin, pass);
+	}
+
+	expect(read.mock.calls.filter(([keys]) => keys === null)).toHaveLength(1);
 });
 
 describe("a host with a final dot", () => {

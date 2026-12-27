@@ -152,24 +152,27 @@ export function createSiteAllow({
 		});
 	}
 
-	/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
-	async function phiSites(sessionId: string): Promise<string[]> {
-		const prefix = phiPrefix(sessionId);
-		const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
+	async function flagKeys(): Promise<string[]> {
 		const held = [
 			...Object.entries(await storage.session.get(null)),
 			...Object.entries((await storage.local?.get(null)) ?? {}),
 		];
-		const sites = held.flatMap(([key, flagged]) => {
-			if (flagged === undefined || flagged === false) return [];
-			if (key.startsWith(prefix)) return [phiSiteKey(key.slice(prefix.length))];
-			return groupKey !== undefined && key.startsWith(groupPhiPrefix(groupKey)) ? [phiSiteKey(key.slice(groupPhiPrefix(groupKey).length))] : [];
-		});
+		return held.flatMap(([key, value]) =>
+			value !== undefined && value !== false && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)) ? [key] : [],
+		);
+	}
+
+	/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
+	async function phiSites(sessionId: string, pass: CapturePass = {}): Promise<string[]> {
+		const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
+		const prefixes = [phiPrefix(sessionId), ...(groupKey === undefined ? [] : [groupPhiPrefix(groupKey)])];
+		pass.flags ??= flagKeys();
+		const sites = (await pass.flags).flatMap((key) => prefixes.filter((prefix) => key.startsWith(prefix)).map((prefix) => phiSiteKey(key.slice(prefix.length))));
 		return [...new Set(sites)];
 	}
 
-	async function isFlagged(sessionId: string, siteKey: string): Promise<boolean> {
-		return (await phiSites(sessionId)).includes(phiSiteKey(siteKey));
+	async function isFlagged(sessionId: string, siteKey: string, pass?: CapturePass): Promise<boolean> {
+		return (await phiSites(sessionId, pass)).includes(phiSiteKey(siteKey));
 	}
 
 	const markListeners = new Set<() => void>();
@@ -236,16 +239,6 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }, stale).catch(() => undefined);
 	}
 
-	async function flagKeys(): Promise<string[]> {
-		const held = [
-			...Object.entries(await storage.session.get(null)),
-			...Object.entries((await storage.local?.get(null)) ?? {}),
-		];
-		return held.flatMap(([key, value]) =>
-			value !== undefined && value !== false && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)) ? [key] : [],
-		);
-	}
-
 	/** True when the person marked this site as PHI in any session, group or grant, also a grant that cannot be verified. */
 	async function siteMarked(siteKey: string, pass: CapturePass = {}): Promise<boolean> {
 		if (await captureMarked(siteKey)) return true;
@@ -301,7 +294,7 @@ export function createSiteAllow({
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
 			const { key } = phiSiteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
+			if ((await isFlagged(sessionId, key, pass)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
 				throw new PhiCaptureRefusedError(key);
 		},
 
@@ -311,7 +304,7 @@ export function createSiteAllow({
 			markListeners.add(listener);
 		},
 
-		phiSites,
+		phiSites: (sessionId: string) => phiSites(sessionId),
 
 		/** Removes the flags of sessions the daemon no longer lists, and the flags of group keys that cannot come back; a flag with no readable time gets one now. groupKeys is every key held by a parked group or a live session, or undefined when that cannot be told. */
 		async releaseGone(listed: ReadonlySet<string>, groupKeys?: ReadonlySet<string>): Promise<void> {

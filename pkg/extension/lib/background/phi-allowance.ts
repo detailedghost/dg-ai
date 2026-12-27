@@ -197,9 +197,9 @@ export function createPhiGate({
 			if (news) changed();
 			return enqueue(async () => {
 				const held = await storedList();
-				const next = joined(held, given);
+				const next = joined(held, arrived ?? given);
+				arrived = next;
 				if (JSON.stringify(held) === JSON.stringify(next)) return;
-				arrived = joined(held, arrived ?? given);
 				await storage.session.remove(CONFIG_LIST_KEY);
 				await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			});
