@@ -4,6 +4,7 @@ using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Receive;
+using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Listener;
@@ -51,6 +52,24 @@ public sealed class ListenerRunnerTests : IDisposable
         Assert.False(File.Exists(PidPath));
         Assert.False(File.Exists(LockPath));
         Assert.Equal(0, _rig.Pool.LiveListeners);
+    }
+
+    [Fact]
+    public async Task RunAsync_FirstFetchFails_ClosesThePublishPoolAndTheRelays()
+    {
+        var pools = 0;
+        await using var publish = new FakePool();
+        _rig.Pool.OnQuery = static (_, _, _) => throw new IOException("relay down");
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            new ListenerRunner(
+                _rig.Options() with { CreatePool = () => pools++ == 0 ? _rig.Pool : publish }
+            ).RunAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(2, pools);
+        Assert.True(publish.IsDisposed);
+        Assert.NotEmpty(_rig.Pool.Closed);
     }
 
     [Fact]

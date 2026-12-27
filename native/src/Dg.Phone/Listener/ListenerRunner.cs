@@ -69,8 +69,12 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             if (_local is not null)
                 await _local.DisposeAsync();
+            if (_publishPool is IAsyncDisposable publishPool)
+                await publishPool.DisposeAsync();
             if (_links is not null)
                 await _links.DisposeAsync();
+            if (_loop is not null)
+                await _loop.DisposeAsync();
             if (_pidWritten)
                 PidFile.Remove(_o.Paths);
         }
