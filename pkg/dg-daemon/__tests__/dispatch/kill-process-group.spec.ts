@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { wait } from "@dg/common";
 import { isAlive } from "@dg/common/node";
 import { killProcessGroup } from "../../src/dispatch/exec";
+import { trackChild } from "../utils/child-registry";
 
 type Call = { pid: number; signal: NodeJS.Signals | 0 };
 
@@ -172,13 +173,15 @@ describe("killProcessGroup", () => {
 	});
 
 	it("kills a real group that ignores SIGTERM only after graceMs", async () => {
-		const proc = Bun.spawn(
-			[
-				process.execPath,
-				"-e",
-				'process.on("SIGTERM", () => {}); setTimeout(() => process.exit(0), 120000);',
-			],
-			{ detached: true, stdout: "ignore", stderr: "ignore" },
+		const proc = trackChild(
+			Bun.spawn(
+				[
+					process.execPath,
+					"-e",
+					'process.on("SIGTERM", () => {}); setTimeout(() => process.exit(0), 120000);',
+				],
+				{ detached: true, stdout: "ignore", stderr: "ignore" },
+			),
 		);
 		await wait(300);
 		const startedAt = Date.now();
