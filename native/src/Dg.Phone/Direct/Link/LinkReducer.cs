@@ -93,13 +93,18 @@ internal static class LinkReducer
             )
             : Close(state);
 
-    /// <summary>A close of another sid ends no link, but it still makes each earlier offer stale.</summary>
+    /// <summary>A close of another sid ends no newer link, but it stops the retries and each earlier offer.</summary>
     private static LinkStep OnPeerClosed(DirectLinkState state, PeerClosed close)
     {
+        var isLatest = close.OffersUntil > state.StaleUntil;
         state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
-        var isOwnSid =
-            state.Sid == close.Sid && state.Phase is not (LinkPhase.Idle or LinkPhase.Closed);
-        return isOwnSid
+        var ends = state.Phase switch
+        {
+            LinkPhase.Closed => false,
+            LinkPhase.Connecting or LinkPhase.Live => state.Sid == close.Sid,
+            _ => isLatest || state.Sid == close.Sid,
+        };
+        return ends
             ? new(
                 state with
                 {

@@ -612,6 +612,47 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Offer_AnOfferIsOpen_KeepsItsSid()
+    {
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        var offer = await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+
+        _a.Links.Offer(_b.Me.Npub);
+        await Task.Delay(200, Token);
+
+        Assert.Equal([offer.Sid], LinkWire.Bodies(_pool, _a.Me, _b.Me).Select(static body => body.Sid));
+        Assert.Equal("offered", _a.StateOf(_b.Me));
+    }
+
+    [Fact]
+    public async Task Run_CloseArrivesAfterTheRetryStarted_IsNotOfferedAgain()
+    {
+        await LinkedAsync();
+        var sid = LinkWire.Bodies(_pool, _a.Me, _b.Me)[^1].Sid;
+        await _b.StopAsync();
+        await _a.UntilStateAsync(_b.Me, "reset");
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+        await _a.UntilStateAsync(_b.Me, "offered");
+        var close = Body(DirectOp.Close, sid, Certificate().Fingerprint) with
+        {
+            Candidates = [],
+            Exp = ListenerRig.Start + 620,
+        };
+
+        LinkWire.Send(_pool, _b.Me, _a.Me, close, ListenerRig.Start);
+        await _a.UntilStateAsync(_b.Me, "closed");
+        var sent = LinkWire.Bodies(_pool, _a.Me, _b.Me).Count;
+        _a.Rig.Time.Advance(DirectLinks.RetryCap);
+        _a.Tick();
+        await Task.Delay(300, Token);
+
+        Assert.Equal(sent, LinkWire.Bodies(_pool, _a.Me, _b.Me).Count);
+        Assert.Equal("closed", _a.StateOf(_b.Me));
+    }
+
+    [Fact]
     public async Task Run_AdmissionChangesWhileAnOfferIsOpen_KeepsTheOfferUntilItsContactChanges()
     {
         _a.OptIn(_b.Me);
