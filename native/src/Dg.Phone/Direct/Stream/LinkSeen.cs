@@ -6,16 +6,20 @@ namespace Dg.Phone.Direct;
 internal sealed class LinkSeen
 {
     private readonly Lock _gate = new();
-    private readonly BoundedIdSet _ids = new(Seen.IdLimit);
+    private readonly BoundedIdSet _known = new(Seen.IdLimit);
     private readonly BoundedIdSet _admitted = new(Seen.IdLimit);
 
-    /// <summary>The link path. It skips each wrap that any path handled.</summary>
-    public PublishAck Admit(string id, Func<LiveVerdict> admit)
+    /// <summary>The link path. It judges no handled wrap again, and it accepts a stored one only while the row is kept.</summary>
+    public PublishAck Admit(string id, Func<LiveVerdict> admit, Func<bool> isKept)
     {
         ArgumentNullException.ThrowIfNull(admit);
+        ArgumentNullException.ThrowIfNull(isKept);
         lock (_gate)
         {
-            return _ids.Contains(id) || IsHandled(Record(id, admit()))
+            var isAccepted = _admitted.Contains(id)
+                ? isKept()
+                : _known.Contains(id) || IsHandled(Record(id, admit()));
+            return isAccepted
                 ? new PublishAck(true)
                 : new PublishAck(false, "blocked: not admitted");
         }
@@ -60,8 +64,8 @@ internal sealed class LinkSeen
 
     private LiveVerdict Record(string id, LiveVerdict verdict)
     {
-        if (IsHandled(verdict) && verdict != LiveVerdict.Held)
-            _ids.Add(id);
+        if (verdict == LiveVerdict.Known)
+            _known.Add(id);
         if (verdict == LiveVerdict.Admitted)
             _admitted.Add(id);
         return verdict;

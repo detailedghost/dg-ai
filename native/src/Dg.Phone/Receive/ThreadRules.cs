@@ -25,6 +25,14 @@ public static class ThreadRules
         );
     }
 
+    /// <summary>The id of the row that a room message gets.</summary>
+    public static string RowId(NostrEvent rumor)
+    {
+        ArgumentNullException.ThrowIfNull(rumor);
+        return rumor.Id
+            ?? EventId.Compute(rumor.Pubkey, rumor.CreatedAt, rumor.Kind, rumor.Tags, rumor.Content);
+    }
+
     public static List<string> PTagPubs(IReadOnlyList<IReadOnlyList<string>> tags)
     {
         List<string> pubs = [];
@@ -172,14 +180,7 @@ public static class ThreadRules
             Subject(rumor.Tags),
             memberPubs,
             memberNpubs,
-            rumor.Id
-                ?? EventId.Compute(
-                    rumor.Pubkey,
-                    rumor.CreatedAt,
-                    rumor.Kind,
-                    rumor.Tags,
-                    rumor.Content
-                ),
+            RowId(rumor),
             NpubCodec.FromHex(rumor.Pubkey),
             rumor.CreatedAt,
             body.Text,

@@ -73,6 +73,28 @@ public sealed class LinkReceiveTests : IDisposable
         Assert.Equivalent(rows, _direct.Rows("messages"), strict: true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Receive_PhiSentAgain_IsAcceptedOnlyWhileItsRowIsKept(bool isRoom)
+    {
+        string[] phi = [NostrTags.Phi, "1"];
+        var wrap = isRoom
+            ? Wraps.Thread(_alice, _me.Pub, "sensitive", ReceiveRig.Start, "ops", [_me.Pub, _direct.Befriend("cara").Pub], phi)
+            : Wraps.Chat(_alice, _me.Pub, "sensitive", ReceiveRig.Start, phi);
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+
+        var first = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var kept = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        _direct.Time.Seconds = ReceiveRig.Start + PhoneDb.PhiTtlSeconds + 1;
+        var expired = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+
+        Assert.Equal([true, true, false], new[] { first, kept, expired }.Select(static ack => ack.Accepted));
+        Assert.Empty(_direct.Texts());
+    }
+
     [Fact]
     public async Task Receive_BadSignature_AnswersOkFalseAndAddsNoRow()
     {

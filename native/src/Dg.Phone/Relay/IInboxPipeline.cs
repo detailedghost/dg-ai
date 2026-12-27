@@ -34,4 +34,7 @@ public interface IInboxPipeline
     ICatchUpSession BeginCatchUp();
 
     LiveVerdict AdmitLive(NostrEvent wrap, IReadOnlyList<KeyEntry> keys, long now);
+
+    /// <summary>True while the message of the wrap has a row that did not expire.</summary>
+    bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys);
 }

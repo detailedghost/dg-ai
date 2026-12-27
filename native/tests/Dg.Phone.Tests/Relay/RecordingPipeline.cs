@@ -56,6 +56,8 @@ internal sealed class RecordingPipeline : IInboxPipeline
         }
     }
 
+    public bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys) => true;
+
     private static LiveVerdict Default(NostrEvent wrap, IReadOnlyList<KeyEntry> keys)
     {
         var opened = Nip59.Unwrap(wrap, keys);

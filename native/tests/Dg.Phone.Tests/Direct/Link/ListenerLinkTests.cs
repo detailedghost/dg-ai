@@ -371,7 +371,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, next.Sid, certificate.Fingerprint), ListenerRig.Start);
         await using var second = await OpenAsync(await DialAsync(next), next, certificate, peer, _a.Me);
 
-        Assert.True((await second.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.False((await second.SendAsync(wrap, Confirm, Token)).Accepted);
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
     }
 
@@ -385,7 +385,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         DeleteRow(wrap.Id!);
         await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
 
-        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.False((await link.SendAsync(wrap, Confirm, Token)).Accepted);
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
     }
 
@@ -419,7 +419,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         DeleteRow(wrap.Id!);
         await using var link = await OpenAsync(await DialAsync(offer), offer, certificate, peer, _a.Me);
 
-        Assert.True((await link.SendAsync(wrap, Confirm, Token)).Accepted);
+        Assert.False((await link.SendAsync(wrap, Confirm, Token)).Accepted);
         Assert.Null(_a.Rig.Db.GetMessage(wrap.Id!));
     }
 

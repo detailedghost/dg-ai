@@ -13,6 +13,8 @@ internal sealed class RelaySeenPipeline(IInboxPipeline inner, DirectLinks links)
             ? seen.AdmitRelayed(wrap.Id!, () => inner.AdmitLive(wrap, keys, now))
             : inner.AdmitLive(wrap, keys, now);
 
+    public bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys) => inner.Keeps(wrap, keys);
+
     private sealed class Session(ICatchUpSession inner, DirectLinks links) : ICatchUpSession
     {
         public CaughtUp Apply(

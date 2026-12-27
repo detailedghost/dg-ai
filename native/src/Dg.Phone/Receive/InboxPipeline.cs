@@ -70,6 +70,22 @@ public sealed partial class InboxPipeline : IInboxPipeline
         }
     }
 
+    public bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys)
+    {
+        ArgumentNullException.ThrowIfNull(wrap);
+        ArgumentNullException.ThrowIfNull(keys);
+        lock (_state)
+        {
+            _db.PruneMessages();
+            if (_db.GetMessage(wrap.Id!) is not null)
+                return true;
+            if (Nip59.Unwrap(wrap, keys).Rumor is not { } rumor)
+                return false;
+            var id = ThreadRules.RowId(rumor);
+            return _db.GetMessage(id) is not null || _db.PendingByRumor(id) is not null;
+        }
+    }
+
     public ValueTask SettleAsync() => _background.SettleAsync();
 
     private static void WriteStderr(string line) => OutputWriter.Err.WriteLine(line);

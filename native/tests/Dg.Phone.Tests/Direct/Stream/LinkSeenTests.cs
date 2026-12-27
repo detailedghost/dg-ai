@@ -40,7 +40,8 @@ public sealed class LinkSeenTests
                     {
                         admitted++;
                         return LiveVerdict.Admitted;
-                    }
+                    },
+                    static () => true
                 ),
             token
         );
@@ -59,8 +60,8 @@ public sealed class LinkSeenTests
         var seen = new LinkSeen();
         var calls = 0;
 
-        var first = seen.Admit("held", () => { calls++; return LiveVerdict.Held; });
-        var second = seen.Admit("held", () => { calls++; return LiveVerdict.Rejected; });
+        var first = seen.Admit("held", () => { calls++; return LiveVerdict.Held; }, static () => false);
+        var second = seen.Admit("held", () => { calls++; return LiveVerdict.Rejected; }, static () => false);
 
         Assert.True(first.Accepted);
         Assert.False(second.Accepted);
@@ -73,8 +74,8 @@ public sealed class LinkSeenTests
         var seen = new LinkSeen();
         var calls = 0;
 
-        seen.Admit("control", () => { calls++; return LiveVerdict.Known; });
-        var second = seen.Admit("control", () => { calls++; return LiveVerdict.Rejected; });
+        seen.Admit("control", () => { calls++; return LiveVerdict.Known; }, static () => false);
+        var second = seen.Admit("control", () => { calls++; return LiveVerdict.Rejected; }, static () => false);
 
         Assert.True(second.Accepted);
         Assert.Equal(1, calls);

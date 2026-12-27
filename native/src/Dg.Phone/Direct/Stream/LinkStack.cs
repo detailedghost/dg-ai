@@ -279,7 +279,8 @@ internal sealed class LinkStack : IAsyncDisposable
             return InboxFilters.CatchUp(Classifier.PubsOf(keys), now, now).Matches(value)
                 ? _options.Seen.Admit(
                     value.Id!,
-                    () => _options.Pipeline.AdmitLive(value, keys, now)
+                    () => _options.Pipeline.AdmitLive(value, keys, now),
+                    () => _options.Pipeline.Keeps(value, keys)
                 )
                 : new PublishAck(false, "blocked: outside the inbox filter");
         }
