@@ -29,14 +29,16 @@ public sealed class IpcUnixServer : IAsyncDisposable
     private const int BsdWouldBlock = 35;
 
     private readonly Socket _listener;
+    private readonly FileStream _gate;
     private readonly Func<Socket, bool> _authorize;
     private readonly CancellationTokenSource _stop = new();
     private readonly UnixFileType.SocketIdentity _identity;
     private int _disposed;
 
-    private IpcUnixServer(Socket listener, string path, UnixFileType.SocketIdentity identity, Func<Socket, bool> authorize)
+    private IpcUnixServer(Socket listener, FileStream gate, string path, UnixFileType.SocketIdentity identity, Func<Socket, bool> authorize)
     {
         _listener = listener;
+        _gate = gate;
         _identity = identity;
         Path = path;
         _authorize = authorize;
@@ -46,6 +48,7 @@ public sealed class IpcUnixServer : IAsyncDisposable
 
     public static int MaxPathBytes => OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 104 : 108;
 
+    /// <summary>A server holds this lock until it stops.</summary>
     internal static string LockPath(string path) => $"{path}.lock";
 
     public static IpcBindResult Bind(string path, Func<Socket, bool>? authorizePeer = null) =>
@@ -64,13 +67,15 @@ public sealed class IpcUnixServer : IAsyncDisposable
         if (OperatingSystem.IsWindows())
             return new(IpcBindStatus.Failed, null, "unix sockets are not served on this OS");
 
+        FileStream? gate = null;
+        var handedOver = false;
         try
         {
             var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path))!;
             Directory.CreateDirectory(folder, DirectoryMode);
             File.SetUnixFileMode(folder, DirectoryMode);
 
-            using var gate = WaitForLock(path);
+            gate = WaitForLock(path);
             if (gate is null)
                 return new(IpcBindStatus.InUse, null, "another process holds the socket lock");
 
@@ -103,7 +108,8 @@ public sealed class IpcUnixServer : IAsyncDisposable
                 socket.Dispose();
                 throw;
             }
-            return new(IpcBindStatus.Bound, new IpcUnixServer(socket, path, identity, authorizePeer ?? PeerCredentials.IsCurrentUser));
+            handedOver = true;
+            return new(IpcBindStatus.Bound, new IpcUnixServer(socket, gate, path, identity, authorizePeer ?? PeerCredentials.IsCurrentUser));
         }
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
         {
@@ -120,6 +126,11 @@ public sealed class IpcUnixServer : IAsyncDisposable
             )
         {
             return new(IpcBindStatus.Failed, null, ex.GetType().Name);
+        }
+        finally
+        {
+            if (!handedOver)
+                gate?.Dispose();
         }
     }
 
@@ -148,10 +159,10 @@ public sealed class IpcUnixServer : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
         await _stop.CancelAsync().ConfigureAwait(false);
-        using var gate = await WaitForLockAsync(Path).ConfigureAwait(false);
-        if (gate is not null && OwnsPath())
+        if (OwnsPath())
             TryDelete(Path);
         _listener.Dispose();
+        await _gate.DisposeAsync().ConfigureAwait(false);
         _stop.Dispose();
     }
 
@@ -179,28 +190,6 @@ public sealed class IpcUnixServer : IAsyncDisposable
                     return null;
                 Thread.Sleep(LockRetryMs);
             }
-        }
-    }
-
-    private static async ValueTask<FileStream?> WaitForLockAsync(string path)
-    {
-        var giveUp = Environment.TickCount64 + LockWaitMs;
-        while (true)
-        {
-            try
-            {
-                return OpenLock(path);
-            }
-            catch (IOException ex) when (IsHeld(ex))
-            {
-                if (Environment.TickCount64 >= giveUp)
-                    return null;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
-            await Task.Delay(LockRetryMs).ConfigureAwait(false);
         }
     }
 

@@ -394,7 +394,8 @@ public sealed class IpcUnixServerTests : IDisposable
         var path = SocketIn("replace");
         var first = IpcUnixServer.Bind(path).Server!;
         File.Delete(path);
-        await using var second = IpcUnixServer.Bind(path).Server!;
+        using var second = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        second.Bind(new UnixDomainSocketEndPoint(path));
 
         await first.DisposeAsync();
 
@@ -416,66 +417,23 @@ public sealed class IpcUnixServerTests : IDisposable
     }
 
     [Fact]
-    public async Task Dispose_AnotherProcessHoldsTheLock_WaitsBeforeItTouchesThePath()
+    public async Task Bind_LiveServerWhoseSocketRefuses_IsInUseUntilThatServerStops()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
-        var path = SocketIn("wait");
-        var server = IpcUnixServer.Bind(path).Server!;
-        Task disposing;
-        using (new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        {
-            disposing = server.DisposeAsync().AsTask();
-            await Task.Delay(200, TestContext.Current.CancellationToken);
-
-            Assert.False(disposing.IsCompleted);
-            Assert.True(UnixFileType.IsSocket(path));
-        }
-
-        await disposing;
-
-        Assert.False(File.Exists(path));
-    }
-
-    [Fact]
-    public async Task Dispose_LockHeldPastTheLimit_NeverTouchesTheReplacement()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "folder events are proven on Linux");
-        var path = SocketIn("late");
-        var server = IpcUnixServer.Bind(path).Server!;
-        using var held = new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "mknod makes sockets only on Linux");
+        var path = SocketIn("refuse");
+        var first = IpcUnixServer.Bind(path).Server!;
         File.Delete(path);
-        File.WriteAllText(path, "keep");
-        List<string> touched = [];
-        void Note(object _, FileSystemEventArgs e)
-        {
-            lock (touched)
-                touched.Add($"{e.ChangeType} {e.Name}");
-        }
-        using var watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!);
-        watcher.Renamed += Note;
-        watcher.Deleted += Note;
-        watcher.EnableRaisingEvents = true;
+        Assert.Equal(0, MakeNode(path, 0xC180, 0));
+        Assert.True(UnixFileType.TryIdentity(path, out var before));
 
-        await server.DisposeAsync();
-        await Task.Delay(200, TestContext.Current.CancellationToken);
+        var refused = IpcUnixServer.Bind(path);
 
-        lock (touched)
-            Assert.Empty(touched);
-        Assert.Equal("keep", File.ReadAllText(path));
-    }
-
-    [Fact]
-    public async Task Dispose_LockHeldPastTheLimit_LeavesADeadSocketThatTheNextBindReplaces()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
-        var path = SocketIn("left");
-        var server = IpcUnixServer.Bind(path).Server!;
-        using (new FileStream(IpcUnixServer.LockPath(path), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-            await server.DisposeAsync();
-
-        Assert.True(UnixFileType.IsSocket(path));
+        Assert.Equal(IpcBindStatus.InUse, refused.Status);
+        Assert.True(UnixFileType.TryIdentity(path, out var after));
+        Assert.Equal(before, after);
+        await first.DisposeAsync();
         var next = IpcUnixServer.Bind(path);
-        await using var replacement = next.Server;
+        await using var server = next.Server;
         Assert.Equal(IpcBindStatus.Bound, next.Status);
     }
 
