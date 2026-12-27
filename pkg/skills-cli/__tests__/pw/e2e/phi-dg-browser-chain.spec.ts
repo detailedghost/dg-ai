@@ -19,24 +19,24 @@ const reason = skipReason();
 
 /** The real extension build, a temporary dg daemon, the real pw daemon and real clicks, in a network of their own, so no run can reach the dg daemon of the person. */
 describe.skipIf(reason !== undefined)(`the full chain of dg's browser access${reason === undefined ? "" : ` (skipped: ${reason})`}`, () => {
-	const root = reason === undefined ? mkdtempSync(path.join(process.env["TMPDIR"] ?? tmpdir(), "pc-")) : "";
-	const listener = reason === undefined ? Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("host") }) : undefined;
+	let root = "";
 
 	beforeAll(() => {
+		root = mkdtempSync(path.join(process.env["TMPDIR"] ?? tmpdir(), "pc-"));
 		const build = Bun.spawnSync(["bun", "run", "build"], { cwd: EXTENSION, stdout: "ignore", stderr: "pipe" });
 		if (build.exitCode !== 0) throw new Error(build.stderr.toString().slice(-2_000));
 	}, 180_000);
 	afterAll(() => {
-		listener?.stop(true);
 		if (root) rmSync(root, { recursive: true, force: true });
 	});
 
 	async function run(scenario: string): Promise<Record<string, unknown>> {
 		const home = path.join(root, scenario);
 		mkdirSync(home, { recursive: true });
-		expect(await (await fetch(`http://127.0.0.1:${listener?.port}/`)).text()).toBe("host");
+		using listener = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("host") });
+		expect(await (await fetch(`http://127.0.0.1:${listener.port}/`)).text()).toBe("host");
 		const { DBUS_SESSION_BUS_ADDRESS: _bus, XDG_RUNTIME_DIR: _runtime, DG_SESSION_ID: _session, DG_DAEMON_TEST_BIN: _bin, ...inherited } = process.env;
-		const child = Bun.spawn([...NAMESPACE, process.execPath, path.join(import.meta.dir, "phi-chain-scenario.ts"), scenario, chrome as string, path.join(EXTENSION, ".output/chrome-mv3"), String(listener?.port)], {
+		const child = Bun.spawn([...NAMESPACE, process.execPath, path.join(import.meta.dir, "phi-chain-scenario.ts"), scenario, chrome as string, path.join(EXTENSION, ".output/chrome-mv3"), String(listener.port)], {
 			env: {
 				...inherited,
 				PLAYWRIGHT_BROWSERS_PATH: process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? path.join(homedir(), ".cache/ms-playwright"),
