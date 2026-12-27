@@ -18,6 +18,7 @@ export type FakeTab = {
 	active: boolean;
 	incognito?: boolean;
 	discarded?: boolean;
+	status?: "loading" | "complete";
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
 	width?: number;

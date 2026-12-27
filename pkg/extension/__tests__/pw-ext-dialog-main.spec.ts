@@ -48,6 +48,16 @@ describe("dialog shim", () => {
 		});
 	});
 
+	it("forgets the set answer and the old dialogs when the capture epoch changes", () => {
+		pwExtDialogs({ kind: "install" }, undefined, 10, "one");
+		page().alert("Test Patient Alpha");
+		pwExtDialogs({ kind: "answer", answer: "accept" }, undefined, 10, "one");
+		expect(pwExtDialogs({ kind: "read", markSeen: false }, undefined, 10, "one")).toMatchObject({ dialogs: [{ message: "Test Patient Alpha" }], pending: { answer: "accept" } });
+
+		expect(pwExtDialogs({ kind: "read", markSeen: false }, undefined, 10, "two")).toEqual({ dialogs: [] });
+		expect(page().confirm("Delete?")).toBe(false);
+	});
+
 	it("answers the next dialog once from the set policy, then goes back to dismiss", () => {
 		pwExtDialogs({ kind: "install" });
 		pwExtDialogs({ kind: "answer", answer: "accept", text: "Grace" });

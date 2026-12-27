@@ -247,6 +247,7 @@ export function createPointerHandler({
 					url: tab.url,
 					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 					...(context.signal ? { signal: context.signal } : {}),
+					page: { scripting: api.scripting, target: inFrame(tabId, gated) },
 					holds: () => control.allowed(sessionId, site.key),
 					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 				},

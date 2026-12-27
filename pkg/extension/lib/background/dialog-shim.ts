@@ -68,34 +68,37 @@ function inject(
 					: [false],
 		})
 		.catch(() => undefined);
+	const marked = epoch === undefined ? args : [...args, epoch];
 	return Promise.all([
 		api.scripting.executeScript({
 			target: { tabId },
 			world: "MAIN",
 			injectImmediately: true,
 			func: pwExtDialogs as never,
-			args,
+			args: marked,
 		}),
 		api.scripting.executeScript({
 			target: { tabId },
 			world: "MAIN",
 			injectImmediately: true,
 			func: pwExtNetwork as never,
-			args: epoch === undefined ? args : [...args, epoch],
+			args: marked,
 		}),
 	]);
 }
 
 function unseal(api: DialogShimApi, tab: BrowserTab, tabId: number, epoch: string | undefined): Promise<unknown> {
-	return api.scripting
-		.executeScript({
-			target: { tabId },
-			world: "MAIN",
-			injectImmediately: true,
-			func: pwExtNetwork as never,
-			args: [{ kind: "unseal" }, ...(epoch === undefined ? [] : [tab.url, tab.groupId, epoch])],
-		})
-		.catch(() => undefined);
+	const send = (func: unknown, action: unknown) =>
+		api.scripting
+			.executeScript({
+				target: { tabId },
+				world: "MAIN",
+				injectImmediately: true,
+				func: func as never,
+				args: [action, ...(epoch === undefined ? [] : [tab.url, tab.groupId, epoch])],
+			})
+			.catch(() => undefined);
+	return Promise.all([send(pwExtNetwork, { kind: "unseal" }), ...(epoch === undefined ? [] : [send(pwExtDialogs, { kind: "read", markSeen: false })])]);
 }
 
 function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {
@@ -114,7 +117,7 @@ type CaptureRuleOf = (tab: BrowserTab) => Promise<CaptureRule>;
 
 const ruleFor = (capture: CaptureRuleOf, tab: BrowserTab): Promise<CaptureRule> => capture(tab).catch(() => ({ seal: false }));
 
-/** Makes each open agent tab whose site is no longer approved forget its sign-in headers at once; a page that it does not reach forgets them at its next use, by the epoch. */
+/** Makes each open agent tab whose site is no longer approved forget its sign-in headers and the dialog answer that the agent set at once; a page that it does not reach forgets them at its next use, by the epoch. */
 export async function unsealTabs({ browserApi: api, storage, capture }: { browserApi: DialogShimApi; storage: AgentTabsStorage; capture: CaptureRuleOf }): Promise<void> {
 	await Promise.all(
 		(await shimmedTabs(storage)).map(async (tabId) => {

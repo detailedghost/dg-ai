@@ -16,8 +16,8 @@ export type PwExtWebMcpResult =
 	| { api: "modelContext" | "modelContextTesting"; output: string }
 	| { error: string };
 
-/** Self-contained MAIN-world hook that records console.warn and console.error from its first call on; it returns raw, bounded entries. */
-export function pwExtConsoleHook(expectUrl?: string): { entries: string[] } | { error: string } {
+/** Self-contained MAIN-world hook that records console.warn and console.error from its first call on; it returns raw, bounded entries, and none from another capture epoch. */
+export function pwExtConsoleHook(expectUrl?: string, epoch?: string): { entries: string[] } | { error: string } {
 	try {
 		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
 			return { error: "The page changed; nothing was done. Retry." };
@@ -28,8 +28,12 @@ export function pwExtConsoleHook(expectUrl?: string): { entries: string[] } | { 
 		const KEY = Symbol.for("dg.pwExt.consoleHook");
 		const win = document.defaultView as unknown as Window &
 			Record<symbol, unknown>;
-		const existing = win[KEY] as { length?: unknown; [index: number]: unknown } | undefined;
+		const existing = win[KEY] as { length?: unknown; epoch?: string; [index: number]: unknown } | undefined;
 		if (existing !== undefined && existing !== null) {
+			if (epoch !== undefined && existing.epoch !== epoch) {
+				existing.length = 0;
+				existing.epoch = epoch;
+			}
 			const length = Math.min(Number(existing.length) || 0, 100_000);
 			const entries: string[] = [];
 			for (let i = Math.max(0, length - MAX_ENTRIES); i < length; i++) {
@@ -38,7 +42,8 @@ export function pwExtConsoleHook(expectUrl?: string): { entries: string[] } | { 
 			}
 			return { entries };
 		}
-		const entries: string[] = [];
+		const entries: string[] & { epoch?: string } = [];
+		entries.epoch = epoch;
 		Object.defineProperty(win, KEY, { value: entries, configurable: false });
 		const text = (value: unknown): string => {
 			try {

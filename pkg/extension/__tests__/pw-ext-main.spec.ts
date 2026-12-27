@@ -49,6 +49,17 @@ describe("console hook", () => {
 		});
 	});
 
+	it("drops the entries of another capture epoch and records on", () => {
+		const console = pageConsole();
+		pwExtConsoleHook(undefined, "one");
+		console.warn("Test Patient Alpha");
+		expect(pwExtConsoleHook(undefined, "one")).toEqual({ entries: ["[warning] Test Patient Alpha"] });
+
+		expect(pwExtConsoleHook(undefined, "two")).toEqual({ entries: [] });
+		console.warn("later");
+		expect(pwExtConsoleHook(undefined, "two")).toEqual({ entries: ["[warning] later"] });
+	});
+
 	it("returns raw entries and leaves all masking to the background", () => {
 		const console = pageConsole();
 		pwExtConsoleHook();

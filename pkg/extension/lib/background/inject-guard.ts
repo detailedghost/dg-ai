@@ -3,12 +3,16 @@ import { PHI_FLAGGED_DURING, REVOKED_DURING } from "./phi-hidden";
 
 export const TAB_CHANGED =
 	"The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
+export const STILL_LOADING = "The page is still loading, so nothing ran. Wait for it, then retry.";
 export const CANCELED_BEFORE_RUN = "The request was canceled before it ran.";
 
 type GuardDeps = {
-	tabs: { get(tabId: number): Promise<{ groupId?: number; url?: string }> };
+	tabs: { get(tabId: number): Promise<{ groupId?: number; url?: string; status?: string }> };
 	agentTabs: { owns(agent: { sessionId: string; tabId: number }): Promise<boolean> };
 };
+
+type ReadyApi = { executeScript(details: never): Promise<unknown> };
+const READY_DEADLINE_MS = 15_000;
 
 export type InjectCheck = {
 	tabId: number;
@@ -20,6 +24,8 @@ export type InjectCheck = {
 	/** When set, the live tab must still be on this URL. */
 	url?: string;
 	signal?: AbortSignal;
+	/** The document that an action runs in. The browser holds a script back until the document is loaded, so while the tab loads that wait comes before the checks. */
+	page?: { scripting: ReadyApi; target: { tabId: number; frameIds?: number[]; documentIds?: string[] } };
 	/** The last check, for example a grant or an allowed site; refuse when it answers false. */
 	holds?: () => Promise<boolean>;
 	heldError?: string;
@@ -27,17 +33,31 @@ export type InjectCheck = {
 
 export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; canceled?: true };
 
+function pwExtReady(): void {}
+
+/** Waits until the browser runs scripts in the document, and no longer than the request itself; false when the wait took too long. */
+async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]>, over: AbortSignal[]): Promise<boolean> {
+	const late = AbortSignal.timeout(READY_DEADLINE_MS);
+	const end = AbortSignal.any([late, ...over]);
+	if (end.aborted) return true;
+	const ended = new Promise<void>((resolve) => end.addEventListener("abort", () => resolve(), { once: true }));
+	await Promise.race([ended, scripting.executeScript({ target, func: pwExtReady, args: [] } as never).catch(() => undefined)]);
+	return !late.aborted;
+}
+
 /**
  * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
- * the PHI gate, the optional last check and then the live tab once more pass. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
+ * the PHI gate, the optional last check and then the live tab once more pass. All of them run again after a wait for the page to load. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
 export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: () => Promise<T>): Promise<Injected<T>> {
 	const canceled = { ok: false, error: CANCELED_BEFORE_RUN, canceled: true } as const;
-	const needsLive = check.sessionId !== undefined || check.groupId !== undefined || check.url !== undefined;
+	const needsLive = check.sessionId !== undefined || check.groupId !== undefined || check.url !== undefined || check.page !== undefined;
+	let loading = false;
 	const stillTheTab = async (): Promise<boolean> => {
 		const owned = check.sessionId === undefined || (await deps.agentTabs.owns({ sessionId: check.sessionId, tabId: check.tabId }));
 		const live = needsLive ? await deps.tabs.get(check.tabId).catch(() => undefined) : undefined;
+		loading = live?.status === "loading";
 		return !(
 			!owned ||
 			(needsLive && !live) ||
@@ -45,13 +65,22 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 			(check.url !== undefined && live?.url !== check.url)
 		);
 	};
-	if (check.signal?.aborted) return canceled;
-	check.phi.gate.use(check.phi.address);
-	if (check.holds && !(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
-	if (!(await check.phi.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
-	if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
-	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
-	if (check.signal?.aborted) return canceled;
-	if (check.phi.gate.revoked()) return { ok: false, error: REVOKED_DURING };
+	const refusal = async (): Promise<Exclude<Injected<T>, { ok: true }> | undefined> => {
+		if (check.signal?.aborted) return canceled;
+		check.phi.gate.use(check.phi.address);
+		if (check.holds && !(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
+		if (!(await check.phi.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
+		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
+		if (check.signal?.aborted) return canceled;
+		return check.phi.gate.revoked() ? { ok: false, error: REVOKED_DURING } : undefined;
+	};
+	const refused = await refusal();
+	if (refused) return refused;
+	if (loading && check.page) {
+		if (!(await whenLoaded(check.page, [check.phi.gate.ended, ...(check.signal ? [check.signal] : [])]))) return { ok: false, error: STILL_LOADING };
+		const after = await refusal();
+		if (after) return after;
+	}
 	return { ok: true, value: await inject() };
 }

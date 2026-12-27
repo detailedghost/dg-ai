@@ -83,6 +83,7 @@ export function createPageVerbHandler({
 				url: tab.url,
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(signal ? { signal } : {}),
+				page: { scripting: browserApi.scripting, target: { tabId } },
 				holds: () => control.allowed(sessionId, site.key),
 				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
 			},

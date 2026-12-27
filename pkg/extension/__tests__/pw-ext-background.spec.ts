@@ -1538,7 +1538,7 @@ describe("pw --ext round 3 review fixes", () => {
 		const answer = await h.run({ verb: "console" });
 		const main = h.executed().find((call) => call.world === "MAIN");
 
-		expect(main?.args).toEqual([WEB_TAB.url]);
+		expect(main?.args).toEqual([WEB_TAB.url, "epoch"]);
 		expect(answer.ok).toBe(true);
 		if (answer.ok) {
 			const lines = answer.data.text
@@ -1773,7 +1773,7 @@ describe("pw --ext unmask", () => {
 		await h.run({ verb: "console" });
 		await h.run({ verb: "tools" });
 		const main = h.executed().filter((call) => call.world === "MAIN");
-		expect(main.map((call) => call.args)).toEqual([[WEB_TAB.url], [{ kind: "tools" }, WEB_TAB.url]]);
+		expect(main.map((call) => call.args)).toEqual([[WEB_TAB.url, "epoch"], [{ kind: "tools" }, WEB_TAB.url]]);
 		expect(JSON.stringify(main)).not.toContain("orchid-maple");
 	});
 
@@ -2922,8 +2922,8 @@ describe("pw --ext dialog", () => {
 		expect(text).toContain('- last: confirm "Delete the item? token=[redacted] [redacted]", dismissed by default');
 		expect(text).toContain("- next: accept");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 	});
 
@@ -2937,8 +2937,8 @@ describe("pw --ext dialog", () => {
 		const answer = await h.run({ verb: "dialog", answer: "accept", text: "Grace" });
 		expect(outcome(answer)).toContain("The next dialog on this page gets accept, with your text.");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "answer", answer: "accept", text: "Grace", until: expect.any(Number) }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "answer", answer: "accept", text: "Grace", until: expect.any(Number) }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 	});
 
@@ -2980,8 +2980,8 @@ describe("pw --ext dialog", () => {
 		expect(text).toContain('### Dialog\n- alert "Gone", dismissed by default\n- next: dismiss');
 		expect(text).not.toContain("Delete the item?");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 		expect(h.executed().findLast((run) => run.world !== "MAIN")?.world).toBeUndefined();
 	});
@@ -3007,7 +3007,7 @@ describe("pw --ext dialog", () => {
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		const installs = dialogCalls(h);
 		expect(installs.map((call) => call.target.tabId)).toEqual([7, 20]);
-		expect(installs[0]).toMatchObject({ world: "MAIN", injectImmediately: true, args: [{ kind: "install" }, WEB_TAB.url, GROUP] });
+		expect(installs[0]).toMatchObject({ world: "MAIN", injectImmediately: true, args: [{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"] });
 	});
 
 	it("removes the shim when a tab leaves its agent group, and installs it when a tab joins one", async () => {

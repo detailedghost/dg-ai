@@ -13,7 +13,7 @@ export type PwExtPageAction =
 	  }
 	| { kind: "pick"; target: string; option: string; cancel?: string; handOff?: boolean }
 	| { kind: "selection" }
-	| { kind: "console" };
+	| { kind: "console"; epoch?: string };
 
 export type PwExtPageResult =
 	| { tree: string; text: string }
@@ -1107,10 +1107,15 @@ export function pwExtPageAction(
 		return { text: cap(redactTokens(selected?.toString() ?? ""), SELECTION_MAX) };
 	};
 
-	const consoleCapture = (): PwExtPageResult => {
-		const existing = win[CONSOLE] as string[] | undefined;
+	const consoleCapture = (epoch?: string): PwExtPageResult => {
+		const existing = win[CONSOLE] as (string[] & { epoch?: string }) | undefined;
+		if (existing && epoch !== undefined && existing.epoch !== epoch) {
+			existing.length = 0;
+			existing.epoch = epoch;
+		}
 		if (existing) return { started: false, entries: existing.map((entry) => squash(entry, 500)) };
-		const entries: string[] = [];
+		const entries: string[] & { epoch?: string } = [];
+		entries.epoch = epoch;
 		win[CONSOLE] = entries;
 		const push = (line: string) => {
 			entries.push(line.slice(0, 20_000));
@@ -1166,7 +1171,7 @@ export function pwExtPageAction(
 					action.fileType,
 				);
 			case "console":
-				return consoleCapture();
+				return consoleCapture(action.epoch);
 		}
 	};
 	const failure = (error: unknown): PwExtPageResult =>

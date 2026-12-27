@@ -972,10 +972,12 @@ export function createPwExtHandler({
 		return { seal: await control.valuesAllowed(sessionId, site), epoch };
 	}
 
+	const epochOf = ({ sessionId }: { sessionId: string }, tab: LiveTab) => control.captureEpoch(sessionId, valuesSiteOf(tab.url as string));
+
 	/** The only way that a verb calls the network hook of a page, so each call carries the capture epoch. */
-	async function inNetworkHook({ gate, sessionId }: { gate: PhiGate; sessionId: string }, tab: LiveTab, action: PwExtNetworkAction): Promise<unknown> {
-		const epoch = await control.captureEpoch(sessionId, valuesSiteOf(tab.url as string));
-		return inMain(gate, tab, pwExtNetwork as never, [action, tab.url, tab.groupId ?? -1, epoch]);
+	async function inNetworkHook(context: { gate: PhiGate; sessionId: string }, tab: LiveTab, action: PwExtNetworkAction): Promise<unknown> {
+		const epoch = await epochOf(context, tab);
+		return inMain(context.gate, tab, pwExtNetwork as never, [action, tab.url, tab.groupId ?? -1, epoch]);
 	}
 
 	control.onRevoked(() => unsealTabs({ browserApi: api, storage: api.storage, capture: captureRule }));
@@ -1236,6 +1238,7 @@ export function createPwExtHandler({
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.url === undefined ? {} : { url: tab.url }),
 				...(tab.signal ? { signal: tab.signal } : {}),
+				page: { scripting: api.scripting, target: inFrame(tab.id, frame) },
 				holds: async () => {
 					if (!guard.grant) return true;
 					const grant =
@@ -2002,7 +2005,7 @@ export function createPwExtHandler({
 	): Promise<PwExtDialogState> {
 		await beforeDeadline(syncShim(tab.id, false));
 		const state = dialogState(
-			await beforeDeadline(inMain(context.gate, tab, pwExtDialogs as never, [action, tab.url, tab.groupId ?? -1])),
+			await beforeDeadline(inMain(context.gate, tab, pwExtDialogs as never, [action, tab.url, tab.groupId ?? -1, await epochOf(context, tab)])),
 		);
 		if ("error" in state) throw new PageError(maskRaw(state.error, RAW_ERROR_MAX, options));
 		return state;
@@ -2024,6 +2027,7 @@ export function createPwExtHandler({
 				...(tab.sessionId === undefined ? {} : { sessionId: tab.sessionId }),
 				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.signal ? { signal: tab.signal } : {}),
+				page: { scripting: api.scripting, target: where.target },
 			},
 			() =>
 				typeof args === "function"
@@ -2787,7 +2791,9 @@ export function createPwExtHandler({
 								}
 							: request.verb === "press"
 								? { kind: "press", chord: request.key as string, ...(parseKeyChord(request.key as string) as KeyChord) }
-								: { kind: request.verb };
+								: request.verb === "console"
+									? { kind: "console", epoch: await epochOf(context, tab) }
+									: { kind: request.verb };
 				if (request.verb === "fill" && request.secret && grant) {
 					const live = await api.tabs.get(tab.id).catch(() => undefined);
 					if (!live || !(await grants.active(context.sessionId, live))) {
@@ -2856,7 +2862,7 @@ export function createPwExtHandler({
 				if ("detail" in result)
 					return shown([`### Result`, result.detail, ...page()].join("\n"));
 				if ("entries" in result) {
-					const warnings = consoleWarnings(await inMain(context.gate, tab, pwExtConsoleHook as never, [tab.url]), {
+					const warnings = consoleWarnings(await inMain(context.gate, tab, pwExtConsoleHook as never, [tab.url, await epochOf(context, tab)]), {
 						unmasked,
 						secrets,
 					});

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSharedGrants } from "@/lib/background/grant-store";
+import { STILL_LOADING } from "@/lib/background/inject-guard";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createWebMcpGrants } from "@/lib/background/webmcp-approval";
@@ -490,7 +491,7 @@ describe("a revoke while a request runs", () => {
 		let revoke = () => undefined as void;
 		const h = await allowed({
 			onScript: (call) => {
-				if (readKind(call) !== (verb === "network" ? "read" : verb)) return undefined;
+				if (call.func !== "pwExtNetwork" || readKind(call) !== (verb === "network" ? "read" : verb)) return undefined;
 				revoke();
 				return verb === "storage"
 					? { items: [{ key: "name", length: 5, type: "text", value: "Alpha" }], total: 1 }
@@ -534,6 +535,115 @@ describe("a revoke while a request runs", () => {
 		revoke = () => void h.control.dropAllSites();
 
 		expect(textOf(await h.run(request))).toBe(REVOKED);
+	});
+
+	const ACTS = [
+		["click", { verb: "click", target: "#go" }, "pwExtPageAction"],
+		["fill", { verb: "fill", target: "#a", value: "x" }, "pwExtPageAction"],
+		["pick", { verb: "pick", target: "#a", value: "x" }, "pwExtPageAction"],
+		["check", { verb: "check", target: "#a" }, "pwExtInputAction"],
+		["hover", { verb: "hover", target: "#a" }, "pwExtPointerAction"],
+		["eval", { verb: "eval", expression: "1" }, "evaluate"],
+		["localstorage-set", { verb: "localstorage-set", key: "k", value: "v" }, "writeStorage"],
+		["fetch", { verb: "fetch", url: "/x", method: "POST" }, "fetch"],
+		["dialog", { verb: "dialog", answer: "accept" }, "answer"],
+		["call", { verb: "call", tool: "page_tool", args: {} }, "pwExtWebMcp"],
+	] as const;
+	const loading = async (atReady: (h: ReturnType<typeof harness>) => unknown) => {
+		const ran: unknown[] = [];
+		const h: ReturnType<typeof harness> = await allowed({
+			onScript: (call) => {
+				ran.push(call.func, readKind(call));
+				return call.func === "pwExtReady" ? atReady(h) : undefined;
+			},
+		});
+		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status: "loading" });
+		return { h, ran };
+	};
+
+	it.each(ACTS)("while %s waits for the page to load runs nothing there", async (_name, request, effect) => {
+		const { h, ran } = await loading((held) => void held.control.dropSite(SITE));
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect(ran).toContain("pwExtReady");
+		expect(ran).not.toContain(effect);
+	});
+
+	it("ends the wait for a page that does not finish its load", async () => {
+		const { h, ran } = await loading((held) => {
+			void held.control.dropSite(SITE);
+			return new Promise(() => undefined);
+		});
+
+		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toBe(REVOKED);
+		expect(ran).not.toContain("pwExtPointerAction");
+	});
+
+	it("runs nothing on a page that loads for too long", async () => {
+		const late = new AbortController();
+		const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(late.signal);
+		try {
+			const { h, ran } = await loading(() => {
+				late.abort();
+				return new Promise(() => undefined);
+			});
+
+			expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toBe(STILL_LOADING);
+			expect(ran).not.toContain("pwExtPointerAction");
+		} finally {
+			timeout.mockRestore();
+		}
+	});
+
+	it("runs an action on a page that finished its load", async () => {
+		const { h, ran } = await loading(() => undefined);
+
+		await h.run({ verb: "click", target: "#go" });
+
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPageAction")).toEqual(["pwExtReady", "pwExtPageAction"]);
+	});
+
+	it.each([
+		["the dialogs", { verb: "dialog" }, "pwExtDialogs", 3],
+		["the console", { verb: "console" }, "pwExtConsoleHook", 1],
+	])("gives %s of the page a new capture epoch", async (_name, request, func, at) => {
+		const epochs: unknown[] = [];
+		const h = await allowed({
+			onScript: (call) => {
+				if (call.func === func) epochs.push(call.args[at]);
+				if (call.func === "pwExtPageAction") epochs.push((call.args[0] as { epoch?: string }).epoch);
+				return call.func === "pwExtDialogs" ? { dialogs: [] } : call.func === "pwExtPageAction" ? { started: false, entries: [] } : undefined;
+			},
+		});
+		await h.run(request);
+		const before = new Set(epochs.splice(0));
+
+		await h.control.dropSite(SITE);
+		await h.control.allow(SESSION, SITE);
+		await h.run(request);
+
+		expect([...before, ...epochs].every((epoch) => typeof epoch === "string")).toBe(true);
+		expect(before.size).toBe(1);
+		expect(new Set(epochs).size).toBe(1);
+		expect(before.has(epochs[0])).toBe(false);
+	});
+
+	it("tells the page at once to forget the dialog answer that the agent set", async () => {
+		const calls: unknown[][] = [];
+		const h = await allowed({
+			onScript: ({ func, args }) => {
+				if (func !== "pwExtDialogs") return undefined;
+				calls.push(args);
+				return { dialogs: [] };
+			},
+		});
+		await h.run({ verb: "dialog", answer: "accept" });
+		const seen = calls.length;
+
+		await h.control.dropSite(SITE);
+
+		expect(calls.slice(seen)).toEqual([[{ kind: "read", markSeen: false }, `${SITE}/home`, GROUP, expect.any(String)]]);
+		expect(calls.at(-1)?.[3]).not.toBe(calls[0]?.[3]);
 	});
 
 	it.each([
