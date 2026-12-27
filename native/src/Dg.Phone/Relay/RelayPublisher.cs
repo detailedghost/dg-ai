@@ -8,7 +8,7 @@ public static class RelayPublisher
     public const long DefaultConfirmMs = 10_000;
     public const long DefaultReqMs = 2_000;
 
-    private const int ReasonLimit = 200;
+    internal const int ReasonLimit = 200;
     private const string TimeoutReason = "timeout";
 
     public static async ValueTask<PublishReport> PublishAsync(

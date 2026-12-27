@@ -6,6 +6,9 @@ namespace Dg.Phone.Local;
 
 internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>> ownRelays, long confirmMs, TimeProvider time)
 {
+    private const string Unconfirmed = "unconfirmed";
+    private static readonly string LongestReason = new('\uffff', RelayPublisher.ReasonLimit);
+
     public async ValueTask<LocalReply> HandleAsync(LocalRequest request, CancellationToken ct)
     {
         try
@@ -16,13 +19,7 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
             List<RelayOutcome> results = new(report.Results.Count);
             foreach (var result in report.Results)
                 results.Add(new RelayOutcome(result.Relay, Status(result.Status), result.Reason.Length == 0 ? null : result.Reason));
-            return new LocalReply
-            {
-                Op = LocalProtocol.PublishOp,
-                Ok = true,
-                Via = LocalProtocol.ViaRelay,
-                Results = results,
-            };
+            return Served(results);
         }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -61,8 +58,23 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
                 own.Add(normalized);
         }
         relays = RelaySet(cardRelays, own);
-        return relays.Count == 0 ? "bad-relays" : null;
+        return relays.Count == 0 || !ReplyFits(relays) ? "bad-relays" : null;
     }
+
+    private static bool ReplyFits(List<string> relays)
+    {
+        List<RelayOutcome> longest = [.. relays.Select(relay => new RelayOutcome(relay, Unconfirmed, LongestReason))];
+        return LocalJson.Write(Served(longest)).Length <= LocalProtocol.MaxFrameBytes;
+    }
+
+    private static LocalReply Served(List<RelayOutcome> results) =>
+        new()
+        {
+            Op = LocalProtocol.PublishOp,
+            Ok = true,
+            Via = LocalProtocol.ViaRelay,
+            Results = results,
+        };
 
     /// <summary>At most ten relays. One card relay and one own relay always stay, as in <c>publishRelaySet</c> of the Bun phone.</summary>
     private static List<string> RelaySet(List<string> card, List<string> own)
@@ -95,7 +107,7 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
         status switch
         {
             RelayStatus.Ok => "ok",
-            RelayStatus.Unconfirmed => "unconfirmed",
+            RelayStatus.Unconfirmed => Unconfirmed,
             _ => "rejected",
         };
 }

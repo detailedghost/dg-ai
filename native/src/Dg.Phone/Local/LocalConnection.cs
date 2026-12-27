@@ -45,6 +45,8 @@ internal sealed class LocalConnection : IAsyncDisposable
 
     public async ValueTask WriteAsync(FrameFlags flags, uint requestId, byte[] payload, CancellationToken ct)
     {
+        if (payload.Length > LocalProtocol.MaxFrameBytes)
+            throw new LocalFrameException("frame is over the limit");
         using var frame = FrameWriter.Encode(FrameEncoding.Json, flags, requestId, payload);
         await _write.WaitAsync(ct).ConfigureAwait(false);
         try

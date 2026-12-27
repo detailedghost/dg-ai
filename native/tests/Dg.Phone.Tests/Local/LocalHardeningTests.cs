@@ -137,6 +137,73 @@ public sealed class LocalHardeningTests
         Assert.Equal(["wss://relay.example"], pool.Published.Single());
     }
 
+    [Fact]
+    public async Task Publish_RelaysThatGrowPastTheReplyLimit_IsRefusedAndNothingIsSent()
+    {
+        var pool = new FakePool();
+        var to = TestKeys.New("to");
+        var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
+        var gap = new string(' ', 15_000);
+        await using var rig = LocalRig.With(pool);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await client.PublishAsync(
+            wrap,
+            Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
+            [.. Enumerable.Range(0, 8).Select(i => $"wss://relay.example/{i}{gap}end")],
+            LocalProtocol.Full,
+            Ct
+        );
+
+        Assert.Equal("bad-relays", reply?.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Theory]
+    [InlineData(1_500, true)]
+    [InlineData(600, false)]
+    public async Task HandleAsync_RelayNearTheReplyLimit_LeavesRoomForTheLongestReason(int room, bool served)
+    {
+        var pool = new FakePool { Ack = (_, _) => ValueTask.FromResult(new PublishAck(false, new string('\u00e9', 300))) };
+        var to = TestKeys.New("to");
+        var wrap = TestKeys.Wrap(to, "hi", 1_800_000_000);
+        var handler = new PublishHandler(pool, () => [], 1_000, TimeProvider.System);
+
+        var reply = await handler.HandleAsync(
+            new LocalRequest
+            {
+                Op = LocalProtocol.PublishOp,
+                Event = wrap,
+                To = Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
+                Relays = [$"wss://relay.example/{new string('a', LocalProtocol.MaxFrameBytes - room)}"],
+                Mode = LocalProtocol.Full,
+            },
+            Ct
+        );
+
+        Assert.Equal(served, reply.Ok);
+        Assert.Equal(served, pool.Published.Any());
+        Assert.InRange(LocalJson.Write(reply).Length, 1, LocalProtocol.MaxFrameBytes);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task WriteAsync_PayloadAtTheFrameLimit_WritesAllOrNothing(int over, bool written)
+    {
+        using var stream = new MemoryStream();
+        await using var connection = new LocalConnection(stream);
+
+        var fault = await Record.ExceptionAsync(async () =>
+            await connection.WriteAsync(Dg.Core.Plugins.Contract.FrameFlags.None, 1, new byte[LocalProtocol.MaxFrameBytes + over], Ct)
+        );
+
+        Assert.Equal(written, fault is null);
+        Assert.Equal(written, stream.Length > 0);
+        if (!written)
+            Assert.IsType<LocalFrameException>(fault);
+    }
+
     private sealed class FlakyAcceptor(IpcUnixServer inner) : ILocalAcceptor
     {
         private int _calls;

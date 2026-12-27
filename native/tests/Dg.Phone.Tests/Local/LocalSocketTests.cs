@@ -391,24 +391,15 @@ public sealed class LocalSocketTests
     {
         await using var rig = LocalRig.With(new FakePool());
         await using var healthy = await rig.ClientAsync();
-        await using var raw = await rig.RawAsync();
+        using var socket = await HelloSocketAsync(rig);
 
-        LocalFrame? after;
         try
         {
-            await LocalRig.SendAsync(
-                raw,
-                9,
-                new LocalRequest { Op = LocalProtocol.LinksOp, To = new string('a', 300 * 1024) }
-            );
-            after = await raw.ReadAsync(Ct);
+            await SendRequestAsync(socket, 9, new LocalRequest { Op = LocalProtocol.LinksOp, To = new string('a', 300 * 1024) });
         }
-        catch (IOException)
-        {
-            after = null;
-        }
+        catch (SocketException) { }
 
-        Assert.Null(after);
+        Assert.True(await ClosesAsync(socket));
         Assert.Empty((await healthy.LinksAsync(Ct))!);
     }
 
