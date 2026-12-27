@@ -122,6 +122,7 @@ describe("failureOf", () => {
 
 const TARGET: LeaveTarget = {
 	name: "main",
+	pid: 1,
 	key: "main@0123abcd",
 	socketPath: "/tmp/main.sock",
 	cwd: "/work",
@@ -139,10 +140,11 @@ const request = (...argv: string[]): Extract<DaemonRequest, { params: unknown }>
 const BLOOD_REPLY = (address?: string): DaemonResult => ({
 	text: "blood text",
 	exitCode: 1,
+	lease: "L1",
 	fallback: { reason: "the page script failed", ...(address ? { address } : {}) },
 });
 
-function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = []) {
+function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = [], commitExit = 0) {
 	const calls: string[] = [];
 	const specs: LaunchSpec[] = [];
 	const sent: DaemonRequest[] = [];
@@ -153,21 +155,24 @@ function harness(overrides: Partial<LeaveSeams> = {}, replies: DaemonResult[] = 
 		releaseKey: async (target) => (calls.push("releaseKey"), released.push(target), null),
 		startDaemon: async (spec) => (calls.push("startDaemon"), specs.push(spec), 4242),
 		call: async (_record, message): Promise<DaemonResponse> => {
-			calls.push("call");
+			calls.push(`call:${message.method}`);
 			sent.push(message);
+			if (message.method === "commit" || message.method === "stay") return { id: message.id, result: { text: "", exitCode: commitExit } };
 			return { id: message.id, result: replies.shift() ?? { text: "chromium text", exitCode: 0 } };
 		},
 		...overrides,
 	};
-	return { seams, calls, specs, sent, released, env: clientEnv() };
+	const runs = () => sent.filter((message) => message.method === "run");
+	return { seams, calls, specs, sent, runs, released, env: clientEnv() };
 }
 
 describe("leaveBlood", () => {
 	test("for a goto request it calls pickLaunch, releaseKey, one daemon start and one socket call with the request unchanged", async () => {
 		const h = harness();
 		const out = await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/"), BLOOD_REPLY(), h.env, h.seams);
-		expect(h.calls).toEqual(["pickLaunch", "releaseKey", "startDaemon", "call"]);
-		expect(h.sent).toEqual([request("goto", "http://127.0.0.1:1/")]);
+		expect(h.calls).toEqual(["pickLaunch", "call:commit", "releaseKey", "startDaemon", "call:run"]);
+		expect(h.sent[0]).toEqual({ id: "commit", method: "commit", lease: "L1" });
+		expect(h.runs()).toEqual([request("goto", "http://127.0.0.1:1/")]);
 		expect(h.released).toEqual([{ key: "main@0123abcd", scratch: true }]);
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw goto one time in Chromium. Element refs from before are stale.",
@@ -179,7 +184,7 @@ describe("leaveBlood", () => {
 	test("for a snapshot request it loads the address once and then runs the snapshot once", async () => {
 		const h = harness({}, [{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }]);
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.sent.map((message) => (message.method === "run" ? message.params.argv : []))).toEqual([["goto", "http://127.0.0.1:1/a"], ["snapshot"]]);
+		expect(h.runs().map((message) => (message.method === "run" ? message.params.argv : []))).toEqual([["goto", "http://127.0.0.1:1/a"], ["snapshot"]]);
 		expect(out.text).toBe("snap");
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw snapshot one time in Chromium, after it loaded http://127.0.0.1:1/a again. Element refs from before are stale.",
@@ -189,26 +194,58 @@ describe("leaveBlood", () => {
 	test("when the goto of a snapshot request fails it makes no snapshot call and returns the goto reply", async () => {
 		const h = harness({}, [{ text: "goto failed", exitCode: 1 }]);
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.sent).toHaveLength(1);
+		expect(h.runs()).toHaveLength(1);
 		expect(out).toEqual({ text: "goto failed", exitCode: 1 });
 		expect(h.env.stderr).toEqual([
 			"- Browser: chromium. dg left Blood Browser (the page script failed) and ran pw goto one time in Chromium. Element refs from before are stale.",
 		]);
 	});
 
-	test("a key that already holds a Chromium session is not closed and gets the request", async () => {
-		const chrome = { ...TARGET, browser: "chromium", pid: 1 } as unknown as SessionRecord;
-		const h = harness({ readRecord: () => chrome }, [{ text: "from chromium", exitCode: 0 }]);
+	test("a key that a Chromium session took over is not closed and gets no request", async () => {
+		const chrome = { ...TARGET, pid: 2, browser: "chromium" } as unknown as SessionRecord;
+		const h = harness({ readRecord: () => chrome });
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.calls).toEqual(["pickLaunch", "call"]);
-		expect(h.sent).toEqual([request("snapshot")]);
-		expect(out).toEqual({ text: "from chromium", exitCode: 0 });
+		expect(h.calls).toEqual(["pickLaunch", "call:commit", "call:stay"]);
+		expect(h.runs()).toEqual([]);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toBe(
+			"blood text\ndg stayed in Blood Browser (the page script failed): the session changed before dg could move it, and dg ran nothing again. Next: run the command again.",
+		);
+	});
+
+	test("a key with no record any more is not closed and gets no request", async () => {
+		const h = harness({ readRecord: () => null });
+		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY(), h.env, h.seams);
+		expect(h.calls).toEqual(["pickLaunch", "call:commit", "call:stay"]);
+		expect(out.exitCode).toBe(1);
+	});
+
+	test("a target with no pid still moves when the key holds a Blood record", async () => {
+		const { pid: _pid, ...bare } = TARGET;
+		const h = harness();
+		const out = await leaveBlood(bare, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
+		expect(out.exitCode).toBe(0);
+	});
+
+	test("a refused commit closes nothing, starts nothing and runs nothing", async () => {
+		const h = harness({}, [], 1);
+		const out = await leaveBlood(TARGET, request("click", "e1"), BLOOD_REPLY(), h.env, h.seams);
+		expect(h.calls).toEqual(["pickLaunch", "call:commit"]);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("the session changed before dg could move it, and dg ran nothing again");
+	});
+
+	test("a reply with no lease is treated as a refused commit", async () => {
+		const h = harness();
+		const out = await leaveBlood(TARGET, request("snapshot"), { ...BLOOD_REPLY(), lease: undefined }, h.env, h.seams);
+		expect(h.calls).toEqual(["pickLaunch"]);
+		expect(out.exitCode).toBe(1);
 	});
 
 	test("a goto request loads no address first even when the reply holds one", async () => {
 		const h = harness();
 		await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/b"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.sent).toEqual([request("goto", "http://127.0.0.1:1/b")]);
+		expect(h.runs()).toEqual([request("goto", "http://127.0.0.1:1/b")]);
 		expect(h.env.stderr[0]).not.toContain("again");
 	});
 
@@ -250,8 +287,8 @@ describe("leaveBlood", () => {
 			},
 		});
 		const out = await leaveBlood(TARGET, request("snapshot"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.calls).toEqual(["call"]);
-		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
+		expect(h.calls).toEqual(["call:stay"]);
+		expect(h.sent).toEqual([{ id: "stay", method: "stay", lease: "L1" }]);
 		expect(h.env.stderr).toEqual([
 			"dg stayed in Blood Browser (the page script failed): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.",
 		]);
@@ -261,8 +298,7 @@ describe("leaveBlood", () => {
 	test("a releaseKey that returns 1 starts no daemon and returns the Blood text with exit code 1", async () => {
 		const h = harness({ releaseKey: async () => (h.calls.push("releaseKey"), 1) });
 		const out = await leaveBlood(TARGET, request("goto", "x"), { ...BLOOD_REPLY(), exitCode: 0 }, h.env, h.seams);
-		expect(h.calls).toEqual(["pickLaunch", "releaseKey", "call"]);
-		expect(h.sent.map((message) => message.method)).toEqual(["stay"]);
+		expect(h.calls).toEqual(["pickLaunch", "call:commit", "releaseKey", "call:stay"]);
 		expect(out).toEqual({ text: "blood text", exitCode: 1 });
 	});
 
@@ -279,18 +315,31 @@ describe("leaveBlood", () => {
 	test("a switch that goes through never sends stay", async () => {
 		const h = harness();
 		await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
-		expect(h.sent.map((message) => message.method)).toEqual(["run"]);
+		expect(h.sent.map((message) => message.method)).toEqual(["commit", "run"]);
 	});
 
 	test.each([["snapshot", "e12"], ["screenshot", "f1e3"]])("a %s of the ref %s is not replayed: Chromium loads the address and the caller gets a new-ref line", async (verb, ref) => {
 		const h = harness({}, [{ text: "loaded page", exitCode: 0 }]);
 		const out = await leaveBlood(TARGET, request(verb, ref), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
-		expect(h.sent.map((message) => (message.method === "run" ? message.params.argv : []))).toEqual([["goto", "http://127.0.0.1:1/a"]]);
+		expect(h.runs().map((message) => (message.method === "run" ? message.params.argv : []))).toEqual([["goto", "http://127.0.0.1:1/a"]]);
 		expect(out.exitCode).toBe(1);
 		expect(out.text.split("\n")[0]).toBe("loaded page");
 		expect(out.text.split("\n").at(-1)).toBe(
 			`dg left Blood Browser (the page script failed) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`,
 		);
+	});
+
+	test("a failed snapshot that holds a ref-like value only as a file name is replayed", async () => {
+		const h = harness({}, [{ text: "loaded", exitCode: 0 }, { text: "snap", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request("snapshot", "--filename=e1"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(out).toEqual({ text: "snap", exitCode: 0 });
+	});
+
+	test("a state-load of a file named like a ref is replayed", async () => {
+		const h = harness({}, [{ text: "loaded", exitCode: 0 }]);
+		const out = await leaveBlood(TARGET, request("state-load", "e1"), { ...BLOOD_REPLY(), fallback: { reason: "state-load does not run in Blood Browser" } }, h.env, h.seams);
+		expect(out.exitCode).toBe(0);
+		expect(h.runs()).toHaveLength(1);
 	});
 
 	test("a snapshot with a selector instead of a ref is replayed", async () => {
@@ -306,7 +355,7 @@ describe("leaveBlood", () => {
 			},
 		});
 		const out = await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);
-		expect(h.calls).not.toContain("call");
+		expect(h.calls).not.toContain("call:run");
 		expect(out.exitCode).toBe(1);
 		expect(out.text.split("\n")[0]).toBe("dg left Blood Browser (the page script failed), but Chromium did not start. No session is open.");
 		expect(out.text).toContain("Daemon exited with code 1 before it was ready");

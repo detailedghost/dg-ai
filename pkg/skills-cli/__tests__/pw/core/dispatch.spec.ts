@@ -569,7 +569,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		const failed = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b"), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		expect(failed.fallback).toEqual({ reason: "the page did not load: net::ERR_CONNECTION_REFUSED" });
-		state.leaving = false;
+		delete state.leaving;
 		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(later.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
 	});
@@ -699,9 +699,11 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	});
 
 	test("a goto to the same document with a new fragment keeps the 429 limit", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
+		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
+		page.urlOverride = "http://127.0.0.1:1/a";
 		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.urlOverride = "http://127.0.0.1:1/a#section";
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a#section"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toBeUndefined();
@@ -709,10 +711,23 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(load.fallback).toEqual({ reason: "state-load does not run in Blood Browser" });
 	});
 
-	test("a goto with no answer to another document clears the 429 limit", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
+	test("a fragment goto after a redirect to a 429 document keeps the limit, because the document is the one that answered", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
+		page.urlOverride = "http://127.0.0.1:1/limited";
+		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/start"), ctx, blood(state));
+		page.urlOverride = "http://127.0.0.1:1/limited#section";
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/limited#section"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a goto with no answer to another document clears the 429 limit", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		page.urlOverride = "http://127.0.0.1:1/a";
 		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.urlOverride = "about:blank";
 		await run(returning({}), goto, argsFor(goto, "about:blank"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "about:blank" });
@@ -735,6 +750,8 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const state: DispatchOptions["state"] = {};
 		const first = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(first.fallback).toBeDefined();
+		expect(first.lease).toEqual(expect.any(String));
+		expect(state.leaving?.lease).toBe(first.lease);
 		let ran = false;
 		const second = await run(async () => ((ran = true), {}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
 		expect(ran).toBe(false);
@@ -744,11 +761,22 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(state.dirty).toBeUndefined();
 	});
 
+	test("an expired lease no longer refuses commands", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state: DispatchOptions["state"] = {};
+		const first = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		(state.leaving as { until: number }).until = Date.now() - 1;
+		const click = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
+		expect(click.exitCode).toBe(0);
+		expect(state.dirty).toBe("click");
+		expect(first.lease).toEqual(expect.any(String));
+	});
+
 	test("a session that stays clears the refusal", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state: DispatchOptions["state"] = {};
 		await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		state.leaving = false;
+		delete state.leaving;
 		const out = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
 		expect(out.exitCode).toBe(0);
 	});

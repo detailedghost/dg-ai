@@ -12,6 +12,7 @@ import { resolveBlood } from "./core/blood";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
+import { commitLease, releaseLease } from "./core/lease";
 import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
@@ -117,8 +118,12 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			setImmediate(() => void shutdown(0));
 			return { id: request.id, result: { text: "", exitCode: 0 } };
 		}
+		if (request.method === "commit") {
+			const held = await enqueue(async () => commitLease(state, request.lease));
+			return { id: request.id, result: { text: "", exitCode: held ? 0 : 1 } };
+		}
 		if (request.method === "stay") {
-			await enqueue(async () => void (state.leaving = false));
+			await enqueue(async () => releaseLease(state, request.lease));
 			return { id: request.id, result: { text: "", exitCode: 0 } };
 		}
 		if (request.method === "ping") {

@@ -3,6 +3,7 @@ import { isWSL } from "@dg/common/node";
 import { stringFlag, UsageError } from "../../core/args";
 import {
 	BLOOD_NO_WINDOW_NOTICE,
+	BLOOD_START_ERROR,
 	type BloodProgram,
 	bloodEnabled,
 	pickBlood,
@@ -270,6 +271,14 @@ function refuseBloodFlags(args: ParsedArgs): void {
 		throw new UsageError("--browser=blood does not take --wsl-headed: Blood Browser has no window.");
 }
 
+function listedSites(deps: OpenDeps): number {
+	try {
+		return deps.phiSites().length;
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
 async function openBlood(
 	args: ParsedArgs,
 	env: ClientEnv,
@@ -278,6 +287,10 @@ async function openBlood(
 ): Promise<number> {
 	if (!picked) {
 		(deps.resolveBlood ?? resolveBlood)();
+		if (listedSites(deps) !== 0) {
+			env.err(BLOOD_START_ERROR);
+			return 1;
+		}
 		if (args.flags["headless"] !== true) env.err(BLOOD_NO_WINDOW_NOTICE);
 	}
 	const key = sessionKey({ name: args.session, scratch: true });

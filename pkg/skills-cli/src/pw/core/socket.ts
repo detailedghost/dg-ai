@@ -13,13 +13,15 @@ export type DaemonResult = {
 	text: string;
 	exitCode: number;
 	fallback?: { reason: string; address?: string };
+	lease?: string;
 };
 
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
 	| { id: string; method: "ping" }
-	| { id: string; method: "stay" };
+	| { id: string; method: "commit"; lease: string }
+	| { id: string; method: "stay"; lease: string };;
 
 export type DaemonResponse =
 	| { id: string; result: DaemonResult }

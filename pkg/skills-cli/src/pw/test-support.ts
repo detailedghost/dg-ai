@@ -202,8 +202,10 @@ export class FakePage {
 
 	async waitForLoadState(): Promise<void> {}
 
+	urlOverride: string | undefined;
+
 	url(): string {
-		return "https://example.test/";
+		return this.urlOverride ?? "https://example.test/";
 	}
 
 	async title(): Promise<string> {

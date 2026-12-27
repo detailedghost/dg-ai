@@ -7,11 +7,12 @@ import { COMMANDS, type CommandEntry } from "../../src/pw/commands/index";
 import { type OpenDeps, runOpen } from "../../src/pw/commands/open/run";
 import spec from "../../src/pw/commands/open/spec";
 import { statePathFor } from "../../src/pw/core/states";
-import { type BloodProgram, BloodMissingError } from "../../src/pw/core/blood";
+import { BLOOD_START_ERROR, type BloodProgram, BloodMissingError } from "../../src/pw/core/blood";
 import { BrowserMissingError, chromiumExecutable, type LaunchSpec, pickLaunch } from "../../src/pw/core/browser";
 import type { ClientHandler } from "../../src/pw/core/spec";
 import { findInstalledChromium } from "../../src/utils/find-browser";
-import { argsFor, clientEnv, useTempEnv, useTempScratch } from "../../src/pw/test-support";
+import { read, sessionKey } from "../../src/pw/core/registry";
+import { argsFor, clientEnv, startFakeDaemon, useTempEnv, useTempScratch } from "../../src/pw/test-support";
 
 useTempScratch();
 useTempEnv("XDG_CACHE_HOME");
@@ -75,6 +76,36 @@ const run = (deps: OpenDeps, ...argv: string[]) => {
 	const env = clientEnv();
 	return runOpen(argsFor(spec, ...argv), env, deps).then((code) => ({ code, env }));
 };
+
+describe("--browser=blood while pw.phi_sites is not empty", () => {
+	test("refuses before it closes the session that holds the key, and starts nothing", async () => {
+		const args = argsFor(spec, "--browser=blood", URL);
+		const key = sessionKey({ name: args.session, scratch: true });
+		const daemon = await startFakeDaemon(key, { browser: "chromium" });
+		const { deps, launched } = harness({ phiSites: () => ["a.test"] });
+		const env = clientEnv();
+		try {
+			expect(await runOpen(args, env, deps)).toBe(1);
+			expect(env.stderr.join("\n")).toContain(BLOOD_START_ERROR);
+			expect(launched).toEqual([]);
+			expect(read(key)).not.toBeNull();
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("refuses when it cannot read the list", async () => {
+		const { deps, launched } = harness({
+			phiSites: () => {
+				throw new Error("unreadable");
+			},
+		});
+		const { code, env } = await run(deps, "--browser=blood", URL);
+		expect(code).toBe(1);
+		expect(env.stderr.join("\n")).toContain(BLOOD_START_ERROR);
+		expect(launched).toEqual([]);
+	});
+});
 
 describe("--browser=blood", () => {
 	test("gives the daemon a scratch headless Blood spec with no fallback member", async () => {

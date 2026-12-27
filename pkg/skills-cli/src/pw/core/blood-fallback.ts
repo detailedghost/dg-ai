@@ -1,10 +1,12 @@
-import { commandName, normalize } from "./args";
+import { commandName, normalize, parse } from "./args";
 import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget, pickLaunch } from "./browser";
 import { releaseKey, startDaemon, startDetail } from "./launch";
 import { read, type SessionRecord } from "./registry";
 import { call, type DaemonRequest, type DaemonResult } from "./socket";
 import type { ClientEnv } from "./spec";
 import { isRef } from "./targets";
+import screenshotSpec from "../commands/screenshot/spec";
+import snapshotSpec from "../commands/snapshot/spec";
 
 export const CLEAN_VERBS = [
 	"goto",
@@ -59,7 +61,7 @@ export function failureOf(
 export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): string =>
 	`dg stayed in Blood Browser (${reason}): pw ${dirtyVerb} already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw ${verb} again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.`;
 
-export type LeaveTarget = Pick<SessionRecord, "name" | "key" | "socketPath" | "cwd" | "outputDir" | "codegen" | "snapshotDepth">;
+export type LeaveTarget = Pick<SessionRecord, "name" | "key" | "socketPath" | "cwd" | "outputDir" | "codegen" | "snapshotDepth"> & Partial<Pick<SessionRecord, "pid">>;
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -114,8 +116,32 @@ async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest)
 	}
 }
 
-const stay = (seams: LeaveSeams, target: LeaveTarget): Promise<unknown> =>
-	seams.call(target, { id: "stay", method: "stay" }, 5_000).catch(() => undefined);
+const stay = (seams: LeaveSeams, target: LeaveTarget, lease: string | undefined): Promise<unknown> =>
+	lease === undefined ? Promise.resolve() : seams.call(target, { id: "stay", method: "stay", lease }, 5_000).catch(() => undefined);
+
+async function commit(seams: LeaveSeams, target: LeaveTarget, lease: string | undefined): Promise<boolean> {
+	if (lease === undefined) return false;
+	try {
+		const response = await seams.call(target, { id: "commit", method: "commit", lease }, 5_000);
+		return "result" in response && response.result.exitCode === 0;
+	} catch {
+		return false;
+	}
+}
+
+const movedLine = (reason: string): string =>
+	`dg stayed in Blood Browser (${reason}): the session changed before dg could move it, and dg ran nothing again. Next: run the command again.`;
+
+function elementOf(verb: string, argv: readonly string[]): string | undefined {
+	const spec = verb === "snapshot" ? snapshotSpec : verb === "screenshot" ? screenshotSpec : undefined;
+	if (spec === undefined) return undefined;
+	try {
+		const target = parse([...argv], spec).positionals[0];
+		return target !== undefined && isRef(target) ? target : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 const staleRefLine = (reason: string, verb: string, ref: string): string =>
 	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
@@ -135,15 +161,19 @@ export async function leaveBlood(
 	try {
 		pick = seams.pickLaunch();
 	} catch (error) {
-		await stay(seams, target);
+		await stay(seams, target, reply.lease);
 		if (!(error instanceof BrowserMissingError)) throw error;
 		env.err(noChromiumLine(reason));
 		return blood;
 	}
+	if (!(await commit(seams, target, reply.lease))) return { text: `${reply.text}\n${movedLine(reason)}`, exitCode: 1 };
 	const held = seams.readRecord(target.key);
-	if (held && held.browser !== "blood") return send(seams, held, request);
+	if (held === null || (target.pid !== undefined && held.pid !== target.pid)) {
+		await stay(seams, target, reply.lease);
+		return { text: `${reply.text}\n${movedLine(reason)}`, exitCode: 1 };
+	}
 	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) {
-		await stay(seams, target);
+		await stay(seams, target, reply.lease);
 		return { text: reply.text, exitCode: 1 };
 	}
 	try {
@@ -162,7 +192,7 @@ export async function leaveBlood(
 			return { text: loaded.text, exitCode: loaded.exitCode };
 		}
 	}
-	const ref = verb === "goto" ? undefined : argv.slice(argv.indexOf(verb) + 1).find(isRef);
+	const ref = elementOf(verb, argv);
 	if (ref !== undefined) return { text: [loaded?.text, staleRefLine(reason, verb, ref)].filter(Boolean).join("\n"), exitCode: 1 };
 	const result = await send(seams, target, request);
 	env.err(switchNotice(reason, verb, address));

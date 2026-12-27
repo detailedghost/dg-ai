@@ -6,6 +6,7 @@ import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
 import { statusOf } from "./http-status";
+import { leaseHeld, type LeaseState, openLease } from "./lease";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -30,7 +31,7 @@ import type {
 import type { DaemonResult } from "./socket";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; leaving?: boolean };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; limitedDocument?: string } & LeaseState;
 
 export type BloodFacts = { fallback: boolean };
 
@@ -61,15 +62,14 @@ const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).in
 
 const LEAVING_ERROR = "dg is moving this session from Blood Browser to Chromium for another command. dg did not run this command. Next: run it again.";
 
-function sameDocument(before: string | undefined, after: string | undefined): boolean {
-	if (before === undefined || after === undefined) return false;
+function withoutFragment(address: string | undefined): string | undefined {
+	if (address === undefined) return undefined;
 	try {
-		const [one, two] = [new URL(normalizeUrl(before)), new URL(normalizeUrl(after))];
-		one.hash = "";
-		two.hash = "";
-		return one.href === two.href;
+		const url = new URL(address);
+		url.hash = "";
+		return url.href;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
@@ -80,16 +80,22 @@ function bloodVerdict(
 	handlerError: string | undefined,
 	snapshotError: string | undefined,
 	status: number | undefined,
+	pageUrl?: string,
 ): Verdict {
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
-	if (verb === "goto" && handlerError === undefined) {
-		const target = args.positionals[0];
-		if (!(status === undefined && sameDocument(state.address, target))) state.limited = status === 429;
-		state.address = target;
-	} else if (verb === "goto" && status === 429) state.limited = true;
+	if (verb === "goto") {
+		const here = withoutFragment(pageUrl);
+		const loaded = handlerError === undefined;
+		const sameDocument = loaded && status === undefined && here !== undefined && here === state.limitedDocument;
+		if (!sameDocument && (loaded || status === 429)) {
+			state.limited = status === 429;
+			state.limitedDocument = status === 429 ? here : undefined;
+		}
+		if (loaded) state.address = args.positionals[0];
+	}
 	if (reason === undefined || (state.limited && verb !== "goto" && verb !== "state-load")) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
@@ -259,13 +265,12 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	if (options.blood?.fallback && options.state.leaving) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
+	if (options.blood?.fallback && leaseHeld(options.state)) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
 	if (!stale) {
-		if (result.fallback) options.state.leaving = true;
-		return result;
+		return result.fallback ? { ...result, lease: openLease(options.state) } : result;
 	}
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
@@ -326,7 +331,7 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			const verdict = bloodVerdict(spec, args, options, outcome.error, undefined, outcome.status);
+			const verdict = bloodVerdict(spec, args, options, outcome.error, undefined, outcome.status, page.url());
 			parts.error = withLine(parts.error, verdict);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
@@ -357,7 +362,7 @@ async function dispatchVerb(
 		parts.modal = modalOf(listed);
 	}
 
-	const verdict = bloodVerdict(spec, args, options, outcome.error, snapshotError, outcome.status);
+	const verdict = bloodVerdict(spec, args, options, outcome.error, snapshotError, outcome.status, currentPage(ctx)?.url());
 	parts.error = withLine(parts.error, verdict);
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 }
