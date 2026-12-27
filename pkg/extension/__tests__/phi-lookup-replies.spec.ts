@@ -111,6 +111,30 @@ describe("check and uncheck on a PHI page", () => {
 		expect(typed[1]).toEqual(typed[0] as never);
 	});
 
+	it.each(["check", "uncheck"] as const)("%s puts the focus on the box that the page drew in place of the clicked one", (kind) => {
+		page(`<input id="note"><p><input id="a" type="checkbox" ${kind === "check" ? "" : "checked"}></p>`);
+		el<HTMLElement>("#a").addEventListener("click", () => {
+			el<HTMLElement>("p").innerHTML = '<input id="a" type="checkbox">';
+			el<HTMLElement>("#note").focus();
+		});
+
+		pwExtInputAction({ kind, target: "#a" }, URL_OK, HIDDEN);
+
+		expect(window.document.activeElement?.id).toBe("a");
+	});
+
+	it("a key gives one reply with and without a focused element, so it does not tell if the page drew the box again", () => {
+		const press = (key: string) => pwExtPageAction({ kind: "press", chord: key, modifiers: [], key }, undefined, false, [], undefined, HIDDEN);
+		const replies = ["", "#note"].map((focused) => {
+			page('<input id="note">');
+			if (focused) el<HTMLElement>(focused).focus();
+			return [press("Escape"), pwExtInputAction({ kind: "keydown", key: "Shift" }, URL_OK, HIDDEN), pwExtInputAction({ kind: "keyup", key: "Shift" }, URL_OK, HIDDEN)];
+		});
+
+		expect(replies[0]?.[0]).toEqual({ detail: "pressed Escape on the focused element" });
+		expect(replies[0]).toEqual(replies[1] as never);
+	});
+
 	it("check does not move the focus to a box that is already checked on a page that is not PHI", () => {
 		page('<input id="note"><input id="b" type="checkbox" checked>');
 		el<HTMLElement>("#note").focus();

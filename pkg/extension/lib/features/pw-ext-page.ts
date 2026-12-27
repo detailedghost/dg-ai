@@ -999,7 +999,7 @@ export function pwExtPageAction(
 		const scope = win as unknown as typeof globalThis;
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
+		const label = hide !== undefined ? "the focused element" : target === doc.body || target === doc.documentElement ? "the page" : describe(target);
 		const mac = /Mac|iPhone|iPad/.test(scope.navigator?.platform ?? "");
 		const held = new Set(modifiers.map((m) => (m === "ControlOrMeta" ? (mac ? "Meta" : "Control") : m)));
 		const command = held.has("Control") || held.has("Alt") || held.has("Meta");

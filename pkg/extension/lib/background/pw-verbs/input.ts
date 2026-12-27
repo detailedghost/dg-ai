@@ -214,8 +214,9 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
 		if (hide !== undefined) {
 			if (input.checked !== wanted) pointerClick(input);
+			const shown = input.isConnected ? input : resolve(target);
 			(doc.activeElement as HTMLElement | null)?.blur?.();
-			input.focus();
+			if (typeof shown !== "string") (shown as HTMLElement).focus?.();
 			return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}, if the page allowed it` };
 		}
 		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };
@@ -286,7 +287,7 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 	const pressKey = (key: string, down: boolean): InputPageResult => {
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
+		const label = hide !== undefined ? "the focused element" : target === doc.body || target === doc.documentElement ? "the page" : describe(target);
 		const name = key === "Space" ? " " : key;
 		target.dispatchEvent(new win.KeyboardEvent(down ? "keydown" : "keyup", keyInit(name, down)));
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };
