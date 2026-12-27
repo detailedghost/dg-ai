@@ -11,6 +11,8 @@ eval "$(dg worktree create "$slug")"
 # binds WORKTREE_PATH, WORKTREE_BRANCH, WORKTREE_ORIGIN — branch feature/<slug> off latest origin/(main|master)
 ```
 
+**Record who made the branch.** Before the create or the switch, run `git rev-parse --verify --quiet refs/heads/<branch>`. As soon as step 2 (`/dg:spec`: the bundle setup) has made the scratchpad, every run appends one line to it: `branch_created: true <branch>` when nothing was found and this step made the branch, else `branch_created: false <branch>`. The one exception is a resume of the same run (its spec is `in-progress` and names this branch): keep the line that is there. In every other case write it, because the scratchpad of an older run with the same slug can hold another answer. [Step 9](cleanup.md) reads the last line.
+
 The session does not relocate into the worktree — `EnterWorktree({path: <WORKTREE_PATH>})` looks
 like the tool for that, but it refuses this path: its `path` form only accepts a worktree registered
 under `<repo>/.claude/worktrees/`, and `dg worktree create` places its worktrees at

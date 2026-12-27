@@ -115,6 +115,8 @@ SPEC_PATH="$(dg stash -C "$WORKTREE_ORIGIN" -m spec)/<NNN>_<slug>/plan.md"
 `git switch -c feature/<slug>` — never build on main. Otherwise stay put. `SPEC_PATH` is the local
 bundle path, since there is no origin/worktree split to bridge.
 
+**Both modes:** do setup.md's "Record who made the branch": check before the branch is made, and append the line once the scratchpad below exists.
+
 Scratchpad path either way, computed after the move (see execute.md §3 for why it is keyed by
 the main worktree rather than the cwd):
 
@@ -179,7 +181,7 @@ carries the same mechanics for an ad-hoc branch, but this path never forks to it
 
 - **Worktree mode:** print step 8d's line. There is no `ExitWorktree` call to
   make — the session never relocated out of the launch directory (see setup.md Step 1).
-- **`-T` mode:** there is no worktree to leave — skip step 8d and print
+- **`-T` mode:** F7 leaves notes in the tracked `plan.md`. Commit them before the push of step 8a (`chore(spec): record the run notes`), because step 9 needs a clean checkout at the merged commit. There is no worktree to leave — skip step 8d, keep step 8h, and print
   `"PR/MR opened (draft): <url>. Review it there — /dg:address picks up the comments."`
 
 Then land it: [execute.md](execute.md) §7 applies unchanged in both modes. It marks the PR ready and
@@ -189,6 +191,7 @@ unless `--no-land` is given. In
 
 > **GATE:** draft PR/MR opened, URL captured, browser group opened; then `/dg:land` stopped at "ready
 > for your review", merged on the human's `Merge now` answer or `--auto`, or was skipped by `--no-land`.
+> After a merge, [step 9, the required cleanup](../../sdlc/references/cleanup.md), is done.
 
 ## What fast mode trades away
 
