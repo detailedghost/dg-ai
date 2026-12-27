@@ -37,10 +37,13 @@ export const TRACE_REFUSED_ERROR =
 	"pw does not start a trace while [pw] phi_sites is not empty: a trace can hold a login that a listed site shares with other sites. Next: ask the person whether a trace is needed.";
 
 export const TRACE_DISCARDED_ERROR =
-	"A shared login was cleared from this browser, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
+	"A shared login was cleared from this browser or [pw] phi_sites got a site while the trace ran, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
 
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
+
+export const LIST_GREW_ERROR =
+	"A site joined [pw] phi_sites while this command ran, so pw withholds its reply. Next: run the command again.";
 
 export const NEW_TAB_ERROR =
 	"The new tab page of the browser can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
@@ -75,7 +78,6 @@ export async function installPhiGuard(
 	onSharedLogin: () => Promise<void> | void = ignore,
 ): Promise<PhiGuard> {
 	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
-	events.guardDownloads((url) => listed(url));
 
 	const note = (page: Page | undefined, what: string): void => {
 		const target = page && !page.isClosed() ? page : context.pages()[0];
@@ -200,7 +202,6 @@ export async function installPhiGuard(
 		await openDialogs();
 		await withholdSharedLogins();
 		await within(route(), MOVE_MS);
-		events.purgeDownloads();
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
 		cutFailure = context.pages().some((page) => page.frames().some(blocked)) ? CUT_ERROR : undefined;
 	};

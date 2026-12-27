@@ -33,11 +33,11 @@ class FakeTab extends EventEmitter {
 
 const scratch = useTempScratch();
 
-function setup(outputDir = "/tmp") {
+function setup(outputDir = "/tmp", listed: (url: string) => boolean = () => false) {
 	const context = new EventEmitter() as EventEmitter & { pages(): Page[] };
 	const existing = new FakeTab();
 	context.pages = () => [existing as unknown as Page];
-	const events = attach(context as unknown as BrowserContext, outputDir);
+	const events = attach(context as unknown as BrowserContext, outputDir, listed);
 	return {
 		context,
 		existing,
@@ -235,8 +235,7 @@ describe("downloads from a listed address", () => {
 	const listed = (url: string): boolean => url.startsWith("http://ehr.test");
 
 	test("cancels a download whose final address is listed and saves nothing", async () => {
-		const { existing, events, asPage } = setup(scratch.dir);
-		events.guardDownloads(listed);
+		const { existing, events, asPage } = setup(scratch.dir, listed);
 		let canceled = false;
 		let saved = false;
 		existing.emit("download", {
@@ -252,9 +251,8 @@ describe("downloads from a listed address", () => {
 	});
 
 	test("deletes a saved file when its address joins the list afterwards", async () => {
-		const { existing, events, asPage } = setup(scratch.dir);
 		let on = false;
-		events.guardDownloads((url) => on && listed(url));
+		const { existing, events, asPage } = setup(scratch.dir, (url) => on && listed(url));
 		let file = "";
 		existing.emit("download", {
 			suggestedFilename: () => "chart.pdf",
@@ -276,9 +274,8 @@ describe("downloads from a listed address", () => {
 
 describe("a saved download whose path holds another file later", () => {
 	test("keeps the other file when the download address joins the list", async () => {
-		const { existing, events } = setup(scratch.dir);
 		let on = false;
-		events.guardDownloads(() => on);
+		const { existing, events } = setup(scratch.dir, () => on);
 		let file = "";
 		existing.emit("download", {
 			suggestedFilename: () => "chart.pdf",

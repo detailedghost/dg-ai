@@ -7,6 +7,7 @@ import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
+import { phiOrigin } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
 import { NO_OPEN_TABS_ERROR, startupPage } from "./tabs";
@@ -27,10 +28,10 @@ export type Session = {
 
 const ignore = (): undefined => undefined;
 
-async function discardTrace(ctx: Ctx, byClear = false): Promise<void> {
+async function discardTrace(ctx: Ctx): Promise<void> {
 	if (!ctx.state.tracing) return;
 	ctx.state.tracing = false;
-	if (byClear) ctx.state.traceDiscarded = true;
+	ctx.state.traceDiscarded = true;
 	await ctx.context.tracing.stop().catch(ignore);
 }
 
@@ -49,12 +50,14 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
 	session.ctx.phiSites = phiSites;
+	session.events.purgeDownloads();
 	await session.guard?.enforce();
 	const configError = list.failure();
 	const clearError = session.guard?.clearFailure();
 	const cutError = session.guard?.cutFailure();
 	if (configError !== undefined || clearError !== undefined || cutError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
 		await discardRecordings(session.ctx);
+	else if (phiSites.length > 0) await discardTrace(session.ctx);
 	return {
 		phiSites,
 		unguarded: session.unguarded,
@@ -82,8 +85,8 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	let events: ReturnType<typeof attach>;
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
-		events = attach(handle.context, spec.outputDir);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx, true) : undefined));
+		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined);
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

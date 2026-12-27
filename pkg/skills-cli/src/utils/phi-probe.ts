@@ -5,11 +5,12 @@ import { CANARY_HOST, isAddress } from "./phi-block";
 const PROBE_TIMEOUT_MS = 8_000;
 const PROBE_BATCH = 32;
 const NAME_BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
+const PORT_CLOSED = "net::ERR_CONNECTION_REFUSED";
 
 export const PROXY_BLOCK_ERROR = (hosts: readonly string[]): string =>
 	`dg could not prove that this browser stays off the sites in [pw] phi_sites (${hosts.join(", ")}): a request to a name below them was not stopped by the browser's name block. A proxy that the browser takes from the system, a PAC file or another setting is the likely cause. dg bypasses a proxy from the environment ($http_proxy and similar) for listed hosts and checks the result; it cannot bypass any other proxy. Next: use a network with no such proxy, or use pw --ext.`;
 
-export const FLAG_MISSING_ERROR = `dg could not prove that this browser applied the name block for the sites in [pw] phi_sites: a name that the block maps to a closed local port still gave a name error, so the browser ran without the --host-resolver-rules flag or ignored it. Next: start the browser through dg without a wrapper in $DG_BROWSER, or use pw --ext.`;
+export const FLAG_MISSING_ERROR = `dg could not prove that this browser applied the name block for the sites in [pw] phi_sites: a name that the block maps to a closed local port did not meet that port, so the browser may have run without the --host-resolver-rules flag or ignored it. Next: start the browser through dg without a wrapper in $DG_BROWSER, or use pw --ext.`;
 
 const EXACT_PORT = 5;
 
@@ -37,12 +38,13 @@ export function probeTargets(sites: readonly string[], nonce: string): { targets
 	return { targets, canary: `http://${CANARY_HOST}/` };
 }
 
-/** Throws when the canary ended in a name error (no flag) or a probe of a listed host did not (a proxy or a PAC file took it). */
+/** Throws when a probe of a listed host did not end in a name error (a proxy or a PAC file took it), or when the canary did not meet the closed port that the flag maps it to (no flag, or no proof of it). */
 export function probeVerdict(sites: readonly string[], nonce: string, errors: ReadonlyMap<string, string>): void {
 	const { targets, canary } = probeTargets(sites, nonce);
 	if (errors.get(canary) === NAME_BLOCKED) throw new Error(FLAG_MISSING_ERROR);
 	const unproven = [...new Set(targets.filter((target) => errors.get(target.url) !== NAME_BLOCKED).map((target) => target.host))];
 	if (unproven.length > 0) throw new Error(PROXY_BLOCK_ERROR(unproven));
+	if (errors.get(canary) !== PORT_CLOSED) throw new Error(FLAG_MISSING_ERROR);
 }
 
 export const probeUrls = (sites: readonly string[], nonce: string): string[] => {

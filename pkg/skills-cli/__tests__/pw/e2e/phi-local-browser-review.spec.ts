@@ -382,7 +382,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 				await settle(2_800);
 				expect(allFiles(r.out).filter((file) => /download/.test(file)).length).toBe(1);
 				r.set([listed()]);
-				await r.session.guard?.enforce();
+				await r.run("tab-list");
 				expect(allFiles(r.out).filter((file) => /download/.test(file))).toEqual([]);
 			} finally {
 				await r.close();

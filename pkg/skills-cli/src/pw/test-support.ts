@@ -259,7 +259,6 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		hasChooser: () => false,
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
-		guardDownloads: () => undefined,
 		purgeDownloads: () => undefined,
 		watchDialog: () => ({
 			opened: new Promise<void>(() => undefined),

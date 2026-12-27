@@ -5,7 +5,7 @@ import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
 import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
-import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -168,13 +168,15 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 
 function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
-		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
+		const live = options.recheck();
+		if (phiHostsMissing(options.launchSites, live)) return STALE_ERROR;
+		return phiHostsMissing(options.phiSites, live) ? LIST_GREW_ERROR : undefined;
 	} catch (error) {
 		return CONFIG_ERROR(error instanceof Error ? error.message : String(error));
 	}
 }
 
-/** Runs a verb. When a host joined the list while it ran and this browser has no block for it, the reply is dropped, because the verb may have read that host. */
+/** Runs a verb. When a host joined the list while it ran, the reply is dropped, because the verb may have read that host. */
 export async function dispatch(
 	handler: DaemonHandler,
 	spec: CommandSpec,

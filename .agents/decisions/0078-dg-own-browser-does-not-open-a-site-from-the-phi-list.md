@@ -25,6 +25,6 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - A verb that starts a recording sets `recordsPages`; the guard calls `onNewTab` so the session discards a running one.
 - `enforce` clears shared parent-domain logins (`clearSharedLogins` in `core/cookies.ts`; a leading dot is required) and notes it once per parent domain and session. A clear also clears each tab's recorded requests and discards a running trace. A clear that fails or times out is `clearError`: it fails the start and refuses every verb but `close` until a clear works. The later site request step asks the person before one stays; it needs the cookies held in daemon memory first, never on disk.
 - A job argv never carries `profile` or `phiSites`; `servePlayer` drops both.
-- Change `GUARD_VERSION` for each check that an old daemon lacks (it is 4).
+- Change `GUARD_VERSION` for each check that an old daemon lacks (it is 5).
 - A stale `dg-phi-cache-<pid>-*` directory is removed by `removeStaleCaches` (same user, real directory, dead pid). Name a new temp directory of dg the same way.
 - `pw close` must work with a broken `config.toml`; `chooseBrowser` handles that for `close` only.

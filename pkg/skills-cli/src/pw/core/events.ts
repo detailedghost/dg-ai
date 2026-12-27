@@ -39,7 +39,6 @@ export type Events = {
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
 	watchDialog(page: Page): DialogWatch;
-	guardDownloads(listed: (url: string) => boolean): void;
 	purgeDownloads(): void;
 };
 
@@ -93,9 +92,9 @@ function identityOf(file: string): string | undefined {
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
-export function attach(context: BrowserContext, outputDir: string): Events {
+/** Records what each page reports and saves its downloads, but none from an address that `listed` names. */
+export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
 	const tabs = new WeakMap<Page, Tab>();
-	let listed: (url: string) => boolean = () => false;
 	let saved: { file: string; identity: string | undefined; url: string; page: Page }[] = [];
 
 	const tabFor = (page: Page): Tab => {
@@ -249,9 +248,6 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const { chooser } = tab;
 			tab.chooser = undefined;
 			return chooser;
-		},
-		guardDownloads(next) {
-			listed = next;
 		},
 		purgeDownloads() {
 			const gone = saved.filter((entry) => listed(entry.url));

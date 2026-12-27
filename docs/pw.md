@@ -394,8 +394,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   each answer is a name error. The exact host and an IP host are loaded on port
   5, which no web server uses, so a proxy that takes the request asks for a
   closed port and never for a page; while the block works nothing is sent. The
-  flag also maps one invented name to a closed local port; if that name still
-  gets a name error, the browser ran without the flag and the start fails.
+  flag also maps one invented name to a closed local port; if that name does not
+  get a refused connection, nothing proves that the browser applied the flag and
+  the start fails.
   `ssms` and the extension check of `dg demo --verify --ext` run the same
   probe over raw CDP. `ssms` refuses to start when `messages.google.com` is
   listed. A site with preloaded HSTS counts: the answer is read from the
@@ -468,8 +469,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   is stopped and deleted when a new tab page opens, and `video-start` is
   refused while one is open. `tracing-start` is refused while the list is not
   empty, so a trace cannot start in a browser that holds a listed site; a trace
-  that started before a site joined is discarded as above, and a clear of a
-  shared login that discards it makes `tracing-stop` say so; Edge is reported to serve that page
+  that started before a site joined is discarded as above, and `tracing-stop`
+  then says so, as it does after a clear of a shared login. A verb that ran while
+  a site joined the list gives no reply, also when the browser blocks that site;
+  run it again. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

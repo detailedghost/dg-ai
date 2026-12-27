@@ -27,7 +27,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } f
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, openSession } from "../../../src/pw/core/session";
+import { canGuard, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -173,6 +173,14 @@ describe("an address that dg's own browser would open", () => {
 		const { ran, out } = await refusesBeforeRunning(pressSpec, ["x"], { cutError: "still open" })();
 		expect(ran).toBe(false);
 		expect(out.text).toContain("still open");
+	});
+
+	test("drops the reply when a host that the browser blocks joined the list again while the verb ran", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), CODE_COMMAND.spec, argsFor(CODE_COMMAND.spec, "x"), ctx, options({ phiSites: [], launchSites: sites, recheck: () => sites }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("run the command again");
+		expect(out.text).not.toContain("PHI-BODY");
 	});
 
 	test("names no file when the verb saved none", async () => {
@@ -427,6 +435,28 @@ describe("the list in a running browser", () => {
 	});
 });
 
+describe("the check before each verb", () => {
+	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, events);
+		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites };
+	};
+	const list = { get: () => sites, refresh: () => sites, failure: () => undefined };
+
+	test("discards a trace that started while the list was empty, and tracing-stop can say so", async () => {
+		const session = sessionWith();
+		session.ctx.state.tracing = true;
+		await prepareVerb(session, list);
+		expect(session.ctx.state.tracing).toBe(false);
+		expect(session.ctx.state.traceDiscarded).toBe(true);
+	});
+
+	test("deletes a download of a site that joined the list, also in a browser that has no guard", async () => {
+		let purged = 0;
+		await prepareVerb({ ...sessionWith({ purgeDownloads: () => void purged++ }), unguarded: true, launchSites: [] }, list);
+		expect(purged).toBe(1);
+	});
+});
+
 describe("a list that cannot be read in a running browser", () => {
 	const broken = { configError: "config.toml cannot be read: bad toml at line 3" };
 
@@ -552,7 +582,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 
 	test("a note reaches the next reply of the page", () => {
 		const page = new FakePage();
-		const events = attachEvents({ pages: () => [], on: () => undefined } as never, scratch.dir);
+		const events = attachEvents({ pages: () => [], on: () => undefined } as never, scratch.dir, () => false);
 		events.note(page as never, "- [Blocked]");
 		expect(events.drainNotices(page as never)).toEqual(["- [Blocked]"]);
 	});

@@ -46,7 +46,7 @@ export type SessionRecord = {
 };
 
 /** The version of the PHI guard in a daemon. A record without it belongs to a daemon that has no guard. */
-export const GUARD_VERSION = 4;
+export const GUARD_VERSION = 5;
 
 type RuntimeDir = "sessions" | "sock" | "log";
 

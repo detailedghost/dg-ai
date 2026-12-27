@@ -7,11 +7,11 @@ import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
-import { PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
+import { FLAG_MISSING_ERROR, probeTargets, probeVerdict, PROXY_BLOCK_ERROR } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
-import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, LIST_GREW_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
 import { fakeEvents } from "../../../src/pw/test-support";
 
@@ -52,6 +52,24 @@ describe("the environment of a browser that dg starts", () => {
 	});
 });
 
+describe("the verdict of the start probe", () => {
+	const listed = ["https://ehr.test"];
+	const { targets, canary } = probeTargets(listed, "n1");
+	const errors = (canaryError?: string) => new Map([...targets.map(({ url }) => [url, "net::ERR_NAME_NOT_RESOLVED"] as const), ...(canaryError === undefined ? [] : [[canary, canaryError] as const])]);
+
+	test("passes when each listed name fails and the canary meets the closed port", () => {
+		expect(() => probeVerdict(listed, "n1", errors("net::ERR_CONNECTION_REFUSED"))).not.toThrow();
+	});
+
+	test.each([undefined, "net::ERR_NAME_NOT_RESOLVED", "net::ERR_ABORTED"])("fails when the canary ends with %p", (error) => {
+		expect(() => probeVerdict(listed, "n1", errors(error))).toThrow(FLAG_MISSING_ERROR);
+	});
+
+	test("names the proxy when a listed name was not stopped", () => {
+		expect(() => probeVerdict(listed, "n1", new Map())).toThrow(PROXY_BLOCK_ERROR(["ehr.test"]));
+	});
+});
+
 describe("a session of a daemon that has no PHI guard", () => {
 	const list = (sitesNow: string[]) => () => sitesNow;
 
@@ -87,7 +105,7 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test.each([2, 3])("a daemon of guard version %d lacks the shared login clear of the request log and the trace, so it is refused", (guard) => {
+	test.each([2, 3, 4])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
 		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 
@@ -242,6 +260,8 @@ describe("the texts of the PHI block", () => {
 		BLOCKED_ERROR(BROWSER_PAGE_LABEL),
 		blockedNotice("https://ehr.test"),
 		STALE_ERROR,
+		LIST_GREW_ERROR,
+		FLAG_MISSING_ERROR,
 		CLEAR_ERROR("A shared login could not be cleared: x"),
 		CUT_ERROR,
 		SHARED_LOGIN_NOTICE,
