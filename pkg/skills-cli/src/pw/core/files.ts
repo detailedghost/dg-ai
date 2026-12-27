@@ -1,5 +1,6 @@
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	renameSync,
@@ -23,12 +24,22 @@ export async function readInput(cwd: string, file: string): Promise<string> {
 	return handle.text();
 }
 
+const savedFiles: string[] = [];
+
+export const noteSaved = (file: string): void => void savedFiles.push(file);
+
+export const savedMark = (): number => savedFiles.length;
+
+/** The files that this process saved after `mark` and that are still there. */
+export const savedSince = (mark: number): string[] => [...new Set(savedFiles.slice(mark))].filter((file) => existsSync(file));
+
 export function restrictFile(file: string): void {
 	chmodSync(file, 0o600);
 }
 
 export function writePrivate(file: string, data: string): void {
 	writeFileAtomic(file, data, 0o600);
+	noteSaved(file);
 	restrictFile(file);
 }
 
@@ -45,6 +56,7 @@ export function publishStaged(staging: string, file: string): void {
 	try {
 		restrictFile(staging);
 		renameSync(staging, file);
+		noteSaved(file);
 	} finally {
 		rmSync(path.dirname(staging), { recursive: true, force: true });
 	}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { symlinkSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
@@ -7,6 +7,7 @@ import evalSpec from "../../../src/pw/commands/eval/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import clickSpec from "../../../src/pw/commands/click/spec";
 import fillSpec from "../../../src/pw/commands/fill/spec";
+import screenshotRun from "../../../src/pw/commands/screenshot/run";
 import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
 import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
@@ -591,7 +592,33 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		expect((await run(returning({}), goto, argsFor(goto, "a.test"), ctx, chromium())).exitCode).toBe(0);
 		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
-		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml;/);
+		expect(out.text).toMatch(/dg saved \S+page-\S+\.yml while this verb ran;/);
+	});
+
+	test("the note names only the file that dg saved, not a file that another program wrote in the same folder", async () => {
+		const other = path.join(scratch.dir, "report.yml");
+		const { ctx } = fakeCtx(scratch.dir);
+		const writes: DaemonHandler = async () => {
+			writeFileSync(other, "not from dg");
+			return { snapshot: true };
+		};
+		const out = await run(writes, goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
+		expect(out.text).toMatch(/dg saved \S+page-\S+\.yml while this verb ran;/);
+		expect(out.text).not.toContain("report.yml");
+	});
+
+	test("a dropped reply of caller code says that a file of that code can hold a listed page", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await run(returning({}), CODE_COMMAND.spec, argsFor(CODE_COMMAND.spec, "(page) => page.title()"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
+		expect(out.text).toContain("When this code wrote a file, that file can hold a listed page, so delete it.");
+	});
+
+	test("the note names a screenshot, and not a file of an earlier verb", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		await run(snapshotRun, snapshotSpec, argsFor(snapshotSpec, "--filename=first.yml"), ctx, chromium());
+		const out = await run(screenshotRun, screenshotSpec, argsFor(screenshotSpec, "--filename=second.png"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
+		expect(out.text).toContain(`dg saved ${path.join(scratch.dir, "second.png")} while this verb ran;`);
+		expect(out.text).not.toContain("first.yml");
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

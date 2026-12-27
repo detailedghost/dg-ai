@@ -71,7 +71,7 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 
 function isBloodBrowser(file: string): boolean {
 	if (!existsSync(file)) return false;
-	if (path.basename(file) === "blood-browser") return true;
+	if (path.basename(file).toLowerCase() === "blood-browser") return true;
 	try {
 		const link = readlinkSync(file);
 		return isBloodBrowser(path.isAbsolute(link) ? link : `${path.dirname(file)}/${link}`);

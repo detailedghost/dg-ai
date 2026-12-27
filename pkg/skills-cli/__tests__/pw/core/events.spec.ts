@@ -9,6 +9,7 @@ import {
 	meetsLevel,
 	safeExtension,
 } from "../../../src/pw/core/events";
+import { savedMark, savedSince } from "../../../src/pw/core/files";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
@@ -254,6 +255,7 @@ describe("modal state", () => {
 describe("downloads", () => {
 	test("saves a download to the output directory and reports it once", async () => {
 		const { existing, events, asPage } = setup(scratch.dir);
+		const mark = savedMark();
 		const saved: string[] = [];
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
@@ -265,6 +267,7 @@ describe("downloads", () => {
 		});
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		expect(saved[0]).toStartWith(`${scratch.dir}/download-`);
+		expect(savedSince(mark)).toEqual(saved);
 		expect(statSync(saved[0] as string).mode & 0o777).toBe(0o600);
 		expect(events.drainNotices(asPage(existing))).toEqual([
 			`- Downloaded report.csv to ${saved[0]}`,

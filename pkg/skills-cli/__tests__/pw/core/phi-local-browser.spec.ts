@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { writePrivate } from "../../../src/pw/core/files";
 import { afterEach, beforeEach } from "bun:test";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import attach from "../../../src/pw/commands/attach/run";
@@ -126,7 +127,7 @@ describe("an address that dg's own browser would open", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(
 			async () => {
-				writeFileSync(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
+				writePrivate(path.join(scratch.dir, "shot-1.png"), "PHI-PIXELS");
 				return { result: "PHI-BODY" };
 			},
 			goto,

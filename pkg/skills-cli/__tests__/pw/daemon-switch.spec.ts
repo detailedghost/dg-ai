@@ -282,7 +282,7 @@ describe("the switch inside the session daemon", () => {
 		const moved = await pw("snapshot");
 		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml") && !before.has(name));
 		expect([moved.code, moved.out, moved.err.length]).toEqual([1, "", 1]);
-		const [text, ...rest] = (moved.err[0] ?? "").split(" This verb saved ");
+		const [text, ...rest] = (moved.err[0] ?? "").split(" dg saved ");
 		expect(text).toBe(LIST_CHANGED_LINE);
 		expect(rest.length).toBe(saved.length > 0 ? 1 : 0);
 		for (const name of saved) expect(rest[0]).toContain(name);
@@ -296,17 +296,18 @@ describe("the switch inside the session daemon", () => {
 		for (const browser of opened) if (browser === "blood" || plan.chromium !== "fails") expect(log()).toContain(`${browser} close`);
 	});
 
-	test("the fixed reply names the file that the failed goto saved in Blood Browser, and a waiting verb gets the not-open text", async () => {
+	test("the fixed reply names only the file that the failed goto saved in Blood Browser, and a waiting verb gets the not-open text", async () => {
 		await open({ config: { at: "blood close", text: LISTED } });
 		hold("close-blood");
 		const moving = pw("goto", "https://ehr.example.org/refused");
 		await until(() => log().includes("blood close"));
 		const waiting = pw("snapshot");
 		await settled();
+		writeFileSync(path.join(out(), "other.yml"), "from another session");
 		release("close-blood");
-		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml"));
+		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml") && name !== "other.yml");
 		expect(saved).toHaveLength(1);
-		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} This verb saved ${path.join(out(), saved[0] ?? "")}; the file can hold a listed page, so delete it.`] });
+		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} dg saved ${path.join(out(), saved[0] ?? "")} while this verb ran; the file can hold a listed page, so delete it.`] });
 		expect((await waiting).err).toEqual([GONE]);
 	});
 

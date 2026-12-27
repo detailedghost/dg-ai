@@ -9,7 +9,7 @@ import type {
 	Request,
 	Response,
 } from "playwright-core";
-import { restrictFile } from "./files";
+import { noteSaved, restrictFile } from "./files";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -152,7 +152,8 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				outputDir,
 				timestampedName("download", safeExtension(name)),
 			);
-			await download.saveAs(file);
+			noteSaved(file);
+			await download.saveAs(file).finally(() => noteSaved(file));
 			restrictFile(file);
 			if (listed(download.url())) {
 				rmSync(file, { force: true });

@@ -3,7 +3,7 @@ import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget } f
 import { notOpenMessage } from "./client";
 import type { DaemonRequest, DaemonResult } from "./socket";
 import type { CommandSpec, ParsedArgs } from "./spec";
-import { isRef } from "./targets";
+import { mayHoldRef } from "./targets";
 
 export const CLEAN_VERBS = [
 	"goto",
@@ -69,10 +69,7 @@ export const LIST_CHANGED_LINE =
 
 export type Fallback = { reason: string; address?: string };
 
-/** Files by full path with the time of their last change before a verb ran. */
-export type SavedBefore = ReadonlyMap<string, number | undefined>;
-
-export type VerbResult = DaemonResult & { fallback?: Fallback; before?: SavedBefore; staleRef?: true; snapshotFailed?: true; dialog?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; savedFrom?: number; staleRef?: true; snapshotFailed?: true; dialog?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -109,7 +106,7 @@ export const namesElement = (spec: CommandSpec, args: ParsedArgs): boolean => el
 /** The element ref that a verb names, which means nothing in another browser. Code can hold one anywhere, so it always counts. */
 export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefined {
 	if (spec.runsCode) return "with this code";
-	return elementsOf(spec, args).find((value) => isRef(value) || value.includes("aria-ref"));
+	return elementsOf(spec, args).find(mayHoldRef);
 }
 
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>

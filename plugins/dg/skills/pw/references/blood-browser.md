@@ -84,7 +84,7 @@ Chromium did not start after the switch:
 
     dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
 
-A site joined `[pw] phi_sites`, or the list could not be read, during the switch. The session is closed, and this is the whole reply. When the verb saved files, the line also names them, so that you delete them:
+A site joined `[pw] phi_sites`, or the list could not be read, during the switch. The session is closed, and this is the whole reply. When dg saved files while the verb ran, the line also names them, so that you delete them:
 
     The list in [pw] phi_sites changed or could not be read while dg moved this session from Blood Browser to Chromium, so dg ended the session. Next: open a new session with pw open.
 
@@ -130,7 +130,7 @@ dg refuses a `DG_BROWSER` or `DG_VERIFY_BROWSER` that points at Blood Browser, b
 
     dg: <variable> points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset <variable>.
 
-dg knows the program by the file name `blood-browser` of the path, of each symbolic link on the way, or of the file at the end. It starts no program for this check.
+dg knows the program by the file name `blood-browser`, in capital or small letters, of the path, of each symbolic link on the way, or of the file at the end. It starts no program for this check.
 
 ## PHI rule
 

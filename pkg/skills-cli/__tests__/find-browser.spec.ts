@@ -181,6 +181,14 @@ describe("a variable that points at Blood Browser", () => {
 		expect(() => browserOverride({ DG_BROWSER: blood })).toThrow(expect.objectContaining({ exitCode: 1 }) as never);
 	});
 
+	test.each(["Blood-Browser", "BLOOD-BROWSER"])("refuses the file name %s, also behind a link, because a file system can ignore the case", (name) => {
+		const blood = file(`case-${name}`, name);
+		const link = path.join(root, `case-${name}`, "chromium");
+		symlinkSync(name, link);
+		for (const value of [blood, link]) expect(() => browserOverride({ DG_BROWSER: value })).toThrow(text("DG_BROWSER"));
+		expect(isChromiumFile(blood)).toBe(false);
+	});
+
 	test("names DG_VERIFY_BROWSER when only that variable holds the path", () => {
 		const blood = file("v", "blood-browser");
 		expect(() => browserOverride({ DG_VERIFY_BROWSER: blood })).toThrow(text("DG_VERIFY_BROWSER"));

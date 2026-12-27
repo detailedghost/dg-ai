@@ -184,8 +184,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		listed = false;
 		const response = await run(request, from);
 		if ("error" in response) return response;
-		const { text, exitCode, fallback, before } = response.result;
-		if (fallback === undefined || before === undefined) return { id: request.id, result: { text, exitCode } };
+		const { text, exitCode, fallback, savedFrom } = response.result;
+		if (fallback === undefined || savedFrom === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
@@ -199,7 +199,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		lost = true;
 		await end();
 		setImmediate(() => void shutdown(1));
-		return { id: request.id, result: listChanged() ? { text: `${LIST_CHANGED_LINE} ${savedNote(spec.outputDir, before)}`.trimEnd(), exitCode: 1 } : result };
+		return { id: request.id, result: listChanged() ? { text: `${LIST_CHANGED_LINE} ${savedNote(savedFrom)}`.trimEnd(), exitCode: 1 } : result };
 	};
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
