@@ -213,6 +213,8 @@ export function registerDaemonLink(
 	pending(sessionId?: string): RelayRun[];
 	siteAllow: SiteAllow;
 	lastTabClosed(sessionId: string): void;
+	/** Gives a tab that joined an agent's group its dialog shim, network hook and ghost. */
+	tabAdopted(tabId: number): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
 	const openSocket = options.openSocket ?? defaultOpenSocket;
@@ -757,6 +759,7 @@ export function registerDaemonLink(
 					storage: api.storage as unknown as AgentTabsStorage,
 					agentTabs,
 					sessionId,
+					capture: pwExtRelay.captureRule,
 				}),
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
@@ -1293,5 +1296,5 @@ export function registerDaemonLink(
 		);
 	}
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed };
+	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed, tabAdopted: (tabId) => pwExtRelay.adopted([tabId]) };
 }

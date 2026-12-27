@@ -17,6 +17,10 @@ export type PhiGate = {
 	open(): Promise<boolean>;
 	/** True when the person revoked the site of an address or a grant that the request uses; it needs no wait, so it can be the last check. */
 	revoked(): boolean;
+	/** Aborts when the person revokes something that the request uses, so an action that waits in the page stops. */
+	readonly ended: AbortSignal;
+	/** Aborts ended if revoked is true now. */
+	atRevoke(): void;
 	/** One answer for an address that the request only names; open does not ask it again, and revoked counts it. A check that fails is a yes. */
 	hides(url: string | undefined, question?: PhiQuestion, pass?: CapturePass): Promise<boolean>;
 	/** True when the request entered a hidden page. */
@@ -37,6 +41,8 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	const used = new Map<string | undefined, PhiQuestion>();
 	const touched = new Set<string>();
 	const relied: (() => boolean)[] = [];
+	const ended = new AbortController();
+	const isRevoked = () => [...touched].some(revoked) || relied.some((revokedSince) => revokedSince());
 	let shut = false;
 	let unsure = false;
 	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => (unsure = true));
@@ -56,7 +62,9 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		use,
 		watch: (url) => void touched.add(url),
 		rely: (revokedSince) => void relied.push(revokedSince),
-		revoked: () => [...touched].some(revoked) || relied.some((revokedSince) => revokedSince()),
+		revoked: isRevoked,
+		ended: ended.signal,
+		atRevoke: () => void (isRevoked() && ended.abort()),
 		async enter(url, question, pass) {
 			if (url !== undefined) touched.add(url);
 			if (hidden.has(url)) return true;

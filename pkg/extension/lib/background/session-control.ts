@@ -217,6 +217,8 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return [all, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")].join(":");
 		},
 
+		atRevoke: marks.atRevoke,
+
 		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
 		revokeMark(): (site: string, groupKey?: string) => boolean {
 			const revoked = marks.since();

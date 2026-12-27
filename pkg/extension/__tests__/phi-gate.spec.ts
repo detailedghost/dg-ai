@@ -229,7 +229,7 @@ describe("every pw --ext verb passes the PHI gate", () => {
 describe("the source calls the browser on a page only through guardedInject", () => {
 	const ROOT = join(import.meta.dir, "..", "lib", "background");
 	const FILES = ["pw-ext.ts", ...readdirSync(join(ROOT, "pw-verbs")).map((name) => join("pw-verbs", name))];
-	const UNGATED = ["pwExtCancelPick", "nextFrame", "pwExtDocumentStart"];
+	const UNGATED = ["pwExtCancel", "nextFrame", "pwExtDocumentStart"];
 
 	const guardedSpans = (source: string): [number, number][] =>
 		[...source.matchAll(/\b(?:guardedInject|stepped)\(/g)].map(({ index }) => {

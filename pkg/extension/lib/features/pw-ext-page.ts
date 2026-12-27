@@ -23,10 +23,10 @@ export type PwExtPageResult =
 	| { started: boolean; entries: string[] }
 	| { error: string };
 
-/** Self-contained; marks one waiting pick as canceled, so it stops before it changes the page again. */
-export function pwExtCancelPick(nonce: string): void {
+/** Self-contained; marks one action that waits in the page as canceled, so it stops before it changes the page again. */
+export function pwExtCancel(nonce: string): void {
 	const flag = Symbol.for("dg.pwExt.canceled");
-	const scope = window as unknown as Record<symbol, Set<string> | undefined>;
+	const scope = globalThis as unknown as Record<symbol, Set<string> | undefined>;
 	(scope[flag] ??= new Set()).add(nonce);
 }
 

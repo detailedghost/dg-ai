@@ -21,6 +21,7 @@ const allowAllSites: SessionControl = {
 	groupHeld: async () => false,
 	phiGroupKey: async () => undefined,
 	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -1422,7 +1423,7 @@ describe("pw --ext pick is canceled in the page when the request is", () => {
 		const original = h.fake.state.script;
 		let nonce: unknown;
 		h.fake.state.script = ((details: { func: { name: string }; args: unknown[]; target: { frameIds?: number[] } }) => {
-			if (details.func.name === "pwExtCancelPick") {
+			if (details.func.name === "pwExtCancel") {
 				flips.push({ nonce: details.args[0], frameId: details.target.frameIds?.[0] });
 				return undefined;
 			}

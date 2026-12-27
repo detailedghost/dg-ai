@@ -70,6 +70,8 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 		/** Counts the ends of a session, so a question can tell that its session ended while it was open. */
 		epoch: (sessionId: string): number => epochs.get(sessionId) ?? 0,
 
+		atRevoke: marks.atRevoke,
+
 		/** Tells later if the person revoked a tool on a site, for every session or the grant that this one gave, or every grant, since this call. */
 		revokeMark(): (grant: WebMcpGrant, sessionId: string) => boolean {
 			const revoked = marks.since();

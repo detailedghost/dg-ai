@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { DG_TOOL_NAME } from "@dg/common";
 import { Window } from "happy-dom";
 import { pwExtConsoleHook, pwExtWebMcp } from "@/lib/features/pw-ext-main";
+import { pwExtCancel } from "@/lib/features/pw-ext-page";
 
 let window: Window;
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -112,6 +113,17 @@ describe("WebMCP", () => {
 		});
 		return executed;
 	}
+
+	it("does not run a tool whose call was canceled while the tools were read", async () => {
+		const executed = installModelContext([{ name: "search", description: "Search" }]);
+
+		const called = pwExtWebMcp({ kind: "call", tool: "search", args: {}, timeoutMs: 1000, cancel: "n1" });
+		pwExtCancel("n1");
+
+		expect(await called).toEqual({ error: "The request was canceled; the tool did not run." });
+		expect(executed).toEqual([]);
+		expect(await pwExtWebMcp({ kind: "call", tool: "search", args: {}, timeoutMs: 1000, cancel: "n2" })).toMatchObject({ output: "done" });
+	});
 
 	it("passes the full listed tool to a native executeTool that requires description", async () => {
 		const tool = { name: "search", description: "Search", inputSchema: { type: "object" } };

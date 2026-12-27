@@ -57,7 +57,7 @@ import {
 import {
 	type PwExtPageAction,
 	type PwExtPageResult,
-	pwExtCancelPick,
+	pwExtCancel,
 	pwExtPageAction,
 } from "@/lib/features/pw-ext-page";
 import {
@@ -1014,7 +1014,7 @@ export function createPwExtHandler({
 		await Promise.allSettled([
 			grants.forget(sessionId),
 			siteAllow?.forget?.(sessionId),
-			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, ...(lock ? { lock } : {}) }),
+			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, capture: captureRule, ...(lock ? { lock } : {}) }),
 		]);
 	}
 
@@ -1199,6 +1199,22 @@ export function createPwExtHandler({
 		};
 	}
 
+	/** Runs an action that waits in the page. A Stop, a cancel, a deadline or a revoke of what the request uses marks it as canceled there, so it starts nothing more. */
+	async function cancelable<T>(gate: PhiGate, tab: LiveTab, where: { target: { tabId: number; frameIds?: number[] }; world?: "MAIN" }, send: (nonce: string) => Promise<T>): Promise<T> {
+		const nonce = crypto.randomUUID();
+		const cancel = () => void api.scripting.executeScript({ ...where, func: pwExtCancel as never, args: [nonce] }).catch(() => undefined);
+		const signals = [gate.ended, ...(tab.signal ? [tab.signal] : [])];
+		for (const signal of signals) signal.addEventListener("abort", cancel, { once: true });
+		try {
+			return await send(nonce);
+		} catch (error) {
+			cancel();
+			throw error;
+		} finally {
+			for (const signal of signals) signal.removeEventListener("abort", cancel);
+		}
+	}
+
 	/** What must still hold at the instant of an injection: the tab is the agent's, and optionally a grant for a page or one frame URL. */
 	type InjectGuard = { sessionId: string; gate: PhiGate; grant?: { frameUrl?: string }; phi: boolean; frameAddress?: string };
 
@@ -1231,27 +1247,17 @@ export function createPwExtHandler({
 				heldError: UNMASK_ENDED,
 			},
 			() => {
-				const nonce = action.kind === "pick" ? crypto.randomUUID() : undefined;
-				const sent = nonce === undefined ? action : { ...action, cancel: nonce };
-				const stop = () => {
-					if (nonce === undefined) return;
-					void api.scripting
-						.executeScript({ target: inFrame(tab.id, frame), func: pwExtCancelPick as never, args: [nonce] })
-						.catch(() => undefined);
-				};
-				tab.signal?.addEventListener("abort", stop, { once: true });
-				return beforeDeadline(
-					api.scripting.executeScript({
-						target: inFrame(tab.id, frame),
-						func: pwExtPageAction,
-						args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs, ...(guard.phi ? [PHI_HIDDEN] : [])],
-					}),
-				)
-					.catch((error: unknown) => {
-						stop();
-						throw error;
-					})
-					.finally(() => tab.signal?.removeEventListener("abort", stop));
+				const send = (sent: PwExtPageAction) =>
+					beforeDeadline(
+						api.scripting.executeScript({
+							target: inFrame(tab.id, frame),
+							func: pwExtPageAction,
+							args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs, ...(guard.phi ? [PHI_HIDDEN] : [])],
+						}),
+					);
+				return action.kind === "pick"
+					? cancelable(guard.gate, tab, { target: inFrame(tab.id, frame) }, (cancel) => send({ ...action, cancel }))
+					: send(action);
 			},
 		);
 		if (!injected.ok) {
@@ -2002,13 +2008,14 @@ export function createPwExtHandler({
 		return state;
 	}
 
-	/** A MAIN-world injection into an agent tab; a tab of the person's own, which carries no session, is checked for abort only. */
+	/** A MAIN-world injection into an agent tab; a tab of the person's own, which carries no session, is checked for abort only. Arguments from a function get the nonce of an action that can be canceled. */
 	async function inMain(
 		gate: PhiGate,
 		tab: LiveTab,
 		func: (...args: never[]) => unknown,
-		args: unknown[],
+		args: unknown[] | ((cancel: string) => unknown[]),
 	): Promise<unknown> {
+		const where = { target: { tabId: tab.id }, world: "MAIN" as const };
 		const injected = await guardedInject(
 			{ tabs: api.tabs, agentTabs },
 			{
@@ -2018,7 +2025,10 @@ export function createPwExtHandler({
 				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.signal ? { signal: tab.signal } : {}),
 			},
-			() => api.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func, args }),
+			() =>
+				typeof args === "function"
+					? cancelable(gate, tab, where, (cancel) => api.scripting.executeScript({ ...where, func, args: args(cancel) }))
+					: api.scripting.executeScript({ ...where, func, args }),
 		);
 		if (!injected.ok) {
 			if (injected.canceled) throw new Refusal(STOPPED_WORK);
@@ -2334,12 +2344,13 @@ export function createPwExtHandler({
 				const withheld = await approveDgTool(request, tab, context, signal);
 				if (withheld) return withheld;
 				const called = webMcpResult(
-					await inMain(context.gate, tab, pwExtWebMcp as never, [
+					await inMain(context.gate, tab, pwExtWebMcp as never, (cancel) => [
 						{
 							kind: "call",
 							tool: request.tool,
 							args: request.args,
 							timeoutMs: TOOL_TIMEOUT_MS,
+							cancel,
 						},
 						tab.url,
 					]),
@@ -3046,8 +3057,8 @@ export function createPwExtHandler({
 			return { ok: false, error: `The page changed while the approval was open; ${tool} did not run. Retry.` };
 		tab.signal = signal;
 		const called = webMcpResult(
-			await inMain(context.gate, tab, pwExtWebMcp as never, [
-				{ kind: "call", tool, args: request.args, timeoutMs: TOOL_TIMEOUT_MS },
+			await inMain(context.gate, tab, pwExtWebMcp as never, (cancel) => [
+				{ kind: "call", tool, args: request.args, timeoutMs: TOOL_TIMEOUT_MS, cancel },
 				tab.url,
 			]),
 		);
@@ -3305,6 +3316,7 @@ export function createPwExtHandler({
 			tool: (grant, grantedBy = sessionId) => toolRevoked(grant, grantedBy),
 		};
 		const gate = gateFor(sessionId, phiSites, revokes.site);
+		const unwatch = [control.atRevoke(gate.atRevoke), webmcpGrants.atRevoke(gate.atRevoke)];
 		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
@@ -3344,6 +3356,7 @@ export function createPwExtHandler({
 			}
 		})();
 		signal?.removeEventListener("abort", relay);
+		for (const end of unwatch) end();
 		if (activeStep) endStep(sessionId, activeStep);
 		running.delete(run);
 		if (running.size === 0) live.delete(sessionId);
@@ -3355,5 +3368,5 @@ export function createPwExtHandler({
 		for (const tabId of tabIds) void syncShim(tabId, true);
 	}
 
-	return Object.assign(handler, { stop, stopTab, endForLastTab, forget, adopted });
+	return Object.assign(handler, { stop, stopTab, endForLastTab, forget, adopted, captureRule });
 }

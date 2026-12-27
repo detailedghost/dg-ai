@@ -7,6 +7,8 @@ export type PwExtWebMcpAction =
 			tool: string;
 			args: Record<string, unknown>;
 			timeoutMs: number;
+			/** Names this call for pwExtCancel. */
+			cancel?: string;
 	  };
 
 export type PwExtWebMcpResult =
@@ -214,6 +216,8 @@ export async function pwExtWebMcp(
 		}
 		const tool = list.find((candidate) => candidate.name === action.tool);
 		if (changed()) return CHANGED;
+		const canceled = (globalThis as unknown as Record<symbol, Set<string> | undefined>)[Symbol.for("dg.pwExt.canceled")];
+		if (action.cancel !== undefined && canceled?.has(action.cancel)) return { error: "The request was canceled; the tool did not run." };
 		if (!tool) return { error: `No WebMCP tool named ${clip(action.tool, 128)} on this page.` };
 		const controller = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;

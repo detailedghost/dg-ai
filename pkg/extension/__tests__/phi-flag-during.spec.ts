@@ -813,6 +813,36 @@ describe("a revoke while a request runs", () => {
 	});
 
 	it.each([
+		["the site cancels a pick", (h: ReturnType<typeof harness>) => h.control.dropSite(SITE), { verb: "pick", target: "#city", value: "Oslo" }, "pwExtPageAction", REVOKED],
+		["another site keeps a pick", (h: ReturnType<typeof harness>) => h.control.dropSite("https://other.test"), { verb: "pick", target: "#city", value: "Oslo" }, "pwExtPageAction", undefined],
+		["the site cancels a tool call", (h: ReturnType<typeof harness>) => h.control.dropSite("https://live.com"), { verb: "call", tool: "dg_outlook_search", args: {} }, "pwExtWebMcp", REVOKED],
+		["the tool cancels a tool call", (h: ReturnType<typeof harness>) => h.webmcpGrants.revoking({ site: "https://live.com", tool: "area:mail" }, async () => undefined), { verb: "webmcp-call", tool: "dg_outlook_search", args: {} }, "pwExtWebMcp", REVOKED],
+	] as const)("of %s that waits in the page", async (_name, revoke, request, func, reply) => {
+		const canceled: unknown[] = [];
+		let nonce: unknown;
+		const h: ReturnType<typeof harness> = harness({
+			onScript: (call) => {
+				if (call.func === "pwExtDocumentStart") return 1;
+				if (call.func === "pwExtCancel") return void canceled.push(call.args[0]);
+				const action = call.args[0] as { kind: string; cancel?: string };
+				if (call.func !== func) return undefined;
+				if (action.kind === "tools") return TOOLS;
+				nonce = action.cancel;
+				void revoke(h);
+				return { api: "modelContext", output: "done", detail: "picked" };
+			},
+		});
+		if (func === "pwExtWebMcp") mailTab(h);
+		else await h.control.allow(SESSION, SITE);
+
+		const text = textOf(await h.run(request));
+
+		expect(typeof nonce).toBe("string");
+		expect(canceled).toEqual(reply === undefined ? [] : [nonce]);
+		if (reply !== undefined) expect(text).toBe(reply);
+	});
+
+	it.each([
 		["shares", ["other"], REVOKED, false],
 		["does not share", [], undefined, true],
 	] as const)("of the grant that another session %s stops only a call that uses it", async (_name, owners, reply, runs) => {

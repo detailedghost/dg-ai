@@ -21,6 +21,7 @@ const allowAllSites: SessionControl = {
 	groupHeld: async () => false,
 	phiGroupKey: async () => undefined,
 	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -3084,7 +3085,7 @@ describe("pw --ext dialog", () => {
 		const h = harness();
 		h.fake.state.script = () => new Promise(() => {});
 		const started = Date.now();
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION, deadlineMs: 20 });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION, deadlineMs: 20 });
 		expect(Date.now() - started).toBeLessThan(1000);
 		expect(h.fake.record(SESSION)).toBeUndefined();
 	});
@@ -3094,7 +3095,7 @@ describe("pw --ext dialog", () => {
 		h.fake.fireUpdated(8, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		const agentTabs = { list: async () => [], forget: h.agentTabs.forget.bind(h.agentTabs) };
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs, sessionId: SESSION });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs, sessionId: SESSION });
 		expect(dialogCalls(h).filter((call) => call.target.tabId === 8).map((call) => call.args[0])).toEqual([
 			{ kind: "install" },
 			{ kind: "remove" },
@@ -3105,7 +3106,7 @@ describe("pw --ext dialog", () => {
 		const h = harness({
 			tabs: [WEB_TAB, groupTab(8, { url: "https://mail.proton.me/u/0/inbox" }), groupTab(10, { url: "chrome://settings/" })],
 		});
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
 		expect(dialogCalls(h).map((call) => [call.target.tabId, call.args])).toEqual([[7, [{ kind: "remove" }]]]);
 		expect(h.fake.record(SESSION)).toBeUndefined();
 	});
@@ -4080,7 +4081,7 @@ describe("pw --ext network", () => {
 		const h = harness({ mainResult: page([]) });
 		await h.run({ verb: "network" });
 		expect(networkCalls(h)[0]?.args).toEqual([{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"]);
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
 		expect(networkCalls(h).at(-1)?.args).toEqual([{ kind: "remove" }]);
 	});
 
@@ -4367,6 +4368,19 @@ describe("pw --ext storage, fetch and credential save", () => {
 		expect([old.size, fresh.size]).toEqual([1, 1]);
 		expect([...old, ...fresh].every((epoch) => typeof epoch === "string")).toBe(true);
 		expect([...fresh]).not.toEqual([...old]);
+	});
+
+	it("gives a tab that joined the group the capture epoch of the first read", async () => {
+		const h = harness({ sites: "ask", approval: "allow", tabs: [MAIL_TAB], mainResult: hook(() => ({ entries: [] })) });
+
+		h.handler.adopted([MAIL_TAB.id as number]);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await h.run({ verb: "network" });
+
+		const calls = networkCalls(h);
+		expect(calls.map(({ args }) => (args[0] as { kind: string }).kind)).toEqual(["install", "install", "read"]);
+		expect(typeof calls[0]?.args[3]).toBe("string");
+		expect(new Set(calls.map(({ args }) => args[3])).size).toBe(1);
 	});
 
 	it("ends a revoke when the page does not answer the unseal", async () => {

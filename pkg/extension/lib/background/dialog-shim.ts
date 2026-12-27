@@ -112,8 +112,7 @@ function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {
 export type CaptureRule = { seal: boolean; epoch?: string };
 type CaptureRuleOf = (tab: BrowserTab) => Promise<CaptureRule>;
 
-const ruleFor = (capture: CaptureRuleOf | undefined, tab: BrowserTab): Promise<CaptureRule> =>
-	capture ? capture(tab).catch(() => ({ seal: false })) : Promise.resolve({ seal: false });
+const ruleFor = (capture: CaptureRuleOf, tab: BrowserTab): Promise<CaptureRule> => capture(tab).catch(() => ({ seal: false }));
 
 /** Makes each open agent tab whose site is no longer approved forget its sign-in headers at once; a page that it does not reach forgets them at its next use, by the epoch. */
 export async function unsealTabs({ browserApi: api, storage, capture }: { browserApi: DialogShimApi; storage: AgentTabsStorage; capture: CaptureRuleOf }): Promise<void> {
@@ -142,7 +141,7 @@ export async function syncDialogShim({
 	tabId: number;
 	regrouped: boolean;
 	lock?: AgentTabsLock;
-	capture?: CaptureRuleOf;
+	capture: CaptureRuleOf;
 	/** The step shown for the session's request in flight. */
 	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
@@ -181,6 +180,7 @@ export async function forgetAgentTabsAndShims({
 	sessionId,
 	keep = true,
 	deadlineMs = RELEASE_DEADLINE_MS,
+	capture,
 }: {
 	browserApi: DialogShimApi;
 	storage: AgentTabsStorage;
@@ -189,6 +189,7 @@ export async function forgetAgentTabsAndShims({
 	sessionId: string;
 	keep?: boolean;
 	deadlineMs?: number;
+	capture: CaptureRuleOf;
 }): Promise<void> {
 	const rows = await agentTabs.list({ sessionId }).catch(() => []);
 	await agentTabs.forget({ sessionId, keep });
@@ -197,7 +198,7 @@ export async function forgetAgentTabsAndShims({
 		[...tabIds].map((tabId) =>
 			atMost(
 				deadlineMs,
-				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, ...(lock ? { lock } : {}) }).catch(() => undefined),
+				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, capture, ...(lock ? { lock } : {}) }).catch(() => undefined),
 			),
 		),
 	);
