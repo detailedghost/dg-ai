@@ -74,7 +74,7 @@ Limits:
 
 ## When an app prompt is active
 
-An adapter reports ready only when it can show that the app will run the hook and ask. A setting that turns off hooks or prompts gives `missing`. A layer that exists but cannot be read or parsed gives `missing`. A file that does not exist is fine, because hooks and prompts are on by default. A permission rule counts in `status` and `enable` when it covers every approval command. A rule for one site counts only when dg checks an approval of that site. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folders from the working directory up to the git root, and the system or managed files.
+An adapter reports ready only when it can show that the app will run the hook and ask. A setting that turns off hooks or prompts gives `missing`. A layer that exists but cannot be read or parsed gives `missing`. A file that does not exist is fine, because hooks and prompts are on by default. A permission rule counts in `status` and `enable` when the rules of all layers together cover every approval command. A rule for one site counts only when dg checks an approval of that site. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folders from the working directory up to the git root, and the system or managed files.
 
 | App | Moves the folder | Layers read | Turns hooks off | Turns prompts off | Not read (named) |
 | --- | --- | --- | --- | --- | --- |

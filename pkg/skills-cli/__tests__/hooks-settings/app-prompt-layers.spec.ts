@@ -211,10 +211,42 @@ describe("deny rules", () => {
 		expect(kindOf("qwen")).toBe("ready");
 	});
 
-	test.each([
+	const RULE_FILES: [string, string][] = [
 		["claude", join(".claude", "settings.json")],
 		["qwen", join(".qwen", "settings.json")],
-	])("%s applies a rule for one site to that site only", async (app, rel) => {
+	];
+
+	test.each(RULE_FILES)("%s adds up the rules of all layers", async (app, rel) => {
+		put(join(world.home, rel), deny("Bash(dg pw --ext remote-approve https://*)"));
+		await adapter(app).add(world.launcher);
+		expect(kindOf(app)).toBe("ready");
+		put(join(project, rel), deny("Bash(dg pw --ext remote-approve http://*)"));
+		expect(kindOf(app)).toBe("missing");
+	});
+
+	test.each(
+		RULE_FILES.flatMap(([app, rel]): [string, string, string][] =>
+			["*.* *", "* *A*", "* *2*-*", "https://* *"].map((tail) => [app, tail, rel]),
+		),
+	)("%s stays ready when %s leaves some approvals open", async (app, tail, rel) => {
+		await adapter(app).add(world.launcher);
+		put(join(project, rel), deny(`Bash(dg pw --ext remote-approve ${tail})`));
+		const open = { site: "http://localhost", code: "BBBB-BBBB" };
+		expect(kindOf(app)).toBe("ready");
+		expect(adapter(app).state(open).kind).toBe("ready");
+	});
+
+	test.each(
+		RULE_FILES.flatMap(([app, rel]): [string, string, string][] =>
+			["http* *-*", "*:* *"].map((tail) => [app, tail, rel]),
+		),
+	)("%s gives missing when %s covers each approval", async (app, tail, rel) => {
+		await adapter(app).add(world.launcher);
+		put(join(project, rel), deny(`Bash(dg pw --ext remote-approve ${tail})`));
+		expect(kindOf(app)).toBe("missing");
+	});
+
+	test.each(RULE_FILES)("%s applies a rule for one site to that site only", async (app, rel) => {
 		await adapter(app).add(world.launcher);
 		put(join(project, rel), deny("Bash(dg pw --ext remote-approve https://example.org *)"));
 		const code = "ABCD-EFGH";

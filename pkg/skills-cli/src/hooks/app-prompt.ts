@@ -77,11 +77,11 @@ export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-
 
 const PRIVATE_MODE = 0o600;
 const OWNED_BLOCK = { onFailure: "block" } as const;
-const SAMPLE_REQUESTS: readonly ApprovalRequest[] = [
-	{ site: "https://one.invalid", code: "AAAA-2222" },
-	{ site: "https://two.example:8443", code: "BBBB-3333" },
-	{ site: "http://three.test", code: "CCCC-4444" },
-];
+/** Every accepted request: only a wildcard can match a private-use character. */
+const ANY_REQUEST: readonly ApprovalRequest[] = ["https", "http"].map((scheme) => ({
+	site: `${scheme}://\uE000`,
+	code: "\uE001-\uE002",
+}));
 const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], prefixStyle: false };
 const QWEN_SHELL: ShellRuleDialect = {
 	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
@@ -277,18 +277,33 @@ function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
 
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-const covers = (
-	rules: readonly unknown[],
+function denies(
+	layers: readonly Layer[],
+	rulesOf: (layer: JsonObject) => readonly unknown[],
 	dialect: ShellRuleDialect,
 	request: ApprovalRequest | undefined,
-): boolean =>
-	(request ? [request] : SAMPLE_REQUESTS).every(({ site, code }) =>
+): boolean {
+	const rules = layers.flatMap((layer) => (typeof layer === "string" ? [] : rulesOf(layer)));
+	return (request ? [request] : ANY_REQUEST).every(({ site, code }) =>
 		rules.some((rule) =>
 			shellRuleCovers(rule, `dg pw --ext remote-approve ${site} ${code}`, dialect),
 		),
 	);
+}
 
-function claudeTurnsOff(layer: Layer, request?: ApprovalRequest): boolean {
+const claudeDenyRules = (layer: JsonObject): readonly unknown[] =>
+	listOf(asObject(layer.permissions)?.deny);
+
+function qwenDenyRules(layer: JsonObject): readonly unknown[] {
+	const tools = asObject(layer.tools);
+	return [
+		...listOf(asObject(layer.permissions)?.deny),
+		...listOf(tools?.exclude),
+		...listOf(tools?.disabled),
+	];
+}
+
+function claudeTurnsOff(layer: Layer): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
 	const permissions = asObject(layer.permissions);
@@ -297,8 +312,7 @@ function claudeTurnsOff(layer: Layer, request?: ApprovalRequest): boolean {
 		layer.allowManagedHooksOnly === true ||
 		layer.allowManagedPermissionRulesOnly === true ||
 		permissions?.denyInsteadOfPrompting === true ||
-		permissions?.defaultMode === "dontAsk" ||
-		covers(listOf(permissions?.deny), CLAUDE_SHELL, request)
+		permissions?.defaultMode === "dontAsk"
 	);
 }
 
@@ -340,7 +354,8 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				if (
 					switchedOn(io.env["CLAUDE_CODE_SAFE_MODE"]) ||
 					switchedOn(io.env["CLAUDE_CODE_SIMPLE"]) ||
-					layers.some((layer) => claudeTurnsOff(layer, request)) ||
+					layers.some(claudeTurnsOff) ||
+					denies(layers, claudeDenyRules, CLAUDE_SHELL, request) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
 					!hasEntry(file, def)
 				)
@@ -494,22 +509,15 @@ function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 	];
 }
 
-function qwenTurnsOff(layer: Layer, request?: ApprovalRequest): boolean {
+function qwenTurnsOff(layer: Layer): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
-	const tools = asObject(layer.tools);
-	const core = listOf(tools?.core);
-	const denied = [
-		...listOf(asObject(layer.permissions)?.deny),
-		...listOf(tools?.exclude),
-		...listOf(tools?.disabled),
-	];
+	const core = listOf(asObject(layer.tools)?.core);
 	return (
 		layer.disableAllHooks === true ||
 		listOf(asObject(layer.hooks)?.disabled).some(
 			(key) => typeof key === "string" && key.startsWith("v1:PreToolUse:"),
 		) ||
-		covers(denied, QWEN_SHELL, request) ||
 		(core.length > 0 && !core.some((rule) => namesShellTool(rule, QWEN_SHELL)))
 	);
 }
@@ -536,7 +544,8 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 				if (
 					switchedOn(io.env["QWEN_CODE_SAFE_MODE"]) ||
 					switchedOn(io.env["QWEN_CODE_SIMPLE"]) ||
-					layers.some((layer) => qwenTurnsOff(layer, request)) ||
+					layers.some(qwenTurnsOff) ||
+					denies(layers, qwenDenyRules, QWEN_SHELL, request) ||
 					!hasEntry(file, def, OWNED_BLOCK)
 				)
 					return { kind: "missing" };
