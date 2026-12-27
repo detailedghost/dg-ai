@@ -424,3 +424,40 @@ describe("the popup for dg's own browser", () => {
 		expect(promptViewOf(ask()).cards.map((card) => card.choice)).not.toContain("phi");
 	});
 });
+
+describe("Revoke all and open questions of dg's browser", () => {
+	it("answers an open question with No, closes its window, and a later click changes nothing", async () => {
+		const { allow, closed, opened } = setup();
+		const open = allow.requestDgBrowser(ask());
+		await tick();
+		await tick();
+		allow.revokeAll();
+		allow.answer("id1", ALLOW);
+		expect(await open).toBe("deny");
+		expect(opened).toHaveLength(1);
+		expect(closed).toEqual([501]);
+	});
+
+	it("does not leave Always on when Revoke all comes while the Yes is stored", async () => {
+		const { allow } = setup();
+		const open = allow.requestDgBrowser(ask({ kind: "login", site: "https://portal.example.org" }));
+		await tick();
+		await tick();
+		allow.answer("id1", { ...ALLOW, always: true });
+		await Promise.resolve();
+		allow.revokeAll();
+		expect(await open).toBe("deny");
+		expect(await allow.dgSharedLoginsAlways()).toBe(false);
+	});
+
+	it("says in the Allow popup that sister sites stay closed, and does not say that the profile is safe by encryption", () => {
+		const { intro } = dgSiteView(ask());
+		expect(intro).toContain("Sister sites of this site");
+		expect(intro).toContain("stay closed in this browser until the access ends");
+		expect(intro).not.toContain("encrypted");
+	});
+
+	it("says in the login popup what a Stop does when two agents share the browser", () => {
+		expect(dgSiteView(ask({ kind: "login", site: "https://portal.example.org" })).intro).toContain("a Stop of one agent leaves the login in the browser for the other");
+	});
+});

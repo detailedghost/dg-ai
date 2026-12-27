@@ -72,9 +72,9 @@ export function dgSiteView(request: DgSiteRequest): PromptView {
 		return {
 			title: "Use a shared login in the browser that dg opens?",
 			subject: site,
-			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site} only, not to any other site below the same parent domain. Agents cannot read its value. Default: No.`,
+			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site} only, not to any other site below the same parent domain. Agents cannot read its value. The Yes is for this agent; while another agent in this browser has its own Yes for ${site}, a Stop of one agent leaves the login in the browser for the other. Default: No.`,
 			lines: askerLines(request),
-			cards: [deny, { choice: "allow", title: "Yes, use the login", hint: "It works on that site only, until the browser closes or opens again, or you click Stop." }],
+			cards: [deny, { choice: "allow", title: "Yes, use the login", hint: "It works on that site only, until the browser closes or opens again, or you click Stop. If a listed site is open in this browser, the browser opens again and that closes its tabs." }],
 			durations: false,
 			groupAvailable: false,
 			sessionEnd: "the browser closes",
@@ -86,7 +86,7 @@ export function dgSiteView(request: DgSiteRequest): PromptView {
 	return {
 		title: "Allow this site in the browser that dg opens?",
 		subject: `${request.siteKey} and all its subdomains and ports`,
-		intro: `${DG_BROWSER_LINE} The site is on your PHI list. Every agent that uses this browser ("${request.browserSession}") can read the pages of this site, and the browser keeps a sign-in in its profile, encrypted by the browser. A sign-in that this site shares with its parent domain works on this site only, until the access ends. Allowing opens the browser again, and that closes the tabs of every agent that uses it.`,
+		intro: `${DG_BROWSER_LINE} The site is on your PHI list. Every agent that uses this browser ("${request.browserSession}") can read the pages of this site, and the browser keeps a sign-in in its profile on this computer. A sign-in that this site shares with its parent domain works on this site only, until the access ends. Sister sites of this site (other sites below the same parent domain) stay closed in this browser until the access ends, so a sign-in that needs one of them does not work without your Yes for it. Allowing opens the browser again, and that closes the tabs of every agent that uses it.`,
 		lines: askerLines(request),
 		cards: [deny, { choice: "allow", title: "Allow", hint: "Agents can open and read this site in this browser until it closes or you click Stop." }],
 		durations: false,

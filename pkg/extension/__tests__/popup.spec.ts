@@ -1521,6 +1521,23 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		harness.handle.destroy();
 	});
 
+	test("shows Revoke all when access in dg's browser is the only grant, and shows its error there", async () => {
+		const harness = await mounted({ replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] }, [MSG.webmcpRevokeAll]: { ok: false, error: "The store failed." } } });
+		const revoke = [...(driving(harness.root)?.querySelectorAll("button") ?? [])].find((entry) => entry.textContent === "Revoke all");
+		revoke?.click();
+		await settle();
+		await settle();
+		expect(harness.sent(MSG.webmcpRevokeAll)).toEqual([{ type: MSG.webmcpRevokeAll }]);
+		expect(driving(harness.root)?.textContent).toContain("The store failed.");
+		harness.handle.destroy();
+	});
+
+	test("shows no Revoke all next to the agents when none holds access in dg's browser", async () => {
+		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
+		expect(driving(harness.root)?.textContent).not.toContain("Revoke all");
+		harness.handle.destroy();
+	});
+
 	test("names a dg browser session that is not paired any more by its agent name and short id", async () => {
 		const harness = await mounted({ replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] } } });
 		expect(stopButton(harness.root, `ghost (${ALPHA_ID.slice(0, 8)})`)).not.toBeNull();

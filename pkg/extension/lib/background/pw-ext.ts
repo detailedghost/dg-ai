@@ -221,7 +221,7 @@ const NO_SESSION = "pw --ext needs a paired session.";
 const DG_SITE_UNAVAILABLE = "This extension cannot ask about the browser that dg opens.";
 const DG_SITE_NOT_LISTED = "That site is not on the PHI site list, so there is nothing to ask.";
 const DG_SITE_DENIED = "The person did not allow this site in the browser that dg opens.";
-const DG_SITE_ENDED = "The person ended the access of this session to the browser that dg opens.";
+const DG_SITE_ENDED = "The person ended the access of this session to the browser that dg opens. A new question can open after 20 seconds.";
 const DG_LOGIN_DENIED = "The person did not allow the shared login in the browser that dg opens.";
 const DG_SITE_HELD = "The person was asked a short time ago and did not allow it. The question does not show again for 10 minutes.";
 const DG_SITE_UNOPENED = "The extension could not open the question.";
@@ -844,7 +844,7 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	dgUse?: Pick<DgBrowserUse, "record" | "has" | "remove">;
+	dgUse?: Pick<DgBrowserUse, "record" | "refuses" | "alive" | "remove">;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "requestDgBrowser">>;
 	allowances?: Pick<PhiAllowances, "levelOf"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: () => Promise<readonly string[]>;
@@ -3212,7 +3212,9 @@ export function createPwExtHandler({
 	/** Answers the pw daemon of a dg browser. It touches no grant, allowed site, PHI mark or tab of the real browser, and it starts no step. */
 	async function dgSite(request: PwExtRequest, sessionId: string, agentIdentity: string, phiSites: readonly string[], signal: AbortSignal | undefined): Promise<PwExtResult> {
 		if (await isStopped(sessionId)) return endedResult(sessionId);
-		if (request.mode === "alive") return (await dgUse?.has(sessionId)) === false ? { ok: false, error: DG_SITE_ENDED } : { ok: true, data: { text: "alive" } };
+		if (request.mode === "alive") return (await dgUse?.alive(sessionId)) === false ? { ok: false, error: DG_SITE_ENDED } : { ok: true, data: { text: "alive" } };
+		const askedAt = Date.now();
+		if (await dgUse?.refuses(sessionId)) return { ok: false, error: DG_SITE_ENDED };
 		const ask = siteAllow?.requestDgBrowser;
 		const entry = request.url;
 		if (!ask || entry === undefined || request.session === undefined || request.id === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
@@ -3237,11 +3239,12 @@ export function createPwExtHandler({
 			]);
 			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 			if (outcome === "allow" || outcome === "always") {
-				await dgUse?.record(sessionId, who, outcome === "always");
+				const recorded = await dgUse?.record(sessionId, who, outcome === "always", askedAt);
 				if (await isStopped(sessionId)) {
 					await dgUse?.remove(sessionId);
 					return await endedResult(sessionId);
 				}
+				if (recorded === false) return { ok: false, error: DG_SITE_ENDED };
 			}
 			if (outcome === "allow" || outcome === "always") return { ok: true, data: { text: dgSiteAnswer({ mode: login ? "login" : "ask", id: request.id, url: entry, session: request.session, site: request.site }) } };
 			return { ok: false, error: outcome === "busy" ? DG_SITE_BUSY : outcome === "held" ? DG_SITE_HELD : outcome === "unopened" ? DG_SITE_UNOPENED : login ? DG_LOGIN_DENIED : DG_SITE_DENIED };

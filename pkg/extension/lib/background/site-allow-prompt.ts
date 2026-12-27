@@ -337,11 +337,20 @@ export function createSiteAllow({
 		await storage.local.set({ [DG_ALWAYS_KEY]: { nonce, mac: await always.signer.sign(alwaysBytes(nonce)) } });
 	}
 
+	async function turnOffAlways(): Promise<void> {
+		await always?.nonces.removeGrant(ALWAYS_BINDING).catch(() => undefined);
+		await storage.local?.remove(DG_ALWAYS_KEY);
+	}
+
 	async function askDg(request: DgSiteRequest): Promise<DgSiteOutcome> {
+		const revokes = revokedAll;
 		const decision = await prompt(request);
 		if (decision.answer === "allow") {
-			if (request.kind === "login" && decision.always === true) await turnOnAlways().catch(() => undefined);
-			return "allow";
+			if (request.kind === "login" && decision.always === true) {
+				await turnOnAlways().catch(() => undefined);
+				if (revokedAll !== revokes) await turnOffAlways();
+			}
+			return revokedAll === revokes ? "allow" : "deny";
 		}
 		if (decision.answer !== "unopened") await dgHold(request.kind, request.siteKey);
 		return decision.answer;
@@ -373,10 +382,7 @@ export function createSiteAllow({
 			return alwaysOn();
 		},
 
-		async turnOffDgSharedLoginsAlways(): Promise<void> {
-			await always?.nonces.removeGrant(ALWAYS_BINDING).catch(() => undefined);
-			await storage.local?.remove(DG_ALWAYS_KEY);
-		},
+		turnOffDgSharedLoginsAlways: turnOffAlways,
 
 		async assertCaptureAllowed(sessionId: string, url: string): Promise<void> {
 			const { key } = phiSiteOf(url);
@@ -437,9 +443,10 @@ export function createSiteAllow({
 			for (const key of Object.keys(await storage.local.get(null))) if (key.startsWith(prefix)) await storage.local.remove(key);
 		},
 
-		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all. */
+		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all, and answers each open dg browser question with No. */
 		revokeAll(): void {
 			revokedAll += 1;
+			for (const entry of [...pending.values()]) if ("browser" in entry.request) entry.resolve({ answer: "deny" });
 		},
 
 		async forget(sessionId: string): Promise<void> {

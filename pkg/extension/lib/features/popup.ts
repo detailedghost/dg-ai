@@ -205,6 +205,7 @@ export function renderAgentItems(
 }
 
 const GRANTS_UNAVAILABLE = "Could not read grants. Try again.";
+const DG_REVOKE_NOTE = "Ends all access in dg's browser and every grant. Agents ask again.";
 const NO_TOOL_GRANTS = "No tool grants.";
 const GRANTS_LOADING = "Loading grants.";
 
@@ -231,6 +232,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let keptGroups: KeptGroupView[] = [];
 	let endedSessions = new Set<string>();
 	let dgAgents = new Map<string, string>();
+	let dgError: string | undefined;
 	let keptShown = "[]";
 	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
@@ -246,6 +248,13 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	driving.setAttribute("aria-label", "Agents driving tabs");
 	const drivingList = element(doc, "div", "agents");
 	driving.append(element(doc, "div", "cnt", "Agents driving tabs"), drivingList);
+	const dgNote = element(doc, "p", "note");
+	dgNote.setAttribute("role", "status");
+	const dgFoot = element(doc, "div", "row");
+	dgFoot.append(
+		dgNote,
+		button(doc, "btn btn-sm btn-danger", "Revoke all", () => void revokeWebMcp({ type: MSG.webmcpRevokeAll })),
+	);
 	const webmcp = element(doc, "section", "webmcp");
 	webmcp.setAttribute("aria-label", "Grants");
 	const webmcpList = element(doc, "div", "agents");
@@ -613,6 +622,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			if (drivingList.children[index] !== view.row)
 				drivingList.insertBefore(view.row, drivingList.children[index] ?? null);
 		});
+		setText(dgNote, dgError ?? DG_REVOKE_NOTE);
+		dgNote.classList.toggle("err", dgError !== undefined);
+		if (dgAgents.size === 0) dgFoot.remove();
+		else if (!dgFoot.isConnected || dgFoot.parentElement !== driving) driving.append(dgFoot);
 		if (counts.size === 0) driving.remove();
 		else if (!driving.isConnected) header.after(driving);
 		showWebMcp();
@@ -669,6 +682,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const error = replyError(reply);
 		webmcpError.hidden = error === undefined;
 		setText(webmcpError, error ?? "");
+		dgError = error;
 		await readAgents();
 	}
 

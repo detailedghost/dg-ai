@@ -47,6 +47,30 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", iden
 
 const ask: PwExtRequest = { verb: "dg-site", url: ENTRY, session: "default", id: ID, instance: 1, mode: "ask", phiSites: [ENTRY] };
 
+describe("a removal wins over what is still on its way", () => {
+	it("refuses alive and a new question after Revoke all, and asks nobody", async () => {
+		const { run, asked, dgUse } = harness("allow");
+		await run(ask);
+		await dgUse.clear();
+		expect(await run({ verb: "dg-site", mode: "alive", session: "default" })).toMatchObject({ ok: false, error: expect.stringContaining("The person ended the access") });
+		expect(await run(ask)).toMatchObject({ ok: false, error: expect.stringContaining("The person ended the access") });
+		expect(asked).toHaveLength(1);
+	});
+
+	it("does not record an Allow for a question that was open during Revoke all or Unpair", async () => {
+		for (const end of ["clear", "remove"] as const) {
+			let answer = (_outcome: DgSiteOutcome): void => undefined;
+			const { run, asked, dgUse } = harness(new Promise<DgSiteOutcome>((resolve) => (answer = resolve)));
+			const open = run(ask);
+			while (asked.length === 0) await Bun.sleep(1);
+			await dgUse[end](SESSION);
+			answer("allow");
+			expect(await open).toMatchObject({ ok: false });
+			expect(await dgUse.has(SESSION)).toBe(false);
+		}
+	});
+});
+
 describe("pw --ext dg-site", () => {
 	it("asks for the entry and answers allow", async () => {
 		const h = harness();

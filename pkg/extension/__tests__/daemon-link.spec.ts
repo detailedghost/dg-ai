@@ -2016,7 +2016,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual([]);
+	expect(Object.keys(sessionData)).toEqual(["dgBrowserEndedAll"]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {
@@ -3075,7 +3075,7 @@ describe("the PHI allowance ends when control ends", () => {
 });
 
 describe("sessions that hold access in dg's own browser", () => {
-	const held = (always = false) => ({ agent: "claude", always });
+	const held = (always = false) => ({ agent: "claude", always, at: Date.now() });
 	const sender = (api: ReturnType<typeof bootWithStored>["api"], page: string) => ({ id: api.runtime.id, url: api.runtime.getURL(page) });
 	const sendFrom = (listener: ReturnType<typeof bootWithStored>["getOnMessage"], from: Record<string, unknown>) => (message: Record<string, unknown>) =>
 		new Promise<unknown>((resolve) => {

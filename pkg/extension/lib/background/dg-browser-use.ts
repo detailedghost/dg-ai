@@ -1,43 +1,74 @@
 import type { AgentTabsStorage } from "./agent-tabs";
 
 const PREFIX = "dgBrowserUse:";
+const SEEN_PREFIX = "dgBrowserSeen:";
+const ENDED_PREFIX = "dgBrowserEnded:";
+const ENDED_ALL = "dgBrowserEndedAll";
 const keyOf = (sessionId: string): string => `${PREFIX}${sessionId}`;
 
-export type DgBrowserUseView = { sessionId: string; agent: string };
-type Held = { agent: string; always: boolean };
+/** Longer than the time in which a pw daemon ends its access after a removal: a 5 s timer, an 8 s alive timeout and 5 s for the reply. */
+export const DG_ENDED_MS = 20_000;
+/** A pw daemon asks every 5 s while it holds access, so a session that is silent for this long has no open dg browser. */
+export const DG_SEEN_MS = 30_000;
 
+export type DgBrowserUseView = { sessionId: string; agent: string };
+type Held = { agent: string; always: boolean; at: number };
+
+const timeOf = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const heldOf = (value: unknown): Held | undefined => {
-	const { agent, always } = (value ?? {}) as Partial<Held>;
-	return typeof agent === "string" ? { agent, always: always === true } : undefined;
+	const { agent, always, at } = (value ?? {}) as Partial<Held>;
+	return typeof agent === "string" ? { agent, always: always === true, at: timeOf(at) } : undefined;
 };
 
-/** The agent sessions that hold an allowance or a login approval in dg's own browser. The pw daemon asks for it as its alive check, so removing an entry ends everything that session holds there. */
-export function createDgBrowserUse({ storage }: { storage: Pick<AgentTabsStorage, "session"> }) {
+/** The agent sessions that hold an allowance or a login approval in dg's own browser. The pw daemon asks for it as its alive check, so removing an entry ends everything that session holds there. A removal wins over an answer that is still on its way. */
+export function createDgBrowserUse({ storage, now = () => Date.now() }: { storage: Pick<AgentTabsStorage, "session">; now?: () => number }) {
+	const read = async (key: string): Promise<unknown> => (await storage.session.get(key))[key];
 	const all = async (): Promise<[string, Held][]> =>
 		Object.entries(await storage.session.get(null)).flatMap(([key, value]) => {
 			const held = key.startsWith(PREFIX) ? heldOf(value) : undefined;
 			return held ? [[key.slice(PREFIX.length), held] as [string, Held]] : [];
 		});
 
+	/** True for a fixed time after a removal, and for a question that opened before it. */
+	async function refuses(sessionId: string, askedAt = Number.POSITIVE_INFINITY): Promise<boolean> {
+		const endedAt = Math.max(timeOf(await read(`${ENDED_PREFIX}${sessionId}`)), timeOf(await read(ENDED_ALL)));
+		return endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt);
+	}
+	async function remove(sessionId: string): Promise<void> {
+		await storage.session.set({ [`${ENDED_PREFIX}${sessionId}`]: now() });
+		await storage.session.remove(keyOf(sessionId));
+	}
+
 	return {
-		async record(sessionId: string, agent: string, viaAlways: boolean): Promise<void> {
-			const before = heldOf((await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)]);
-			await storage.session.set({ [keyOf(sessionId)]: { agent, always: viaAlways || before?.always === true } });
+		refuses,
+		remove,
+		/** False when the access was removed after the question opened, or a short time ago. */
+		async record(sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> {
+			const before = heldOf(await read(keyOf(sessionId)));
+			await storage.session.set({ [keyOf(sessionId)]: { agent, always: viaAlways || before?.always === true, at: now() } });
+			if (!(await refuses(sessionId, askedAt))) return true;
+			await storage.session.remove(keyOf(sessionId));
+			return false;
 		},
 		async has(sessionId: string): Promise<boolean> {
-			return heldOf((await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)]) !== undefined;
+			return heldOf(await read(keyOf(sessionId))) !== undefined;
+		},
+		/** The answer to the pw daemon's check, and the sign that its browser is still open. */
+		async alive(sessionId: string): Promise<boolean> {
+			if (heldOf(await read(keyOf(sessionId))) === undefined || (await refuses(sessionId))) return false;
+			await storage.session.set({ [`${SEEN_PREFIX}${sessionId}`]: now() });
+			return true;
 		},
 		async list(): Promise<DgBrowserUseView[]> {
-			return (await all()).map(([sessionId, { agent }]) => ({ sessionId, agent }));
-		},
-		async remove(sessionId: string): Promise<void> {
-			await storage.session.remove(keyOf(sessionId));
+			const stored = await storage.session.get(null);
+			return (await all()).filter(([sessionId, { at }]) => now() - Math.max(at, timeOf(stored[`${SEEN_PREFIX}${sessionId}`])) < DG_SEEN_MS).map(([sessionId, { agent }]) => ({ sessionId, agent }));
 		},
 		async clear(): Promise<void> {
+			await storage.session.set({ [ENDED_ALL]: now() });
 			for (const [sessionId] of await all()) await storage.session.remove(keyOf(sessionId));
 		},
 		async removeAlways(): Promise<void> {
-			for (const [sessionId, held] of await all()) if (held.always) await storage.session.remove(keyOf(sessionId));
+			for (const [sessionId, held] of await all()) if (held.always) await remove(sessionId);
 		},
 	};
 }
