@@ -31,6 +31,7 @@ internal static class LinkReducer
                 state with
                 {
                     Phase = LinkPhase.NoAnswer,
+                    IsRefused = state.IsRefused || (state.IsLastOffer && expired.IsUnanswered),
                 },
                 [new DropSockets()]
             ),
@@ -50,9 +51,12 @@ internal static class LinkReducer
 
     private static LinkStep OnOffer(DirectLinkState state, PeerOffered offer)
     {
-        if (!offer.HasRoom || offer.Terms.Exp <= state.StaleUntil)
+        if (offer.Terms.Exp <= state.StaleUntil)
             return Stay(state);
-        state = state with { StaleUntil = offer.Terms.Exp - 1, IsRefused = false };
+        state = state with { IsRefused = false, IsLastOffer = false };
+        if (!offer.HasRoom)
+            return Stay(state);
+        state = state with { StaleUntil = offer.Terms.Exp - 1 };
         if (state.Phase == LinkPhase.Live)
             return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
@@ -88,6 +92,7 @@ internal static class LinkReducer
                 state with
                 {
                     Phase = LinkPhase.Connecting,
+                    IsLastOffer = false,
                 },
                 [new ConnectPeer(answer.Peer)]
             )
@@ -101,9 +106,7 @@ internal static class LinkReducer
             return Stay(state);
         state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
         if (close.IsEarlier && !(isSame && IsOfThisSession(state)))
-            return isSame && state.Phase == LinkPhase.Connecting
-                ? new(state with { Phase = LinkPhase.Unreachable }, [new DropSockets()])
-                : Stay(state);
+            return OnEarlierClose(state with { IsLastOffer = true }, isSame);
         state = state with { IsRefused = true };
         if (state.Phase == LinkPhase.Closed || (state.HoldsSlot && !isSame))
             return Stay(state);
@@ -115,6 +118,12 @@ internal static class LinkReducer
             [.. Release(state), new RaiseChange(LinkPhase.Closed)]
         );
     }
+
+    /// <summary>The clocks can differ, so one more own offer tells if the peer is still closed.</summary>
+    private static LinkStep OnEarlierClose(DirectLinkState state, bool isSame) =>
+        isSame && state.Phase == LinkPhase.Connecting
+            ? new(state with { Phase = LinkPhase.Unreachable }, [new DropSockets()])
+            : Stay(state);
 
     /// <summary>False for a sid of the peer that never went live, because a relay can replay its offer too.</summary>
     private static bool IsOfThisSession(DirectLinkState state) =>
@@ -131,7 +140,14 @@ internal static class LinkReducer
 
     private static LinkStep Offer(DirectLinkState state, OfferTerms terms) =>
         new(
-            new DirectLinkState(LinkPhase.Offered, terms.Sid, terms.Exp, OwnOffer: true, state.StaleUntil),
+            new DirectLinkState(
+                LinkPhase.Offered,
+                terms.Sid,
+                terms.Exp,
+                OwnOffer: true,
+                state.StaleUntil,
+                IsLastOffer: state.IsLastOffer
+            ),
             [.. Release(state), new SendOffer(terms)]
         );
 

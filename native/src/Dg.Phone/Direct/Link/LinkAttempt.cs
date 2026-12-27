@@ -61,7 +61,7 @@ internal sealed class LinkAttempt : IAsyncDisposable
             throw new SocketException((int)SocketError.NetworkUnreachable);
         Candidates = candidates;
         _expiry = Time.CreateTimer(
-            _ => _o.Report(new OfferExpired(_o.Sid)),
+            _ => _o.Report(new OfferExpired(_o.Sid, IsUnanswered: true)),
             null,
             OfferLife,
             Timeout.InfiniteTimeSpan

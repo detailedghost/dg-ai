@@ -29,7 +29,8 @@ internal sealed record LinkOpened(string Sid) : ALinkInput;
 
 internal sealed record LinkEnded(string Sid) : ALinkInput;
 
-internal sealed record OfferExpired(string Sid) : ALinkInput;
+/// <param name="IsUnanswered">The offer went out and its whole life passed. False when it ended early or was not sent.</param>
+internal sealed record OfferExpired(string Sid, bool IsUnanswered = false) : ALinkInput;
 
 internal sealed record ConnectFailed(string Sid) : ALinkInput;
 

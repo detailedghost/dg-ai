@@ -21,7 +21,7 @@ public sealed class LinkReducerTests
             : new(Enum.Parse<LinkPhase>(phase), Sid, 100, own);
 
     private static string Describe(LinkStep step) =>
-        $"{step.State.Phase}{(step.State.IsRefused ? "!" : "")}:{step.State.Sid}"
+        $"{step.State.Phase}{(step.State.IsRefused ? "!" : "")}{(step.State.IsLastOffer ? "?" : "")}:{step.State.Sid}"
         + string.Concat(
             step.Effects.Select(static effect =>
                 effect switch
@@ -373,17 +373,17 @@ public sealed class LinkReducerTests
     }
 
     [Theory]
-    [InlineData("Idle", Other, false, "Idle:")]
-    [InlineData("Offered", Other, true, "Offered:aa")]
-    [InlineData("Connecting", Other, true, "Connecting:aa")]
-    [InlineData("Live", Other, true, "Live:aa")]
-    [InlineData("NoAnswer", Other, true, "NoAnswer:aa")]
-    [InlineData("Unreachable", Sid, false, "Unreachable:aa")]
-    [InlineData("Connecting", Sid, false, "Unreachable:aa drop")]
+    [InlineData("Idle", Other, false, "Idle?:")]
+    [InlineData("Offered", Other, true, "Offered?:aa")]
+    [InlineData("Connecting", Other, true, "Connecting?:aa")]
+    [InlineData("Live", Other, true, "Live?:aa")]
+    [InlineData("NoAnswer", Other, true, "NoAnswer?:aa")]
+    [InlineData("Unreachable", Sid, false, "Unreachable?:aa")]
+    [InlineData("Connecting", Sid, false, "Unreachable?:aa drop")]
     [InlineData("Connecting", Sid, true, "Closed!:aa drop raise(Closed)")]
     [InlineData("Live", Sid, false, "Closed!:aa drop raise(Closed)")]
     [InlineData("Reset", Sid, false, "Closed!:aa raise(Closed)")]
-    public void Reduce_CloseFromBeforeTheOptIn_RefusesOwnOffersOnlyForALinkOfThisSession(
+    public void Reduce_CloseFromBeforeTheOptIn_RefusesOwnOffersAtOnceOnlyForALinkOfThisSession(
         string phase,
         string sid,
         bool own,
@@ -395,6 +395,44 @@ public sealed class LinkReducerTests
         Assert.Equal(expected, Describe(step));
         Assert.Equal(300, step.State.StaleUntil);
     }
+
+    [Theory]
+    [InlineData("unanswered", "NoAnswer!?:cc drop")]
+    [InlineData("not sent", "NoAnswer?:cc drop")]
+    [InlineData("answered", "Connecting:cc connect")]
+    [InlineData("peer offers", "Connecting:bb drop answer(bb)")]
+    public void Reduce_OwnOfferAfterAnEarlierClose_IsTheLastOneOnlyWithoutAnAnswer(string outcome, string expected)
+    {
+        var closed = LinkReducer.Reduce(In("Idle"), new PeerClosed(Other, 300, IsEarlier: true)).State;
+        var offered = LinkReducer.Reduce(closed, new OfferDue(new(Next, 1000), HasRoom: true)).State;
+        ALinkInput input = outcome switch
+        {
+            "unanswered" => new OfferExpired(Next, IsUnanswered: true),
+            "not sent" => new OfferExpired(Next),
+            "answered" => new PeerAnswered(Next, Peer, HasRoom: true),
+            _ => new PeerOffered(new(Other, 301), Peer, false, null, HasRoom: true),
+        };
+
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(offered, input)));
+    }
+
+    [Theory]
+    [InlineData(300, "Closed!:aa")]
+    [InlineData(301, "Closed:aa")]
+    public void Reduce_PeerOffersAfterItsCloseButNoSlotIsFree_AllowsOwnOffersAgain(long exp, string expected)
+    {
+        var closed = LinkReducer.Reduce(In("Live"), new PeerClosed(Sid, 300)).State;
+        var offer = new PeerOffered(new(Other, exp), Peer, false, null, HasRoom: false);
+
+        Assert.Equal(expected, Describe(LinkReducer.Reduce(closed, offer)));
+    }
+
+    [Fact]
+    public void Reduce_OwnOfferWithoutAnAnswerAndWithoutAClose_IsNotTheLastOne() =>
+        Assert.Equal(
+            "NoAnswer:aa drop",
+            Describe(LinkReducer.Reduce(In("Offered"), new OfferExpired(Sid, IsUnanswered: true)))
+        );
 
     [Fact]
     public void Reduce_OwnOfferAfterThePeerClosed_KeepsTheEarlierPeerOffersStale()

@@ -14,13 +14,15 @@ internal enum LinkPhase
 
 /// <param name="StaleUntil">A later offer or a close of the peer replaced each offer up to this expiry.</param>
 /// <param name="IsRefused">The peer closed, and only a new offer of the peer opens the link again.</param>
+/// <param name="IsLastOffer">The peer closed earlier. The next own offer without an answer makes that close count.</param>
 internal sealed record DirectLinkState(
     LinkPhase Phase,
     string Sid = "",
     long Exp = 0,
     bool OwnOffer = false,
     long StaleUntil = 0,
-    bool IsRefused = false
+    bool IsRefused = false,
+    bool IsLastOffer = false
 )
 {
     public static DirectLinkState Idle { get; } = new(LinkPhase.Idle);
