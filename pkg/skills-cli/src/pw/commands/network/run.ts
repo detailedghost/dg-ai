@@ -18,11 +18,18 @@ export const RESTRICTED_HEADERS: readonly string[] = [
 	"x-pm-locale",
 ];
 
+/** Request headers that can carry a login; a session with a listed site never lists them. */
+export const LOGIN_HEADERS: readonly string[] = ["cookie", "cookie2", "authorization", "proxy-authorization"];
+
+export const LOGIN_PARTS_NOTICE =
+	"Request headers that carry a login (cookie, authorization, proxy-authorization) and request bodies are withheld while [pw] phi_sites is not empty.";
+
 export function renderRequest(
 	request: Request,
 	withBody: boolean,
 	withHeaders: boolean,
 	allowHeaders?: readonly string[],
+	denyHeaders: readonly string[] = [],
 ): string {
 	const response = request.existingResponse();
 	let text = `[${request.method().toUpperCase()}] ${request.url()}`;
@@ -31,7 +38,7 @@ export function renderRequest(
 		text += ` => [FAILED] ${request.failure()?.errorText ?? "Unknown error"}`;
 	if (withHeaders) {
 		const headers = Object.entries(request.headers())
-			.filter(([name]) => !allowHeaders || allowHeaders.includes(name))
+			.filter(([name]) => (!allowHeaders || allowHeaders.includes(name)) && !denyHeaders.includes(name.toLowerCase()))
 			.map(([name, value]) => `    ${name}: ${value}`);
 		if (headers.length > 0)
 			text += `\n  Request headers:\n${headers.join("\n")}`;
@@ -55,6 +62,8 @@ function parseFilter(value: string | undefined): RegExp | undefined {
 }
 
 const network: DaemonHandler = async (ctx, args) => {
+	const listed = ctx.listedSites.length > 0;
+	if (listed && args.flags["request-body"] === true) return { error: `--request-body is refused. ${LOGIN_PARTS_NOTICE}` };
 	const filter = parseFilter(stringFlag(args, "filter"));
 	const page = ctx.page();
 	const lines = ctx.events
@@ -72,6 +81,7 @@ const network: DaemonHandler = async (ctx, args) => {
 				!ctx.restricted && args.flags["request-body"] === true,
 				args.flags["request-headers"] === true,
 				ctx.restricted ? RESTRICTED_HEADERS : undefined,
+				listed ? LOGIN_HEADERS : [],
 			),
 		);
 	if (args.flags["clear"] === true) ctx.events.clearRequests(page);

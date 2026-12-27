@@ -157,3 +157,37 @@ describe("network", () => {
 		expect(outcome.cleared()).toBe(1);
 	});
 });
+
+describe("network while the list is not empty, also for an entry that the person allowed", () => {
+	const login = fake({
+		url: "https://ehr.clinic.example/api/session",
+		type: "fetch",
+		status: 200,
+		body: "password=TOP-SECRET",
+		headers: { Cookie: "hs=SESSION-VALUE", Authorization: "Bearer BEARER-VALUE", "Proxy-Authorization": "Basic PROXY-VALUE", accept: "application/json" },
+	});
+	const listedRun = (...argv: string[]) => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [login], clearRequests: () => undefined });
+		return handler({ ...ctx, phiSites: [], listedSites: ["https://ehr.clinic.example"] }, argsFor(spec, ...argv));
+	};
+
+	test("leaves out cookie, authorization and proxy-authorization and keeps the other headers", async () => {
+		const text = (await listedRun("--request-headers", "--static")).result as string;
+		expect(text).toContain("accept: application/json");
+		for (const value of ["SESSION-VALUE", "BEARER-VALUE", "PROXY-VALUE"]) expect(text).not.toContain(value);
+		expect(text.toLowerCase()).not.toMatch(/^\s*(cookie|authorization|proxy-authorization):/m);
+	});
+
+	test("refuses the request body and prints no body", async () => {
+		const outcome = await listedRun("--request-body");
+		expect(outcome.error).toContain("--request-body is refused");
+		expect(JSON.stringify(outcome)).not.toContain("TOP-SECRET");
+	});
+
+	test("still shows the headers of a session with an empty list", async () => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [login], clearRequests: () => undefined });
+		const text = (await handler(ctx, argsFor(spec, "--request-headers", "--request-body"))).result as string;
+		expect(text).toContain("SESSION-VALUE");
+		expect(text).toContain("TOP-SECRET");
+	});
+});
