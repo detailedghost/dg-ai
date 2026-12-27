@@ -393,6 +393,25 @@ describe("site grants by scope and duration", () => {
 		expect(s.opened()).toBe(2);
 	});
 
+	it("verifies the remembered grants once in one pass and sees a new PHI grant in the next", async () => {
+		const s = grantSetup();
+		let reads = 0;
+		const read = s.remembered.read;
+		s.remembered.read = () => {
+			reads++;
+			return read();
+		};
+		const pass = {};
+
+		await s.allow.assertCaptureAllowed("s1", `${SITE}/a`, pass);
+		await s.allow.assertCaptureAllowed("s1", "https://other.test/", pass);
+		expect(reads).toBe(1);
+
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`, {})).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		expect(reads).toBe(2);
+	});
+
 	it("this session for 30 days: sessions with the same group key skip the prompt, others do not", async () => {
 		const s = grantSetup();
 		s.groups.set("s1", "folder-claude");

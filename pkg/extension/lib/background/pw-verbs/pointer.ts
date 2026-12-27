@@ -1,9 +1,9 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
-import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN } from "../phi-hidden";
+import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN, refNotFound } from "../phi-hidden";
 import type { NameGate } from "./input";
-import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
+import { FRAME_GONE, FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
 import type { SessionControl } from "../session-control";
 import { siteOf } from "../site-key";
@@ -230,15 +230,15 @@ export function createPointerHandler({
 		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
 			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
+		const hides = async () => (hidesNames ? hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }) : false);
+		const hide = context.hidden ?? (await hides().catch(() => true));
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true, hidden: hide });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		if (frameId !== undefined && (!gated || (hide && gated === FRAME_GONE))) return { ok: false, error: refNotFound(ref, hide) };
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
-		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		const hides = async () => (hidesNames ? hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }) : false);
-		const hide = context.hidden ?? (await hides().catch(() => true));
 		const frameHidden = async () => gated !== undefined && hidesNames !== undefined && (await hidesNames({ sessionId, url: gated.address }).catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
@@ -267,7 +267,7 @@ export function createPointerHandler({
 			);
 		} catch (error) {
 			if (frameId === undefined) throw error;
-			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+			return { ok: false, error: refNotFound(ref, hide) };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
 		if (await frameHidden()) return { ok: false, error: PHI_FLAGGED_DURING };

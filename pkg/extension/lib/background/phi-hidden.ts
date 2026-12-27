@@ -4,6 +4,12 @@ export { PHI_HIDDEN, phiAddress };
 
 export const PHI_BROWSER_FAILED = `pw --ext failed in the browser (details ${PHI_HIDDEN}).`;
 
+/** The one reply for a target that a hidden page does not have, or has more than once. */
+export const PHI_TARGET_LOST = `The target did not match exactly one element (details ${PHI_HIDDEN}).`;
+
+/** The refusal for a ref that no longer leads to an element. */
+export const refNotFound = (ref: string | undefined, hidden: boolean): string => (hidden ? PHI_TARGET_LOST : `Ref ${ref} not found. Run dg pw --ext snapshot again.`);
+
 /** True when the address before a browser error or the address of the tab now is hidden, or when either cannot be told. */
 export async function hiddenAround(before: string | undefined, live: () => Promise<{ url?: string }>, hides: (url: string) => Promise<boolean>): Promise<boolean> {
 	const after = await live().catch(() => undefined);

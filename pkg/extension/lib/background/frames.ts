@@ -1,3 +1,5 @@
+import { PHI_TARGET_LOST, refNotFound } from "./phi-hidden";
+
 export const FRAME_REF = /^f(\d+)e(\d+)$/;
 
 export const MAX_FRAMES = 16;
@@ -100,11 +102,12 @@ export function watchFrames(api: FramesApi, tabId: number): { loaded(): (string 
 export type FrameTarget = { ok: true; frameId: number | undefined; target: string } | { ok: false; error: string };
 
 /** Splits an `f<N>e<M>` ref into the frame it lives in and the `e<M>` ref that frame knows. */
-export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string, { write = false }: { write?: boolean } = {}): FrameTarget {
+export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string, { write = false, hidden = false }: { write?: boolean; hidden?: boolean } = {}): FrameTarget {
 	const match = FRAME_REF.exec(target);
 	if (!match) return { ok: true, frameId: undefined, target };
 	const frameId = Number(match[1]) < 1 ? undefined : registry?.frameIdOf(tabId, Number(match[1]));
-	if (frameId === undefined) return { ok: false, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+	if (frameId === undefined) return { ok: false, error: refNotFound(target, hidden) };
+	if (hidden && write && (registry?.isRefreshing(tabId) || registry?.isAmbiguous(tabId, frameId))) return { ok: false, error: PHI_TARGET_LOST };
 	if (write && registry?.isRefreshing(tabId))
 		return { ok: false, error: `${target} is in a tab whose frames are being listed again, so pw --ext will not act in it now. Retry after the snapshot.` };
 	if (write && registry?.isAmbiguous(tabId, frameId))
@@ -269,6 +272,8 @@ export function matchIframes(
 		}
 	return { paired, tied, redirectable };
 }
+
+export const FRAME_GONE = "frame is gone";
 
 /** A validated frame and the address whose site governs it, which a blank frame takes from its parent. */
 export type GatedFrame = FrameBinding & { address: string };

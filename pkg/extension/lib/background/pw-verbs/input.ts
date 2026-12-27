@@ -1,8 +1,8 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
-import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
+import { FRAME_GONE, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
-import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN } from "@/lib/background/phi-hidden";
+import { openGuard, PHI_FLAGGED_DURING, PHI_HIDDEN, refNotFound } from "@/lib/background/phi-hidden";
 import type { SessionControl } from "@/lib/background/session-control";
 import { siteOf } from "@/lib/background/site-key";
 import { guardedTab } from "@/lib/background/tab-guards";
@@ -70,15 +70,15 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 		const site = siteOf(tab.url);
 		const action = pageAction(request);
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
+		const hides = () => hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		const hide = context.hidden ?? (await hides().catch(() => true));
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true, hidden: hide });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		if (frameId !== undefined && (!gated || (hide && gated === FRAME_GONE))) return { ok: false, error: refNotFound(ref, hide) };
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
-		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		const hides = () => hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
-		const hide = context.hidden ?? (await hides().catch(() => true));
 		const frameHidden = async () => gated !== undefined && (await hidesNames({ sessionId, url: gated.address }).catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
@@ -107,7 +107,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 			);
 		} catch (error) {
 			if (frameId === undefined) throw error;
-			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+			return { ok: false, error: refNotFound(ref, hide) };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
 		if (await frameHidden()) return { ok: false, error: PHI_FLAGGED_DURING };

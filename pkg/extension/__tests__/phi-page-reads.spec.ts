@@ -41,13 +41,15 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 		control,
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
-			assertCaptureAllowed: async (_session, url) => {
+			assertCaptureAllowed: async (_session, url, pass) => {
 				checked++;
+				passes.push(pass);
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
 			},
 		},
 	});
 	let checked = 0;
+	const passes: unknown[] = [];
 	const run = (request: Record<string, unknown>, phiSites: string[] = []) =>
 		handler({
 			request: phiSites.length ? { ...request, phiSites } : request,
@@ -56,7 +58,7 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { fake, control, run, kinds, checks: () => checked };
+	return { fake, control, run, kinds, passes, checks: () => checked };
 }
 
 const errorOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? "" : result.error);
@@ -224,6 +226,18 @@ describe("screenshot with a PHI frame", () => {
 		};
 
 		expect(await checksWith(60)).toBe(await checksWith(1));
+	});
+
+	it("reads the grants once for the origins of one pass and again for the next pass", async () => {
+		const origins = ["https://a.test", "https://b.test", "https://c.test"];
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, ...origins.map((origin, n) => ({ frameId: n + 1, parentFrameId: 0, url: `${origin}/f` }))] });
+		await h.control.allow(SESSION, SITE);
+
+		await h.run({ verb: "screenshot" });
+
+		const shared = h.passes.filter((pass) => pass !== undefined);
+		const perPass = [...new Set(shared)].map((pass) => shared.filter((other) => other === pass).length);
+		expect(perPass).toEqual([4, 4, 4]);
 	});
 
 	it("is refused when a PHI frame is the 17th frame of the tab", async () => {

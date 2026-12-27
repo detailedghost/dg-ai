@@ -318,6 +318,33 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 		expect(textOf(await h.run(request))).toBe(FLAGGED);
 	});
 
+	it.each(["click", "check", "hover", "fill"])("gives the one lookup failure for %s when the frame of a ref is gone and the page is hidden", async (verb) => {
+		const h = await framed(() => false);
+		await h.run({ verb: "snapshot" });
+		h.flagged.push(SITE);
+		const request = { verb, ...(verb === "fill" ? { value: "x" } : {}) };
+
+		const unknown = textOf(await h.run({ ...request, target: "f9e1" }));
+		h.fake.state.frames = frames.slice(0, 1);
+		const gone = textOf(await h.run({ ...request, target: "f1e1" }));
+
+		expect(unknown).toBe("The target did not match exactly one element (details hidden: PHI site).");
+		expect(gone).toBe(unknown);
+	});
+
+	it("sends no real input into a frame when the top page is a PHI page", async () => {
+		const h = await framed(() => false);
+		await h.run({ verb: "snapshot" });
+		h.flagged.push(SITE);
+		h.ran.length = 0;
+
+		const result = await h.run({ verb: "click", target: "f1e1", trusted: true });
+
+		expect(result.ok).toBe(false);
+		expect(textOf(result)).not.toContain(NAMED);
+		expect(h.ran.filter((func) => func !== "pwExtShim")).toEqual([]);
+	});
+
 	it("drops the refusal of real input that names the element", async () => {
 		const h = await framed((func) => func === "pwExtTrustedProbe");
 		expect(textOf(await h.run({ verb: "snapshot" }))).toContain(NAMED);

@@ -1,6 +1,6 @@
 import { describeError } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
-import { type GrantAnswer, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
+import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
@@ -12,6 +12,9 @@ export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: str
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** reason is the person's typed note on a Deny. */
 export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string };
+
+/** One pass over several addresses; it holds the remembered grants, so they are verified once. A later pass needs a new one. */
+export type CapturePass = { remembered?: Promise<GrantLookup> };
 
 export type SiteGrantLookup = {
 	shared: SharedGrants;
@@ -219,12 +222,13 @@ export function createSiteAllow({
 		return { answer };
 	}
 
-	async function grantedBefore(sessionId: string, siteKey: string): Promise<{ phi: boolean } | undefined> {
+	async function grantedBefore(sessionId: string, siteKey: string, pass: CapturePass = {}): Promise<{ phi: boolean } | undefined> {
 		if (!grants) return undefined;
 		const groupKey = await grants.groupKeyOf(sessionId);
+		pass.remembered ??= grants.remembered.read();
 		const found = [
 			await grants.shared.find({ kind: "site", site: siteKey }),
-			await grants.remembered.find({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) }),
+			(await pass.remembered)({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) }),
 		].filter((grant) => grant !== undefined);
 		return found.length === 0 ? undefined : { phi: found.some((grant) => grant.phi === true) };
 	}
@@ -250,9 +254,9 @@ export function createSiteAllow({
 	return {
 		requestSiteAllow,
 
-		async assertCaptureAllowed(sessionId: string, url: string): Promise<void> {
+		async assertCaptureAllowed(sessionId: string, url: string, pass?: CapturePass): Promise<void> {
 			const { key } = siteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await grantedBefore(sessionId, key))?.phi === true)
+			if ((await isFlagged(sessionId, key)) || (await grantedBefore(sessionId, key, pass))?.phi === true)
 				throw new PhiCaptureRefusedError(key);
 		},
 

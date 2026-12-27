@@ -29,6 +29,7 @@ export type GrantSubject = {
 export type GrantRecord = GrantSubject & { approvedAt: number; expiresAt: number };
 type StoredGrant = GrantRecord & { nonce: string; mac: string };
 export type GrantQuery = { site: string; tool?: string; groupKey?: string };
+export type GrantLookup = (query: GrantQuery) => GrantRecord | undefined;
 
 export type GrantStorage = {
 	local: {
@@ -175,16 +176,26 @@ export function createGrantStore({
 		expiresAt,
 	});
 
-	return {
-		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
-		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
-			const held = (await live()).map(normalize).filter((entry) => entry.site === site && entry.tool === tool);
+	/** Verifies the grants once and answers each query from that moment. */
+	async function read(): Promise<GrantLookup> {
+		const all = (await live()).map(normalize);
+		return ({ site, tool, groupKey }) => {
+			const held = all.filter((entry) => entry.site === site && entry.tool === tool);
 			const covering = held.filter(
 				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
 			);
 			const match = covering.find((entry) => entry.scope === "group") ?? covering[0];
 			if (match === undefined) return undefined;
 			return view(covering.some((entry) => entry.phi === true) ? { ...match, phi: true } : match);
+		};
+	}
+
+	return {
+		read,
+
+		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
+		async find(query: GrantQuery): Promise<GrantRecord | undefined> {
+			return (await read())(query);
 		},
 
 		add(subject: Omit<GrantSubject, "kind">): Promise<void> {

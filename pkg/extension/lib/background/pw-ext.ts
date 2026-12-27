@@ -88,6 +88,7 @@ import {
 	effectiveFrameUrl,
 	frameAddressUnknown,
 	watchFrames,
+	FRAME_GONE,
 	FRAME_REF,
 	type FrameBinding,
 	type FrameGate,
@@ -134,8 +135,8 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
-import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress } from "./phi-hidden";
-import { PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound } from "./phi-hidden";
+import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
 	createRememberedWebMcpGrants,
@@ -248,6 +249,7 @@ const TRUSTED_GRANT_MS = 12 * 60 * 60_000;
 const NO_DEBUGGER = "pw --ext --trusted needs the browser's debugger API, which this browser does not offer.";
 const OTHER_EXTENSION_FRAME =
 	"Another extension shows a frame on this page (for example a password manager's save prompt). Chrome blocks real input while it is open. Close it in the browser, then run the command again. Nothing was sent.";
+const TRUSTED_ON_PHI = `pw --ext sends no real input on a PHI site (${PHI_HIDDEN}). Nothing was sent.`;
 const TRUSTED_DENIED = "The person did not allow trusted input on this site; nothing was sent.";
 const EXTRA_SITE_DENIED = "The person did not allow this password fill; nothing was filled.";
 const FRAME_UNMASK_DENIED = "The person did not allow a password fill in this iframe; nothing was filled.";
@@ -1320,6 +1322,7 @@ export function createPwExtHandler({
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 		const addresses = [...passed, ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
 		const shown = new Map<string, string>();
+		const pass: CapturePass = {};
 		for (const url of addresses) {
 			if (url === undefined) return FRAMES_UNKNOWN;
 			let site: string;
@@ -1330,7 +1333,7 @@ export function createPwExtHandler({
 			}
 			const origin = phiAddress(phiPageAddress(url));
 			if (shown.has(origin)) continue;
-			const refusal = await phiRefusal(context.sessionId, url, context.phiSites);
+			const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
 			shown.set(origin, url);
 		}
@@ -1342,7 +1345,7 @@ export function createPwExtHandler({
 		const tab = await api.tabs.get(tabId).catch(() => undefined);
 		const frames = await listFrames(api, tabId);
 		const frame = frames.find((entry) => entry.frameId === frameId);
-		if (!tab || !frame) return "frame is gone";
+		if (!tab || !frame) return FRAME_GONE;
 		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
 		return (await frameBlock(sessionId, tab, frame, byId, phiSites ?? [])) ?? { ...bindFrame(frame), address: effectiveFrameUrl(frame, byId, tab.url) };
 	};
@@ -1486,12 +1489,13 @@ export function createPwExtHandler({
 		tab: LiveTab,
 		target: string,
 		context: PhiScoped<PwExtContext>,
+		hidden: boolean,
 		write = true,
 	): Promise<Destination> {
-		const located = frameTarget(frameRegistry, tab.id, target, { write });
+		const located = frameTarget(frameRegistry, tab.id, target, { write, hidden });
 		if (!located.ok) return { ok: false, error: located.error };
 		if (located.frameId === undefined) return { ok: true, frame: undefined, target, url: tab.url as string };
-		const notFound = { ok: false as const, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+		const notFound = { ok: false as const, error: refNotFound(target, hidden) };
 		const frames = await listFrames(api, tab.id);
 		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
 		const frame = byId.get(located.frameId);
@@ -1651,8 +1655,9 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const hiddenBefore = await hidesPage(tab.url, context.sessionId, context.phiSites);
+		if (hiddenBefore) return { ok: false, error: TRUSTED_ON_PHI };
 		const result = await trustedRun(request, tab, context, signal);
-		for (const url of [...(hiddenBefore ? [] : [tab.url]), ...(context.acted.frames ?? [])])
+		for (const url of [tab.url, ...(context.acted.frames ?? [])])
 			if (await hidesPage(url, context.sessionId, context.phiSites)) return { ok: false, error: PHI_FLAGGED_DURING };
 		return result;
 	}
@@ -1671,7 +1676,7 @@ export function createPwExtHandler({
 		const inputKind = kind === "type" || kind === "press" ? "keyboard" : "mouse";
 		const pointer = request.target !== undefined && inputKind === "mouse";
 		let where: Destination = { ok: true, frame: undefined, target: "", url: tab.url as string };
-		if (pointer) where = await destinationOf(tab, request.target as string, context, true);
+		if (pointer) where = await destinationOf(tab, request.target as string, context, false);
 		else if (inputKind === "keyboard") where = await focusedDestination(tab, context);
 		if (!where.ok) return refuse(where.error);
 		const isFrame = where.frame !== undefined;
@@ -1714,11 +1719,12 @@ export function createPwExtHandler({
 		const topInfo: FrameInfo = { frameId: 0, parentFrameId: -1, url: tab.url as string };
 		const holds = async (): Promise<boolean> => {
 			if (!(await approved())) return false;
+			if ((await frameBlock(context.sessionId, tab, topInfo, new Map(), context.phiSites)) !== undefined) return false;
 			if (where.ok && where.frame) {
 				const gated = await frameGate({ sessionId: context.sessionId, tabId: tab.id, frameId: where.frame.frameId, phiSites: context.phiSites });
 				return typeof gated !== "string" && gated.documentId === where.frame.documentId;
 			}
-			return (await frameBlock(context.sessionId, tab, topInfo, new Map(), context.phiSites)) === undefined;
+			return true;
 		};
 		const check = {
 			tabId: tab.id,
@@ -1945,7 +1951,7 @@ export function createPwExtHandler({
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (action.kind === "snapshot") return snapshotFrames(tab, unmasked, secrets, context);
 		if (!("target" in action)) return runIn(tab, action, undefined, unmasked, secrets, { sessionId: context.sessionId, phi });
-		const where = validated ?? (await destinationOf(tab, action.target, context, action.kind !== "count"));
+		const where = validated ?? (await destinationOf(tab, action.target, context, phi, action.kind !== "count"));
 		if (!where.ok) return { error: where.error };
 		if (where.frame === undefined)
 			return runIn(tab, action, undefined, unmasked, secrets, {
@@ -1982,7 +1988,7 @@ export function createPwExtHandler({
 			return { detail: result.detail, frameUnmasked };
 		} catch (error) {
 			if (error instanceof Refusal) throw error;
-			return { error: `Ref ${action.target} not found. Run dg pw --ext snapshot again.` };
+			return { error: refNotFound(action.target, phi) };
 		}
 	}
 
@@ -2143,8 +2149,9 @@ export function createPwExtHandler({
 			hold?.done(!dropped);
 		}
 		if (!hiddenBefore && (await hides())) return { ok: false, error: PHI_FLAGGED_DURING };
+		const pass: CapturePass = {};
 		for (const url of context.acted.frames ?? [])
-			if (await isPhi({ url }, context)) return { ok: false, error: PHI_FLAGGED_DURING };
+			if (await isPhi({ url }, context, pass)) return { ok: false, error: PHI_FLAGGED_DURING };
 		if (!grant) return result;
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (live && (await grants.active(context.sessionId, live))) return result;
@@ -2261,7 +2268,7 @@ export function createPwExtHandler({
 				);
 			}
 			case "upload": {
-				const destination = await destinationOf(tab, request.target as string, context);
+				const destination = await destinationOf(tab, request.target as string, context, phi);
 				if (!destination.ok) return { ok: false, error: destination.error };
 				if (new URL(destination.url).protocol !== "https:")
 					return { ok: false, error: "pw --ext uploads files only to https pages." };
@@ -2648,7 +2655,7 @@ export function createPwExtHandler({
 			default: {
 				if (request.verb === "fill" && request.credential !== undefined) {
 					const ref = parsePwExtCredentialRef(request.credential);
-					const where = await destinationOf(tab, request.target as string, context);
+					const where = await destinationOf(tab, request.target as string, context, phi);
 					if (!where.ok) return failed(where.error);
 					const origin = new URL(where.url).origin;
 					if (!httpsOrLoopback(where.url))
@@ -3057,11 +3064,11 @@ export function createPwExtHandler({
 	}
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
-	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
+	async function phiDecision(_question: PhiQuestion, sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass): Promise<string | undefined> {
 		const address = phiPageAddress(url);
 		if (isPhiSite(address, phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
 		try {
-			await siteAllow?.assertCaptureAllowed(sessionId, address);
+			await siteAllow?.assertCaptureAllowed(sessionId, address, pass);
 		} catch (error) {
 			if (error instanceof PhiCaptureRefusedError) return error.message;
 			throw error;
@@ -3069,13 +3076,13 @@ export function createPwExtHandler({
 		return undefined;
 	}
 
-	function phiRefusal(sessionId: string, url: string, phiSites: readonly string[]): Promise<string | undefined> {
-		return phiDecision("read", sessionId, url, phiSites);
+	function phiRefusal(sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass): Promise<string | undefined> {
+		return phiDecision("read", sessionId, url, phiSites, pass);
 	}
 
 	/** The answer of phiRefusal as a yes or no; a check that cannot be made is a yes. */
-	function isPhi({ url }: { url?: string }, { sessionId, phiSites }: PhiScoped<PwExtContext>): Promise<boolean> {
-		return phiRefusal(sessionId, url as string, phiSites).then((refusal) => refusal !== undefined, () => true);
+	function isPhi({ url }: { url?: string }, { sessionId, phiSites }: PhiScoped<PwExtContext>, pass?: CapturePass): Promise<boolean> {
+		return phiRefusal(sessionId, url as string, phiSites, pass).then((refusal) => refusal !== undefined, () => true);
 	}
 
 	async function assertPageDataAllowed(sessionId: string, url: string, phiSites: readonly string[]): Promise<void> {
