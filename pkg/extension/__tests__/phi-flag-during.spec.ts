@@ -628,6 +628,59 @@ describe("a revoke while a request runs", () => {
 		expect(await h.webmcpGrants.has(SESSION, TOOL)).toBe(false);
 	});
 
+	const mailTab = (h: ReturnType<typeof harness>) => {
+		const tab = h.fake.tabs.get(TAB);
+		if (tab) tab.url = "https://outlook.live.com/mail";
+	};
+	const TOOLS = { api: "modelContext", tools: [{ name: "dg_outlook_search", description: "Search" }] };
+
+	it("lists no tools of a site that is revoked before its tab is asked", async () => {
+		const kinds: unknown[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			afterCheck: (call) => void (call === 1 && h.control.dropSite("https://live.com")),
+			onScript: ({ func, args }) => (func === "pwExtWebMcp" ? (kinds.push((args[0] as { kind: string }).kind), TOOLS) : undefined),
+		});
+		mailTab(h);
+
+		expect(textOf(await h.run({ verb: "webmcp-tools" }))).not.toContain("dg_outlook_search");
+		expect(kinds).toEqual([]);
+	});
+
+	it("of a tool while the tabs are searched does not run it with another grant", async () => {
+		const TOOL = { site: "https://live.com", tool: "area:mail" };
+		const kinds: string[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func, args }) => {
+				if (func === "pwExtDocumentStart") return 1;
+				if (func !== "pwExtWebMcp") return undefined;
+				kinds.push((args[0] as { kind: string }).kind);
+				h.webmcpGrants.noteRevoke(TOOL);
+				return TOOLS;
+			},
+		});
+		mailTab(h);
+		await h.webmcpGrants.add(SESSION, TOOL);
+
+		expect(textOf(await h.run({ verb: "webmcp-call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
+		expect(kinds).toEqual(["tools"]);
+	});
+
+	it.each(["select", "close", "tab-select"])("stops a %s that waits for its turn", async (verb) => {
+		const h: ReturnType<typeof harness> = harness({ afterCheck: (call) => void (call === 1 && h.control.dropSite(SITE)) });
+		h.fake.tabs.set(8, tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: `${SITE}/second` }));
+		const get = h.fake.api.tabs.get;
+		if (verb === "tab-select")
+			h.fake.api.tabs.get = async (id) => {
+				const tab = await get(id);
+				if (id === 8) void h.control.dropSite(SITE);
+				return tab;
+			};
+
+		expect(textOf(await h.run({ verb, tabId: 8 }))).toBe(REVOKED);
+		expect(h.fake.tabs.has(8)).toBe(true);
+		expect(JSON.stringify(await h.fake.api.storage.session.get(null))).toContain(`"selectedTabId":${TAB}`);
+	});
+
 	it("of every grant just before a Web MCP question asks nothing", async () => {
 		let asked = 0;
 		const h: ReturnType<typeof harness> = harness({ onAsk: () => void asked++, onScript: ({ func }) => (func === "pwExtDocumentStart" ? 1 : undefined) });

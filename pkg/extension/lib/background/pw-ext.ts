@@ -147,6 +147,7 @@ import {
 	type RememberStorage,
 	requestWebMcpApproval,
 	webMcpGrantOf,
+	type WebMcpGrant,
 	type WebMcpGrants,
 } from "./webmcp-approval";
 import { createWebMcpSigner } from "./webmcp-signing";
@@ -458,7 +459,9 @@ function jwtExpiry(value: string): string | undefined {
 }
 const DIALOG_ANSWERS = ["accept", "dismiss"];
 
-type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab }; gate: PhiGate };
+type PhiScoped<T> = T & { phiSites: readonly string[]; acted: { tab?: LiveTab }; gate: PhiGate; revokes: Revokes };
+/** The revokes since the request began, by address and by Web MCP tool. */
+type Revokes = { site(url: string): boolean; tool(grant: WebMcpGrant): boolean };
 
 /** Per-request seams that need the session capability. */
 export type PwExtContext = {
@@ -2222,7 +2225,7 @@ export function createPwExtHandler({
 				return ok(`### Result\nOpened ${address} in tab ${tab.id}`);
 			}
 			case "select": {
-				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => signal?.aborted === true });
+				await agentTabs.select({ sessionId: context.sessionId, tabId: tab.id, canceled: () => signal?.aborted === true || context.gate.revoked() });
 				void syncShim(tab.id, false);
 				return ok(`### Result\nSelected tab ${tab.id}`);
 			}
@@ -2230,7 +2233,7 @@ export function createPwExtHandler({
 				const { selectedTabId } = await agentTabs.close({
 					sessionId: context.sessionId,
 					tabId: tab.id,
-					canceled: () => signal?.aborted === true,
+					canceled: () => signal?.aborted === true || context.gate.revoked(),
 				});
 				return ok(
 					[
@@ -2574,6 +2577,7 @@ export function createPwExtHandler({
 					await api.tabs.update(tab.id, { active: true });
 					const { state } = await api.windows.get(windowId);
 					if (signal?.aborted) return CANCELED;
+					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 					await api.windows.update(windowId, {
 						focused: true,
 						...(state === "minimized" ? { state: "normal" as const } : {}),
@@ -2662,6 +2666,7 @@ export function createPwExtHandler({
 					}
 					if (signal?.aborted) return CANCELED;
 					if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
+					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 					let value: string;
 					try {
 						value = await context.readCredential({ name: request.credential, site: targetSite });
@@ -2865,13 +2870,12 @@ export function createPwExtHandler({
 	): Promise<PwExtResult | undefined> {
 		if (tab.url === undefined) return { ok: false, error: `This tab has no page address; ${tool} did not run.` };
 		const origin = new URL(tab.url).origin;
-		const revoked = webmcpGrants.revokeMark();
 		const tableClass = approvalClassOf(tool, origin, args) ?? "each";
 		const approvalClass = tableClass !== "each" && (await builtInOwned(tab, tool, origin)) ? tableClass : "each";
 		if (approvalClass === "read") return undefined;
 		const groupKey = await control.groupKey(context.sessionId);
 		const { grant } = webMcpGrantOf({ tool, origin, class: approvalClass });
-		if (grant) context.gate.rely(() => revoked(grant, context.sessionId));
+		if (grant) context.gate.rely(() => context.revokes.tool(grant));
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		const { answer, reason: denyReason } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
@@ -2966,7 +2970,7 @@ export function createPwExtHandler({
 	/** Lists or calls Web MCP dg_ tools on the person's own tabs; it never opens, focuses, groups or injects into a tab. */
 	async function webMcp(request: WebMcpRequest, context: PhiScoped<PwExtContext>, signal: AbortSignal): Promise<PwExtResult> {
 		const [covered, secrets] = await Promise.all([webMcpTabs(), grants.secrets(context.sessionId)]);
-		const gates = new Map(covered.map((tab) => [tab, gateFor(context.sessionId, context.phiSites)] as const));
+		const gates = new Map(covered.map((tab) => [tab, gateFor(context.sessionId, context.phiSites, context.revokes.site)] as const));
 		const gateOf = (tab: LiveTab) => gates.get(tab) as PhiGate;
 		const refused = await Promise.all(covered.map((tab) => gateOf(tab).enter(tab.url, "read")));
 		if (covered.some((tab) => gateOf(tab).unsure)) throw new Refusal(PHI_BROWSER_FAILED);
@@ -2977,7 +2981,7 @@ export function createPwExtHandler({
 			const found = new Map<string, PwExtTool>();
 			let bytes = 0;
 			const listings = await Promise.all(tabs.map(toolsOf));
-			const open = await Promise.all(tabs.map((tab) => gateOf(tab).open()));
+			const open = await Promise.all(tabs.map(async (tab) => (await gateOf(tab).open()) && !gateOf(tab).revoked()));
 			for (const [index, tab] of tabs.entries()) if (open[index]) context.gate.use(tab.url);
 			for (const [index, tools] of listings.entries())
 				for (const tool of open[index] ? tools : []) {
@@ -3263,12 +3267,16 @@ export function createPwExtHandler({
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
 		const acted: { tab?: LiveTab } = {};
-		const revokedSince = control.revokeMark();
+		const [siteRevoked, toolRevoked] = [control.revokeMark(), webmcpGrants.revokeMark()];
 		let groupKey: string | undefined;
-		const gate = gateFor(sessionId, phiSites, (url) => {
-			const site = siteKeyOf(url);
-			return site !== undefined && revokedSince(site, groupKey);
-		});
+		const revokes: Revokes = {
+			site(url) {
+				const site = siteKeyOf(url);
+				return site !== undefined && siteRevoked(site, groupKey);
+			},
+			tool: (grant) => toolRevoked(grant, sessionId),
+		};
+		const gate = gateFor(sessionId, phiSites, revokes.site);
 		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
@@ -3288,7 +3296,7 @@ export function createPwExtHandler({
 				if (await isStopped(sessionId)) return await endedResult(sessionId);
 				groupKey = await control.groupKey(sessionId);
 				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
-				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate }, controller.signal, verb), stopped]);
+				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate, revokes }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				const reply = scrub(result, await held());
 				return (await gate.open()) ? reply : { ok: false, error: PHI_FLAGGED_DURING };

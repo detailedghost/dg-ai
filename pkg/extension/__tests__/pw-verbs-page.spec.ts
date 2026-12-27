@@ -192,7 +192,7 @@ describe("page verb handler: tab-select", () => {
 		const { handler, picked } = setup({ owned: [7, 9] });
 		const result = await handler({ verb: "tab-select", tabId: 9 }, CONTEXT);
 		expect(result).toEqual({ ok: true, data: { text: "### Result\nSelected tab 9" } });
-		expect(picked).toEqual([{ sessionId: "s1", tabId: 9 }]);
+		expect(picked).toMatchObject([{ sessionId: "s1", tabId: 9 }]);
 	});
 
 	it("refuses a tab outside the agent tab group", async () => {

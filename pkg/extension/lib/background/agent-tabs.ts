@@ -786,6 +786,7 @@ export function createAgentTabs({
 				const record = await read(sessionId);
 				if (!record) throw new Error("This session has no agent tab group.");
 				await requireInGroup(record, tabId);
+				if (canceled?.()) throw new AgentTabOpenCanceledError();
 				await write({ ...record, selectedTabId: tabId });
 			});
 		},
