@@ -38,7 +38,7 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - A page crashes inside a verb.
 - A `goto` gets status 403.
 
-Status 429 and each other status start nothing by themselves. After a 429 answer, a page script failure of that `goto` or of a later read verb also starts nothing. So does a `goto` that fails after its main document answered 429, such as a timeout. A later `goto` that fails with an unknown error, or that only changes the fragment of the document that answered 429, keeps that limit. The limit also holds when a dialog interrupts the `goto`, or when a page goes to a document that answers 429 by itself. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
+Status 429 and each other status start nothing by themselves. After a 429 answer, a page script failure of that `goto` or of a later read verb also starts nothing. So does a `goto` that fails after its main document answered 429, such as a timeout. A later `goto` that fails with an unknown error, or that only changes the fragment of the document that answered 429, keeps that limit. The limit also holds when a dialog interrupts the `goto`, or when a page goes to or from a document that answers 429 by itself. dg does not load an address again that led to a 429 answer in this session, until it loads with no 429 answer. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
 
 A session is clean while it ran only `goto` and these read verbs: `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. Only a clean session switches. The session then closes Blood Browser, opens Chromium in its place, loads the last address that you gave, and runs the failed verb one time. The session name does not change. A failed verb that takes an element ref (`snapshot e12`, `screenshot aria-ref=e12`) is not run again: the ref can name another element in Chromium, so dg loads the address and you take a new ref. A command that you send during a switch waits and then runs in Chromium; with an element ref from before, it is refused with the ref line below. So is a `pw-code` call that waited (`<ref>` is then `with this code`). A switch carries the address only: no cookie, no storage, no tab and no history. A session switches at most one time. A session opened with `--browser=blood` never switches: the reply is the error of the engine.
 
@@ -67,6 +67,10 @@ Dirty line, the last line of the error:
 Ref line, when a verb names an element ref from Blood Browser:
 
     dg left Blood Browser (<reason>) and did not run pw <verb> <ref>: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw <verb> again.
+
+Dialog line, when the page opens a dialog in Chromium before the verb ran:
+
+    dg left Blood Browser (<reason>) and loaded <address> again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.
 
 No Chromium installed:
 

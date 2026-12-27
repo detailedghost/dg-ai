@@ -226,6 +226,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		clearConsole: () => undefined,
 		requests: () => [],
 		documentStatus: () => undefined,
+		rateLimits: () => 0,
 		clearRequests: () => undefined,
 		drainNotices: () => [],
 		note: () => undefined,

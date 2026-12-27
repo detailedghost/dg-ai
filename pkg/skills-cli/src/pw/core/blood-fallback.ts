@@ -61,7 +61,7 @@ export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): stri
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -104,6 +104,9 @@ export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefine
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>
 	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
 
+const dialogLine = (reason: string, verb: string, address: string): string =>
+	`dg left Blood Browser (${reason}) and loaded ${address} again in Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
+
 /** Moves the session to Chromium and runs the failed request there one time. The caller holds the verb queue. */
 export async function switchToChromium(name: string, request: RunRequest, reply: DaemonResult, { reason, address }: Fallback, steps: SwitchSteps): Promise<DaemonResult> {
 	let pick: LaunchPick;
@@ -123,7 +126,8 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
 		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } });
-		if (loaded.exitCode !== 0) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
+		if (loaded.dialog) return { text: `${loaded.text}\n${dialogLine(reason, verb, again)}`, exitCode: 1 };
+		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request);
 	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };

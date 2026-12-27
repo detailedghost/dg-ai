@@ -174,6 +174,23 @@ describe("switchToChromium", () => {
 		expect(out.notice).toContain("ran pw goto one time in Chromium. Element");
 	});
 
+	test("runs the verb when the address loaded and only its snapshot failed", async () => {
+		const h = harness([{ text: "snapshot failed", exitCode: 1, snapshotFailed: true }, { text: "saved", exitCode: 0 }]);
+		const out = await switchToChromium("main", request("pdf"), REPLY, FAILED(ADDRESS), h.steps);
+		expect(h.sent).toHaveLength(2);
+		expect(out).toMatchObject({ text: "saved", exitCode: 0 });
+	});
+
+	test("does not run the verb while a dialog is open on the loaded page", async () => {
+		const h = harness([{ text: "loaded page", exitCode: 0, dialog: true }]);
+		const out = await switchToChromium("main", request("screenshot"), REPLY, FAILED(ADDRESS), h.steps);
+		expect(h.sent).toHaveLength(1);
+		expect(out).toEqual({
+			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded ${ADDRESS} again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
+			exitCode: 1,
+		});
+	});
+
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {
 		const h = harness([{ text: "loaded page", exitCode: 0 }, { text: "refused ref", exitCode: 1, staleRef: true }]);
 		const out = await switchToChromium("main", request("snapshot", "e12"), REPLY, FAILED(ADDRESS), h.steps);

@@ -166,9 +166,10 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
 		const response = await run(request, from);
-		const fallback = "result" in response ? response.result.fallback : undefined;
-		if (!("result" in response) || fallback === undefined) return response;
-		const result = await switchToChromium(spec.name, request, response.result, fallback, {
+		if ("error" in response) return response;
+		const { text, exitCode, fallback } = response.result;
+		if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
+		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again) => {

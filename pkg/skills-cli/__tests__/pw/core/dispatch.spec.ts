@@ -704,7 +704,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		const timedOut = failing("page.goto: Timeout 30000ms exceeded.", 429);
 		await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
-		expect(state).toMatchObject({ limited: expect.any(Array), address: "http://127.0.0.1:1/a" });
+		expect(state).toMatchObject({ limited: true, address: "http://127.0.0.1:1/a" });
 	});
 
 	test("a goto that times out after a 500 answer still gives the timeout reason", async () => {
@@ -779,6 +779,39 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/other#s"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a 429 document that goes on to another page by itself keeps the limit for its goto and for later read verbs", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		const redirected = (status: number, error?: string): DaemonHandler => async (own) => {
+			own.events.rateLimits = () => 1;
+			own.events.documentStatus = () => status;
+			if (error) throw new Error(error);
+			return {};
+		};
+		const refused = await run(redirected(403), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(refused.fallback).toBeUndefined();
+		const late = await run(redirected(200, "goto: Timeout 60000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/a"), fakeCtx(scratch.dir).ctx, blood());
+		expect(late.fallback).toBeUndefined();
+		const read = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(read.fallback).toBeUndefined();
+		await run(answering(200), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		const again = await run(failing("goto: Timeout 60000ms exceeded.", undefined), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(again.fallback).toBeUndefined();
+		const other = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(other.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
+	});
+
+	test("a goto says when only its snapshot failed and when a dialog is open", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.ariaSnapshot = async () => {
+			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
+		};
+		expect(await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, chromium())).toMatchObject({ exitCode: 1, snapshotFailed: true });
+		expect(await run(failing("goto: Timeout 60000ms exceeded."), goto, argsFor(goto, "a.test"), ctx, chromium())).not.toHaveProperty("snapshotFailed");
+		const open = fakeCtx(scratch.dir, undefined, { hasDialog: () => true }).ctx;
+		expect(await run(returning({}), goto, argsFor(goto, "a.test"), open, chromium())).toMatchObject({ exitCode: 0, dialog: true });
 	});
 
 	test("a page that goes to a 429 document by itself starts the limit", async () => {

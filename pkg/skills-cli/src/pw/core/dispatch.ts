@@ -28,7 +28,7 @@ import type {
 } from "./spec";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: (string | undefined)[] };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; rateLimits?: number; limitedAddresses?: Set<string | undefined> };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -76,6 +76,19 @@ function normalizedAddress(address: string | undefined): string | undefined {
 	}
 }
 
+/** Starts the limit when a main document answered 429 since the last call. Returns true when the limit starts or holds for the page that is open. */
+function noteLimit(ctx: Ctx, state: DispatchState, target?: string): boolean {
+	const page = currentPage(ctx);
+	const count = ctx.events.rateLimits();
+	const hit = count > (state.rateLimits ?? 0) || (page !== undefined && ctx.events.documentStatus(page) === 429);
+	state.rateLimits = count;
+	if (!hit) return false;
+	state.limited = true;
+	state.limitedAddresses ??= new Set();
+	for (const address of [target ?? state.address, page?.url()]) state.limitedAddresses.add(withoutFragment(address));
+	return true;
+}
+
 function bloodVerdict(
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -91,19 +104,20 @@ function bloodVerdict(
 	const status = page && ctx.events.documentStatus(page);
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	const target = verb === "goto" ? normalizedAddress(args.positionals[0]) : undefined;
-	const again = status === undefined && target !== undefined && state.limited?.includes(withoutFragment(target)) === true;
-	if (verb === "goto" && handlerError === undefined) {
-		state.limited = undefined;
+	const loaded = verb === "goto" && handlerError === undefined;
+	const again = status === undefined && target !== undefined && state.limitedAddresses?.has(withoutFragment(target)) === true;
+	if (loaded) {
+		state.limited = false;
 		state.address = target;
 	}
-	if (status === 429) state.limited = [target ?? state.address, page?.url()].map(withoutFragment);
-	const limited = state.limited !== undefined;
-	if (reason === undefined || (verb === "goto" ? again || status === 429 : limited && verb !== "state-load")) return {};
+	const hit = noteLimit(ctx, state, target);
+	if (loaded && !hit) state.limitedAddresses?.delete(withoutFragment(target));
+	if (reason === undefined || (verb === "goto" ? again || hit : state.limited && verb !== "state-load")) return {};
 	if (state.dirty !== undefined) {
 		const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 		return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
 	}
-	return { fallback: { reason, ...(verb !== "goto" && !limited && state.address !== undefined ? { address: state.address } : {}) } };
+	return { fallback: { reason, ...(verb !== "goto" && !state.limited && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
 const withLine = (error: string | undefined, verdict: Verdict): string | undefined =>
@@ -302,7 +316,10 @@ async function dispatchVerb(
 	const hiddenBefore = hiddenOf(ctx, options);
 	const refusedLookup = hiddenBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
-	if (options.blood?.fallback && !isClean(spec.name)) options.state.dirty ??= spec.name;
+	if (options.blood?.fallback) {
+		noteLimit(ctx, options.state);
+		if (!isClean(spec.name)) options.state.dirty ??= spec.name;
+	}
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -332,7 +349,7 @@ async function dispatchVerb(
 			parts.modal = modalOf(listed);
 			const verdict = bloodVerdict(spec, args, ctx, options, outcome.error, undefined);
 			parts.error = withLine(parts.error, verdict);
-			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
+			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, dialog: true, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -363,5 +380,10 @@ async function dispatchVerb(
 
 	const verdict = bloodVerdict(spec, args, ctx, options, outcome.error, snapshotError);
 	parts.error = withLine(parts.error, verdict);
-	return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
+	return {
+		text: render(parts, options),
+		exitCode: parts.error ? 1 : 0,
+		...(snapshotError === undefined ? {} : { snapshotFailed: true }),
+		...(verdict.fallback ? { fallback: verdict.fallback } : {}),
+	};
 }

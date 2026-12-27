@@ -68,6 +68,15 @@ describe("documentStatus", () => {
 		expect(status()).toBe(200);
 	});
 
+	test("rateLimits counts each 429 of a main document, also when the page went on by itself", () => {
+		const { existing, events } = setup();
+		existing.answer(429);
+		existing.request(true, "next");
+		existing.answer(200);
+		existing.answer(429, {});
+		expect(events.rateLimits()).toBe(1);
+	});
+
 	test("is nothing on a page that no server answered", () => {
 		const { existing, events, asPage } = setup();
 		existing.answer(429);
