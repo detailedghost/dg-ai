@@ -22,6 +22,8 @@ internal sealed class WatchLoop(
 
     private readonly HashSet<string>? _skip = onlyNew ? [.. db.UnreadFor(ext).Select(static row => row.Id)] : null;
 
+    private bool _pruned;
+
     public async ValueTask RunAsync(double seconds, ChannelReader<bool>? frames, CancellationToken ct)
     {
         var boundMs = seconds * 1000;
@@ -40,7 +42,7 @@ internal sealed class WatchLoop(
             var started = seams.Time.GetTimestamp();
             try
             {
-                if ((read || remainingMs <= 0) && PrintUnread(Math.Clamp(remainingMs, 0, TickMs)))
+                if ((read || remainingMs <= 0) && PrintUnread(TimeSpan.FromMilliseconds(Math.Clamp(remainingMs, 0, TickMs))))
                     return;
             }
             catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -80,7 +82,8 @@ internal sealed class WatchLoop(
                 while (frames.TryRead(out _)) { }
                 try
                 {
-                    if (PrintUnread(Math.Max(0, waitMs - seams.Time.GetElapsedTime(started).TotalMilliseconds)))
+                    var leftMs = waitMs - seams.Time.GetElapsedTime(started).TotalMilliseconds;
+                    if (PrintUnread(TimeSpan.FromMilliseconds(Math.Max(0, leftMs))))
                         return;
                 }
                 catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -104,8 +107,24 @@ internal sealed class WatchLoop(
         double RemainingMs() => Math.Min(boundMs - sleptMs, (wallDeadline - Now()) * 1000);
     }
 
-    private bool PrintUnread(double lockWaitMs)
+    private void Prune(TimeSpan lockWait)
     {
+        if (_pruned)
+            return;
+        try
+        {
+            db.PruneMessages(lockWait);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ReadFailure(e.Message);
+        }
+        _pruned = true;
+    }
+
+    private bool PrintUnread(TimeSpan lockWait)
+    {
+        Prune(lockWait);
         var any = false;
         foreach (var row in db.UnreadFor(ext))
         {
@@ -118,7 +137,7 @@ internal sealed class WatchLoop(
         if (!any)
             return false;
         var line = lines();
-        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n", TimeSpan.FromMilliseconds(lockWaitMs));
+        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n", lockWait);
         ReadHost.PrintTaken(write, db, ext, taken, seams.ReleaseWait);
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }

@@ -564,6 +564,92 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_WriterHoldsTheLockBeforeTheStart_EndsAtTheBoundAndLeavesTheRowUnread()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE");
+        var clock = Stopwatch.StartNew();
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["watch", "--for", "1"]);
+
+        var elapsed = clock.ElapsedMilliseconds;
+        PhoneDbHarness.Seed(other, "ROLLBACK");
+        Assert.Equal(0, result.Exit);
+        Assert.Equal("", result.Stdout + result.Stderr);
+        Assert.True(elapsed < 4_000, $"watch --for 1 ran for {elapsed} ms");
+        Assert.Equal(["m1"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    [Fact]
+    public async Task Watch_WriterHoldsTheLockAtTheStart_RemovesExpiredRowsBeforeTheFirstPrint()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        PhoneDbHarness.Seed(
+            _rig.Db,
+            "INSERT INTO messages (id, direction, ts, sender, contact, text, phi, received_at) VALUES ('phi', 'in', $ts, 'npub1bob', 'npub1bob', 'expired', 1, $old)",
+            ("$ts", PhoneDbHarness.Start - 20),
+            ("$old", PhoneDbHarness.Start - PhoneDb.PhiTtlSeconds - 10)
+        );
+        PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE");
+        var seams = _rig.Seams(elapsed =>
+        {
+            if (elapsed == WatchLoop.TickMs)
+                PhoneDbHarness.Seed(other, "ROLLBACK");
+        });
+
+        var result = await _rig.RunAsync(seams, ["watch", "--until-message", "--for", "60"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(["m1"], Ids(result));
+        Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Theory]
+    [InlineData("unread", "UPDATE settings SET value = '{' WHERE key = 'number'")]
+    [InlineData("messages", "UPDATE settings SET value = '{' WHERE key = 'number'")]
+    [InlineData("watch", "UPDATE settings SET value = '{' WHERE key = 'number'")]
+    [InlineData("unread", "UPDATE contacts SET relays = '{'")]
+    [InlineData("messages", "UPDATE contacts SET relays = '{'")]
+    [InlineData("watch", "UPDATE contacts SET relays = '{'")]
+    [InlineData("unread", "UPDATE contacts SET relays = '5'")]
+    [InlineData("messages", "UPDATE contacts SET relays = '5'")]
+    [InlineData("watch", "UPDATE contacts SET relays = '5'")]
+    public async Task Run_StoredJsonIsBroken_ExitsOneWithAMessageAndMarksNothing(string verb, string sql)
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        _rig.Db.SetJson("number", """{"secret":"s","as":"me"}""");
+        PhoneDbHarness.Seed(_rig.Db, sql);
+
+        var result = await _rig.RunAsync(_rig.Seams(), [verb]);
+
+        Assert.Equal(1, result.Exit);
+        Assert.Equal("", result.Stdout);
+        Assert.StartsWith("dg agent: ", result.Stderr, StringComparison.Ordinal);
+        Assert.Equal(["m1"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    [Theory]
+    [InlineData("5")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public async Task Unread_NumberSettingIsNotAnObject_PrintsWithTheFallbackName(string json)
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        _rig.Db.SetJson("number", json);
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(["m1"], Ids(result));
+    }
+
+    [Fact]
     public async Task Watch_RoomRowOfAnotherAgent_PrintsButDoesNotEndUntilMessage()
     {
         SeedRoom();

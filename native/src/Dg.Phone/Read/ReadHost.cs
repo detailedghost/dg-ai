@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Dg.Core.Redact;
 using Dg.Phone.Cli;
 using Dg.Phone.Keys;
 using Dg.Phone.Lifecycle;
@@ -13,13 +15,13 @@ internal static class ReadHost
     private const int SqliteBusy = 5;
     private const int SqliteLocked = 6;
 
-    public static PhoneDb? Open(PhoneHome home, TimeProvider time)
+    public static PhoneDb? Open(PhoneHome home, TimeProvider time, bool prune = true)
     {
         try
         {
             if (!File.Exists(PhoneDb.PathIn(home.Paths)))
                 return null;
-            return PhoneDb.Open(home.Paths, time) is Opened opened ? opened.Db : null;
+            return PhoneDb.Open(home.Paths, time, prune) is Opened opened ? opened.Db : null;
         }
         catch (Exception e)
             when (e is DllNotFoundException or TypeInitializationException or SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -98,11 +100,27 @@ internal static class ReadHost
 
     public static bool IsBusy(SqliteException e) => e.SqliteErrorCode is SqliteBusy or SqliteLocked;
 
-    public static int Fail(PhoneRun run, ReadFailure failure)
+    public static async ValueTask<int> GuardAsync(PhoneRun run, Func<ValueTask<int>> read)
     {
         try
         {
-            run.Error.Write($"{ErrorPrefix}{failure.Message}\n");
+            return await read().ConfigureAwait(false);
+        }
+        catch (ReadFailure failure)
+        {
+            return Fail(run, failure.Message);
+        }
+        catch (Exception e) when (e is PhoneStoreException or JsonException or SqliteException)
+        {
+            return Fail(run, Redaction.Text(e.Message));
+        }
+    }
+
+    private static int Fail(PhoneRun run, string message)
+    {
+        try
+        {
+            run.Error.Write($"{ErrorPrefix}{message}\n");
             run.Error.Flush();
         }
         catch (IOException) { }

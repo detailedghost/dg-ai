@@ -52,6 +52,8 @@ public static class PhoneStore
             return null;
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var root = document.RootElement;
+        if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+            return null;
         return new NumberRecord(
             Property(root, "secret"),
             Property(root, "as") ?? FallbackSelfName,

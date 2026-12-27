@@ -38,13 +38,13 @@ public sealed partial class PhoneDb : IDisposable
 
     public static string PathIn(DgPaths paths) => Path.Join(paths.PhoneRoot, "phone.db");
 
-    public static AOpenOutcome Open(DgPaths paths, TimeProvider time)
+    public static AOpenOutcome Open(DgPaths paths, TimeProvider time, bool prune = true)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        return OpenAt(PathIn(paths), paths.PhoneRoot, time);
+        return OpenAt(PathIn(paths), paths.PhoneRoot, time, prune);
     }
 
-    public static AOpenOutcome OpenAt(string dbPath, string dir, TimeProvider time)
+    public static AOpenOutcome OpenAt(string dbPath, string dir, TimeProvider time, bool prune = true)
     {
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
@@ -74,7 +74,8 @@ public sealed partial class PhoneDb : IDisposable
             ApplyPragmas(connection);
             Restrict(dbPath, dir);
             var db = new PhoneDb(connection, time, dir);
-            db.PruneMessages();
+            if (prune)
+                db.PruneMessages();
             return new Opened(db);
         }
         catch

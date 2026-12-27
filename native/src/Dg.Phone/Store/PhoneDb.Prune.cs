@@ -8,6 +8,16 @@ public sealed partial class PhoneDb
     private const long VaultViewGraceSeconds = 60 * 60;
     private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
 
+    public void PruneMessages(TimeSpan lockWait) =>
+        Transaction(
+            () =>
+            {
+                PruneMessages();
+                return true;
+            },
+            lockWait
+        );
+
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void PruneMessages()
     {

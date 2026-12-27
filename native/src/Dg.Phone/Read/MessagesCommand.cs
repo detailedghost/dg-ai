@@ -3,27 +3,13 @@ using Dg.Phone.Cli;
 using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using System.Text;
-using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Read;
 
 internal sealed class MessagesCommand(ReadSeams seams) : IPhoneVerb
 {
-    public ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
-    {
-        try
-        {
-            return ValueTask.FromResult(Run(run));
-        }
-        catch (ReadFailure failure)
-        {
-            return ValueTask.FromResult(ReadHost.Fail(run, failure));
-        }
-        catch (SqliteException e)
-        {
-            return ValueTask.FromResult(ReadHost.Fail(run, new ReadFailure(e.Message)));
-        }
-    }
+    public ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct) =>
+        ReadHost.GuardAsync(run, () => ValueTask.FromResult(Run(run)));
 
     private int Run(PhoneRun run)
     {
