@@ -22,12 +22,13 @@ public sealed class IpcConnector(IIpcEndpointResolver resolver)
     private static async ValueTask<Stream> ConnectSocketAsync(string path, CancellationToken ct)
     {
         PeerCredentials.VerifySocketFile(path);
+        var endpoint = EndpointAt(path);
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(ConnectTimeoutMs);
-            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), timeout.Token).ConfigureAwait(false);
+            await socket.ConnectAsync(endpoint, timeout.Token).ConfigureAwait(false);
             PeerCredentials.VerifyPeer(socket, path);
             return new NetworkStream(socket, ownsSocket: true);
         }
@@ -40,6 +41,18 @@ public sealed class IpcConnector(IIpcEndpointResolver resolver)
         {
             socket.Dispose();
             throw;
+        }
+    }
+
+    private static UnixDomainSocketEndPoint EndpointAt(string path)
+    {
+        try
+        {
+            return new(path);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new DgError(path, null, "ipc-path-too-long", "socket path is too long for this OS", "use a shorter folder for the socket").ToException();
         }
     }
 

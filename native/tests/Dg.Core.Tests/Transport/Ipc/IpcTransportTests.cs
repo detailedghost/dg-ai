@@ -142,6 +142,23 @@ public sealed class IpcTransportTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ConnectAsync_PathOverTheSocketLimit_IsRefusedWithNextStep()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        await using var server = new EchoPluginServer();
+        var path = Path.Combine(server.Directory, new string('n', 120));
+        await File.WriteAllTextAsync(path, "", CancellationToken.None);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var connector = new IpcConnector(new FixedResolver(path));
+
+        var ex = await Assert.ThrowsAsync<DgException>(async () => await connector.ConnectAsync("echo", CancellationToken.None));
+
+        Assert.Contains("too long", ex.Error.Message);
+        Assert.Contains("shorter", ex.Error.NextStep);
+    }
+
+    [Fact]
     public async Task ConnectAsync_SymbolicLinkToSocket_IsRefused()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket modes");

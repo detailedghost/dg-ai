@@ -700,6 +700,27 @@ public sealed class LocalSocketTests
 
     [Fact]
     [UnsupportedOSPlatform("windows")]
+    public async Task Connect_SocketFileUnderATooLongRoot_ReturnsNull()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var parent = Directory.CreateTempSubdirectory("dgl").FullName;
+        try
+        {
+            var root = Directory.CreateDirectory(Path.Combine(parent, new string('r', 120))).FullName;
+            var path = LocalEndpoint.SocketPath(root);
+            await File.WriteAllTextAsync(path, "", Ct);
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+            Assert.Null(await LocalClient.ConnectAsync(root, Ct));
+        }
+        finally
+        {
+            Directory.Delete(parent, true);
+        }
+    }
+
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
     public async Task Server_SocketFile_IsPrivateAndRemovedOnDispose()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket modes");
