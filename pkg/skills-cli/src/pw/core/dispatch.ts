@@ -27,7 +27,7 @@ import type {
 } from "./spec";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; page?: Page };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -281,7 +281,9 @@ async function dispatchVerb(
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	if (options.blood?.fallback && !isClean(spec.name)) options.state.dirty ??= spec.name;
 	const target = options.secondRun ? currentPage(ctx) : undefined;
+	if (options.secondRun && options.state.page && target !== options.state.page) return { text: "", exitCode: 1, otherTab: true };
 	if (target && ctx.events.hasDialog(target)) return { text: "", exitCode: 1, dialog: true };
+	if (spec.name === "goto") options.state.page = currentPage(ctx);
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);

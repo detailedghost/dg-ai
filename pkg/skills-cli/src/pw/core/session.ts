@@ -7,6 +7,7 @@ import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./brows
 import { type BloodFacts, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
+import { phiOrigin } from "./phi";
 import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -51,7 +52,11 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
 	session.ctx.phiSites = phiSites;
-	await session.guard?.enforce();
+	if (session.guard) await session.guard.enforce();
+	else {
+		session.events.guardDownloads((url) => phiOrigin(url, list.get()) !== undefined);
+		session.events.purgeDownloads();
+	}
 	const configError = list.failure();
 	const clearError = session.guard?.clearFailure();
 	if (configError !== undefined || clearError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))

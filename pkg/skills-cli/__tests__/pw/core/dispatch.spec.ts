@@ -600,6 +600,20 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(await outcome(undefined, given("http://127.0.0.1:1/other"))).toBeUndefined();
 	});
 
+	test("a second run does not start when the page of the address load is not the current tab", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const popup = fakeCtx(scratch.dir).ctx.page();
+		const state = {};
+		const opts = chromium(state);
+		await run(returning({}), goto, argsFor(goto, "a.test"), ctx, { ...opts, secondRun: false });
+		let ran = 0;
+		const counts: DaemonHandler = async () => (ran++, {});
+		expect((await run(counts, screenshotSpec, argsFor(screenshotSpec), ctx, { ...opts, secondRun: true })).exitCode).toBe(0);
+		ctx.page = () => popup;
+		expect(await run(counts, screenshotSpec, argsFor(screenshotSpec), ctx, { ...opts, secondRun: true })).toEqual({ text: "", exitCode: 1, otherTab: true });
+		expect(ran).toBe(1);
+	});
+
 	test("a 403 page that opens a tab starts no switch, also when the tab gets status 403", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const asked = ctx.page();

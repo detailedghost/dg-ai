@@ -204,6 +204,14 @@ describe("switchToChromium", () => {
 		});
 	});
 
+	test("does not run the verb when another tab is open in front of the loaded page", async () => {
+		const h = harness([{ text: "loaded page", exitCode: 0 }, { text: "", exitCode: 1, otherTab: true }]);
+		expect(await switchToChromium("main", request("screenshot"), REPLY, FAILED(ADDRESS), h.steps)).toEqual({
+			text: "loaded page\ndg left Blood Browser (the page script failed) and loaded the last address again in Chromium, but that page opened another tab or closed, so dg did not run pw screenshot. Next: run pw tab-list and pw tab-select, then run pw screenshot again.",
+			exitCode: 1,
+		});
+	});
+
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {
 		const h = harness([{ text: "loaded page", exitCode: 0 }, { text: "refused ref", exitCode: 1, staleRef: true }]);
 		const out = await switchToChromium("main", request("snapshot", "e12"), REPLY, FAILED(ADDRESS), h.steps);

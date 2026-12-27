@@ -76,6 +76,10 @@ Dialog line, when a dialog is open in Chromium directly before the verb runs aga
 
     dg left Blood Browser (<reason>) and loaded the last address again in Chromium, but a dialog is open there, so dg did not run pw <verb>. Next: run pw dialog-accept or pw dialog-dismiss, then run pw <verb> again.
 
+Tab line, when the page that dg loaded again is not the current tab directly before the verb runs again:
+
+    dg left Blood Browser (<reason>) and loaded the last address again in Chromium, but that page opened another tab or closed, so dg did not run pw <verb>. Next: run pw tab-list and pw tab-select, then run pw <verb> again.
+
 No Chromium installed:
 
     dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
@@ -142,7 +146,7 @@ Blood Browser does not start while `[pw] phi_sites` is not empty: dg cannot keep
 
     Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.
 
-A Blood session that runs when a site joins the list refuses each verb but `close`. dg does not close it and does not move it to Chromium. When a site joins during a switch, dg ends the session (see Texts). A Blood session that is not in a switch prints:
+A Blood session that runs when a site joins the list refuses each verb but `close`, and dg keeps no download of that site. dg does not close it and does not move it to Chromium. When a site joins during a switch, dg ends the session (see Texts). A Blood session that is not in a switch prints:
 
     pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.
 

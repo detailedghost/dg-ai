@@ -69,7 +69,7 @@ export const LIST_CHANGED_LINE =
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; savedFrom?: number; staleRef?: true; snapshotFailed?: true; dialog?: true; ended?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; savedFrom?: number; staleRef?: true; snapshotFailed?: true; dialog?: true; otherTab?: true; ended?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
@@ -115,6 +115,9 @@ export const staleRefLine = (reason: string, verb: string, ref: string): string 
 const dialogLine = (reason: string, verb: string, address: string | undefined): string =>
 	`dg left Blood Browser (${reason}) and ${address === undefined ? "opened" : "loaded the last address again in"} Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
 
+const otherTabLine = (reason: string, verb: string): string =>
+	`dg left Blood Browser (${reason}) and loaded the last address again in Chromium, but that page opened another tab or closed, so dg did not run pw ${verb}. Next: run pw tab-list and pw tab-select, then run pw ${verb} again.`;
+
 /** It holds no part of the error, because the address can hold a secret and the error can quote it. */
 const loadFailedLine = (verb: string): string =>
 	`The last address did not load in Chromium, so dg did not run pw ${verb}. Next: run pw goto with the address again.`;
@@ -141,7 +144,7 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.ended ? loaded.text : loadFailedLine(verb), exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
-	if (result.dialog || result.staleRef)
-		return { text: [loaded?.text, result.dialog ? dialogLine(reason, verb, again) : result.text].filter(Boolean).join("\n"), exitCode: 1 };
+	const refused = result.dialog ? dialogLine(reason, verb, again) : result.otherTab ? otherTabLine(reason, verb) : result.staleRef ? result.text : undefined;
+	if (refused !== undefined) return { text: [loaded?.text, refused].filter(Boolean).join("\n"), exitCode: 1 };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
 }
