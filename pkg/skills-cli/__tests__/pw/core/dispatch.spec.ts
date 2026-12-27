@@ -785,7 +785,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
 		const redirected = (status: number, error?: string): DaemonHandler => async (own) => {
-			own.events.rateLimits = () => 1;
+			own.events.rateLimits = () => ["http://127.0.0.1:1/limited"];
 			own.events.documentStatus = () => status;
 			if (error) throw new Error(error);
 			return {};
@@ -799,6 +799,10 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		await run(answering(200), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		const again = await run(failing("goto: Timeout 60000ms exceeded.", undefined), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		expect(again.fallback).toBeUndefined();
+		const redirectedTo = await run(failing("goto: Timeout 60000ms exceeded.", undefined), goto, argsFor(goto, "http://127.0.0.1:1/limited"), ctx, blood(state));
+		expect(redirectedTo.fallback).toBeUndefined();
+		const stalled = await run(failing("goto: Timeout 60000ms exceeded.", 200), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(stalled.fallback).toBeUndefined();
 		const other = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(other.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
 	});
@@ -812,6 +816,24 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(await run(failing("goto: Timeout 60000ms exceeded."), goto, argsFor(goto, "a.test"), ctx, chromium())).not.toHaveProperty("snapshotFailed");
 		const open = fakeCtx(scratch.dir, undefined, { hasDialog: () => true }).ctx;
 		expect(await run(returning({}), goto, argsFor(goto, "a.test"), open, chromium())).toMatchObject({ exitCode: 0, dialog: true });
+	});
+
+	test("a dialog that opens while dg makes the reply is in the result", async () => {
+		let open = false;
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { hasDialog: () => open });
+		page.ariaSnapshot = async () => {
+			open = true;
+			return "- generic [ref=e1]";
+		};
+		expect(await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, chromium())).toMatchObject({ exitCode: 0, dialog: true });
+	});
+
+	test("a 429 address that then loads with no 429 answer can switch again", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(answering(403), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		expect(out.fallback).toEqual({ reason: "the site answered 403" });
 	});
 
 	test("a page that goes to a 429 document by itself starts the limit", async () => {

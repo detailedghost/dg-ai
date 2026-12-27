@@ -79,13 +79,14 @@ function normalizedAddress(address: string | undefined): string | undefined {
 /** Starts the limit when a main document answered 429 since the last call. Returns true when the limit starts or holds for the page that is open. */
 function noteLimit(ctx: Ctx, state: DispatchState, target?: string): boolean {
 	const page = currentPage(ctx);
-	const count = ctx.events.rateLimits();
-	const hit = count > (state.rateLimits ?? 0) || (page !== undefined && ctx.events.documentStatus(page) === 429);
-	state.rateLimits = count;
+	const limits = ctx.events.rateLimits();
+	const fresh = limits.slice(state.rateLimits ?? 0);
+	const hit = fresh.length > 0 || (page !== undefined && ctx.events.documentStatus(page) === 429);
+	state.rateLimits = limits.length;
 	if (!hit) return false;
 	state.limited = true;
 	state.limitedAddresses ??= new Set();
-	for (const address of [target ?? state.address, page?.url()]) state.limitedAddresses.add(withoutFragment(address));
+	for (const address of [target ?? state.address, page?.url(), ...fresh]) state.limitedAddresses.add(withoutFragment(address));
 	return true;
 }
 
@@ -105,7 +106,7 @@ function bloodVerdict(
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	const target = verb === "goto" ? normalizedAddress(args.positionals[0]) : undefined;
 	const loaded = verb === "goto" && handlerError === undefined;
-	const again = status === undefined && target !== undefined && state.limitedAddresses?.has(withoutFragment(target)) === true;
+	const again = !loaded && target !== undefined && state.limitedAddresses?.has(withoutFragment(target)) === true;
 	if (loaded) {
 		state.limited = false;
 		state.address = target;
@@ -383,6 +384,7 @@ async function dispatchVerb(
 	return {
 		text: render(parts, options),
 		exitCode: parts.error ? 1 : 0,
+		...(page && ctx.events.hasDialog(page) ? { dialog: true } : {}),
 		...(snapshotError === undefined ? {} : { snapshotFailed: true }),
 		...(verdict.fallback ? { fallback: verdict.fallback } : {}),
 	};

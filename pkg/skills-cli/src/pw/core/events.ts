@@ -32,8 +32,8 @@ export type Events = {
 	requests(page: Page): Request[];
 	/** The status of the last main document, or nothing when it has none or did not answer yet. */
 	documentStatus(page: Page): number | undefined;
-	/** How many main documents of this browser answered 429. */
-	rateLimits(): number;
+	/** The address of each main document of this browser that answered 429. */
+	rateLimits(): readonly string[];
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
@@ -95,7 +95,7 @@ export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [p
 
 export function attach(context: BrowserContext, outputDir: string): Events {
 	const tabs = new WeakMap<Page, Tab>();
-	let rateLimits = 0;
+	const rateLimits: string[] = [];
 	let listed: (url: string) => boolean = () => false;
 	let saved: { file: string; url: string; page: Page }[] = [];
 
@@ -178,7 +178,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
 			tab.status = response.status();
-			if (tab.status === 429) rateLimits++;
+			if (tab.status === 429) rateLimits.push(response.url());
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
