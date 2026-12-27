@@ -389,16 +389,22 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			wanted: review.item.text,
 		};
 	};
-	/** Reads the order until two whole reads after each other show the same and pass each check, since Shop Pay fills its texts and adds shipping and tax late. A fault counts when it is still there at the last read. */
+	/** Reads the order until two whole reads after each other show the same at one address and pass each check, and no confirmation shows after them. A fault counts when it is still there at the last read. */
 	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
 		let before: string | undefined;
 		let steady: OrderFacts | undefined;
 		for (let reads = 0; reads < ORDER_READS; reads++) {
+			looks.clear();
 			const seen = pageChanges;
+			const calm = () => pageChanges === seen && looks.size === 1;
 			const facts = await orderFacts();
-			const shown = pageChanges === seen ? JSON.stringify(facts) : undefined;
+			const shown = calm() ? JSON.stringify([...looks, facts]) : undefined;
 			steady = shown !== undefined && shown === before ? facts : undefined;
-			if (steady && !faultOf(ORDER_CHECKS, steady)) return steady;
+			if (steady && !faultOf(ORDER_CHECKS, steady)) {
+				await clearCheckout();
+				if (calm()) return steady;
+				steady = undefined;
+			}
 			before = shown;
 			await deps.sleep(ORDER_POLL_MS);
 		}

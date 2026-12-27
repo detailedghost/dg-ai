@@ -318,6 +318,25 @@ describe("the Shop Pay page", () => {
 		expect(states()).toEqual(["handed-off"]);
 	});
 
+	test.each([
+		["another page", 2, () => fake.leave(`${PAY_PAGE}/thank-you`)],
+		["another page", 3, () => fake.leave(`${PAY_PAGE}/thank-you`)],
+		["the same page", 3, () => fake.add('<p id="confirmation"></p>')],
+	] as const)("a confirmation on %s of the checkout after total read %d is seen before the message", async (_, wanted, pay) => {
+		let reads = 0;
+		const { result } = await run({}, () => {}, (verb, target) => void (verb === "count" && target === "#pay-total" && ++reads === wanted && pay()));
+		expect(reads).toBeGreaterThanOrEqual(wanted);
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+	});
+
+	test("two reads that show the same order at two addresses are not the same order", async () => {
+		let reads = 0;
+		await run({}, (verb, target) => {
+			if (verb === "count" && target === "#confirmation" && ++reads === 3) fake.movePath(`${PAY_PAGE}/review`);
+		});
+		expect(reads).toBeGreaterThan(4);
+	});
+
 	test("a page of another checkout that only the reads see gives no order and no proof", async () => {
 		await use(directRecipe(), false);
 		const other = PAY_PAGE.replace("example1", "example2");
