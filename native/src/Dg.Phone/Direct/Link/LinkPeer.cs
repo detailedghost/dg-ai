@@ -1,5 +1,6 @@
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
+using Dg.Phone.Relay;
 using Dg.Phone.Store;
 
 namespace Dg.Phone.Direct.Link;
@@ -15,6 +16,13 @@ internal sealed record LinkPeer(
     public bool IsLower => string.CompareOrdinal(Key.Pub, Pub) < 0;
 
     public LinkRole Role => IsLower ? LinkRole.Client : LinkRole.Server;
+
+    /// <summary>True when an offer to the other one still reaches this one.</summary>
+    public bool IsSame(LinkPeer other) =>
+        Pub == other.Pub
+        && Key.Id == other.Key.Id
+        && Key.Pub == other.Key.Pub
+        && RelayLists.Same(Relays, other.Relays);
 
     /// <param name="keyId">The key that the peer wrote to, or null for the key of the contact.</param>
     public static LinkPeer? Find(

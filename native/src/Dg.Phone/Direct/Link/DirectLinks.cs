@@ -274,7 +274,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         }
         if (isAdmissionChanged)
         {
-            _offered.Clear();
+            _offered.RemoveWhere(npub => !HoldsValidOffer(npub));
             foreach (var entry in _entries.Values.Where(static entry => entry.RetryAt != long.MaxValue))
             {
                 entry.Failures = 0;
@@ -292,6 +292,12 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
             isFull = IsFull();
         }
     }
+
+    private bool HoldsValidOffer(string npub) =>
+        _entries.TryGetValue(npub, out var entry)
+        && entry.State.Phase == LinkPhase.Offered
+        && LinkPeer.Find(_o.Db, _o.Keys(), npub) is { } peer
+        && peer.IsSame(entry.Peer!);
 
     private bool HoldsRoom(string npub) =>
         _entries.TryGetValue(npub, out var entry)
@@ -488,22 +494,35 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         );
         _work.Run(async () =>
         {
-            var wrap = _wrapper.WrapTagged(
-                new RumorDraft(NostrKinds.DirectOffer, "", [[NostrTags.Direct, body]]),
-                peer.Key.Secret,
-                peer.Pub
-            );
-            await RelayPublisher
-                .PublishAsync(
-                    _o.Pool,
-                    peer.Relays,
-                    wrap,
-                    new PublishOptions { ConfirmMs = _o.ConfirmMs, ConfirmById = false },
-                    _o.Time,
-                    _stop.Token
-                )
-                .ConfigureAwait(false);
+            var isRefused = true;
+            try
+            {
+                isRefused = await PublishAsync(peer, body).ConfigureAwait(false)
+                    is { Ok: [], Unconfirmed: [] };
+            }
+            finally
+            {
+                if (isRefused && op == DirectOp.Offer)
+                    Post(() => Step(entry, new OfferExpired(terms.Sid)));
+            }
         });
+    }
+
+    private ValueTask<PublishReport> PublishAsync(LinkPeer peer, string body)
+    {
+        var wrap = _wrapper.WrapTagged(
+            new RumorDraft(NostrKinds.DirectOffer, "", [[NostrTags.Direct, body]]),
+            peer.Key.Secret,
+            peer.Pub
+        );
+        return RelayPublisher.PublishAsync(
+            _o.Pool,
+            peer.Relays,
+            wrap,
+            new PublishOptions { ConfirmMs = _o.ConfirmMs, ConfirmById = false },
+            _o.Time,
+            _stop.Token
+        );
     }
 
     private OfferTerms? NextOffer(Entry entry)

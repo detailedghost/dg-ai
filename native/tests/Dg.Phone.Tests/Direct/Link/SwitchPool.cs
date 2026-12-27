@@ -12,6 +12,8 @@ internal sealed class SwitchPool : IRelayPool
 
     public Func<NostrEvent, bool> Drops { get; set; } = static _ => false;
 
+    public Func<PublishAck>? Refuses { get; set; }
+
     public IReadOnlyList<NostrEvent> Events
     {
         get
@@ -53,6 +55,8 @@ internal sealed class SwitchPool : IRelayPool
         CancellationToken cancellationToken
     )
     {
+        if (Refuses is { } refuse)
+            return ValueTask.FromResult<IReadOnlyList<PublishAck>>([.. relays.Select(_ => refuse())]);
         Push(value);
         return ValueTask.FromResult<IReadOnlyList<PublishAck>>(
             [.. relays.Select(static _ => new PublishAck(true))]

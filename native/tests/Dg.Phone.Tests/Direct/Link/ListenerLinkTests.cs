@@ -340,7 +340,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             await _a.Links.SendAsync(_b.Me.Npub, LinkRig.Wrap(_b.Me.Key(), "x"), Confirm, Token)
         );
         await using var again = new LinkHost(_pool, _b.Me, "10.77.0.2");
-        again.Rig.Time.Advance(TimeSpan.FromSeconds(1));
+        again.Rig.Time.Advance(TimeSpan.FromSeconds(RateWindow.MinuteCap));
         again.Befriend(_a.Me, "alice");
         again.OptIn(_a.Me);
 
@@ -579,6 +579,75 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.UntilStateAsync(peer, "live");
     }
 
+    [Theory]
+    [InlineData("rejected")]
+    [InlineData("fault")]
+    public async Task Run_NoRelayTakesTheOffer_FreesTheSlotAndOffersAgainAfterTheBackoff(string outcome)
+    {
+        _pool.Refuses = () =>
+            outcome == "fault" ? throw new IOException("no relay") : new PublishAck(false, "blocked: kind");
+        _a.OptIn(_b.Me);
+
+        await _a.StartAsync();
+
+        await _a.UntilStateAsync(_b.Me, "no-answer");
+        await LinkHost.UntilAsync(() => _a.Network.Open == 0, "closed ports");
+        _pool.Refuses = null;
+        _a.Rig.Time.Advance(DirectLinks.RetryBase);
+        _a.Tick();
+        await _a.UntilStateAsync(_b.Me, "offered");
+    }
+
+    [Fact]
+    public async Task Run_NoRelayConfirmsTheOffer_KeepsItOpen()
+    {
+        _pool.Refuses = static () => new PublishAck(false, "publish timed out");
+        _a.OptIn(_b.Me);
+
+        await _a.StartAsync();
+        await _a.UntilStateAsync(_b.Me, "offered");
+        await Task.Delay(200, Token);
+
+        Assert.Equal("offered", _a.StateOf(_b.Me));
+    }
+
+    [Fact]
+    public async Task Run_AdmissionChangesWhileAnOfferIsOpen_KeepsTheOfferUntilItsContactChanges()
+    {
+        _a.OptIn(_b.Me);
+        await _a.StartAsync();
+        await LinkWire.OfferAsync(_pool, _a.Me, _b.Me);
+        int Offers() => LinkWire.Bodies(_pool, _a.Me, _b.Me).Count(static body => body.Op == DirectOp.Offer);
+
+        _a.Befriend(Person.New(), "carol");
+        _a.Tick();
+        await Task.Delay(200, Token);
+        Assert.Equal(1, Offers());
+
+        var contact = PhoneStore.FindContactByNpub(_a.Rig.Db, _b.Me.Npub)!;
+        PhoneStore.AddContact(_a.Rig.Db, contact with { Relays = ["wss://other.example"] });
+        PhoneStore.BumpAdmissionEpoch(_a.Rig.Db);
+        _a.Tick();
+
+        await LinkHost.UntilAsync(() => Offers() == 2, "an offer to the new relay");
+    }
+
+    /// <summary>The links of A with no listener, so only the test starts a refresh.</summary>
+    private DirectLinks LinksWithNoTicks(Func<IReadOnlyList<KeyEntry>> keys) =>
+        new(
+            new DirectLinksOptions
+            {
+                Db = _a.Rig.Db,
+                Pool = _pool,
+                Pipeline = static () => new RecordingPipeline(),
+                Keys = keys,
+                Network = _a.Network,
+                ConfirmMs = 1000,
+                Time = _a.Rig.Time,
+                Log = static _ => { },
+            }
+        );
+
     [Fact]
     public async Task Refresh_EachOfferSlotIsTaken_ReadsNoKeyForTheWaitingPeers()
     {
@@ -587,23 +656,11 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             _a.Befriend(peer, $"raw-{index}");
         _a.OptIn([.. peers]);
         var reads = 0;
-        await using var links = new DirectLinks(
-            new DirectLinksOptions
-            {
-                Db = _a.Rig.Db,
-                Pool = _pool,
-                Pipeline = static () => new RecordingPipeline(),
-                Keys = () =>
-                {
-                    Interlocked.Increment(ref reads);
-                    return [_a.Me.Key()];
-                },
-                Network = _a.Network,
-                ConfirmMs = 1000,
-                Time = _a.Rig.Time,
-                Log = static _ => { },
-            }
-        );
+        await using var links = LinksWithNoTicks(() =>
+        {
+            Interlocked.Increment(ref reads);
+            return [_a.Me.Key()];
+        });
         links.Refresh();
         await LinkHost.UntilAsync(() => links.States().Count == DirectLinks.MaxOffers, "the first offers");
         await Task.Delay(200, Token);
@@ -887,32 +944,33 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Equal(DirectLinks.MaxOffers, _a.Network.Open);
 
         _a.Rig.Time.Advance(LinkAttempt.OfferLife);
-        await LinkHost.UntilAsync(() => Count("no-answer") >= 14, "the first offers to end");
-        _a.Tick();
 
         await LinkHost.UntilAsync(() => Count("offered") == 2, "the last two offers");
         Assert.Equal(16, Count("no-answer"));
     }
 
     [Fact]
-    public async Task Run_MoreThanSixteenPeersAndAllBackoffsEnd_OffersToThePeersThatWereNeverOfferedFirst()
+    public async Task Refresh_MoreThanSixteenPeersAndAllBackoffsEnd_OffersToThePeersThatWereNeverOfferedFirst()
     {
         List<Person> peers = [.. Enumerable.Range(0, 18).Select(static _ => Person.New())];
         foreach (var (index, peer) in peers.Index())
             _a.Befriend(peer, $"raw-{index}");
         _a.OptIn([.. peers]);
-        await _a.StartAsync();
-        int Count(string state) => peers.Count(peer => _a.StateOf(peer) == state);
-        await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
-        var first = peers.Where(peer => _a.StateOf(peer) == "offered").ToList();
-        var late = peers.Except(first).ToList();
+        await using var links = LinksWithNoTicks(() => [_a.Me.Key()]);
+        List<string> In(string state) =>
+            [.. links.States().Where(link => link.State == state).Select(static link => link.Peer)];
+        links.Refresh();
+        await LinkHost.UntilAsync(() => In("offered").Count == DirectLinks.MaxOffers, "the first offers");
+        var late = peers.Select(static peer => peer.Npub).Except(In("offered")).ToList();
 
         _a.Rig.Time.Advance(LinkAttempt.OfferLife);
-        await LinkHost.UntilAsync(() => Count("no-answer") >= 16, "the first offers to end");
+        await LinkHost.UntilAsync(() => In("no-answer").Count == DirectLinks.MaxOffers, "the first offers to end");
         _a.Rig.Time.Advance(DirectLinks.RetryCap);
-        _a.Tick();
+        links.Refresh();
 
-        await LinkHost.UntilAsync(() => late.All(peer => _a.StateOf(peer) == "offered"), "the late peers");
+        await LinkHost.UntilAsync(() => In("offered").Count == DirectLinks.MaxOffers, "the next offers");
+        Assert.Equal(2, late.Count);
+        Assert.Subset(In("offered").ToHashSet(), late.ToHashSet());
     }
 
     [Fact]
