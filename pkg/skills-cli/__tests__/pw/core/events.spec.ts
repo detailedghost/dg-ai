@@ -12,7 +12,8 @@ import {
 import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
-	readonly main = {};
+	address = "https://a.test/";
+	readonly main = { url: () => this.address };
 
 	mainFrame() {
 		return this.main;
@@ -25,6 +26,10 @@ class FakeTab extends EventEmitter {
 			serviceWorker: () => null,
 			frame: () => this.main,
 		});
+
+	answer(status: number, frame: unknown = this.main): void {
+		this.emit("response", { status: () => status, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
+	}
 
 	log(type: string, text: string): void {
 		this.emit("console", { type: () => type, text: () => text });
@@ -45,6 +50,32 @@ function setup(outputDir = "/tmp") {
 		asPage: (tab: FakeTab) => tab as unknown as Page,
 	};
 }
+
+describe("documentStatus", () => {
+	test("is the status of the last main document, and nothing while a new one did not answer", () => {
+		const { existing, events, asPage } = setup();
+		const status = () => events.documentStatus(asPage(existing));
+		expect(status()).toBeUndefined();
+		existing.request(true, "a");
+		existing.answer(429);
+		existing.answer(200, {});
+		existing.request(false, "image");
+		existing.emit("framenavigated", existing.main);
+		expect(status()).toBe(429);
+		existing.request(true, "b");
+		expect(status()).toBeUndefined();
+		existing.answer(200);
+		expect(status()).toBe(200);
+	});
+
+	test("is nothing on a page that no server answered", () => {
+		const { existing, events, asPage } = setup();
+		existing.answer(429);
+		existing.address = "about:blank";
+		existing.emit("framenavigated", existing.main);
+		expect(events.documentStatus(asPage(existing))).toBeUndefined();
+	});
+});
 
 describe("attach", () => {
 	test("buffers console entries per tab and clears them on drain", () => {

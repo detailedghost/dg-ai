@@ -10,7 +10,6 @@ import snapshotRun from "../../../src/pw/commands/snapshot/run";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateLoad from "../../../src/pw/commands/state-load/spec";
 import { UsageError } from "../../../src/pw/core/args";
-import { HttpStatusError } from "../../../src/pw/core/http-status";
 import {
 	type DispatchOptions,
 	describeError,
@@ -532,7 +531,12 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	const blood = (state: DispatchOptions["state"] = {}) => options({ unguarded: true, blood: { fallback: true }, state });
 	const plain = (state: DispatchOptions["state"] = {}) => options({ unguarded: true, blood: { fallback: false }, state });
 	const chromium = (state: DispatchOptions["state"] = {}) => options({ state });
-	const failing = (message: string): DaemonHandler => async () => {
+	const answering = (status: number | undefined, result: HandlerResult = {}): DaemonHandler => async (ctx) => {
+		ctx.events.documentStatus = () => status;
+		return result;
+	};
+	const failing = (message: string, ...status: [(number | undefined)?]): DaemonHandler => async (ctx) => {
+		if (status.length > 0) ctx.events.documentStatus = () => status[0];
 		throw new Error(message);
 	};
 	const lastErrorLine = (text: string): string | undefined => {
@@ -544,7 +548,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 
 	test("a goto that passes with status 403 gives a 403 reason, no address and exit code 0", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await run(returning({ status: 403 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		const out = await run(answering(403), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 		expect(out.exitCode).toBe(0);
 		expect(out.fallback).toEqual({ reason: "the site answered 403" });
 	});
@@ -569,7 +573,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 
 	test("a goto with status 429 gives no fallback member", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		const out = await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 		expect(out.fallback).toBeUndefined();
 	});
 
@@ -633,7 +637,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		page.ariaSnapshot = async () => {
 			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
 		};
-		const first = await run(returning({ status: 429, snapshot: true }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const first = await run(answering(429, { snapshot: true }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		expect(first.fallback).toBeUndefined();
 		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(later.fallback).toBeUndefined();
@@ -642,7 +646,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("state-load after a 429 goto gives its reason and leaves out the 429 address", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		const out = await run(async () => ({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
 		expect(out.fallback).toEqual({ reason: "state-load does not run in Blood Browser" });
 	});
@@ -650,7 +654,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("state-load after a 429 goto and a click adds the dirty line", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
 		const out = await run(async () => ({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
 		expect(out.fallback).toBeUndefined();
@@ -660,16 +664,16 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("a goto that fails after a 429 goto still gives its fallback", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
-		const out = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b"), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b", undefined), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		expect(out.fallback).toEqual({ reason: "the page did not load: net::ERR_CONNECTION_REFUSED" });
 	});
 
 	test("a good goto after a 429 goto clears the limit and becomes the address", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
-		await run(returning({ status: 200 }), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(200), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
 	});
@@ -677,7 +681,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("a goto that fails with an unknown error after a 429 goto keeps the limit and the 429 address, so a failed snapshot gives no fallback", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		await run(failing("goto: Protocol error (Page.navigate): Cannot navigate to invalid URL"), goto, argsFor(goto, "bad"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toBeUndefined();
@@ -686,9 +690,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("a goto that times out after a 429 answer gives no fallback, and a later read failure gives none either", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
-		const timedOut: DaemonHandler = async () => {
-			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 429);
-		};
+		const timedOut = failing("page.goto: Timeout 30000ms exceeded.", 429);
 		const first = await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		expect(first.exitCode).toBe(1);
 		expect(first.fallback).toBeUndefined();
@@ -700,18 +702,14 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
-		const timedOut: DaemonHandler = async () => {
-			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 429);
-		};
+		const timedOut = failing("page.goto: Timeout 30000ms exceeded.", 429);
 		await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
-		expect(state).toMatchObject({ limited: true, address: "http://127.0.0.1:1/a" });
+		expect(state).toMatchObject({ limited: expect.any(Array), address: "http://127.0.0.1:1/a" });
 	});
 
 	test("a goto that times out after a 500 answer still gives the timeout reason", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const timedOut: DaemonHandler = async () => {
-			throw new HttpStatusError("page.goto: Timeout 30000ms exceeded.", 500);
-		};
+		const timedOut = failing("page.goto: Timeout 30000ms exceeded.", 500);
 		const out = await run(timedOut, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 		expect(out.fallback).toEqual({ reason: "the page did not load: timeout" });
 	});
@@ -720,7 +718,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
 		page.urlOverride = "http://127.0.0.1:1/a";
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		page.urlOverride = "http://127.0.0.1:1/a#section";
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a#section"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
@@ -733,7 +731,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
 		page.urlOverride = "http://127.0.0.1:1/limited";
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/start"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/start"), ctx, blood(state));
 		page.urlOverride = "http://127.0.0.1:1/limited#section";
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/limited#section"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
@@ -744,9 +742,9 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
 		page.urlOverride = "http://127.0.0.1:1/a";
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		page.urlOverride = "about:blank";
-		await run(returning({}), goto, argsFor(goto, "about:blank"), ctx, blood(state));
+		await run(answering(undefined), goto, argsFor(goto, "about:blank"), ctx, blood(state));
 		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "about:blank" });
 	});
@@ -763,21 +761,39 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
 	});
 
-	test("a goto that a dialog interrupts has no known status, so dg loads no address again", async () => {
-		const { ctx } = fakeCtx(scratch.dir, undefined, { hasDialog: () => true, modal: () => ['- ["alert" dialog with message "Hi"]: x'] });
-		const state: DispatchOptions["state"] = { address: "http://127.0.0.1:1/a" };
-		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
-		const read = await run(failing("ariaSnapshot: Timeout 5000ms exceeded."), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		expect(read.fallback).toBeUndefined();
-		const load = await run(returning({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
-		expect(load.fallback).toEqual({ reason: "state-load does not run in Blood Browser" });
+	test("a goto that a dialog interrupts keeps the status of its document", async () => {
+		for (const [status, address] of [[429, undefined], [200, "http://127.0.0.1:1/a"]] as const) {
+			const { ctx } = fakeCtx(scratch.dir, undefined, { hasDialog: () => true, modal: () => ['- ["alert" dialog with message "Hi"]: x'], documentStatus: () => status });
+			const state: DispatchOptions["state"] = { address: "http://127.0.0.1:1/old" };
+			await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+			const load = await run(returning({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+			expect(load.fallback).toEqual({ reason: "state-load does not run in Blood Browser", ...(address ? { address } : {}) });
+		}
+	});
+
+	test("a fragment goto keeps the 429 limit when the page changed its own address", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		page.urlOverride = "http://127.0.0.1:1/other#s";
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/other#s"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toBeUndefined();
+	});
+
+	test("a page that goes to a 429 document by itself starts the limit", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(answering(200), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const out = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded", 429), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(out.fallback).toBeUndefined();
 	});
 
 	test("a goto that keeps the 429 document gives no fallback when its automatic snapshot fails", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
 		page.urlOverride = "http://127.0.0.1:1/a";
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		page.urlOverride = "http://127.0.0.1:1/a#s";
 		page.ariaSnapshot = async () => {
 			throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
@@ -791,10 +807,10 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const state = {};
 		page.urlOverride = "http://127.0.0.1:1/a";
-		await run(returning({ status: 429 }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
-		const same = await run(failing("page.goto: Timeout 30000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/a#s"), ctx, blood(state));
+		await run(answering(429), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const same = await run(failing("page.goto: Timeout 30000ms exceeded.", undefined), goto, argsFor(goto, "http://127.0.0.1:1/a#s"), ctx, blood(state));
 		expect(same.fallback).toBeUndefined();
-		const other = await run(failing("page.goto: Timeout 30000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		const other = await run(failing("page.goto: Timeout 30000ms exceeded.", undefined), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		expect(other.fallback).toEqual({ reason: "the page did not load: timeout" });
 	});
 
@@ -858,11 +874,11 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const state = {};
 		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
-		const out = await run(returning({ status: 403 }), goto, argsFor(goto, "a.test"), ctx, blood(state));
+		const out = await run(answering(403), goto, argsFor(goto, "a.test"), ctx, blood(state));
 		const sameState = {};
 		const sameCtx = fakeCtx(scratch.dir).ctx;
 		await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), sameCtx, chromium(sameState));
-		const same = await run(returning({ status: 403 }), goto, argsFor(goto, "a.test"), sameCtx, chromium(sameState));
+		const same = await run(answering(403), goto, argsFor(goto, "a.test"), sameCtx, chromium(sameState));
 		expect(out.exitCode).toBe(0);
 		expect(out.fallback).toBeUndefined();
 		expect(out.text).toBe(same.text);
@@ -871,7 +887,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("a session opened without fallback adds no line and no member", async () => {
 		const failures: [DaemonHandler, CommandSpec, ParsedArgs][] = [
 			[failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec)],
-			[returning({ status: 403 }), goto, argsFor(goto, "a.test")],
+			[answering(403), goto, argsFor(goto, "a.test")],
 		];
 		for (const [handler, spec, args] of failures) {
 			const blooded = await run(handler, spec, args, fakeCtx(scratch.dir).ctx, plain());
@@ -888,7 +904,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 			[failing("goto: Timeout 60000ms exceeded."), goto, argsFor(goto, "a.test")],
 			[failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec)],
 			[failing("click: Target crashed"), clickSpec, argsFor(clickSpec, "e1")],
-			[returning({ status: 403 }), goto, argsFor(goto, "a.test")],
+			[answering(403), goto, argsFor(goto, "a.test")],
 		];
 		for (const [handler, spec, args] of cases) {
 			const out = await run(handler, spec, args, fakeCtx(scratch.dir).ctx, chromium());

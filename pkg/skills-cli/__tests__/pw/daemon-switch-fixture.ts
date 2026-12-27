@@ -25,6 +25,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	let open = true;
 	let snapshots = 0;
 	let closes = 0;
+	let status: number | undefined;
 	const page = new FakePage();
 	page.urlOverride = "about:blank";
 	const check = (): void => {
@@ -41,7 +42,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			check();
 		}
 		page.urlOverride = url;
-		return { status: () => (blood && url.includes("/refused") ? 403 : 200) };
+		status = blood && url.includes("/refused") ? 403 : 200;
 	}) as unknown as typeof page.goto;
 	page.ariaSnapshot = async () => {
 		check();
@@ -49,7 +50,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 		if (blood && page.url().endsWith("/later") && ++snapshots > 1) throw new Error("ariaSnapshot: RangeError: Page memory limit exceeded");
 		return "- generic [ref=e1]";
 	};
-	const { ctx } = fakeCtx(current.outputDir, page);
+	const { ctx } = fakeCtx(current.outputDir, page, { documentStatus: () => status });
 	return {
 		handle: {
 			context: ctx.context,

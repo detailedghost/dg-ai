@@ -244,6 +244,7 @@ describe("staleRef", () => {
 		["screenshot", ["f1e3"], "f1e3"],
 		["screenshot", ["aria-ref=e12"], "aria-ref=e12"],
 		["click", ["e5"], "e5"],
+		["click", ["#a >> aria-ref = e5"], "#a >> aria-ref = e5"],
 		["fill", ["e5", "text"], "e5"],
 		["drag", ["#a", "e6"], "e6"],
 		["eval", ["(el) => el.id", "e7"], "e7"],

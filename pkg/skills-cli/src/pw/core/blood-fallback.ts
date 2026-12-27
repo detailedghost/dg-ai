@@ -98,7 +98,7 @@ export const namesElement = (spec: CommandSpec, args: ParsedArgs): boolean => el
 /** The element ref that a verb names, which means nothing in another browser. Code can hold one anywhere, so it always counts. */
 export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefined {
 	if (spec.runsCode) return "with this code";
-	return elementsOf(spec, args).find((value) => isRef(value) || value.includes("aria-ref="));
+	return elementsOf(spec, args).find((value) => isRef(value) || value.includes("aria-ref"));
 }
 
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>

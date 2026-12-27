@@ -92,7 +92,6 @@ export type HandlerResult = {
 	code?: string;
 	error?: string;
 	snapshot?: true | SnapshotRequest;
-	status?: number;
 };
 
 export type DaemonHandler = (

@@ -30,6 +30,8 @@ export type Events = {
 	console(page: Page): ConsoleEntry[];
 	clearConsole(page: Page): void;
 	requests(page: Page): Request[];
+	/** The status of the last main document, or nothing when it has none or did not answer yet. */
+	documentStatus(page: Page): number | undefined;
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
@@ -50,6 +52,7 @@ type Tab = {
 	notices: string[];
 	errors: number;
 	warnings: number;
+	status?: number;
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	waiters: Set<() => void>;
@@ -162,15 +165,22 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		);
 		page.on("request", (request) => {
 			if (request.serviceWorker()) return;
-			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
 				tab.requests = [];
+				tab.status = undefined;
+			}
 			push(tab.requests, request);
+		});
+		page.on("response", (response) => {
+			const request = response.request();
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) tab.status = response.status();
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			tab.errors = 0;
 			tab.warnings = 0;
 			tab.retained = [];
+			if (!/^https?:/.test(frame.url())) tab.status = undefined;
 		});
 		page.on("dialog", (dialog) => {
 			tab.dialog = dialog;
@@ -205,6 +215,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			tab.warnings = 0;
 		},
 		requests: (page) => [...tabFor(page).requests],
+		documentStatus: (page) => tabFor(page).status,
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},
