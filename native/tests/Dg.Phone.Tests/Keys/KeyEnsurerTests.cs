@@ -40,6 +40,8 @@ public sealed class KeyEnsurerTests : IDisposable
 
         public Exception? SessionFailure { get; set; }
 
+        public Action? OnSessionLookup { get; set; }
+
         public Dictionary<string, string> Values { get; } = [];
 
         public List<string> Calls { get; } = [];
@@ -60,8 +62,11 @@ public sealed class KeyEnsurerTests : IDisposable
 
         private bool _refuseRead;
 
-        public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken) =>
-            SessionFailure is { } failure ? throw failure : ValueTask.FromResult(Session);
+        public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken)
+        {
+            OnSessionLookup?.Invoke();
+            return SessionFailure is { } failure ? throw failure : ValueTask.FromResult(Session);
+        }
 
         public ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken)
         {
@@ -132,6 +137,40 @@ public sealed class KeyEnsurerTests : IDisposable
         Assert.Equal(first, _db.GetKey(Id)!.Nsec);
         Assert.Empty(_vault.Calls);
         Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_AnotherProcessMovesTheKeyAndTheStoreGoesAway_ReturnsTheKeyItHeld()
+    {
+        var made = await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        _vault.Session = true;
+        _vault.OnSessionLookup = () =>
+        {
+            Assert.True(PhoneStore.MarkKeyInStore(_db, Id, made.Secret));
+            _vault.GetFailure = new IOException("the dg daemon is not running");
+        };
+
+        var held = await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(made.Secret, held.Secret);
+        Assert.Equal(KeyStoreMode.Store, held.Mode);
+        Assert.Equal(1, _db.GetKey(Id)!.InStore);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_AnotherProcessMovesTheKeyAndTheReadIsCanceled_Cancels()
+    {
+        var made = await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        _vault.Session = true;
+        _vault.OnSessionLookup = () =>
+        {
+            Assert.True(PhoneStore.MarkKeyInStore(_db, Id, made.Secret));
+            _vault.GetFailure = new OperationCanceledException();
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken)
+        );
     }
 
     [Fact]

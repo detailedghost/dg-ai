@@ -31,7 +31,7 @@ internal sealed class KeyEnsurer(
             phoneRoot,
             LockFile,
             LockBusy,
-            () => MakeOrMoveAsync(id, session, cancellationToken),
+            () => MakeOrMoveAsync(id, session, existing, cancellationToken),
             cancellationToken,
             lockWait
         );
@@ -49,9 +49,30 @@ internal sealed class KeyEnsurer(
         }
     }
 
-    private async ValueTask<LoadedKey> MakeOrMoveAsync(string id, bool session, CancellationToken cancellationToken)
+    private async ValueTask<LoadedKey?> ReloadAsync(string id, LoadedKey? held, CancellationToken cancellationToken)
     {
-        var existing = await keys.LoadAsync(id, cancellationToken);
+        try
+        {
+            return await keys.LoadAsync(id, cancellationToken);
+        }
+        catch (Exception e)
+            when (held is not null
+                && e is not (OperationCanceledException or OutOfMemoryException)
+                && db.GetKey(id) is { Nsec: null, InStore: 1 }
+            )
+        {
+            return held with { Mode = KeyStoreMode.Store };
+        }
+    }
+
+    private async ValueTask<LoadedKey> MakeOrMoveAsync(
+        string id,
+        bool session,
+        LoadedKey? held,
+        CancellationToken cancellationToken
+    )
+    {
+        var existing = await ReloadAsync(id, held, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return existing;
         if (existing is not null)
