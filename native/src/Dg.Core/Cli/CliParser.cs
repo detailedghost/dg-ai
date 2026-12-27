@@ -21,7 +21,7 @@ public static class CliParser
             AddDefaults(node, values);
             var parsed = ParseOptions(chain, unknown, values);
             if (parsed.Error is { } missing)
-                return new CliResult.UsageError(PathOf(chain), missing);
+                return new CliResult.UsageError(PathOf(chain), values, missing);
             operands.AddRange(parsed.Operands);
             unknown = parsed.Unknown;
 
@@ -32,23 +32,23 @@ public static class CliParser
                 continue;
             }
             if (node.HasHelpCommand && operands.Count > 0 && operands[0] == CommandNode.HelpCommandName)
-                return DispatchHelp(chain, operands.Count > 1 ? operands[1] : null);
+                return DispatchHelp(chain, values, operands.Count > 1 ? operands[1] : null);
             if (node.IsGroup && !node.HasAction && operands.Count + unknown.Count == 0)
-                return Help(chain, toStderr: true);
+                return Help(chain, values, toStderr: true);
             if (HelpFlagIn(unknown))
-                return Help(chain, toStderr: false);
+                return Help(chain, values, toStderr: false);
 
             if (!node.IsGroup || node.HasAction)
             {
                 if (unknown.Count > 0)
-                    return UnknownOption(chain, unknown[0]);
+                    return UnknownOption(chain, values, unknown[0]);
                 return ProcessArguments(chain, operands, values, argv);
             }
             if (operands.Count > 0)
-                return UnknownCommand(chain, operands[0]);
+                return UnknownCommand(chain, values, operands[0]);
             if (unknown.Count > 0)
-                return UnknownOption(chain, unknown[0]);
-            return Help(chain, toStderr: true);
+                return UnknownOption(chain, values, unknown[0]);
+            return Help(chain, values, toStderr: true);
         }
     }
 
@@ -168,7 +168,7 @@ public static class CliParser
         for (var index = 0; index < declared.Count; index++)
         {
             if (declared[index].Required && index >= args.Count)
-                return new CliResult.UsageError(PathOf(chain), $"error: missing required argument '{declared[index].Name}'");
+                return new CliResult.UsageError(PathOf(chain), values, $"error: missing required argument '{declared[index].Name}'");
         }
         var variadicLast = declared.Count > 0 && declared[^1].Variadic;
         if (!variadicLast && args.Count > declared.Count)
@@ -177,6 +177,7 @@ public static class CliParser
             var plural = expected == 1 ? "" : "s";
             return new CliResult.UsageError(
                 PathOf(chain),
+                values,
                 $"error: too many arguments for '{node.Name}'. Expected {expected} argument{plural} but got {args.Count}: {string.Join(", ", args)}."
             );
         }
@@ -192,6 +193,7 @@ public static class CliParser
                 {
                     return new CliResult.UsageError(
                         PathOf(chain),
+                        values,
                         $"error: command-argument value '{args[at]}' is invalid for argument '{argument.Name}'. Allowed choices are {string.Join(", ", choices)}."
                     );
                 }
@@ -200,18 +202,19 @@ public static class CliParser
         return new CliResult.Matched(PathOf(chain), [.. args], values, [.. argv], IndexOf(argv, DoubleDash));
     }
 
-    private static CliResult DispatchHelp(List<CommandNode> chain, string? name)
+    private static CliResult DispatchHelp(List<CommandNode> chain, Dictionary<string, OptionValue> values, string? name)
     {
         if (string.IsNullOrEmpty(name))
-            return Help(chain, toStderr: false);
+            return Help(chain, values, toStderr: false);
         if (chain[^1].FindCommand(name) is { } child)
-            return new CliResult.HelpRequested([.. PathOf(chain), child.Name], ToStderr: false);
-        return Help(chain, toStderr: true);
+            return new CliResult.HelpRequested([.. PathOf(chain), child.Name], values, ToStderr: false);
+        return Help(chain, values, toStderr: true);
     }
 
-    private static CliResult.HelpRequested Help(List<CommandNode> chain, bool toStderr) => new(PathOf(chain), toStderr);
+    private static CliResult.HelpRequested Help(List<CommandNode> chain, Dictionary<string, OptionValue> values, bool toStderr) =>
+        new(PathOf(chain), values, toStderr);
 
-    private static CliResult.UsageError UnknownOption(List<CommandNode> chain, string flag)
+    private static CliResult.UsageError UnknownOption(List<CommandNode> chain, Dictionary<string, OptionValue> values, string flag)
     {
         var suggestion = "";
         if (flag.StartsWith(DoubleDash, StringComparison.Ordinal))
@@ -224,10 +227,10 @@ public static class CliParser
             }
             suggestion = Suggestions.Similar(flag, candidates);
         }
-        return new CliResult.UsageError(PathOf(chain), $"error: unknown option '{flag}'{suggestion}");
+        return new CliResult.UsageError(PathOf(chain), values, $"error: unknown option '{flag}'{suggestion}");
     }
 
-    private static CliResult.UsageError UnknownCommand(List<CommandNode> chain, string name)
+    private static CliResult.UsageError UnknownCommand(List<CommandNode> chain, Dictionary<string, OptionValue> values, string name)
     {
         List<string> candidates = [];
         foreach (var command in chain[^1].Commands)
@@ -238,7 +241,7 @@ public static class CliParser
             if (command.Aliases.Count > 0)
                 candidates.Add(command.Aliases[0]);
         }
-        return new CliResult.UsageError(PathOf(chain), $"error: unknown command '{name}'{Suggestions.Similar(name, candidates)}");
+        return new CliResult.UsageError(PathOf(chain), values, $"error: unknown command '{name}'{Suggestions.Similar(name, candidates)}");
     }
 
     private static bool HelpFlagIn(List<string> args)

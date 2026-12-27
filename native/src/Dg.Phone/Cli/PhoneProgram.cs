@@ -22,27 +22,19 @@ public sealed class PhoneProgram(
     public async ValueTask<int> RunAsync(IReadOnlyList<string> argv, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(argv);
-        if (!SelectsAnotherHome(argv) && !PhoneEligibility.GateOpen(env))
-            return ExitCodes.NotNative;
-        var exit = Parse(argv, out var matched);
-        return matched is null ? exit : await RunVerbAsync(matched, ct).ConfigureAwait(false);
-    }
-
-    private static bool SelectsAnotherHome(IReadOnlyList<string> argv)
-    {
-        foreach (var arg in argv)
-        {
-            if (arg == "--dg-home" || arg.StartsWith("--dg-home=", StringComparison.Ordinal))
-                return true;
-        }
-        return false;
-    }
-
-    private int Parse(IReadOnlyList<string> argv, out CliResult.Matched? matched)
-    {
         var root = tree();
-        matched = null;
-        switch (CliParser.Parse(root, argv))
+        var parsed = CliParser.Parse(root, argv);
+        var homeEnv = HomeEnv(parsed);
+        if (!PhoneEligibility.GateOpen(homeEnv))
+            return ExitCodes.NotNative;
+        return parsed is CliResult.Matched matched
+            ? await RunVerbAsync(matched, homeEnv, ct).ConfigureAwait(false)
+            : Explain(root, parsed);
+    }
+
+    private int Explain(CommandNode root, CliResult parsed)
+    {
+        switch (parsed)
         {
             case CliResult.HelpRequested { Path.Count: 0 } or CliResult.UsageError { Path.Count: 0 }:
                 return ExitCodes.NotNative;
@@ -55,29 +47,25 @@ public sealed class PhoneProgram(
                 error.Write(usage.Message + "\n\n" + HelpFormatter.Format(Node(root, usage.Path), Widths.Stderr));
                 error.Flush();
                 return 1;
-            case CliResult.Matched parsed:
-                matched = parsed;
-                return 0;
             default:
                 throw new InvalidOperationException("unknown parse result");
         }
     }
 
-    private async ValueTask<int> RunVerbAsync(CliResult.Matched matched, CancellationToken ct)
+    private async ValueTask<int> RunVerbAsync(CliResult.Matched matched, IReadOnlyDictionary<string, string?> homeEnv, CancellationToken ct)
     {
         if (matched.Options.TryGetValue(LineOption, out var line) && line.Source == OptionValue.Cli)
             return ExitCodes.NotNative;
         if (!verbs.TryGet(string.Join(' ', matched.Path.Skip(1)), out var verb))
             return ExitCodes.NotNative;
-        var homeEnv = HomeEnv(matched);
-        if (!PhoneEligibility.GateOpen(homeEnv) || PhoneEligibility.Check(homeEnv) is not { } home)
+        if (PhoneEligibility.Check(homeEnv) is not { } home)
             return ExitCodes.NotNative;
         return await verb.RunAsync(new PhoneRun(matched, home, output, error, version), ct).ConfigureAwait(false);
     }
 
-    private IReadOnlyDictionary<string, string?> HomeEnv(CliResult.Matched matched)
+    private IReadOnlyDictionary<string, string?> HomeEnv(CliResult parsed)
     {
-        if (!matched.Options.TryGetValue(DgHomeOption, out var home) || home.Value is not string { Length: > 0 } dir)
+        if (!parsed.Options.TryGetValue(DgHomeOption, out var home) || home.Value is not string { Length: > 0 } dir)
             return env;
         return new Dictionary<string, string?>(env, StringComparer.Ordinal) { ["DG_HOME"] = dir };
     }

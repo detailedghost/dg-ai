@@ -150,6 +150,86 @@ public sealed class PhoneProgramTests : IDisposable
         Assert.Equal(0, _text.Calls);
     }
 
+    [Theory]
+    [InlineData("listen", "--dg-home", "HOME", "--help")]
+    [InlineData("listen", "--help", "--dg-home=HOME")]
+    [InlineData("listen", "--dg-home", "HOME", "extra")]
+    [InlineData("listen", "--dg-home", "HOME", "--nosuch")]
+    [InlineData("listen", "--dg-home", "HOME", "--on-message")]
+    [InlineData("listen", "--dg-home")]
+    [InlineData("text", "--dg-home", "HOME")]
+    [InlineData("--dg-home", "HOME", "listen")]
+    [InlineData("nosuch", "--dg-home", "HOME")]
+    public async Task Run_EnvGateOffWithADgHome_PrintsNoNativeHelpOrUsageError(params string[] words)
+    {
+        using var selected = new PhoneHomeRig();
+
+        var exit = await Program(null, ("DG_PHONE_NATIVE", "0")).RunAsync(Argv(words, selected), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal(0, _stdout.Length + _stderr.Length);
+    }
+
+    [Theory]
+    [InlineData("listen", "--dg-home", "HOME", "--help")]
+    [InlineData("listen", "--help", "--dg-home=HOME")]
+    [InlineData("listen", "--dg-home", "HOME", "extra")]
+    [InlineData("listen", "--dg-home", "HOME", "--nosuch")]
+    [InlineData("listen", "--dg-home", "HOME", "--on-message")]
+    public async Task Run_SelectedDgHomeHasNativeFalse_PrintsNoNativeHelpOrUsageError(params string[] words)
+    {
+        using var selected = new PhoneHomeRig();
+        TurnNativeOff(selected);
+
+        var exit = await Program(Unfenced()).RunAsync(Argv(words, selected), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal(0, _stdout.Length + _stderr.Length);
+    }
+
+    [Theory]
+    [InlineData(0, "listen", "--dg-home", "HOME", "--help")]
+    [InlineData(1, "listen", "--dg-home", "HOME", "--nosuch")]
+    public async Task Run_AmbientHomeHasNativeFalseButTheSelectedDgHomeAllowsIt_PrintsNativeHelpAndUsageErrors(int expected, params string[] words)
+    {
+        TurnNativeOff(_rig);
+        using var selected = new PhoneHomeRig();
+
+        var exit = await Program(Unfenced()).RunAsync(Argv(words, selected), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, exit);
+        Assert.NotEqual(0, _stdout.Length + _stderr.Length);
+    }
+
+    [Theory]
+    [InlineData("text", "--dg-home", "HOME")]
+    [InlineData("--dg-home", "HOME", "listen")]
+    public async Task Run_DgHomeWhereTheCommandDoesNotTakeIt_KeepsTheAmbientGate(params string[] words)
+    {
+        TurnNativeOff(_rig);
+        using var selected = new PhoneHomeRig();
+
+        var exit = await Program(Unfenced()).RunAsync(Argv(words, selected), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.NotNative, exit);
+        Assert.Equal(0, _stdout.Length + _stderr.Length);
+    }
+
+    private static void TurnNativeOff(PhoneHomeRig rig)
+    {
+        Directory.CreateDirectory(rig.Paths.ConfigDir);
+        File.WriteAllText(rig.Paths.ConfigTomlPath, "[phone]\nnative = false\n");
+    }
+
+    private PhoneHomeRig Unfenced()
+    {
+        _rig.Env.Remove("DG_PATH_FENCE");
+        return _rig;
+    }
+
+    private static string[] Argv(string[] words, PhoneHomeRig selected) =>
+        ["phone", .. words.Select(word => word.Replace("HOME", selected.Root, StringComparison.Ordinal))];
+
     [Fact]
     public async Task Run_IneligibleHome_IsNotNativeAndNeverRunsTheHandler()
     {

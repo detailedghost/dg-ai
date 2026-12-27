@@ -11,7 +11,9 @@ public sealed record OptionValue(object Value, string Source)
 
 public abstract record CliResult
 {
-    private CliResult() { }
+    private CliResult(IReadOnlyDictionary<string, OptionValue> options) => Options = options;
+
+    public IReadOnlyDictionary<string, OptionValue> Options { get; }
 
     public sealed record Matched(
         IReadOnlyList<string> Path,
@@ -19,17 +21,19 @@ public abstract record CliResult
         IReadOnlyDictionary<string, OptionValue> Options,
         IReadOnlyList<string> RawArgs,
         int DashDashIndex
-    ) : CliResult
+    ) : CliResult(Options)
     {
         public override string ToString() => $"Matched {{ Path = {string.Join(' ', Path)} }}";
     }
 
-    public sealed record HelpRequested(IReadOnlyList<string> Path, bool ToStderr) : CliResult
+    public sealed record HelpRequested(IReadOnlyList<string> Path, IReadOnlyDictionary<string, OptionValue> Options, bool ToStderr)
+        : CliResult(Options)
     {
         public override string ToString() => $"HelpRequested {{ Path = {string.Join(' ', Path)}, ToStderr = {ToStderr} }}";
     }
 
-    public sealed record UsageError(IReadOnlyList<string> Path, string Message) : CliResult
+    public sealed record UsageError(IReadOnlyList<string> Path, IReadOnlyDictionary<string, OptionValue> Options, string Message)
+        : CliResult(Options)
     {
         public override string ToString() => $"UsageError {{ Path = {string.Join(' ', Path)} }}";
     }
