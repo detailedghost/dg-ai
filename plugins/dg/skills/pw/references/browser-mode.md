@@ -41,4 +41,6 @@ A site in `pw.phi_sites` does not open in a browser that dg starts. When you run
 - Allow lets every agent that uses this browser session read that site until the browser closes or the person clicks Stop. It restarts the browser and closes the open tabs of every agent in it, so run `tab-list` after it.
 - A No, a closed popup or a timeout means the site stays blocked. Do not ask again at once: the person is not asked again for 10 minutes. Use another page or `pw --ext`.
 - A login that a listed site shares with another site through a parent domain is not used unless the person says yes in the same popup. Even then no verb shows its value.
+- While a listed site is allowed, its sister sites (other hosts below the same parent domain) stay closed in this browser. Only `goto` or `tab-new` asks the person about one. A Yes restarts the browser. After a No, do not try that host again until the access ends.
+- "The person ended the access while this command ran" means that the reply is dropped and the files that the command wrote are deleted.
 - A command that fails with "the browser changed while the question was open" did nothing. Run it again.

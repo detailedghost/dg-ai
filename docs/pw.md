@@ -553,7 +553,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   nothing for this browser. It says that every agent that uses this browser can
   read the pages of the site, that a sign-in stays in the browser profile, and
   that Allow opens the browser again and closes the tabs of every agent that
-  uses it. Only a click in that popup window counts. The answer repeats the
+  uses it. It also says that sister sites stay closed in this browser until the
+  access ends. Only a click in that popup window counts. The answer repeats the
   entry, the browser session and the one-time id that the pw daemon made, and
   the pw daemon compares all three with what it asked (a shared login question
   also repeats the site); any other answer is dropped. The browser must still
@@ -590,21 +591,45 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     Turn off remove a session from that list. Any error, a timeout, a lost
     connection or a Stop closes the browser and opens it again with the full
     block at once, also while a verb runs or waits. A verb whose access ended
-    while it ran gets an error and no page data, and the error names the files
-    that it saved. The time from a Stop to the end is at most 5 seconds for the
+    while it ran gets an error and no page data. dg deletes the files that this
+    verb wrote (snapshot, screenshot, PDF, `--filename` output, video, state
+    file, download) and refuses a write that comes later. A file that existed
+    before the verb is never deleted: dg puts its old content back. A video that
+    still records is deleted before the browser opens again. The time from a Stop to the end is at most 5 seconds for the
     timer plus the round trip. A lost daemon or a lost extension ends it after
     at most 5 + 8 + 5 seconds: the timer, the alive timeout and the grace for
     the reply. A change of `config.toml` (nanosecond mtime, size or inode) ends
     every allowance and login approval, so an entry that leaves the list and
     returns between two polls does not keep its allowance; the check runs every
-    second. After a crash of the pw daemon the allowance is gone and dg asks
+    second.
+    A removal wins over an answer that is still on its way: for 20 seconds
+    after Stop, Revoke all, Unpair or Turn off, the extension refuses the alive
+    check, a new question and a late Allow of that session. After a crash of the pw daemon the allowance is gone and dg asks
     again. With no extension, an old extension or no agent session id, the entry
     stays blocked. A click is the only way in, with this limit: a program that
     starts the pw daemon with another `DG_HOME` can answer from a false daemon,
     like a program that edits `config.toml`.
   - The popup lists each session that holds access in dg's browser, also one
     with no tab group, with a Stop button. "Revoke all" and "Unpair" end that
-    access too, and "Revoke all" turns "Always allow shared logins" off.
+    access too, and "Revoke all" turns "Always allow shared logins" off and
+    answers each open question about dg's browser with No (with its 10 minute
+    hold). The popup shows "Revoke all" also when this access is the only
+    grant. A session leaves the list about 30 seconds after its browser closes.
+  - While an entry is allowed, every other host below its shared parent domain
+    (a sister site, and the parent domain itself) is closed in that browser, in
+    a tab, a frame, a request and a WebSocket. A page there could otherwise read
+    the parent-domain cookie before dg clears it. The block is the launch flag
+    and the request abort of a listed site. The browser tells the parent domain
+    itself, by its cookie rule, so a whole public suffix is never closed, and an
+    unrelated site stays open. `goto` or `tab-new` to a sister host asks the
+    shared login question for that host. Yes opens that one host, not its
+    subdomains, and opens the browser again, which closes the tabs, ends each
+    other login Yes and loses the session cookies of the allowed site. A No, a
+    timeout or no extension keeps the host closed until the access ends, with no
+    second question. A sign-in flow or a page part (an API, a CDN, an image)
+    that needs a sister host does not work without a Yes. A second listed site
+    that the person allowed is open too. With a proxy from the environment, the
+    allowed site and its sisters are reached without that proxy.
   - At most one dg question is open for one asking session, and at most three
     are open in total. The others get the busy refusal at once, with no
     10 minute hold.
@@ -621,7 +646,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     browser closes or opens again, because a Yes ends with the launch that it
     was given for: after an Allow opens the browser again, dg asks again. No
     verb shows its value: cookie, state and network reads leave it out. No, a
-    timeout or no extension keeps the cookie cleared and drops the copy. A login
+    timeout or no extension keeps the cookie cleared and drops the copy. Each Yes
+    belongs to one agent session, one entry and one host. When two agents share
+    one browser and the person stops one of them, the cookie stays only while
+    the other one has its own Yes for that host; both use one browser, so the
+    pages that are open there stay open. An agent with no Yes of its own cannot
+    open that host with `goto` or `tab-new`. A login
     that another listed entry also shares is not put back. A sign-in flow that
     needs the parent-domain cookie on another host does not work.
   - A sign-in on the allowed entry itself is kept without a second question,
@@ -629,17 +659,29 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     session-only, removed when the allowance ends). The popup says that it works
     on that site only.
   - Where the login value lives: dg writes it to no file of its own, no log, no
-    reply and no trace. After a Yes the browser holds the host-only cookie in
-    memory as a session cookie. A kept profile does not write session cookies to
-    its cookie database (the e2e test checks the database after the flush
-    window), and a killed browser leaves nothing that the next start restores.
-    The sign-in cookies that a site sets for its own host are the site's own and
-    follow the browser's normal rules; the browser database holds them,
-    encrypted by the browser.
-  - `network` follows the whole list. While the list is not empty it leaves out
-    the `cookie`, `cookie2`, `authorization` and `proxy-authorization` request
-    headers and refuses `--request-body`, also for an allowed entry. It prints
-    no response headers or bodies. `tracing-start` and `run-code` stay refused.
+    reply and no trace. After a Yes the browser holds the host-only cookie as a
+    session cookie. Full Chromium also writes session cookies to the cookie
+    database of a kept profile, up to 30 seconds later, and dg found no
+    Chromium setting that stops it; the headless shell does not write them.
+    When the approval ends, the browser deletes the row, also up to 30 seconds
+    later. A hard kill of the browser (`kill -9`, a power loss) leaves the row
+    on disk until dg starts that browser again. At each start with a kept
+    profile and a list that is not empty, dg deletes every session cookie before
+    any page loads, so the login is not used again with no question; session
+    cookies of other sites go too. Until that start, a program with the file
+    rights of the person can read the row: dg starts Chromium through
+    Playwright, which uses a fixed, public key on Linux and a mock keychain on
+    macOS. The same holds for the sign-in cookies
+    that a site sets for its own host.
+  - `network` follows the whole list. While the list is not empty it shows
+    the value of a request header only for a short list of names (`accept*`,
+    `content-type`, `content-length`, `user-agent`, `sec-ch-ua*`, `sec-fetch-*`,
+    `cache-control`, `pragma`, `upgrade-insecure-requests`). Each other header
+    shows as hidden. It refuses `--request-body`, also for an allowed entry. It
+    prints no response headers or bodies. An address in its output can still
+    hold a value that the site put in the address. `tracing-start` and `run-code` stay refused.
+  - Limit: while no entry is allowed, an unlisted site can set a parent-domain
+    cookie, and an open page of its sister site can read it for up to a second.
   - Limit: a page that echoes its own request headers or its cookie into its
     body shows the login value to any agent that reads that page. dg cannot see
     that. This holds for the site that was asked about too. It is the reason
@@ -650,6 +692,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     or damaged value reads as off. The options page shows it and turns it off,
     never on. Turning it off ends a login that is in use because of it: the
     session loses its access in dg's browser and the next question asks again.
+- The e2e test `phi-dg-browser-chain.spec.ts` runs the real extension build, a
+  temporary dg daemon and real clicks. It needs `PW_E2E=1`, Linux, the
+  Playwright Chromium and an unprivileged network namespace (`unshare`), so it
+  cannot reach the dg daemon that you use.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a
   navigation or read verb first so the popup asks, then repeat the write.
