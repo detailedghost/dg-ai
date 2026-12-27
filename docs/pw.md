@@ -262,7 +262,8 @@ Rules:
   Allow, but their replies hide page text on a PHI site: `tabs` and `current`
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
-  its role only. `press`, `keydown`, `keyup` and `type` name no role, `press Tab`
+  its role only. `press`, `keydown`, `keyup` and `type` name no role,
+  `press Enter` and `type --submit` do not say if a form was sent, `press Tab`
   does not say where the focus moved, and `mousemove`, `mousedown`, `mouseup`
   and `mousewheel` name no tag, because all of these depend on page content. The
   focus still moves, and `type` says if a text field has it. Repeated `press Tab`
@@ -272,7 +273,8 @@ Rules:
   On such a page a verb may not search by text, label, name or value, because a
   yes or no answer would read the page one letter at a time. `click`, `fill`,
   `upload`, `hover`, `dblclick`, `drag`, `check` and `uncheck` take only a ref,
-  `getByRole('role')` or `getByTestId('id')` with no options, or a CSS selector
+  `getByRole('role')` or `getByTestId('id')` with no options (in `--ext` for
+  `click`, `fill` and `upload` only), or a CSS selector
   built from tags, `#id`, `.class`, `:first-child`, `:last-child`,
   `:nth-child(n)`, `:nth-of-type(n)` and `[id|name|type|role|data-testid=value]`
   with a space, `>`, `+`, `~` or a comma between parts. Every other form is
@@ -282,7 +284,9 @@ Rules:
   attribute test but the five above, `>>`, `xpath=` and `text=`. `pick` is
   refused, and `fill` into a select refuses, because both look an option up by
   its text. A lost ref, no match and many matches share one reply, `check` and
-  `uncheck` do not say if a box was already checked, and `localstorage-delete`,
+  `uncheck` do not say if a box was already checked or did not change, in
+  `--ext` and in local mode, and leave the focus on the box in both cases.
+  `localstorage-delete`,
   `sessionstorage-delete` and the clears do not say if a key was there or how
   many. `credential save` refuses the `local` and `session` sources there. A
   ref comes from `snapshot`, which a PHI page refuses, so an agent uses ids,
@@ -321,8 +325,9 @@ To revoke a remembered or shared site grant, open Grants in the toolbar popup me
 or all sessions), PHI yes or no, and the expiry date. A shared grant shows
 "all sessions, until <session> ends". Revoke removes the grant and takes the
 site off the allowed lists of the live sessions it covers and off the kept
-site list of its group. The next request for that site opens the prompt again.
-Revoke all clears every remembered and shared grant. It also clears the plain site allows of every session and the kept group lists, so running agents ask again. A Stop clears the grants of that session.
+site list of its group. It also ends the values, unmask, iframe password and trusted input
+approvals of that site in those sessions. The next request for that site opens the prompt again.
+Revoke all clears every remembered and shared grant. It also clears the plain site allows and the values, unmask, iframe password and trusted input approvals of every session, and the kept group lists, so running agents ask again. A Stop clears the grants of that session. A request that runs while you revoke its site or its Web MCP tool ends: nothing more runs, and the agent gets no result.
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its
@@ -338,8 +343,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
   `goto` or `tab-new` loses its `#:~:` text directive, so the browser does not
   scroll to a text. Tab, newline and carriage return are removed from the
-  address first, as the URL parser removes them. A `blob:` or `filesystem:` frame counts by its inner origin
-  and `view-source:` by its target in `--ext` mode. An extension that does not
+  address first, as the URL parser removes them. A `blob:` or `filesystem:` page counts by its inner origin
+  and `view-source:` by its target, in `--ext` mode also for a frame. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
 - Local mode blocks a listed site in a browser that dg starts. This covers
@@ -435,7 +440,11 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that. A later step will ask you before a shared login stays. An agent `route` never gets
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
-  the held back console lines) stay as a second layer. In local mode a person
+  the held back console lines) stay as a second layer. They also hold when a tab
+  that the verb used was on a listed page or on the new tab page for a moment
+  while the verb ran, and a title is left out when the address changed while the
+  title was read. `cookie-list` is refused while any open tab is on a listed
+  page. In local mode a person
   cannot sign in to a listed site; use `--ext`. The new tab page that the
   person opened is not closed. While the list is not empty, `goto` and
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
@@ -644,13 +653,17 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   than GET or HEAD, `fetch --auth page`, and `credential save`. The popup says
   that values can hold personal or health data, that the agent can change data
   with the person's sign-in, and that saved values go to the credential store
-  unseen. It never asks again in that session. It ends at the session end or
-  on Stop.
+  unseen. It never asks again in that session. It ends at the session end, on
+  Stop or when you revoke the site.
 - After that Allow, the network hook keeps the newest value of each sign-in
   header (`Authorization`, `X-OWA-CANARY` and similar) that the page sends to
   its own origin. It keeps them in a sealed closure that `network` cannot read.
   They are used only for `fetch --auth page` and `credential save --from
   header:`. A change of an account header such as `X-AnchorMailbox` drops them.
+  A revoke of the site drops them too, and clears the captured requests of the
+  open page. A page that the revoke does not reach, such as one that Back
+  shows again, drops both before its next use. A page that was open before an
+  extension update has no capture until it is reloaded.
   `fetch` does not follow redirects, so a sign-in header never goes to another
   origin.
 - `credential save` reads a cookie through the browser's cookie API (so

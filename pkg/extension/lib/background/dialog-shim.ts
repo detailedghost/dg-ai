@@ -56,6 +56,7 @@ function inject(
 	tabId: number,
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
 	agent?: { name: string; color: string; step: string },
+	epoch?: string,
 ) {
 	void api.scripting
 		.executeScript({
@@ -67,22 +68,65 @@ function inject(
 					: [false],
 		})
 		.catch(() => undefined);
+	const marked = epoch === undefined ? args : [...args, epoch];
 	return Promise.all([
 		api.scripting.executeScript({
 			target: { tabId },
 			world: "MAIN",
 			injectImmediately: true,
 			func: pwExtDialogs as never,
-			args,
+			args: marked,
 		}),
 		api.scripting.executeScript({
 			target: { tabId },
 			world: "MAIN",
 			injectImmediately: true,
 			func: pwExtNetwork as never,
-			args,
+			args: marked,
 		}),
 	]);
+}
+
+function unseal(api: DialogShimApi, tab: BrowserTab, tabId: number, epoch: string | undefined): Promise<unknown> {
+	const send = (func: unknown, action: unknown) =>
+		api.scripting
+			.executeScript({
+				target: { tabId },
+				world: "MAIN",
+				injectImmediately: true,
+				func: func as never,
+				args: [action, ...(epoch === undefined ? [] : [tab.url, tab.groupId, epoch])],
+			})
+			.catch(() => undefined);
+	return Promise.all([send(pwExtNetwork, { kind: "unseal" }), ...(epoch === undefined ? [] : [send(pwExtDialogs, { kind: "read", markSeen: false })])]);
+}
+
+function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		work,
+		new Promise((resolve) => {
+			timer = setTimeout(resolve, ms);
+		}),
+	]).finally(() => clearTimeout(timer));
+}
+
+/** What the network hook of a tab may keep: sign-in headers when the tab's session approved the values of this site, and nothing from another epoch. */
+export type CaptureRule = { seal: boolean; epoch?: string };
+type CaptureRuleOf = (tab: BrowserTab) => Promise<CaptureRule>;
+
+const ruleFor = (capture: CaptureRuleOf, tab: BrowserTab): Promise<CaptureRule> => capture(tab).catch(() => ({ seal: false }));
+
+/** Makes each open agent tab whose site is no longer approved forget its sign-in headers and the dialog answer that the agent set at once; a page that it does not reach forgets them at its next use, by the epoch. */
+export async function unsealTabs({ browserApi: api, storage, capture }: { browserApi: DialogShimApi; storage: AgentTabsStorage; capture: CaptureRuleOf }): Promise<void> {
+	await Promise.all(
+		(await shimmedTabs(storage)).map(async (tabId) => {
+			const tab = await api.tabs.get(tabId).catch(() => undefined);
+			if (!tab || !allowedPage(tab.url) || mailbox(tab.url)) return;
+			const { seal, epoch } = await ruleFor(capture, tab);
+			if (!seal) await atMost(RELEASE_DEADLINE_MS, unseal(api, tab, tabId, epoch));
+		}),
+	);
 }
 
 /** Installs or removes the dialog shim, network hook and agent ghost on an agent tab. */
@@ -92,7 +136,7 @@ export async function syncDialogShim({
 	tabId,
 	regrouped,
 	lock,
-	seal,
+	capture,
 	step,
 }: {
 	browserApi: DialogShimApi;
@@ -100,8 +144,7 @@ export async function syncDialogShim({
 	tabId: number;
 	regrouped: boolean;
 	lock?: AgentTabsLock;
-	/** True when the tab's session approved this site, so the network hook may keep sign-in headers. */
-	seal?: (tab: BrowserTab) => Promise<boolean>;
+	capture: CaptureRuleOf;
 	/** The step shown for the session's request in flight. */
 	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
@@ -115,13 +158,17 @@ export async function syncDialogShim({
 	if (tab.incognito || !allowedPage(tab.url) || mailbox(tab.url)) return;
 	if (record) {
 		await noteDialogShim(storage, tabId);
-		const sealed = seal ? await seal(tab).catch(() => false) : false;
+		const { seal: sealed, epoch } = await ruleFor(capture, tab);
 		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.color;
 		await inject(api, tabId, [{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId], {
 			name: ghostName(record),
 			color: live ?? record.color,
 			step: ghostStep(step?.(record.sessionId)),
-		});
+		}, epoch);
+		if (sealed) {
+			const now = await ruleFor(capture, tab);
+			if (!now.seal) await unseal(api, tab, tabId, now.epoch);
+		}
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
 	await inject(api, tabId, [{ kind: "remove" }]);
@@ -136,6 +183,7 @@ export async function forgetAgentTabsAndShims({
 	sessionId,
 	keep = true,
 	deadlineMs = RELEASE_DEADLINE_MS,
+	capture,
 }: {
 	browserApi: DialogShimApi;
 	storage: AgentTabsStorage;
@@ -144,21 +192,17 @@ export async function forgetAgentTabsAndShims({
 	sessionId: string;
 	keep?: boolean;
 	deadlineMs?: number;
+	capture: CaptureRuleOf;
 }): Promise<void> {
 	const rows = await agentTabs.list({ sessionId }).catch(() => []);
 	await agentTabs.forget({ sessionId, keep });
 	const tabIds = new Set([...rows.map((row) => row.tabId), ...(await shimmedTabs(storage))]);
 	await Promise.all(
-		[...tabIds].map(async (tabId) => {
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			await Promise.race([
-				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, ...(lock ? { lock } : {}) }).catch(
-					() => undefined,
-				),
-				new Promise((resolve) => {
-					timer = setTimeout(resolve, deadlineMs);
-				}),
-			]).finally(() => clearTimeout(timer));
-		}),
+		[...tabIds].map((tabId) =>
+			atMost(
+				deadlineMs,
+				syncDialogShim({ browserApi: api, storage, tabId, regrouped: true, capture, ...(lock ? { lock } : {}) }).catch(() => undefined),
+			),
+		),
 	);
 }

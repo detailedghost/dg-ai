@@ -107,6 +107,10 @@ export class FakeLocator {
 		return this.evaluated;
 	}
 
+	async elementHandle() {
+		return { evaluate: async (): Promise<unknown> => undefined, dispose: async (): Promise<void> => undefined };
+	}
+
 	async screenshot(options: { path: string; type: string }): Promise<void> {
 		this.calls.push(`screenshot ${options.type}`);
 		writeFileSync(options.path, "image");
@@ -178,8 +182,32 @@ export class FakePage {
 
 	async waitForLoadState(): Promise<void> {}
 
+	readonly listeners = new Set<(frame: unknown) => void>();
+	readonly frame = { url: () => this.url() };
+
+	mainFrame(): unknown {
+		return this.frame;
+	}
+
+	on(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.add(listener);
+	}
+
+	off(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.delete(listener);
+	}
+
+	navigated(url: string): void {
+		this.url = () => url;
+		for (const listener of this.listeners) listener(this.frame);
+	}
+
 	url(): string {
 		return "https://example.test/";
+	}
+
+	async opener(): Promise<FakePage | null> {
+		return null;
 	}
 
 	async title(): Promise<string> {
@@ -243,6 +271,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 
 export type FakeContext = Recorded<{
 	pages(): Page[];
+	readonly pageListeners: Set<(page: Page) => void>;
 	tracing: Recorded<object>;
 }>;
 
@@ -258,8 +287,15 @@ export function fakeCtx(
 	events: Partial<Events> = {},
 ): { ctx: Ctx; page: FakePage; context: FakeContext } {
 	const pages: Page[] = [page as unknown as Page];
+	const pageListeners = new Set<(page: Page) => void>();
 	const context = recording(
-		{ pages: () => pages, tracing: recording({}, page.calls, "tracing.") },
+		{
+			pages: () => pages,
+			pageListeners,
+			on: (_event: string, listener: (page: Page) => void) => void pageListeners.add(listener),
+			off: (_event: string, listener: (page: Page) => void) => void pageListeners.delete(listener),
+			tracing: recording({}, page.calls, "tracing."),
+		},
 		page.calls,
 		"context.",
 	) as FakeContext;

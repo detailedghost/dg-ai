@@ -7,6 +7,7 @@ type Grant = { site: string; tool: string };
 export type GrantNonces = {
 	has(nonce: string, grant: Grant): Promise<boolean>;
 	add(nonce: string, grant: Grant): Promise<void>;
+	remove(nonce: string): Promise<void>;
 	removeGrant(grant: Grant): Promise<void>;
 	clear(): Promise<void>;
 };
@@ -51,6 +52,9 @@ export function createIdbGrantNonces(factory?: IDBFactory, dbName = DB_NAME): Gr
 		},
 		async add(nonce, grant) {
 			await withStore("readwrite", (store) => store.put({ site: grant.site, tool: grant.tool }, nonce));
+		},
+		async remove(nonce) {
+			await withStore("readwrite", (store) => store.delete(nonce));
 		},
 		async removeGrant(grant) {
 			await withStore(

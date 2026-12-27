@@ -4,15 +4,13 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
+import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
-	type PageHeader,
 	type Parts,
-	pageHeader,
 	render,
 	snapshotLine,
 	writeSnapshot,
@@ -67,22 +65,6 @@ export function describeError(error: unknown): string {
 		.trim();
 }
 
-function currentPage(ctx: Ctx): Page | undefined {
-	try {
-		return ctx.page();
-	} catch {
-		return undefined;
-	}
-}
-
-async function headerOf(
-	ctx: Ctx,
-	page: Page,
-	sites: readonly string[],
-): Promise<PageHeader> {
-	return listedHeader(await pageHeader(page, ctx.events.totals(page)), sites);
-}
-
 async function attachSnapshot(
 	ctx: Ctx,
 	page: Page,
@@ -103,6 +85,7 @@ async function attachSnapshot(
 			DEFAULT_DEPTH,
 		filename: request.filename,
 		scope,
+		beforeWrite: () => assertUnlisted(ctx, page),
 	});
 	if (options.raw && outcome.snapshot !== true)
 		parts.result = snapshotLine(parts.snapshot);
@@ -132,20 +115,24 @@ async function runHandler(
 	}
 }
 
-function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
-	return phiOrigin(currentPage(ctx)?.url(), options.phiSites);
-}
-
-function hiddenOf(ctx: Ctx, options: DispatchOptions): string | undefined {
-	return hiddenPage(currentPage(ctx)?.url(), options.phiSites);
-}
-
 export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
 	try {
 		return ctx.context.pages().some((page) => isNewTab(page.url()));
 	} catch {
 		return false;
 	}
+}
+
+const ACROSS_TABS = new Set(["cookie-list"]);
+
+function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
+	const now = listedNow(ctx);
+	if (now !== undefined || !ACROSS_TABS.has(spec.name)) return now;
+	for (const page of ctx.context.pages()) {
+		const origin = phiOrigin(page.url(), options.phiSites);
+		if (origin) return origin;
+	}
+	return undefined;
 }
 
 const WITHHELD_MODAL = '- [A dialog or file chooser is open; its text is withheld on a site listed in [pw] phi_sites]: handle it with "dialog-accept", "dialog-dismiss" or "upload"';
@@ -155,7 +142,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	return {
 		text: render(
 			{
-				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: open a page that is not on the list, or use pw --ext.`,
+				error: origin === BROWSER_PAGE_LABEL ? NEW_TAB_ERROR : `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: open a page that is not on the list, or use pw --ext.`,
 			},
 			options,
 		),
@@ -225,13 +212,39 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
-	const refusedSite = spec.readsPage ? onPhiSite(ctx, options) : undefined;
+	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
+	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin };
+	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
+	let running = false;
+	let replied = false;
+	const tracked: DaemonHandler = async (...input) => {
+		running = true;
+		try {
+			return await handler(...input);
+		} finally {
+			running = false;
+			if (replied) watch.stop();
+		}
+	};
+	try {
+		return await dispatchWatched(tracked, spec, args, own, options);
+	} finally {
+		replied = true;
+		if (!running) watch.stop();
+	}
+}
+
+async function dispatchWatched(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
+	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
-	const newTabBefore = options.phiSites.length > 0 && isNewTab(currentPage(ctx)?.url());
-	if (spec.readsPage && newTabBefore)
-		return { text: render({ error: NEW_TAB_ERROR }, options), exitCode: 1 };
-	const hiddenBefore = hiddenOf(ctx, options);
-	const refusedLookup = hiddenBefore ? lookupRefusal(spec, args) : undefined;
+	const listedBefore = listedNow(ctx);
+	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	let outcome: HandlerResult;
 	try {
@@ -241,7 +254,11 @@ async function dispatchVerb(
 		outcome = { error: describeError(error) };
 	}
 
-	const listed = hiddenBefore ?? hiddenOf(ctx, options);
+	const listedThen = listedNow(ctx);
+	const listed = listedBefore ?? listedThen;
+	if (listed && spec.readsPage) return refusal(listed, spec, options);
+	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
+	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
 	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
 	else if (outcome.result !== undefined) {
@@ -258,6 +275,7 @@ async function dispatchVerb(
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
 		if (ctx.events.hasDialog(page)) {
+			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 		}
@@ -266,26 +284,30 @@ async function dispatchVerb(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const listedAfter = onPhiSite(ctx, options);
+		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !newTabBefore && !hiddenOf(ctx, options))
+			if (!outcome.error && !ctx.restricted && listedBefore !== BROWSER_PAGE_LABEL && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			parts.error = describeError(error);
+			const movedTo = listedNow(ctx, page);
+			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
+			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : describeError(error);
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, options.phiSites);
+		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
+		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
-		parts.events = listed ? undefined : events;
+		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = listed && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(listed);
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		parts.modal = modalOf(listedSince);
 	}
 
+	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 }

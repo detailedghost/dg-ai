@@ -85,12 +85,12 @@ export function withoutTextDirective(input: string): string {
 	return directive === hash + 1 ? url.slice(0, hash) : url.slice(0, directive);
 }
 
-const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrusted|chrome-search):|^about:(?!blank$|srcdoc$)/i;
+const BROWSER_PAGE = /^(?:chrome|edge|brave|opera|vivaldi|devtools|chrome-untrusted|chrome-search):|^about:(?!(?:blank|srcdoc)(?:[?#]|$))/i;
 
 /** True for a page of the browser itself, such as its history, which can list the addresses and titles of listed pages. */
 export const isBrowserPage = (url: string): boolean => BROWSER_PAGE.test(url);
 
-const BLANK_PAGES = new Set(["", "about:blank", "about:srcdoc"]);
+const BLANK_PAGE = /^(?:about:(?:blank|srcdoc)(?:[?#]|$)|$)/;
 const INNER_ORIGIN = /^(?:blob|filesystem):/i;
 const VIEW_SOURCE = /^view-source:/i;
 
@@ -106,8 +106,8 @@ function innerAddress(url: string): string {
 
 /** The address to test against the listed sites: the inner origin of a blob: or filesystem: page, the target of view-source:, and for a blank page the opener's address when it is known. */
 export function phiPageAddress(url: string, opener?: string): string {
-	if (!BLANK_PAGES.has(url)) return innerAddress(url);
-	return opener !== undefined && !BLANK_PAGES.has(opener) ? innerAddress(opener) : url;
+	if (!BLANK_PAGE.test(url)) return innerAddress(url);
+	return opener !== undefined && !BLANK_PAGE.test(opener) ? innerAddress(opener) : url;
 }
 
 function listedHostnames(sites: readonly string[]): string[] {

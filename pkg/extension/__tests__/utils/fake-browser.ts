@@ -18,6 +18,7 @@ export type FakeTab = {
 	active: boolean;
 	incognito?: boolean;
 	discarded?: boolean;
+	status?: "loading" | "complete";
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
 	width?: number;
@@ -41,7 +42,10 @@ export type AgentRecord = {
 	openedTabIds?: number[];
 };
 
+type FrameCommitted = (details: { tabId: number; frameId: number; url?: string }) => void;
+
 type Listeners = {
+	frameCommitted: Set<FrameCommitted>;
 	activated: Set<(info: { tabId: number; windowId: number }) => void>;
 	updated: Set<(tabId: number, change: Record<string, unknown>, tab?: unknown) => void>;
 	removed: Set<(tabId: number) => void>;
@@ -126,6 +130,7 @@ export function createFakeBrowser(
 	const session = new Map<string, unknown>();
 	const local = new Map<string, unknown>();
 	const listeners: Listeners = {
+		frameCommitted: new Set(),
 		activated: new Set(),
 		updated: new Set(),
 		removed: new Set(),
@@ -367,7 +372,11 @@ export function createFakeBrowser(
 			}),
 		},
 		webNavigation: {
-			getAllFrames: mock(async (_details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1 }]),
+			onCommitted: {
+				addListener: (fn: FrameCommitted) => listeners.frameCommitted.add(fn),
+				removeListener: (fn: FrameCommitted) => listeners.frameCommitted.delete(fn),
+			},
+			getAllFrames: mock(async (details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1, url: tabs.get(details.tabId)?.url }]),
 		},
 		scripting: {
 			executeScript: mock(async (details: unknown) => {
@@ -448,6 +457,10 @@ export function createFakeBrowser(
 		},
 		removeTab,
 		flushActivations,
+		commitFrame(details: { tabId: number; frameId: number; url?: string }) {
+			for (const fn of listeners.frameCommitted) fn(details);
+		},
+		frameListeners: () => listeners.frameCommitted.size,
 		fireActivated(info: { tabId: number; windowId: number }) {
 			for (const fn of listeners.activated) fn(info);
 		},

@@ -4,6 +4,7 @@ import {
 	createStorageVerbHandler,
 	writeStorage,
 } from "@/lib/background/pw-verbs/storage";
+import { gated } from "./utils/gated";
 
 type Frame = { result?: unknown };
 type Tab = { id: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
@@ -28,7 +29,7 @@ function setup({
 } = {}) {
 	let gets = 0;
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
-	const handler = createStorageVerbHandler({
+	const handler = gated(createStorageVerbHandler({
 		browserApi: {
 			tabs: {
 				get: async (id: number) => {
@@ -50,7 +51,7 @@ function setup({
 			selected: async () => (selected === null ? undefined : { tabId: selected }),
 		} as never,
 		control: { allowed: async (_session: string, site: string) => sites.includes(site) } as never,
-	});
+	}));
 	return { handler, executed };
 }
 

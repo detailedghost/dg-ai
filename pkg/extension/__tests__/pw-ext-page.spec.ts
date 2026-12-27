@@ -753,6 +753,19 @@ describe("console", () => {
 			entries: ["[error] Boom (https://app.example.test/a.js:4)"],
 		});
 	});
+
+	it("drops the errors of another capture epoch and records on", () => {
+		page("");
+		const fail = (message: string) => window.dispatchEvent(new window.ErrorEvent("error", { message }));
+		const read = (epoch: string) => pwExtPageAction({ kind: "console", epoch });
+		read("one");
+		fail("Test Patient Alpha");
+		expect(read("one")).toEqual({ started: false, entries: ["[error] Test Patient Alpha"] });
+
+		expect(read("two")).toEqual({ started: false, entries: [] });
+		fail("later");
+		expect(read("two")).toEqual({ started: false, entries: ["[error] later"] });
+	});
 });
 
 describe("review round 1 hardening", () => {

@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { readDgToml } from "@dg/common/node";
+import { readPhiSites as readListedSites } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 
 /** The `[pw] phi_sites` list. A config that cannot be read throws, so a caller never opens a browser without the list. */
-export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readDgToml(env).pw.phi_sites;
+export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readListedSites(env);
 
 const READ_TTL_MS = 1_000;
 
@@ -19,7 +19,7 @@ const configFile = (): string => resolveDgPaths({ env: process.env }).configToml
 
 /** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(
-	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
+	read: () => readonly string[] = () => readPhiSites(),
 	now: () => number = Date.now,
 	exists: () => boolean = () => existsSync(configFile()),
 ): PhiList {

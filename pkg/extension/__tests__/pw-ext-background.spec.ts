@@ -4,7 +4,7 @@ import { PW_EXT_MAILBOX_ERROR } from "@/lib/background/tab-guards";
 import { createAgentTabs, groupTitle } from "@/lib/background/agent-tabs";
 import type { ApprovalRequest } from "@/lib/background/approval";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
-import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
 import { createUnmaskGrants } from "@/lib/background/unmask-grants";
 import { createRememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
@@ -18,6 +18,10 @@ import { createSessionControl, STOP_TTL_MS, type SessionControl } from "@/lib/ba
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -33,7 +37,9 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 };
 import {
 	createFakeBrowser,
@@ -1532,7 +1538,7 @@ describe("pw --ext round 3 review fixes", () => {
 		const answer = await h.run({ verb: "console" });
 		const main = h.executed().find((call) => call.world === "MAIN");
 
-		expect(main?.args).toEqual([WEB_TAB.url]);
+		expect(main?.args).toEqual([WEB_TAB.url, "epoch"]);
 		expect(answer.ok).toBe(true);
 		if (answer.ok) {
 			const lines = answer.data.text
@@ -1767,7 +1773,7 @@ describe("pw --ext unmask", () => {
 		await h.run({ verb: "console" });
 		await h.run({ verb: "tools" });
 		const main = h.executed().filter((call) => call.world === "MAIN");
-		expect(main.map((call) => call.args)).toEqual([[WEB_TAB.url], [{ kind: "tools" }, WEB_TAB.url]]);
+		expect(main.map((call) => call.args)).toEqual([[WEB_TAB.url, "epoch"], [{ kind: "tools" }, WEB_TAB.url]]);
 		expect(JSON.stringify(main)).not.toContain("orchid-maple");
 	});
 
@@ -2916,8 +2922,8 @@ describe("pw --ext dialog", () => {
 		expect(text).toContain('- last: confirm "Delete the item? token=[redacted] [redacted]", dismissed by default');
 		expect(text).toContain("- next: accept");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 	});
 
@@ -2931,8 +2937,8 @@ describe("pw --ext dialog", () => {
 		const answer = await h.run({ verb: "dialog", answer: "accept", text: "Grace" });
 		expect(outcome(answer)).toContain("The next dialog on this page gets accept, with your text.");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "answer", answer: "accept", text: "Grace", until: expect.any(Number) }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "answer", answer: "accept", text: "Grace", until: expect.any(Number) }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 	});
 
@@ -2974,8 +2980,8 @@ describe("pw --ext dialog", () => {
 		expect(text).toContain('### Dialog\n- alert "Gone", dismissed by default\n- next: dismiss');
 		expect(text).not.toContain("Delete the item?");
 		expect(dialogCalls(h).map((call) => call.args)).toEqual([
-			[{ kind: "install" }, WEB_TAB.url, GROUP],
-			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP],
+			[{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"],
+			[{ kind: "read", markSeen: true }, WEB_TAB.url, GROUP, "epoch"],
 		]);
 		expect(h.executed().findLast((run) => run.world !== "MAIN")?.world).toBeUndefined();
 	});
@@ -3001,7 +3007,7 @@ describe("pw --ext dialog", () => {
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		const installs = dialogCalls(h);
 		expect(installs.map((call) => call.target.tabId)).toEqual([7, 20]);
-		expect(installs[0]).toMatchObject({ world: "MAIN", injectImmediately: true, args: [{ kind: "install" }, WEB_TAB.url, GROUP] });
+		expect(installs[0]).toMatchObject({ world: "MAIN", injectImmediately: true, args: [{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"] });
 	});
 
 	it("removes the shim when a tab leaves its agent group, and installs it when a tab joins one", async () => {
@@ -3079,7 +3085,7 @@ describe("pw --ext dialog", () => {
 		const h = harness();
 		h.fake.state.script = () => new Promise(() => {});
 		const started = Date.now();
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION, deadlineMs: 20 });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION, deadlineMs: 20 });
 		expect(Date.now() - started).toBeLessThan(1000);
 		expect(h.fake.record(SESSION)).toBeUndefined();
 	});
@@ -3089,7 +3095,7 @@ describe("pw --ext dialog", () => {
 		h.fake.fireUpdated(8, { status: "loading" });
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		const agentTabs = { list: async () => [], forget: h.agentTabs.forget.bind(h.agentTabs) };
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs, sessionId: SESSION });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs, sessionId: SESSION });
 		expect(dialogCalls(h).filter((call) => call.target.tabId === 8).map((call) => call.args[0])).toEqual([
 			{ kind: "install" },
 			{ kind: "remove" },
@@ -3100,7 +3106,7 @@ describe("pw --ext dialog", () => {
 		const h = harness({
 			tabs: [WEB_TAB, groupTab(8, { url: "https://mail.proton.me/u/0/inbox" }), groupTab(10, { url: "chrome://settings/" })],
 		});
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
 		expect(dialogCalls(h).map((call) => [call.target.tabId, call.args])).toEqual([[7, [{ kind: "remove" }]]]);
 		expect(h.fake.record(SESSION)).toBeUndefined();
 	});
@@ -4074,8 +4080,8 @@ describe("pw --ext network", () => {
 	it("installs the hook with the dialog shim and removes it with the shim", async () => {
 		const h = harness({ mainResult: page([]) });
 		await h.run({ verb: "network" });
-		expect(networkCalls(h)[0]?.args).toEqual([{ kind: "install" }, WEB_TAB.url, GROUP]);
-		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
+		expect(networkCalls(h)[0]?.args).toEqual([{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"]);
+		await forgetAgentTabsAndShims({ browserApi: h.fake.api, capture: async () => ({ seal: false }), storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
 		expect(networkCalls(h).at(-1)?.args).toEqual([{ kind: "remove" }]);
 	});
 
@@ -4100,10 +4106,9 @@ describe("pw --ext storage, fetch and credential save", () => {
 	const MAIL_TAB = { ...WEB_TAB, url: "https://outlook.live.com/mail/0/", title: "Mail" };
 	const asks = (h: ReturnType<typeof harness>) =>
 		h.approvalRequests.filter((request) => (request as { title: string }).title.startsWith("Let the agent see values"));
-	const mainCalls = (h: ReturnType<typeof harness>) =>
-		h.executed()
-			.filter((call) => call.world === "MAIN" && (call as { func?: { name?: string } }).func?.name === "pwExtNetwork")
-			.map((call) => call.args[0] as Record<string, unknown>);
+	const networkCalls = (h: ReturnType<typeof harness>) =>
+		h.executed().filter((call) => call.world === "MAIN" && (call as { func?: { name?: string } }).func?.name === "pwExtNetwork");
+	const mainCalls = (h: ReturnType<typeof harness>) => networkCalls(h).map((call) => call.args[0] as Record<string, unknown>);
 	const hook =
 		(answer: (action: { kind: string; values?: boolean }) => unknown) => (action: unknown, func?: string) =>
 			func === "pwExtNetwork" ? answer(action as { kind: string }) : { dialogs: [] };
@@ -4324,6 +4329,93 @@ describe("pw --ext storage, fetch and credential save", () => {
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		expect(mainCalls(h)).toContainEqual({ kind: "install", seal: true });
 	});
+
+	it.each([
+		["the site", "https://live.com", true],
+		["all sites", undefined, true],
+		["another site", "https://other.test", false],
+	])("turns the seal off in the open tab when the person revokes %s", async (_name, site, off) => {
+		const h = harness({ sites: "ask", approval: "allow", tabs: [MAIL_TAB], mainResult: hook(() => ({ entries: [] })) });
+		await h.run({ verb: "network", values: true });
+
+		await (site === undefined ? h.control.dropAllSites() : h.control.dropSite(site));
+
+		expect(mainCalls(h).filter(({ kind }) => kind === "unseal")).toHaveLength(off ? 1 : 0);
+	});
+
+	it.each<[string, PwExtRequest]>([
+		["network", { verb: "network", values: true }],
+		["storage", { verb: "storage", values: true }],
+		["fetch", { verb: "fetch", url: "/x", auth: "page" }],
+		["credential", { verb: "credential", name: "n", source: "header", key: "Authorization" }],
+	])("gives each page call of %s a new capture epoch after a revoke that the page refused", async (_name, request) => {
+		const h = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => (action.kind === "unseal" ? Promise.reject(new Error("fake refusal")) : { entries: [] })),
+		});
+		const epochsOf = (calls: { args: unknown[] }[]) => new Set(calls.map(({ args }) => args[3]));
+		await h.run(request);
+		const before = networkCalls(h);
+
+		await h.control.dropSite("https://live.com");
+		const seen = networkCalls(h).length;
+		await h.run(request);
+
+		const old = epochsOf(before);
+		const fresh = epochsOf(networkCalls(h).slice(seen));
+		expect([old.size, fresh.size]).toEqual([1, 1]);
+		expect([...old, ...fresh].every((epoch) => typeof epoch === "string")).toBe(true);
+		expect([...fresh]).not.toEqual([...old]);
+	});
+
+	it("gives a tab that joined the group the capture epoch of the first read", async () => {
+		const h = harness({ sites: "ask", approval: "allow", tabs: [MAIL_TAB], mainResult: hook(() => ({ entries: [] })) });
+
+		h.handler.adopted([MAIL_TAB.id as number]);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await h.run({ verb: "network" });
+
+		const calls = networkCalls(h);
+		expect(calls.map(({ args }) => (args[0] as { kind: string }).kind)).toEqual(["install", "install", "read"]);
+		expect(typeof calls[0]?.args[3]).toBe("string");
+		expect(new Set(calls.map(({ args }) => args[3])).size).toBe(1);
+	});
+
+	it("ends a revoke when the page does not answer the unseal", async () => {
+		const h = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => (action.kind === "unseal" ? new Promise(() => undefined) : { entries: [] })),
+		});
+		await h.run({ verb: "network", values: true });
+
+		await h.control.dropSite("https://live.com");
+
+		expect(await h.control.valuesAllowed(SESSION, "https://live.com")).toBe(false);
+	});
+
+	it("turns the seal off again when a revoke comes while the tab load installs it", async () => {
+		let revoked: Promise<void> | undefined;
+		const h: ReturnType<typeof harness> = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => {
+				if (action.kind === "install" && "seal" in action) revoked ??= h.control.dropSite("https://live.com");
+				return { entries: [] };
+			}),
+		});
+		await h.run({ verb: "network", values: true });
+		h.fake.fireUpdated(7, { status: "loading" });
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await revoked;
+
+		expect(revoked).toBeDefined();
+		expect(mainCalls(h).filter((action) => action.kind === "unseal" || "seal" in action).at(-1)).toEqual({ kind: "unseal" });
+	});
 });
 
 describe("Web MCP on the person's own tabs", () => {
@@ -4369,6 +4461,39 @@ describe("Web MCP on the person's own tabs", () => {
 		expect(h.fake.raw.windows.create).not.toHaveBeenCalled();
 		expect(h.fake.raw.tabGroups.update).not.toHaveBeenCalled();
 	}
+
+	it.each(["webmcp-tools", "webmcp-call"] as const)("%s gives nothing from a tab that is flagged as PHI while its tools are listed", async (verb) => {
+		let flagged = false;
+		const h = anyTabHarness({
+			assertCapture: async (_session, url) => {
+				if (flagged) throw new PhiCaptureRefusedError(new URL(url).origin);
+			},
+		});
+		const script = h.fake.state.script;
+		h.fake.state.script = (details) => {
+			flagged = true;
+			return script(details);
+		};
+
+		const answer = await h.mcp(verb === "webmcp-tools" ? { verb } : { verb, tool: "dg_outlook_list", args: {} });
+
+		if (verb === "webmcp-tools") expect(answer).toMatchObject({ ok: true, data: { tools: [] } });
+		else expect(answer.ok).toBe(false);
+		expect(h.ran.map(({ action }) => action.kind)).toEqual(["tools"]);
+	});
+
+	it.each(["webmcp-tools", "webmcp-call"] as const)("%s runs nothing on a tab when the PHI check cannot be made", async (verb) => {
+		const h = anyTabHarness({
+			assertCapture: async () => {
+				throw new Error("storage is unavailable");
+			},
+		});
+
+		const answer = await h.mcp(verb === "webmcp-tools" ? { verb } : { verb, tool: "dg_outlook_list", args: {} });
+
+		expect(answer).toEqual({ ok: false, error: PHI_BROWSER_FAILED });
+		expect(h.ran).toEqual([]);
+	});
 
 	it("lists the dg tools of a normal Outlook tab with no agent group, banner or site question", async () => {
 		const h = anyTabHarness();

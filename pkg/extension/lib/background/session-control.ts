@@ -1,5 +1,7 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
+import { createRevokeMarks } from "./revoke-marks";
+import { createUnmaskGrants } from "./unmask-grants";
 
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
@@ -18,12 +20,18 @@ const VALUES_PREFIX = "pwExtValues:";
 const valuesKey = (sessionId: string) => `${VALUES_PREFIX}${sessionId}`;
 const GROUP_SITES_PREFIX = "pwExtGroupSites:";
 const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
-const sessionKeyKey = (sessionId: string) => `pwExtSessionKey:${sessionId}`;
+const SESSION_KEY_PREFIX = "pwExtSessionKey:";
+const PHI_GROUP_PREFIX = "pwExtPhiGroup:";
+const CAPTURE_EPOCHS = "pwExtCaptureEpochs";
+const phiGroupKeyKey = (sessionId: string) => `${PHI_GROUP_PREFIX}${sessionId}`;
+const sessionKeyKey = (sessionId: string) => `${SESSION_KEY_PREFIX}${sessionId}`;
 
 /** Most group keys whose site lists are kept; the oldest drops out first. */
 export const MAX_GROUP_SITE_LISTS = 50;
 
 type KeptSites = { sites: string[]; at: number };
+
+type CaptureEpochs = { all: string; revoked: Record<string, string> };
 
 export type EndedBy = "stop" | "last-tab";
 
@@ -41,6 +49,11 @@ const stoppedAtOf = (held: unknown): number | undefined => {
 	return typeof at === "number" ? at : undefined;
 };
 
+const phiGroupOf = (held: unknown): { groupKey: string; at: number } | undefined => {
+	const { groupKey, at } = (held ?? {}) as { groupKey?: unknown; at?: unknown };
+	return typeof groupKey === "string" ? { groupKey, at: typeof at === "number" ? at : 0 } : undefined;
+};
+
 const queues = new WeakMap<object, ReturnType<typeof createSerialQueue>>();
 const queueOf = (storage: object | undefined) => {
 	const held = (storage && queues.get(storage)) || createSerialQueue();
@@ -51,6 +64,10 @@ const queueOf = (storage: object | undefined) => {
 /** Per-session site allowlist, values grants and Stop state; the site list is also kept per group key. */
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = queueOf(storage);
+	const marks = createRevokeMarks();
+	const unmaskGrants = createUnmaskGrants({ storage });
+	let afterRevoke: () => Promise<void> = async () => undefined;
+	const subjectOf = (site: string, groupKey?: string) => (groupKey === undefined ? [site] : [site, groupKey]);
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
 		let outcome: { value: T } | { error: unknown } | undefined;
@@ -110,6 +127,41 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		return true;
 	}
 
+	/** Drops the sites at once and again after the grants are gone, all as one revoke. It rejects when the last removal failed. */
+	function revoke(subject: readonly string[] | undefined, drop: () => Promise<void>, forgetGrants?: () => Promise<unknown>): Promise<void> {
+		return marks.during(subject, async () => {
+			const first = exclusive(drop);
+			void first.catch(() => undefined);
+			try {
+				await forgetGrants?.();
+			} finally {
+				try {
+					await (forgetGrants ? first.then(() => exclusive(drop), () => exclusive(drop)) : first);
+				} finally {
+					await afterRevoke();
+				}
+			}
+		});
+	}
+
+	async function captureEpochs(): Promise<CaptureEpochs | undefined> {
+		return (await storage.session.get(CAPTURE_EPOCHS))[CAPTURE_EPOCHS] as CaptureEpochs | undefined;
+	}
+
+	/** Starts a new capture epoch for the subject of a revoke, or for every page when none is given. */
+	async function newEpoch(subject?: readonly string[]): Promise<CaptureEpochs> {
+		const held = subject && (await captureEpochs());
+		const next = { all: held?.all ?? crypto.randomUUID(), revoked: { ...held?.revoked, ...(subject ? { [subject.join("\n")]: crypto.randomUUID() } : {}) } };
+		await storage.session.set({ [CAPTURE_EPOCHS]: next });
+		return next;
+	}
+
+	async function phiGroupKey(sessionId: string): Promise<string | undefined> {
+		const live = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+		if (typeof live === "string") return live;
+		return phiGroupOf(((await storage.local?.get(phiGroupKeyKey(sessionId))) ?? {})[phiGroupKeyKey(sessionId)])?.groupKey;
+	}
+
 	return {
 		/** Reads without the queue unless the record needs a write, so a Stop never waits behind a plain read. */
 		async stopped(sessionId: string): Promise<boolean> {
@@ -134,6 +186,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				const gone = (await scanStopped()).filter(({ sessionId, stoppedAt }) => stopExpired(stoppedAt) && !listed.has(sessionId));
 				await Promise.all(gone.map(({ sessionId }) => storage.session.remove(stoppedKey(sessionId))));
 				await pruneEnded(listed);
+				for (const [key, held] of Object.entries((await storage.local?.get(null)) ?? {})) {
+					const sessionId = key.slice(PHI_GROUP_PREFIX.length);
+					if (!key.startsWith(PHI_GROUP_PREFIX) || listed.has(sessionId) || !stopExpired(phiGroupOf(held)?.at ?? 0)) continue;
+					await storage.session.remove(sessionKeyKey(sessionId));
+					await storage.local?.remove(key);
+				}
 			});
 		},
 
@@ -143,22 +201,56 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return typeof held === "string" ? held : undefined;
 		},
 
+		/** The group key whose PHI flags bind the session. It outlives an extension reload and only restricts, so it gives no site or grant back. */
+		phiGroupKey,
+
+		/** Sets what runs at the end of each revoke, after the approvals are gone. */
+		onRevoked(run: () => Promise<void>): void {
+			afterRevoke = run;
+		},
+
+		/** Names the time since the last revoke that covers the site in this session. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
+		async captureEpoch(sessionId: string, site: string): Promise<string> {
+			const { all, revoked } = (await captureEpochs()) ?? (await exclusive(async () => (await captureEpochs()) ?? newEpoch()));
+			const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+			const subjects = [subjectOf(site), ...(typeof groupKey === "string" ? [subjectOf(site, groupKey)] : [])];
+			return [all, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")].join(":");
+		},
+
+		atRevoke: marks.atRevoke,
+
+		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
+		revokeMark(): (site: string, groupKey?: string) => boolean {
+			const revoked = marks.since();
+			return (site, groupKey) => revoked(subjectOf(site), ...(groupKey === undefined ? [] : [subjectOf(site, groupKey)]));
+		},
+
+		/** True when a live session, other than the one that ended, is bound to the group key. */
+		async groupHeld(groupKey: string, ended?: string): Promise<boolean> {
+			const bound = [
+				...Object.entries(await storage.session.get(null)).flatMap(([key, held]) => (key.startsWith(SESSION_KEY_PREFIX) ? [[key.slice(SESSION_KEY_PREFIX.length), held]] : [])),
+				...Object.entries((await storage.local?.get(null)) ?? {}).flatMap(([key, held]) => (key.startsWith(PHI_GROUP_PREFIX) ? [[key.slice(PHI_GROUP_PREFIX.length), phiGroupOf(held)?.groupKey]] : [])),
+			];
+			return bound.some(([sessionId, held]) => held === groupKey && sessionId !== ended);
+		},
+
 		async allowed(sessionId: string, site: string): Promise<boolean> {
 			return (await sites(sessionId)).includes(site);
 		},
 
-		allow(sessionId: string, site: string): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		allow(sessionId: string, site: string, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				if (await readStopped(sessionId)) return;
 				const held = await sites(sessionId);
-				if (held.includes(site)) return;
+				if (held.includes(site) || stale?.()) return;
 				await storage.session.set({ [sitesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
 			});
 		},
 
-		/** Removes one site from one session's allowlist. */
+		/** Removes one site from one session's allowlist; it rejects when the site stays. */
 		removeSite(sessionId: string, site: string): Promise<void> {
-			return enqueue(async () => {
+			return exclusive(async () => {
 				const held = await sites(sessionId);
 				if (held.includes(site)) await storage.session.set({ [sitesKey(sessionId)]: held.filter((entry) => entry !== site) });
 			});
@@ -168,12 +260,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return (await valueSites(sessionId)).includes(site);
 		},
 
-		/** Records the person's one Allow to show network values on a site for the rest of the session. */
-		allowValues(sessionId: string, site: string): Promise<void> {
+		/** Records the person's one Allow to show network values on a site for the rest of the session, unless it is stale at the write. */
+		allowValues(sessionId: string, site: string, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				if (await readStopped(sessionId)) return;
 				const held = await valueSites(sessionId);
-				if (held.includes(site)) return;
+				if (held.includes(site) || stale?.()) return;
 				await storage.session.set({ [valuesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
 			});
 		},
@@ -216,47 +308,48 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. */
-		dropSite(site: string, groupKey?: string): Promise<void> {
-			return enqueue(async () => {
-				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists, the values approvals and the unmask, iframe and real-input approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
+		dropSite(site: string, groupKey?: string, forgetGrants?: () => Promise<unknown>): Promise<void> {
+			const drop = async () => {
+				const without = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
 				const keptKeys =
 					groupKey === undefined
 						? Object.keys((await storage.local?.get(null)) ?? {}).filter((key) => key.startsWith(GROUP_SITES_PREFIX))
 						: [groupSitesKey(groupKey)];
 				for (const key of keptKeys) {
 					const held = ((await storage.local?.get(key)) ?? {})[key] as Partial<KeptSites> | undefined;
-					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: drop(held.sites) } });
+					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: without(held.sites) } });
 				}
 				const all = await storage.session.get(null);
+				const covers = (sessionId: string) => groupKey === undefined || all[sessionKeyKey(sessionId)] === groupKey;
 				for (const [key, listed] of Object.entries(all)) {
-					if (!key.startsWith(SITES_PREFIX)) continue;
-					const sessionId = key.slice(SITES_PREFIX.length);
-					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
-					await storage.session.set({ [key]: drop(listed) });
+					const prefix = [SITES_PREFIX, VALUES_PREFIX].find((candidate) => key.startsWith(candidate));
+					if (prefix === undefined || !covers(key.slice(prefix.length))) continue;
+					await storage.session.set({ [key]: without(listed) });
 				}
-				for (const [key, listed] of Object.entries(all)) {
-					if (!key.startsWith(VALUES_PREFIX)) continue;
-					const sessionId = key.slice(VALUES_PREFIX.length);
-					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
-					await storage.session.set({ [key]: drop(listed) });
-				}
-			});
+				await newEpoch(subjectOf(site, groupKey));
+				await unmaskGrants.dropSite(site, covers);
+			};
+			return revoke(subjectOf(site, groupKey), drop, forgetGrants);
 		},
 
-		/** Removes every kept group list and every live session allowlist, so each session asks again. */
-		dropAllSites(): Promise<void> {
-			return enqueue(async () => {
+		/** Removes every kept group list and every allowlist and approval of the live sessions, so each session asks again. forgetGrants removes every kept grant. */
+		dropAllSites(forgetGrants?: () => Promise<unknown>): Promise<void> {
+			const drop = async () => {
 				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
 					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
-			});
+				await newEpoch();
+				await unmaskGrants.dropSite(undefined);
+			};
+			return revoke(undefined, drop, forgetGrants);
 		},
 
-		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */
+		/** Ties the session to its group key and adds the key's kept sites to its allowlist. It rejects when the key was not kept, because the PHI flags of the group are found by it. */
 		adoptSites(sessionId: string, groupKey: string): Promise<void> {
-			return enqueue(async () => {
+			return exclusive(async () => {
+				await storage.local?.set({ [phiGroupKeyKey(sessionId)]: { groupKey, at: Date.now() } });
 				await storage.session.set({ [sessionKeyKey(sessionId)]: groupKey });
 				if (await readStopped(sessionId)) return;
 				const stored = ((await storage.local?.get(groupSitesKey(groupKey))) ?? {})[groupSitesKey(groupKey)];
@@ -274,6 +367,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
 				await storage.session.remove(sessionKeyKey(sessionId));
+				await storage.local?.remove(phiGroupKeyKey(sessionId));
 			});
 		},
 	};

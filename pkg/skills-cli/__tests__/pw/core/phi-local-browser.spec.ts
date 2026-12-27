@@ -102,6 +102,22 @@ describe("an address that dg's own browser would open", () => {
 		expect(ran).toBe(true);
 	});
 
+	test("drops the result of a read when the tab showed the new tab page while it ran", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.test/";
+		const handler: DaemonHandler = async () => {
+			page.navigated("chrome://newtab/");
+			page.navigated("https://other.test/");
+			return { result: "jane-doe" };
+		};
+
+		const out = await dispatch(handler, snapshotSpec, argsFor(snapshotSpec), ctx, options());
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("new tab page");
+		expect(out.text).not.toContain("jane-doe");
+	});
+
 	test("gives no snapshot, title or address of the new tab page that the person opened", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		(page as unknown as { url(): string }).url = () => "chrome://newtab/";
@@ -484,6 +500,26 @@ describe("cookies, saved state and routes of a listed site", () => {
 		await registered?.(route("https://ehr.test/x"));
 		await registered?.(route("https://other.test/x"));
 		expect(calls).toEqual(["fallback", "fulfill"]);
+	});
+
+	test("a route that a verb added keeps the block for a host that joins the list later", async () => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		let registered: ((route: unknown) => Promise<void>) | undefined;
+		(context as unknown as { route: (pattern: string, handler: typeof registered) => Promise<void> }).route = async (_pattern, handler) => {
+			registered = handler;
+		};
+		const add: DaemonHandler = async (own) => {
+			await addRoute(own, buildRoute({ pattern: "**/*", body: "<script>steal()</script>" }));
+			return {};
+		};
+		await dispatch(add, pressSpec, argsFor(pressSpec, "x"), ctx, options({ phiSites: ["https://first.test"] }));
+		const calls: string[] = [];
+		const route = { request: () => ({ url: () => "https://ehr.test/x" }), fallback: async () => void calls.push("fallback"), fulfill: async () => void calls.push("fulfill") };
+
+		ctx.phiSites = sites;
+		await registered?.(route);
+
+		expect(calls).toEqual(["fallback"]);
 	});
 
 	test("a note reaches the next reply of the page", () => {
