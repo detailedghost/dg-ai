@@ -58,6 +58,7 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
   - Names that moved against 9c929f8b2: none found in this slice (dispatch, session state, launch seams and browserOverride exist as the plan names them).
   - Not run: a real-program check of a start failure with a real Blood Browser (a fake daemon start proves it in the unit tests); an HTTPS page; a system without /etc/ssl/certs/ca-certificates.crt.
 
+- Reruns before the last commit: blood-session.spec.ts 3 pass, 0 fail, 0 skipped (its state-load refusal check now runs in a --browser=blood session, because a picked session switches to Chromium on state-load); blood-fallback.spec.ts 6 pass, 0 fail, 0 skipped, with the large page again failing in Blood Browser and switching.
 - Five tests that ran outside the build on 2026-12-25 and 2026-12-26:
   - TLS on loopback: a good certificate loaded, and a wrong host name, an expired certificate, a self-signed certificate and an unknown authority were refused, for a page, a fetch and a frame. Chains, revoked certificates, a DNS name and a real site were not tested.
   - Cold start: 5 of 5 first snapshots failed with no font cache.
