@@ -1,6 +1,7 @@
 import { describeError } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
+import { createOpenQuestions } from "./open-questions";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { siteOf } from "./site-key";
@@ -95,16 +96,10 @@ export function createSiteAllow({
 }) {
 	const pending = new Map<string, Pending>();
 	let admitting: Promise<unknown> = Promise.resolve();
-	const asking = new Map<string, Promise<SiteAllowAnswer>>();
+	const asking = createOpenQuestions<SiteAllowAnswer>();
 	const epochs = new Map<string, number>();
 	let revokedAll = 0;
 	const epochOf = (sessionId: string) => (epochs.get(sessionId) ?? 0) + revokedAll;
-
-	/** Tells later if the session ended or the person revoked the site since this call, so an older answer or grant admits nothing. */
-	function staleSince(sessionId: string, siteKey: string, groupKey: string | undefined, epoch = epochOf(sessionId)): () => boolean {
-		const revoked = control.revokeMark();
-		return () => epochOf(sessionId) !== epoch || revoked(siteKey, groupKey);
-	}
 
 	windows.onRemoved((windowId) => {
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
@@ -219,13 +214,10 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }).catch(() => undefined);
 	}
 
-	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, epoch: number): Promise<SiteAllowAnswer> {
-		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
-		const groupKey = await grants?.groupKeyOf(sessionId);
-		if (epochOf(sessionId) !== epoch) return { answer: "closed" };
+	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+		if (stale()) return { answer: "closed" };
 		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
-		const stale = staleSince(sessionId, siteKey, groupKey, epoch);
 		const answer = await admit(sessionId, siteKey, decision.phi, stale);
 		if (answer === "allow" && !stale()) await keep(sessionId, siteKey, decision, groupKey);
 		return { answer };
@@ -248,22 +240,13 @@ export function createSiteAllow({
 
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
 		const epoch = epochOf(request.sessionId);
+		const revoked = control.revokeMark();
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const groupKey = await grants?.groupKeyOf(request.sessionId);
-		const stale = staleSince(request.sessionId, request.siteKey, groupKey, epoch);
+		const stale = () => epochOf(request.sessionId) !== epoch || revoked(request.siteKey, groupKey);
 		const granted = await grantedBefore(request.siteKey, groupKey);
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, stale) };
-		const key = `${request.sessionId}\n${request.siteKey}\n${epoch}`;
-		let held = asking.get(key);
-		if (!held) {
-			held = ask(request, epoch);
-			asking.set(key, held);
-			void held.then(
-				() => asking.delete(key),
-				() => asking.delete(key),
-			);
-		}
-		return held;
+		return asking.share(`${request.sessionId}\n${request.siteKey}`, stale, () => ask(request, groupKey, stale));
 	}
 
 	return {

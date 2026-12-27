@@ -597,6 +597,37 @@ describe("remember for 30 days", () => {
 		expect(await s.grants.list()).toEqual([]);
 	});
 
+	it("a revoke for one session leaves the open question of another session", async () => {
+		const s = setup("allow");
+		const answer = s.approvals.ask;
+		s.approvals.ask = async (request) => {
+			await s.grants.revoke("s2", { site: SITE, tool: "dg_outlook_move" });
+			return answer(request);
+		};
+
+		expect(await s.ask(move)).toBe("allow");
+		expect(await s.grants.list()).toHaveLength(1);
+	});
+
+	it("does not share a question that was open when the tool was revoked", async () => {
+		const s = setup("allow");
+		const answer = s.approvals.ask;
+		const gate = Promise.withResolvers<void>();
+		s.approvals.ask = async (request) => {
+			const given = await answer(request);
+			if (s.requests.length === 1) await gate.promise;
+			return given;
+		};
+		const first = s.ask(move);
+		while (s.requests.length === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+		await s.grants.revoke("s1", { site: SITE, tool: "dg_outlook_move" });
+
+		expect(await s.ask(move)).toBe("allow");
+		gate.resolve();
+		expect(await first).toBe("closed");
+		expect(await s.grants.list()).toHaveLength(1);
+	});
+
 	it("revokes a group grant whose write is still open", async () => {
 		const { remembered } = setup();
 		const adding = remembered.add({ site: SITE, tool: "dg_outlook_move" }, "group", "g");

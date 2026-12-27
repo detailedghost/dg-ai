@@ -135,6 +135,7 @@ import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
+import { createOpenQuestions } from "./open-questions";
 import { createPhiGate, type PhiGate, type PhiQuestion } from "./phi-gate";
 import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
 import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
@@ -858,7 +859,7 @@ export function createPwExtHandler({
 	const resultOfEnd = (by: EndedBy = "stop"): PwExtResult => ({ ok: false, error: ENDED_MESSAGE[by] });
 	const endedResult = async (sessionId: string): Promise<PwExtResult> =>
 		resultOfEnd(halted.get(sessionId)?.by ?? (await control.endedBy(sessionId)));
-	const asking = new Map<string, Promise<ApprovalChoice & { revoked?: true }>>();
+	const asking = createOpenQuestions<ApprovalChoice>();
 	const deniedThrough = new Map<string, { verb: number; reason?: string }>();
 	let verbs = 0;
 
@@ -873,6 +874,7 @@ export function createPwExtHandler({
 		const denied = deniedThrough.get(key);
 		if (denied !== undefined && denied.verb >= verb)
 			throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(denied.reason)}`);
+		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		if (siteAllow) {
 			const { answer, reason } = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key, named });
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
@@ -885,31 +887,25 @@ export function createPwExtHandler({
 			await control.allow(context.sessionId, site.key, context.gate.revoked);
 			return;
 		}
-		let pending = asking.get(key);
-		if (!pending) {
-			const { origin, host } = new URL(url);
-			pending = (async () => {
-				const choice = await (approvals ?? browserApprovals()).ask({
-					title: `Allow the agent on ${named} for this session?`,
-					origin,
-					denyText: siteDenyText(named),
-					lines: [
-						`Host: ${host}`,
-						`Agent: ${context.agentIdentity}`,
-						`Tab group: ${groupTitle(context)}`,
-						`The agent can read and change pages on ${named}, in its own tab group only.`,
-						"Until this dg session ends, or until you click Stop on the page.",
-					],
-				});
-				if (choice.answer === "deny")
-					deniedThrough.set(key, { verb: verbs, ...(choice.reason === undefined ? {} : { reason: choice.reason }) });
-				if (choice.answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key, context.gate.revoked);
-				return choice;
-			})();
-			asking.set(key, pending);
-			void pending.finally(() => asking.delete(key)).catch(() => undefined);
-		}
-		const choice = await pending;
+		const { origin, host } = new URL(url);
+		const choice = await asking.share(key, context.gate.revoked, async () => {
+			const given = await (approvals ?? browserApprovals()).ask({
+				title: `Allow the agent on ${named} for this session?`,
+				origin,
+				denyText: siteDenyText(named),
+				lines: [
+					`Host: ${host}`,
+					`Agent: ${context.agentIdentity}`,
+					`Tab group: ${groupTitle(context)}`,
+					`The agent can read and change pages on ${named}, in its own tab group only.`,
+					"Until this dg session ends, or until you click Stop on the page.",
+				],
+			});
+			if (given.answer === "deny")
+				deniedThrough.set(key, { verb: verbs, ...(given.reason === undefined ? {} : { reason: given.reason }) });
+			if (given.answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key, context.gate.revoked);
+			return given;
+		});
 		if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 		if (choice.answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(choice.reason)}`);
 		if (choice.answer !== "allow") throw new Refusal(`${SITE_REFUSED[choice.answer]}; the agent may not use ${named}. Nothing ran.`);
@@ -923,36 +919,28 @@ export function createPwExtHandler({
 		if (await control.valuesAllowed(context.sessionId, site)) return undefined;
 		const ownsLive = async () =>
 			(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })) && !(await isStopped(context.sessionId));
-		const groupKey = await control.groupKey(context.sessionId);
 		const key = `values\n${context.sessionId}\n${site}`;
-		const revokedSince = control.revokeMark();
-		const revoked = () => revokedSince(site, groupKey);
-		let pending = asking.get(key);
-		if (!pending) {
-			pending = (async () => {
-				const choice = await (approvals ?? browserApprovals()).ask({
-					title: "Let the agent see values and use your sign-in on this site?",
-					origin: site,
-					denyText: valuesRefused("deny", site),
-					lines: [
-						`Agent: ${context.agentIdentity}`,
-						`Tab group: ${groupTitle(context)}`,
-						"The agent sees request, response and storage values on this site. They can contain personal or health data.",
-						"The agent can send its own requests to this site with your sign-in, and they can change data here.",
-						"The agent can save a sign-in cookie, header or stored value into the dg credential store. It never sees that value.",
-						"Passwords, cookies, sign-in headers and known secrets stay masked in what the agent sees.",
-						"You are asked once. It lasts until this dg session ends or you click Stop.",
-					],
-				});
-				const owned = choice.answer === "allow" && (await ownsLive());
-				if (revoked()) return { ...choice, revoked: true };
-				if (owned) await control.allowValues(context.sessionId, site, revoked);
-				return choice;
-			})();
-			asking.set(key, pending);
-			void pending.finally(() => asking.delete(key)).catch(() => undefined);
-		}
-		const choice = await pending;
+		const { revoked } = context.gate;
+		if (revoked()) return { ok: false, error: REVOKED_DURING };
+		const choice = await asking.share(key, revoked, async () => {
+			const given = await (approvals ?? browserApprovals()).ask({
+				title: "Let the agent see values and use your sign-in on this site?",
+				origin: site,
+				denyText: valuesRefused("deny", site),
+				lines: [
+					`Agent: ${context.agentIdentity}`,
+					`Tab group: ${groupTitle(context)}`,
+					"The agent sees request, response and storage values on this site. They can contain personal or health data.",
+					"The agent can send its own requests to this site with your sign-in, and they can change data here.",
+					"The agent can save a sign-in cookie, header or stored value into the dg credential store. It never sees that value.",
+					"Passwords, cookies, sign-in headers and known secrets stay masked in what the agent sees.",
+					"You are asked once. It lasts until this dg session ends or you click Stop.",
+				],
+			});
+			const owned = given.answer === "allow" && (await ownsLive());
+			if (owned) await control.allowValues(context.sessionId, site, revoked);
+			return given;
+		});
 		if (signal?.aborted) return CANCELED;
 		if (choice.answer !== "allow") return { ok: false, error: withReason(valuesRefused(choice.answer, site), choice) };
 		if (!(await ownsLive()))
@@ -960,7 +948,7 @@ export function createPwExtHandler({
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
-		if (choice.revoked || revoked()) return { ok: false, error: REVOKED_DURING };
+		if (revoked()) return { ok: false, error: REVOKED_DURING };
 		await inMain(context.gate, tab, pwExtNetwork as never, [{ kind: "seal" }, tab.url, tab.groupId ?? -1]).catch(() => undefined);
 		return undefined;
 	}
@@ -2882,7 +2870,8 @@ export function createPwExtHandler({
 		if (approvalClass === "read") return undefined;
 		const groupKey = await control.groupKey(context.sessionId);
 		const { grant } = webMcpGrantOf({ tool, origin, class: approvalClass });
-		if (grant) context.gate.rely(() => revoked(grant));
+		if (grant) context.gate.rely(() => revoked(grant, context.sessionId));
+		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		const { answer, reason: denyReason } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
 			grants: webmcpGrants,

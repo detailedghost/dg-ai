@@ -593,6 +593,24 @@ describe("a revoke while a request runs", () => {
 		expect(await h.webmcpGrants.has(SESSION, TOOL)).toBe(false);
 	});
 
+	it("of every grant just before a Web MCP question asks nothing", async () => {
+		let asked = 0;
+		const h: ReturnType<typeof harness> = harness({ onAsk: () => void asked++, onScript: ({ func }) => (func === "pwExtDocumentStart" ? 1 : undefined) });
+		const tab = h.fake.tabs.get(TAB);
+		if (tab) tab.url = "https://outlook.live.com/mail";
+		const { groupKey } = h.control;
+		let calls = 0;
+		h.control.groupKey = async (sessionId) => {
+			const answer = await groupKey(sessionId);
+			if (++calls === 2) await h.control.dropAllSites(() => h.webmcpGrants.forgetAll());
+			return answer;
+		};
+
+		expect(textOf(await h.run({ verb: "call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
+		expect(asked).toBe(0);
+		expect(await h.webmcpGrants.list()).toEqual([]);
+	});
+
 	it("of another site or another group keeps the reply", async () => {
 		const h: ReturnType<typeof harness> = harness({
 			onScript: ({ func }) => {
@@ -630,6 +648,22 @@ describe("a revoke while the values approval is open", () => {
 		expect(textOf(result)).toBe(REVOKED);
 		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(false);
 		expect(kinds).toEqual([]);
+	});
+
+	it("just before the question asks nothing and keeps no approval", async () => {
+		let asked = 0;
+		const h: ReturnType<typeof harness> = harness({ onAsk: () => void asked++ });
+		await h.control.allow(SESSION, SITE);
+		const { valuesAllowed } = h.control;
+		h.control.valuesAllowed = async (...at) => {
+			const answer = await valuesAllowed(...at);
+			await h.control.dropSite(SITE);
+			return answer;
+		};
+
+		expect(textOf(await h.run({ verb: "network", values: true }))).toBe(REVOKED);
+		expect(asked).toBe(0);
+		expect(await valuesAllowed(SESSION, SITE)).toBe(false);
 	});
 
 	it("just after the answer reads nothing", async () => {

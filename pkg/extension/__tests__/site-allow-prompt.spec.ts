@@ -462,6 +462,36 @@ describe("site grants by scope and duration", () => {
 		expect(await s.control.allowed("s1", SITE)).toBe(false);
 	});
 
+	it.each([["this session", answerOf("session", "session")], ["all sessions for 30 days", answerOf("all", "30d")]])("admits nothing for %s from a question that was open when the person revoked the site", async (_name, answer) => {
+		const s = grantSetup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		await s.control.dropSite(SITE);
+		s.allow.answer("g1", answer);
+
+		expect(await pending).toEqual({ answer: "closed" });
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.remembered.find({ site: SITE })).toBeUndefined();
+	});
+
+	it("asks again for a request made after the revoke while the earlier question is open", async () => {
+		const s = grantSetup();
+		const first = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		await s.control.dropSite(SITE);
+		const second = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		s.allow.answer("g1", answerOf("session", "session"));
+		expect(await first).toEqual({ answer: "closed" });
+		const third = s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+		s.allow.answer("g2", answerOf("session", "session"));
+
+		expect(await Promise.all([second, third])).toEqual([{ answer: "allow" }, { answer: "allow" }]);
+		expect(await s.control.allowed("s1", SITE)).toBe(true);
+	});
+
 	it("keeps no 30-day grant when the person revokes the site during the admission", async () => {
 		const s: ReturnType<typeof grantSetup> = grantSetup({ onAllow: () => void s.control.dropSite(SITE) });
 
@@ -658,7 +688,7 @@ describe("site grants by scope and duration", () => {
 
 	it("opens no prompt when the session ends while the group key is being read", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.forget("s1")) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 1 && holder.allow?.forget("s1")) });
 		holder.allow = s.allow;
 		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE })).toEqual({ answer: "closed" });
 		expect(s.opened()).toBe(0);
@@ -678,7 +708,7 @@ describe("site grants by scope and duration", () => {
 
 	it("admits nothing from a remembered grant when the session ends while it is being read", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.forget("s2")) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.forget("s2")) });
 		holder.allow = s.allow;
 		await s.ask("s1", answerOf("all", "30d", "phi"));
 		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });
@@ -702,7 +732,7 @@ describe("site grants by scope and duration", () => {
 
 	it("admits nothing from a grant read before Revoke all", async () => {
 		const holder: { allow?: ReturnType<typeof grantSetup>["allow"] } = {};
-		const s = grantSetup({ onGroupKey: (call) => void (call === 3 && holder.allow?.revokeAll()) });
+		const s = grantSetup({ onGroupKey: (call) => void (call === 2 && holder.allow?.revokeAll()) });
 		holder.allow = s.allow;
 		await s.ask("s1", answerOf("all", "30d"));
 		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE })).toEqual({ answer: "closed" });
