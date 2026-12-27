@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { staleRefLine } from "../../src/pw/core/blood-fallback";
+import type { LaunchSpec } from "../../src/pw/core/browser";
+import { forward, notOpenMessage } from "../../src/pw/core/client";
+import { read, resolve, sessionKey, socketPathFor, stopSession } from "../../src/pw/core/registry";
+import { BLOCKED_ERROR } from "../../src/pw/core/phi-guard";
+import { restoreState } from "../../src/pw/core/state-restore";
+import type { ParsedArgs } from "../../src/pw/core/spec";
+import { save } from "../../src/pw/core/states";
+import { clientEnv, useTempEnv, useTempScratch } from "../../src/pw/test-support";
+import type { SwitchPlan } from "./daemon-switch-fixture";
+
+useTempScratch();
+useTempEnv("AI_STATE_DIR");
+useTempEnv("DG_HOME");
+
+const KEY = sessionKey({ name: "main", scratch: true });
+const GONE = notOpenMessage("main");
+const REFUSED = "http://127.0.0.1:1/refused";
+const LATER = "http://127.0.0.1:1/later";
+const NOTICE = (reason: string, verb: string, address = "") =>
+	`- Browser: chromium. dg left Blood Browser (${reason}) and ran pw ${verb} one time in Chromium${address}. Element refs from before are stale.`;
+
+let dir: string;
+let child: ReturnType<typeof Bun.spawn> | undefined;
+
+beforeEach(() => {
+	dir = mkdtempSync(path.join(tmpdir(), "pw-switch-"));
+});
+afterEach(async () => {
+	child?.kill("SIGKILL");
+	await child?.exited;
+	child = undefined;
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const log = (): string[] => (existsSync(path.join(dir, "log")) ? readFileSync(path.join(dir, "log"), "utf8").trim().split("\n") : []);
+const hold = (gate: string): void => writeFileSync(path.join(dir, gate), "");
+const release = (gate: string): void => rmSync(path.join(dir, gate));
+
+async function until(check: () => boolean): Promise<void> {
+	const deadline = Date.now() + 10_000;
+	while (!check()) {
+		if (Date.now() > deadline) throw new Error(`timed out; log: ${log().join(" | ")}`);
+		await Bun.sleep(5);
+	}
+}
+
+async function open(plan: SwitchPlan = {}, extra: Partial<LaunchSpec> = { fallback: true }): Promise<void> {
+	const source = path.join(dir, "skills-cli", "src");
+	mkdirSync(source, { recursive: true });
+	const script = path.join(source, "index.ts");
+	writeFileSync(script, `await import(${JSON.stringify(path.join(import.meta.dir, "daemon-switch-fixture.ts"))});\n`);
+	const spec: LaunchSpec = {
+		name: "main",
+		key: KEY,
+		socketPath: socketPathFor(KEY),
+		cwd: dir,
+		outputDir: dir,
+		mode: "local",
+		browser: "blood",
+		headless: true,
+		scratch: true,
+		codegen: false,
+		profileDir: null,
+		...extra,
+	};
+	child = Bun.spawn([process.execPath, script, "pw", "daemon", JSON.stringify(spec)], {
+		env: { ...process.env, SWITCH_DIR: dir, SWITCH_PLAN: JSON.stringify(plan) },
+		stdout: "ignore",
+		stderr: "inherit",
+	});
+	await until(() => read(KEY) !== null);
+}
+
+async function pw(...argv: string[]) {
+	const env = clientEnv(dir);
+	const parsed: ParsedArgs = { session: "main", command: argv[0] as string, positionals: [], flags: {}, raw: false, codegen: false };
+	const code = await forward(parsed, "run", argv, env);
+	return { code, out: env.stdout.join("\n"), err: env.stderr };
+}
+
+const settled = (): Promise<unknown> => Bun.sleep(150);
+
+describe("the switch inside the session daemon", () => {
+	test("a refused goto runs one time in Chromium in the same process, with the same key, socket and record", async () => {
+		await open();
+		const before = read(KEY);
+		const moved = await pw("goto", REFUSED);
+		expect(moved.code).toBe(0);
+		expect(moved.err).toEqual([NOTICE("the site answered 403", "goto")]);
+		expect(moved.out).toContain(`Page URL: ${REFUSED}`);
+		expect(log()).toEqual([
+			"open blood",
+			`blood goto ${REFUSED}`,
+			"blood snapshot",
+			"blood close",
+			"open chromium",
+			`chromium goto ${REFUSED}`,
+			"chromium snapshot",
+		]);
+		const { fallback: _fallback, ...kept } = before as NonNullable<typeof before>;
+		expect(read(KEY)).toEqual({ ...kept, browser: "chromium", executablePath: "/dl/chromium/chrome" } as typeof before);
+		expect(resolve("main")?.pid).toBe(child?.pid as number);
+		expect((await pw("goto", REFUSED)).err).toEqual([]);
+		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
+	});
+
+	test("a failed read verb runs after Chromium loaded the last address", async () => {
+		await open();
+		expect((await pw("goto", LATER)).err).toEqual([]);
+		const moved = await pw("snapshot");
+		expect(moved.err).toEqual([NOTICE("the page script failed", "snapshot", `, after it loaded ${LATER} again`)]);
+		expect(log().slice(-3)).toEqual([`chromium goto ${LATER}`, "chromium snapshot", "chromium snapshot"]);
+	});
+
+	test("state load goes to Chromium and prints the Loaded line and the notice", async () => {
+		await open();
+		save("login", { cookies: [], origins: [] });
+		const env = clientEnv(dir);
+		const record = resolve("main") as NonNullable<ReturnType<typeof resolve>>;
+		expect(await restoreState(record, "login", { cookies: [], origins: [] }, env)).toBe(0);
+		expect(env.stdout).toEqual(["Loaded 0 cookies, 0 origins into session 'main'."]);
+		expect(env.stderr).toEqual([NOTICE("state-load does not run in Blood Browser", "state-load")]);
+		expect(read(KEY)?.browser).toBe("chromium");
+	});
+
+	test("verbs that wait during the switch run after it in Chromium, and one with a ref of Blood Browser is refused", async () => {
+		await open();
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("open chromium"));
+		const ref = pw("click", "e5");
+		const read = pw("snapshot");
+		await settled();
+		expect(log().at(-1)).toBe("open chromium");
+		hold("goto-chromium");
+		release("open-chromium");
+		await until(() => log().at(-1) === `chromium goto ${REFUSED}`);
+		const late = pw("hover", "aria-ref=e7");
+		await settled();
+		release("goto-chromium");
+		expect((await moving).code).toBe(0);
+		expect(await ref).toEqual({ code: 1, out: "", err: [staleRefLine("the site answered 403", "click", "e5")] });
+		expect(await late).toEqual({ code: 1, out: "", err: [staleRefLine("the site answered 403", "hover", "aria-ref=e7")] });
+		expect((await read).code).toBe(0);
+		expect(log().slice(-2)).toEqual(["chromium snapshot", "chromium snapshot"]);
+		expect((await pw("click", "e1")).err).toEqual([]);
+	});
+
+	test("close while Chromium starts closes both browsers, runs nothing again and ends the process", async () => {
+		await open();
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("open chromium"));
+		const waiting = pw("snapshot");
+		const closing = stopSession(resolve("main") as NonNullable<ReturnType<typeof resolve>>);
+		await settled();
+		release("open-chromium");
+		expect(await closing).toBe(true);
+		expect(await moving).toEqual({ code: 1, out: "", err: [GONE] });
+		expect((await waiting).err).toEqual([GONE]);
+		expect(log()).toEqual(["open blood", `blood goto ${REFUSED}`, "blood snapshot", "blood close", "open chromium", "chromium close"]);
+		expect(read(KEY)).toBeNull();
+		expect(await child?.exited).toBe(0);
+	});
+
+	test("close while Blood Browser closes starts no Chromium", async () => {
+		await open();
+		hold("close-blood");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("blood close"));
+		const closing = stopSession(resolve("main") as NonNullable<ReturnType<typeof resolve>>);
+		await settled();
+		release("close-blood");
+		expect(await closing).toBe(true);
+		expect((await moving).err).toEqual([GONE]);
+		expect(log()).not.toContain("open chromium");
+		expect(read(KEY)).toBeNull();
+	});
+
+	test("with no Chromium the session stays in Blood Browser and keeps its reply", async () => {
+		await open({ chromium: "missing" });
+		const stayed = await pw("goto", REFUSED);
+		expect(stayed.code).toBe(0);
+		expect(stayed.err).toEqual([
+			"dg stayed in Blood Browser (the site answered 403): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.",
+		]);
+		expect(read(KEY)).toMatchObject({ browser: "blood", fallback: true });
+		expect(log()).not.toContain("blood close");
+		expect((await pw("goto", "http://127.0.0.1:1/ok")).code).toBe(0);
+	});
+
+	test("a Chromium that does not start ends the session, and a waiting verb gets the not-open text", async () => {
+		await open({ chromium: "fails" });
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("open chromium"));
+		const waiting = pw("state-load", "x.json");
+		await settled();
+		release("open-chromium");
+		expect((await moving).err).toEqual([
+			"dg left Blood Browser (the site answered 403), but Chromium did not start. No session is open.\nspawn failed",
+		]);
+		expect((await waiting).err).toEqual([GONE]);
+		expect(await child?.exited).toBe(1);
+		expect(read(KEY)).toBeNull();
+		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
+	});
+
+	test("a daemon that is killed during the switch leaves no session", async () => {
+		await open();
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED).catch((error: Error) => error.message);
+		await until(() => log().includes("open chromium"));
+		child?.kill("SIGKILL");
+		expect(await moving).toBe("Daemon closed the connection before replying");
+		await child?.exited;
+		expect((await pw("snapshot")).err).toEqual([GONE]);
+		expect(read(KEY)).toBeNull();
+	});
+
+	test("a Chromium that ends during the second run ends the session and starts no browser", async () => {
+		await open();
+		const ended = await pw("goto", `${REFUSED}?dies`).catch((error: Error) => ({ code: 1, err: [error.message] }));
+		expect(ended.code).toBe(1);
+		expect(await child?.exited).toBe(0);
+		expect(read(KEY)).toBeNull();
+		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
+	});
+
+	test("a site that joins the list during the switch is not opened, and Chromium starts with its block", async () => {
+		const address = "https://ehr.example.org/refused";
+		await open({ listAtClose: "https://ehr.example.org" });
+		const moved = await pw("goto", address);
+		expect(moved.code).toBe(1);
+		expect(moved.err.at(-1)).toContain(BLOCKED_ERROR("https://ehr.example.org"));
+		expect(log()).toEqual(["open blood", `blood goto ${address}`, "blood snapshot", "blood close", "open chromium with https://ehr.example.org"]);
+	});
+
+	test("a session of --browser=blood never switches", async () => {
+		await open({}, {});
+		const stayed = await pw("goto", REFUSED);
+		expect([stayed.code, stayed.err]).toEqual([0, []]);
+		expect(log()).not.toContain("open chromium");
+	});
+});

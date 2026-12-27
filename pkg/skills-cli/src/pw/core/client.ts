@@ -1,5 +1,4 @@
 import { readDgToml } from "@dg/common/node";
-import { type Leave, leaveBlood } from "./blood-fallback";
 import { GUARD_VERSION, remove, resolve, type SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv, ParsedArgs } from "./spec";
@@ -50,7 +49,6 @@ export async function forward(
 	method: Extract<DaemonRequest, { params: unknown }>["method"],
 	argv: string[],
 	env: ClientEnv,
-	leave: Leave = leaveBlood,
 ): Promise<number> {
 	const record = resolve(parsed.session);
 	if (!record) {
@@ -85,7 +83,8 @@ export async function forward(
 		env.err(response.error);
 		return 1;
 	}
-	const result = response.result.fallback ? await leave(record, request, response.result, env) : response.result;
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
 	(result.exitCode === 0 ? env.out : env.err)(result.text);
 	return result.exitCode;
 }

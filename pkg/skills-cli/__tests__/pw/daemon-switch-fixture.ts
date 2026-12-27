@@ -1,0 +1,90 @@
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
+import { BrowserMissingError, type LaunchSpec } from "../../src/pw/core/browser";
+import type { Session } from "../../src/pw/core/session";
+import { serveSession } from "../../src/pw/daemon";
+import { fakeCtx, FakePage } from "../../src/pw/test-support";
+
+export type SwitchPlan = { chromium?: "missing" | "fails"; listAtClose?: string };
+
+const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
+const dir = process.env["SWITCH_DIR"] as string;
+const plan = JSON.parse(process.env["SWITCH_PLAN"] as string) as SwitchPlan;
+
+const log = (line: string): void => appendFileSync(path.join(dir, "log"), `${line}\n`);
+
+async function gate(name: string): Promise<void> {
+	while (existsSync(path.join(dir, name))) await Bun.sleep(5);
+}
+
+function session(browser: string, current: LaunchSpec, sites: readonly string[]): Session {
+	const blood = browser === "blood";
+	let end: () => void = () => undefined;
+	const closed = new Promise<void>((resolve) => (end = resolve));
+	let open = true;
+	let snapshots = 0;
+	const page = new FakePage();
+	page.urlOverride = "about:blank";
+	const check = (): void => {
+		if (!open) throw new Error("Target page, context or browser has been closed");
+	};
+	page.goto = (async (url: string) => {
+		check();
+		log(`${browser} goto ${url}`);
+		await gate(`goto-${browser}`);
+		check();
+		if (!blood && url.endsWith("?dies")) {
+			open = false;
+			end();
+			check();
+		}
+		page.urlOverride = url;
+		return { status: () => (blood && url.includes("/refused") ? 403 : 200) };
+	}) as unknown as typeof page.goto;
+	page.ariaSnapshot = async () => {
+		check();
+		log(`${browser} snapshot`);
+		if (blood && page.url().endsWith("/later") && ++snapshots > 1) throw new Error("ariaSnapshot: RangeError: Page memory limit exceeded");
+		return "- generic [ref=e1]";
+	};
+	const { ctx } = fakeCtx(current.outputDir, page);
+	return {
+		handle: {
+			context: ctx.context,
+			closed,
+			close: async () => {
+				log(`${browser} close`);
+				await gate(`close-${browser}`);
+				if (blood && plan.listAtClose) {
+					const file = resolveDgPaths({ env: process.env }).configTomlPath;
+					mkdirSync(path.dirname(file), { recursive: true });
+					writeFileSync(file, `[pw]\nphi_sites = ["${plan.listAtClose}"]\n`);
+				}
+				open = false;
+				end();
+			},
+		},
+		ctx,
+		events: ctx.events,
+		state: {},
+		guard: undefined,
+		unguarded: blood,
+		blood: blood ? { fallback: current.fallback === true } : undefined,
+		launchSites: sites,
+	};
+}
+
+await serveSession(spec, {
+	pickLaunch: () => {
+		if (plan.chromium === "missing") throw new BrowserMissingError([]);
+		return { executablePath: "/dl/chromium/chrome" };
+	},
+	openSession: async (current, list) => {
+		const sites = list.refresh();
+		log(`open ${current.browser}${sites.length > 0 ? ` with ${sites.join(",")}` : ""}`);
+		await gate(`open-${current.browser}`);
+		if (current.browser !== "blood" && plan.chromium === "fails") throw new Error("spawn failed");
+		return session(current.browser, current, sites);
+	},
+});

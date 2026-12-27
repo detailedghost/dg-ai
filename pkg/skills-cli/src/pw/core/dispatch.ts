@@ -4,9 +4,8 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
-import { CLEAN_VERBS, dirtyLine, failureOf } from "./blood-fallback";
+import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, type VerbResult } from "./blood-fallback";
 import { statusOf } from "./http-status";
-import { leaseRefuses, type LeaseState, openLease, renewLease } from "./lease";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -28,10 +27,9 @@ import type {
 	HandlerResult,
 	ParsedArgs,
 } from "./spec";
-import type { DaemonResult } from "./socket";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; limitedDocument?: string } & LeaseState;
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; limited?: boolean; limitedDocument?: string };
 
 export type BloodFacts = { fallback: boolean };
 
@@ -52,16 +50,13 @@ export type DispatchOptions = VerbGate & {
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
-	lease?: string;
 };
 
-export type Dispatched = DaemonResult;
+export type Dispatched = VerbResult;
 
-type Verdict = { line?: string; fallback?: Dispatched["fallback"] };
+type Verdict = { line?: string; fallback?: Fallback };
 
 const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).includes(verb);
-
-const LEAVING_ERROR = "dg is moving this session from Blood Browser to Chromium for another command. dg did not run this command. Next: run it again.";
 
 function withoutFragment(address: string | undefined): string | undefined {
 	if (address === undefined) return undefined;
@@ -97,7 +92,10 @@ function bloodVerdict(
 	const verb = spec.name;
 	const reason = failureOf(verb, handlerError, snapshotError, status);
 	let retained = false;
-	if (verb === "goto" && !interrupted) {
+	if (verb === "goto" && interrupted) {
+		state.limited = true;
+		state.limitedDocument = undefined;
+	} else if (verb === "goto") {
 		const loaded = handlerError === undefined;
 		const here = withoutFragment(loaded || status !== undefined ? pageUrl : normalizedAddress(args.positionals[0]));
 		retained = status === undefined && here !== undefined && here === state.limitedDocument;
@@ -276,14 +274,10 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	if (leaseRefuses(options.state, options.lease)) return { text: render({ error: LEAVING_ERROR }, options), exitCode: 1 };
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	if (options.lease !== undefined) renewLease(options.state, options.lease);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
-	if (!stale) {
-		return result.fallback ? { ...result, lease: openLease(options.state) } : result;
-	}
+	if (!stale) return result;
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";
 	return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };

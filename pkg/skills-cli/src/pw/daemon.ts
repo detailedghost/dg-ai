@@ -9,11 +9,12 @@ import {
 	UsageError,
 } from "./core/args";
 import { resolveBlood } from "./core/blood";
-import { chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { chromiumSpec, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
+import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
+import { notOpenMessage } from "./core/client";
 import { describeError, dispatch } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
-import { commitLease, releaseLease } from "./core/lease";
-import { openSession, prepareVerb } from "./core/session";
+import { openSession, prepareVerb, type Session } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -39,22 +40,38 @@ import {
 	WINDOWS_BROWSERS,
 } from "./core/windows";
 import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import { exitAfterDrain } from "@dg/common/exit";
 
-const withoutLease = ({ lease: _lease, ...rest }: LaunchSpec): LaunchSpec => rest;
+const SWAP_CLOSE_MS = 10_000;
+const SWAP_OPEN_MS = 20_000;
 
-async function serveSession(spec: LaunchSpec): Promise<void> {
+export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick };
+
+function late(message: string): never {
+	throw new Error(message);
+}
+
+export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSession, pickLaunch: () => pickLaunch() }): Promise<void> {
 	const list = configPhiList();
-	const session = await openSession(spec, list);
-	const { handle, ctx, events, state } = session;
-	const page = ctx.page;
+	let session = await deps.openSession(spec, list);
+	let known = session;
+	let leftFor: string | undefined;
+	let leaving: BrowserHandle | undefined;
+	let swapping: Promise<boolean> | undefined;
+	let closing = false;
+	let lost = false;
+	const startedAt = new Date().toISOString();
+	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, startedAt });
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
+		closing = true;
 		cleanup ??= (async () => {
-			const closed = await handle.close().then(
+			await swapping?.catch(() => undefined);
+			const closed = lost || await session.handle.close().then(
 				() => true,
 				(error) => {
 					console.error(`browser close failed: ${describeError(error)}`);
@@ -68,6 +85,28 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
+	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (handle === leaving ? undefined : shutdown(0)));
+
+	const swapNow = async (pick: LaunchPick, reason: string): Promise<boolean> => {
+		if (closing) return false;
+		leaving = session.handle;
+		try {
+			await withTimeout(leaving.close(), SWAP_CLOSE_MS, () => late(`Blood Browser did not close in ${SWAP_CLOSE_MS / 1000} s`));
+			if (closing) return false;
+			const next = chromiumSpec(spec, pick);
+			session = await withTimeout(deps.openSession(next, list), SWAP_OPEN_MS, () => late(`Chromium did not start in ${SWAP_OPEN_MS / 1000} s`));
+			if (closing) return false;
+			leftFor = reason;
+			publish(next);
+			watchClosed(session.handle);
+			return true;
+		} catch (error) {
+			lost = true;
+			setImmediate(() => void shutdown(1));
+			throw new Error(describeError(error));
+		}
+	};
+
 	let queue: Promise<unknown> = Promise.resolve();
 	const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
 		const result = queue.then(task, task);
@@ -76,8 +115,10 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 	};
 
 	const run = async (
-		request: Extract<DaemonRequest, { params: unknown }>,
-	): Promise<DaemonResponse> => {
+		request: RunRequest,
+		from: Session,
+	): Promise<{ id: string; result: VerbResult } | { id: string; error: string }> => {
+		if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
 		touch(spec.key);
 		const argv = normalize(request.params.argv);
 		const entry =
@@ -94,6 +135,11 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 		try {
 			const args = parse(argv, entry.spec);
+			if (leftFor !== undefined && from !== session) {
+				const ref = staleRef(entry.spec, args);
+				if (ref !== undefined) return { id: request.id, result: { text: staleRefLine(leftFor, entry.spec.name, ref), exitCode: 1, staleRef: true } };
+			}
+			const { ctx, state } = session;
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
 			const gate = await prepareVerb(session, list);
@@ -103,7 +149,6 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				lease: request.params.lease,
 				...gate,
 			});
 			return { id: request.id, result };
@@ -116,39 +161,48 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 	};
 
+	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
+		const response = await run(request, from);
+		const fallback = "result" in response ? response.result.fallback : undefined;
+		if (!("result" in response) || fallback === undefined) return response;
+		const result = await switchToChromium(spec.name, request, response.result, fallback, {
+			pickLaunch: deps.pickLaunch,
+			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
+			run: async (again) => {
+				const ran = await run(again, from);
+				return "result" in ran ? ran.result : { text: ran.error, exitCode: 1 };
+			},
+		});
+		known = session;
+		return { id: request.id, result };
+	};
+
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
 			setImmediate(() => void shutdown(0));
 			return { id: request.id, result: { text: "", exitCode: 0 } };
 		}
-		if (request.method === "commit") {
-			const held = await enqueue(async () => commitLease(state, request.lease));
-			return { id: request.id, result: { text: "", exitCode: held ? 0 : 1 } };
-		}
-		if (request.method === "stay") {
-			await enqueue(async () => releaseLease(state, request.lease));
-			return { id: request.id, result: { text: "", exitCode: 0 } };
-		}
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
-				const tab = page();
+				const tab = session.ctx.page();
 				const sites = list.refresh();
 				const failure = list.failure();
-				return failure === undefined ? pingText(tab, events.totals(tab), sites) : CONFIG_ERROR(failure);
+				return failure === undefined ? pingText(tab, session.events.totals(tab), sites) : CONFIG_ERROR(failure);
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}
-		return enqueue(() => run(request));
+		const from = known;
+		return enqueue(() => runOrSwitch(request, from));
 	};
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...withoutLease(spec), pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
+		publish(spec);
 	} catch (error) {
-		await handle.close().catch(() => undefined);
+		await session.handle.close().catch(() => undefined);
 		throw error;
 	}
-	void handle.closed.then(() => shutdown(0));
+	watchClosed(session.handle);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));
 	process.stdout.write(`READY ${spec.socketPath}\n`);
@@ -269,16 +323,6 @@ function fallback(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "fallback"
 	return { fallback: true };
 }
 
-const LEASE_ID = /^[0-9a-f-]{36}$/;
-
-function lease(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "lease"> {
-	const value = wire["lease"];
-	if (value === undefined) return {};
-	if (browser === "blood") invalid("lease", "is not for browser blood");
-	if (typeof value !== "string" || !LEASE_ID.test(value)) invalid("lease", "must be a lease id");
-	return { lease: value };
-}
-
 function localTarget(wire: Wire, scratch: boolean): Target {
 	const browser = BROWSERS.find((known) => known === wire["browser"]);
 	if (!browser) invalid("browser", `must be one of ${BROWSERS.join(", ")}`);
@@ -362,7 +406,6 @@ export function validateSpec(input: unknown): LaunchSpec {
 		...storageState(wire),
 		...launchSites(wire),
 		...fallback(wire, target.browser),
-		...lease(wire, target.browser),
 		...target,
 	};
 }

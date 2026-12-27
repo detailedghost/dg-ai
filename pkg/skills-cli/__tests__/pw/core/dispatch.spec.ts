@@ -569,7 +569,6 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
 		const failed = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b"), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		expect(failed.fallback).toEqual({ reason: "the page did not load: net::ERR_CONNECTION_REFUSED" });
-		delete state.leaving;
 		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
 		expect(later.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
 	});
@@ -745,50 +744,14 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/b" });
 	});
 
-	test("after a fallback reply the session refuses the next verb and runs no handler", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = {};
-		const first = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		expect(first.fallback).toBeDefined();
-		expect(first.lease).toEqual(expect.any(String));
-		expect(state.leaving?.lease).toBe(first.lease);
-		let ran = false;
-		const second = await run(async () => ((ran = true), {}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
-		expect(ran).toBe(false);
-		expect(second.exitCode).toBe(1);
-		expect(second.fallback).toBeUndefined();
-		expect(second.text).toContain("dg is moving this session from Blood Browser to Chromium for another command. dg did not run this command. Next: run it again.");
-		expect(state.dirty).toBeUndefined();
-	});
-
-	test("a request that carries the lease passes while the lease is held, and a chromium session with a lease refuses the rest", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = { leaving: { lease: "L1", until: Date.now() + 10_000 } };
-		const other = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, chromium(state));
-		expect(other.exitCode).toBe(1);
-		expect(other.text).toContain("dg did not run this command");
-		const holder = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
-		expect(holder.exitCode).toBe(0);
-	});
-
-	test("a request that runs under the lease gives the lease a new term, and a request with an ended lease is refused", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = { leaving: { lease: "L1", until: Date.now() + 1_000 } };
-		const out = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
-		expect(out.exitCode).toBe(0);
-		expect((state.leaving?.until ?? 0) - Date.now()).toBeGreaterThan(20_000);
-		(state.leaving as { until: number }).until = Date.now() - 1;
-		const late = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, { ...chromium(state), lease: "L1" });
-		expect(late.exitCode).toBe(1);
-		expect(late.text).toContain("dg did not run this command");
-	});
-
-	test("a goto that a dialog interrupts neither becomes the address nor changes the limit", async () => {
+	test("a goto that a dialog interrupts has no known status, so dg loads no address again", async () => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, { hasDialog: () => true, modal: () => ['- ["alert" dialog with message "Hi"]: x'] });
-		const state: DispatchOptions["state"] = { address: "http://127.0.0.1:1/old" };
-		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/limited"), ctx, blood(state));
-		expect(state.address).toBe("http://127.0.0.1:1/old");
-		expect(state.limited).toBeUndefined();
+		const state: DispatchOptions["state"] = { address: "http://127.0.0.1:1/a" };
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const read = await run(failing("ariaSnapshot: Timeout 5000ms exceeded."), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(read.fallback).toBeUndefined();
+		const load = await run(returning({}), stateLoad, argsFor(stateLoad, "/work/state.json"), ctx, blood(state));
+		expect(load.fallback).toEqual({ reason: "state-load does not run in Blood Browser" });
 	});
 
 	test("a goto that keeps the 429 document gives no fallback when its automatic snapshot fails", async () => {
@@ -814,36 +777,6 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(same.fallback).toBeUndefined();
 		const other = await run(failing("page.goto: Timeout 30000ms exceeded."), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
 		expect(other.fallback).toEqual({ reason: "the page did not load: timeout" });
-	});
-
-	test("an expired lease no longer refuses commands", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = {};
-		const first = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		(state.leaving as { until: number }).until = Date.now() - 1;
-		const click = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
-		expect(click.exitCode).toBe(0);
-		expect(state.dirty).toBe("click");
-		expect(first.lease).toEqual(expect.any(String));
-	});
-
-	test("a session that stays clears the refusal", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = {};
-		await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
-		delete state.leaving;
-		const out = await run(returning({}), clickSpec, argsFor(clickSpec, "e1"), ctx, blood(state));
-		expect(out.exitCode).toBe(0);
-	});
-
-	test("a reply with no fallback member and a Chromium session never refuse", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const state: DispatchOptions["state"] = {};
-		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, plain(state));
-		expect(state.leaving).toBeUndefined();
-		const other: DispatchOptions["state"] = {};
-		await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, chromium(other));
-		expect(other.leaving).toBeUndefined();
 	});
 
 	test("a goto that fails with an unknown error does not become the address", async () => {

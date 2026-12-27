@@ -489,14 +489,6 @@ describe("validateSpec for Blood Browser", () => {
 		expect(validateSpec(bloodSpec())).not.toHaveProperty("fallback");
 	});
 
-	test("passes a lease on for a chromium spec and refuses a lease for Blood Browser or a bad lease", () => {
-		const lease = "0b0b3f1e-6c0e-4c5e-9d0a-2b7c0d1f3a11";
-		expect(validateSpec({ ...scratch, browser: "chromium", lease })).toMatchObject({ lease });
-		expect(validateSpec(scratch)).not.toHaveProperty("lease");
-		expect(() => validateSpec({ ...bloodSpec(), lease })).toThrow("Invalid launch spec: lease is not for browser blood");
-		expect(() => validateSpec({ ...scratch, browser: "chromium", lease: "x y" })).toThrow("Invalid launch spec: lease must be a lease id");
-	});
-
 	test("ignores an executablePath of the wire", () => {
 		expect(validateSpec({ ...bloodSpec(), executablePath: "/bin/sh" }).executablePath).toBe(blood);
 	});

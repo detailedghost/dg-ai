@@ -6,10 +6,9 @@ import {
 	readFileSync,
 	rmSync,
 	utimesSync,
-	writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { cwdHash, scratchDir } from "@dg/common/node";
+import { cwdHash, scratchDir, writeFileAtomic } from "@dg/common/node";
 import { ensurePrivateDir } from "./files";
 import { call } from "./socket";
 import { browserSurvived, closeWindowsBrowser } from "./windows";
@@ -43,7 +42,6 @@ export type SessionRecord = {
 	winPid?: number;
 	launchSites?: readonly string[];
 	fallback?: true;
-	lease?: string;
 	guard?: number;
 	startedAt: string;
 };
@@ -165,10 +163,10 @@ export function read(key: string): SessionRecord | null {
 }
 
 export function write(record: SessionRecord): void {
-	writeFileSync(
+	writeFileAtomic(
 		recordPath(record.key),
 		`${JSON.stringify(record, null, 2)}\n`,
-		{ mode: 0o600 },
+		0o600,
 	);
 }
 

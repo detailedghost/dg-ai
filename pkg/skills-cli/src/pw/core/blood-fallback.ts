@@ -1,12 +1,9 @@
-import { commandName, normalize, parse } from "./args";
-import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget, pickLaunch } from "./browser";
-import { releaseKey, startDaemon, startDetail } from "./launch";
-import { isLive, read, type SessionRecord } from "./registry";
-import { call, type DaemonRequest, type DaemonResult } from "./socket";
-import type { ClientEnv } from "./spec";
+import { commandName, normalize } from "./args";
+import { BrowserMissingError, type LaunchPick, type LaunchSpec, launchTarget } from "./browser";
+import { notOpenMessage } from "./client";
+import type { DaemonRequest, DaemonResult } from "./socket";
+import type { CommandSpec, ParsedArgs } from "./spec";
 import { isRef } from "./targets";
-import screenshotSpec from "../commands/screenshot/spec";
-import snapshotSpec from "../commands/snapshot/spec";
 
 export const CLEAN_VERBS = [
 	"goto",
@@ -61,38 +58,23 @@ export function failureOf(
 export const dirtyLine = (reason: string, dirtyVerb: string, verb: string): string =>
 	`dg stayed in Blood Browser (${reason}): pw ${dirtyVerb} already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw ${verb} again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.`;
 
-export type LeaveTarget = Pick<SessionRecord, "name" | "key" | "socketPath" | "cwd" | "outputDir" | "codegen" | "snapshotDepth"> & Partial<Pick<SessionRecord, "pid">>;
+export type Fallback = { reason: string; address?: string };
+
+export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 
-export type Leave = (target: LeaveTarget, request: RunRequest, reply: DaemonResult, env: ClientEnv) => Promise<DaemonResult>;
-
-export type LeaveSeams = {
+export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
-	readRecord(key: string): SessionRecord | null;
-	isLive(record: SessionRecord): boolean;
-	releaseKey: typeof releaseKey;
-	startDaemon(spec: LaunchSpec): Promise<number>;
-	call: typeof call;
+	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
+	swap(pick: LaunchPick): Promise<boolean>;
+	run(request: RunRequest): Promise<VerbResult>;
 };
 
-export function chromiumSpec(target: LeaveTarget, pick: LaunchPick, lease?: string): LaunchSpec {
-	return {
-		name: target.name,
-		key: target.key,
-		socketPath: target.socketPath,
-		cwd: target.cwd,
-		outputDir: target.outputDir,
-		codegen: target.codegen,
-		...(target.snapshotDepth === undefined ? {} : { snapshotDepth: target.snapshotDepth }),
-		mode: "local",
-		headless: true,
-		scratch: true,
-		profileDir: null,
-		...(lease === undefined ? {} : { lease }),
-		...launchTarget(pick),
-	};
-}
+export const chromiumSpec = ({ fallback: _fallback, executablePath: _executablePath, ...spec }: LaunchSpec, pick: LaunchPick): LaunchSpec => ({
+	...spec,
+	...launchTarget(pick),
+});
 
 export const startNotice = (detail: string): string =>
 	`- Browser: chromium. Blood Browser did not start (${detail}), so dg opened this session in Chromium.`;
@@ -105,115 +87,41 @@ const noChromiumLine = (reason: string): string =>
 
 const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${reason}), but Chromium did not start. No session is open.`;
 
-function realSeams(): LeaveSeams {
-	return { pickLaunch: () => pickLaunch(), readRecord: read, isLive, releaseKey, startDaemon, call };
+const ELEMENT_POSITIONAL = /^(?:target|element|startElement|endElement)$/;
+
+/** The element ref that a verb names, which means nothing in another browser. */
+export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefined {
+	return args.positionals.find((value, index) => {
+		if (spec.runsCode) return value.includes("aria-ref=");
+		return ELEMENT_POSITIONAL.test(spec.positionals[index]?.name ?? "") && (isRef(value) || value.includes("aria-ref="));
+	});
 }
 
-async function send(seams: LeaveSeams, target: LeaveTarget, request: RunRequest): Promise<DaemonResult> {
-	try {
-		const response = await seams.call(target, request);
-		return "error" in response ? { text: response.error, exitCode: 1 } : response.result;
-	} catch (error) {
-		return { text: error instanceof Error ? error.message : String(error), exitCode: 1 };
-	}
-}
-
-const stay = (seams: LeaveSeams, target: LeaveTarget, lease: string | undefined): Promise<unknown> =>
-	lease === undefined ? Promise.resolve() : seams.call(target, { id: "stay", method: "stay", lease }, 5_000).catch(() => undefined);
-
-async function commit(seams: LeaveSeams, target: LeaveTarget, lease: string | undefined): Promise<boolean> {
-	if (lease === undefined) return false;
-	try {
-		const response = await seams.call(target, { id: "commit", method: "commit", lease }, 5_000);
-		return "result" in response && response.result.exitCode === 0;
-	} catch {
-		return false;
-	}
-}
-
-const savedLine = (reason: string, name: string): string =>
-	`dg stayed in Blood Browser (${reason}): a saved session named ${name} is open, and commands could reach it while dg moves this one. Next: run pw close, open with --scratch --headless --browser=chromium, and run the command again.`;
-
-const movedLine = (reason: string): string =>
-	`dg stayed in Blood Browser (${reason}): the session changed before dg could move it, and dg ran nothing again. Next: run the command again.`;
-
-function elementOf(verb: string, argv: readonly string[]): string | undefined {
-	const spec = verb === "snapshot" ? snapshotSpec : verb === "screenshot" ? screenshotSpec : undefined;
-	if (spec === undefined) return undefined;
-	try {
-		const target = parse([...argv], spec).positionals[0];
-		return target !== undefined && (isRef(target) || target.includes("aria-ref=")) ? target : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-const staleRefLine = (reason: string, verb: string, ref: string): string =>
+export const staleRefLine = (reason: string, verb: string, ref: string): string =>
 	`dg left Blood Browser (${reason}) and did not run pw ${verb} ${ref}: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw ${verb} again.`;
 
-/** Moves a Blood session to a new Chromium session and runs the request there one time. */
-export async function leaveBlood(
-	target: LeaveTarget,
-	request: RunRequest,
-	reply: DaemonResult,
-	env: ClientEnv,
-	overrides: Partial<LeaveSeams> = {},
-): Promise<DaemonResult> {
-	const seams = { ...realSeams(), ...overrides };
-	const blood = { text: reply.text, exitCode: reply.exitCode };
-	const reason = reply.fallback?.reason ?? "";
+/** Moves the session to Chromium and runs the failed request there one time. The caller holds the verb queue. */
+export async function switchToChromium(name: string, request: RunRequest, reply: DaemonResult, { reason, address }: Fallback, steps: SwitchSteps): Promise<DaemonResult> {
 	let pick: LaunchPick;
 	try {
-		pick = seams.pickLaunch();
+		pick = steps.pickLaunch();
 	} catch (error) {
-		await stay(seams, target, reply.lease);
 		if (!(error instanceof BrowserMissingError)) throw error;
-		env.err(noChromiumLine(reason));
-		return blood;
-	}
-	const saved = target.name === target.key ? null : seams.readRecord(target.name);
-	if (saved !== null && seams.isLive(saved)) {
-		await stay(seams, target, reply.lease);
-		return { text: `${reply.text}\n${savedLine(reason, target.name)}`, exitCode: 1 };
-	}
-	if (!(await commit(seams, target, reply.lease))) return { text: `${reply.text}\n${movedLine(reason)}`, exitCode: 1 };
-	const held = seams.readRecord(target.key);
-	if (held === null || (target.pid !== undefined && held.pid !== target.pid)) {
-		await stay(seams, target, reply.lease);
-		return { text: `${reply.text}\n${movedLine(reason)}`, exitCode: 1 };
-	}
-	if ((await seams.releaseKey({ key: target.key, scratch: true }, env)) !== null) {
-		await stay(seams, target, reply.lease);
-		return { text: reply.text, exitCode: 1 };
+		return { text: reply.text, exitCode: reply.exitCode, notice: noChromiumLine(reason) };
 	}
 	try {
-		await seams.startDaemon(chromiumSpec(target, pick, reply.lease));
+		if (!(await steps.swap(pick))) return { text: notOpenMessage(name), exitCode: 1 };
 	} catch (error) {
-		return { text: `${chromiumStartLine(reason)}\n${startDetail(target.key, error)}`, exitCode: 1 };
+		return { text: `${chromiumStartLine(reason)}\n${error instanceof Error ? error.message : String(error)}`, exitCode: 1 };
 	}
-	try {
-		return await replay(seams, target, request, reply, env, reason);
-	} finally {
-		await stay(seams, target, reply.lease);
+	const verb = commandName(normalize(request.params.argv)) ?? "";
+	const again = verb === "goto" ? undefined : address;
+	let loaded: VerbResult | undefined;
+	if (again !== undefined) {
+		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } });
+		if (loaded.exitCode !== 0) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
-}
-
-async function replay(seams: LeaveSeams, target: LeaveTarget, request: RunRequest, reply: DaemonResult, env: ClientEnv, reason: string): Promise<DaemonResult> {
-	const params = { ...request.params, ...(reply.lease === undefined ? {} : { lease: reply.lease }) };
-	const argv = normalize(request.params.argv);
-	const verb = commandName(argv) ?? "";
-	const address = verb === "goto" ? undefined : reply.fallback?.address;
-	let loaded: DaemonResult | undefined;
-	if (address !== undefined) {
-		loaded = await send(seams, target, { ...request, params: { ...params, argv: ["goto", address] } });
-		if (loaded.exitCode !== 0) {
-			env.err(switchNotice(reason, "goto", undefined));
-			return { text: loaded.text, exitCode: loaded.exitCode };
-		}
-	}
-	const ref = elementOf(verb, argv);
-	if (ref !== undefined) return { text: [loaded?.text, staleRefLine(reason, verb, ref)].filter(Boolean).join("\n"), exitCode: 1 };
-	const result = await send(seams, target, { ...request, params });
-	env.err(switchNotice(reason, verb, address));
-	return { text: result.text, exitCode: result.exitCode };
+	const result = await steps.run(request);
+	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
+	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, again) };
 }

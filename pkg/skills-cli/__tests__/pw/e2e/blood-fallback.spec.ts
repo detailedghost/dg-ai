@@ -62,6 +62,20 @@ describe.skipIf(!bloodGate())(`pw falls back from the pinned Blood Browser ${BLO
 	);
 
 	test(
+		"commands that arrive during a switch end in the same session",
+		async () => {
+			expect((await rig.pw("open", "--scratch", "--headless")).code).toBe(0);
+			const runs = await Promise.all([rig.pw("goto", `${rig.url}refused`), rig.pw("snapshot"), rig.pw("tab-list"), rig.pw("snapshot")]);
+			expect(runs.map((run) => run.code)).toEqual([0, 0, 0, 0]);
+			expect(gets("/refused")).toHaveLength(2);
+			expect((await rig.pw("list")).out).toContain("browser: chromium");
+			expect(runningAs(program())).toEqual([]);
+			expect((await rig.pw("close")).code).toBe(0);
+		},
+		STEP_TIMEOUT_MS,
+	);
+
+	test(
 		"a 429 answer starts no switch",
 		async () => {
 			const opened = await rig.pw("open", "--scratch", "--headless", `${rig.url}limited`);

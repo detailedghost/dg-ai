@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
-import type { Leave } from "../../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { forward, notOpenMessage } from "../../../src/pw/core/client";
 import { launch, runRemote } from "../../../src/pw/core/launch";
@@ -18,109 +17,44 @@ import {
 useTempScratch();
 useTempEnv("AI_STATE_DIR");
 
-const MARKED: DaemonResult = { text: "blood text", exitCode: 1, fallback: { reason: "the page script failed", address: "http://127.0.0.1:1/a" } };
+const MOVED: DaemonResult = { text: "chromium text", exitCode: 0, notice: "the notice" };
 
-function leaving(result: DaemonResult) {
-	const seen: { target: unknown; request: DaemonRequest; reply: DaemonResult }[] = [];
-	const leave: Leave = async (target, request, reply) => {
-		seen.push({ target, request, reply });
-		return result;
-	};
-	return { leave, seen };
-}
+describe("senders print the notice of the daemon on stderr", () => {
+	const main = { ...argsFor(snapshotSpec), session: "main" };
 
-describe("senders of a marked reply", () => {
-	test("forward hands the marked reply to leave one time and prints the reply that leave returns", async () => {
-		const daemon = await startFakeDaemon("main", {}, () => MARKED);
-		const env = clientEnv();
-		const { leave, seen } = leaving({ text: "chromium text", exitCode: 0 });
-		const parsed = { ...argsFor(snapshotSpec), session: "main" };
-		const code = await forward(parsed, "run", ["snapshot"], env, leave);
-		daemon.dispose();
-		expect(code).toBe(0);
-		expect(seen).toHaveLength(1);
-		expect(seen[0]?.reply).toEqual(MARKED);
-		expect((seen[0]?.target as { name: string }).name).toBe("main");
-		expect((seen[0]?.request as { params: { argv: string[] } }).params.argv).toEqual(["snapshot"]);
-		expect(env.stdout).toEqual(["chromium text"]);
-		expect(env.stderr).toEqual([]);
+	test("forward prints the notice, then the text on stdout or stderr by its exit code", async () => {
+		for (const exitCode of [0, 1]) {
+			const daemon = await startFakeDaemon("main", {}, () => ({ ...MOVED, exitCode }));
+			const env = clientEnv();
+			expect(await forward(main, "run", ["snapshot"], env)).toBe(exitCode);
+			daemon.dispose();
+			expect(env.stdout).toEqual(exitCode === 0 ? ["chromium text"] : []);
+			expect(env.stderr).toEqual(exitCode === 0 ? ["the notice"] : ["the notice", "chromium text"]);
+		}
 	});
 
-	test("forward prints a failed reply of leave on stderr and returns its exit code", async () => {
-		const daemon = await startFakeDaemon("main", {}, () => MARKED);
-		const env = clientEnv();
-		const { leave } = leaving({ text: "chromium failed", exitCode: 1 });
-		const code = await forward({ ...argsFor(snapshotSpec), session: "main" }, "run", ["snapshot"], env, leave);
+	test("forward for a session whose process ended prints the not-open text", async () => {
+		const daemon = await startFakeDaemon("main");
 		daemon.dispose();
-		expect(code).toBe(1);
-		expect(env.stderr).toEqual(["chromium failed"]);
-		expect(env.stdout).toEqual([]);
-	});
-
-	test("forward for a session whose process ended prints the not-open text, calls no leave and starts no browser", async () => {
-		const daemon = await startFakeDaemon("main", {}, () => MARKED);
-		daemon.dispose();
-		const { leave, seen } = leaving({ text: "x", exitCode: 0 });
 		const env = clientEnv();
-		const code = await forward({ ...argsFor(snapshotSpec), session: "main" }, "run", ["snapshot"], env, leave);
-		expect(code).toBe(1);
-		expect(seen).toEqual([]);
+		expect(await forward(main, "run", ["snapshot"], env)).toBe(1);
 		expect(env.stderr).toEqual([notOpenMessage("main")]);
 	});
 
-	test("forward for a session with no record prints the not-open text and calls no leave", async () => {
-		const { leave, seen } = leaving({ text: "x", exitCode: 0 });
+	test("runRemote prints the notice and the text", async () => {
+		const daemon = await startFakeDaemon("main@0123abcd", {}, () => MOVED);
 		const env = clientEnv();
-		const code = await forward({ ...argsFor(snapshotSpec), session: "gone" }, "run", ["snapshot"], env, leave);
-		expect(code).toBe(1);
-		expect(seen).toEqual([]);
-		expect(env.stderr).toEqual([notOpenMessage("gone")]);
+		expect(await runRemote(daemon.record, ["goto", "http://127.0.0.1:1/"], env)).toBe(0);
+		daemon.dispose();
+		expect([env.stdout, env.stderr]).toEqual([["chromium text"], ["the notice"]]);
 	});
 
-	test("forward does not call leave for a reply with no fallback member", async () => {
-		const daemon = await startFakeDaemon("main", {}, () => ({ text: "fine", exitCode: 0 }));
-		const { leave, seen } = leaving({ text: "x", exitCode: 0 });
+	test("restoreState prints the notice and only the Loaded message", async () => {
+		const daemon = await startFakeDaemon("main@0123abcd", { scratch: true }, () => MOVED);
 		const env = clientEnv();
-		await forward({ ...argsFor(snapshotSpec), session: "main" }, "run", ["snapshot"], env, leave);
+		expect(await restoreState(daemon.record, "login", { cookies: [], origins: [] }, env)).toBe(0);
 		daemon.dispose();
-		expect(seen).toEqual([]);
-		expect(env.stdout).toEqual(["fine"]);
-	});
-
-	test("runRemote hands the marked goto reply to leave one time", async () => {
-		const daemon = await startFakeDaemon("main@0123abcd", {}, () => ({ ...MARKED, fallback: { reason: "the site answered 403" } }));
-		const env = clientEnv();
-		const { leave, seen } = leaving({ text: "chromium goto", exitCode: 0 });
-		const code = await runRemote(daemon.record, ["goto", "http://127.0.0.1:1/"], env, leave);
-		daemon.dispose();
-		expect(code).toBe(0);
-		expect(seen).toHaveLength(1);
-		expect(env.stdout).toEqual(["chromium goto"]);
-	});
-
-	test("restoreState hands the state-load reply to leave and prints only the Loaded message on exit code 0", async () => {
-		const daemon = await startFakeDaemon("main@0123abcd", { scratch: true }, () => MARKED);
-		const env = clientEnv();
-		const { leave, seen } = leaving({ text: "chromium loaded", exitCode: 0 });
-		const code = await restoreState(daemon.record, "login", { cookies: [{}] as never, origins: [] }, env, leave);
-		daemon.dispose();
-		expect(code).toBe(0);
-		const argv = (seen[0]?.request as { params: { argv: string[] } }).params.argv;
-		expect(argv[0]).toBe("state-load");
-		expect(argv[1]).toContain("login");
-		expect(env.stdout).toEqual(["Loaded 1 cookies, 0 origins into session 'main'."]);
-		expect(env.stderr).toEqual([]);
-	});
-
-	test("restoreState prints the leave text on stderr and returns 1 on exit code 1", async () => {
-		const daemon = await startFakeDaemon("main@0123abcd", { scratch: true }, () => MARKED);
-		const env = clientEnv();
-		const { leave } = leaving({ text: "chromium failed", exitCode: 1 });
-		const code = await restoreState(daemon.record, "login", { cookies: [], origins: [] }, env, leave);
-		daemon.dispose();
-		expect(code).toBe(1);
-		expect(env.stderr).toEqual(["chromium failed"]);
-		expect(env.stdout).toEqual([]);
+		expect([env.stdout, env.stderr]).toEqual([["Loaded 0 cookies, 0 origins into session 'main'."], ["the notice"]]);
 	});
 });
 

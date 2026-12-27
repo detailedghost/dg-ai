@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, openSync, readFileSync } from "node:fs";
-import { type Leave, type LeaveTarget, chromiumSpec, leaveBlood, startNotice } from "./blood-fallback";
+import { chromiumSpec, startNotice } from "./blood-fallback";
 import { BrowserMissingError, type LaunchPick, type LaunchSpec, pickLaunch } from "./browser";
 import { daemonCommand } from "./daemon-command";
 import {
@@ -166,10 +166,9 @@ function chromiumFor(spec: LaunchSpec, pick = () => pickLaunch()): LaunchSpec | 
 }
 
 export async function runRemote(
-	record: LeaveTarget,
+	record: Pick<SessionRecord, "socketPath" | "fallback">,
 	argv: string[] | undefined,
 	env: ClientEnv,
-	leave: Leave = leaveBlood,
 ): Promise<number> {
 	const request: DaemonRequest = argv
 		? { id: "run", method: "run", params: { argv, cwd: env.cwd, raw: false } }
@@ -179,10 +178,8 @@ export async function runRemote(
 		env.err(response.error);
 		return 1;
 	}
-	const result =
-		response.result.fallback && request.method === "run"
-			? await leave(record, request, response.result, env)
-			: response.result;
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
 	(result.exitCode === 0 ? env.out : env.err)(result.text);
 	return result.exitCode;
 }

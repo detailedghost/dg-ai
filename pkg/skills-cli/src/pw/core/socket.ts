@@ -7,33 +7,30 @@ export type RunParams = {
 	cwd: string;
 	raw: boolean;
 	snapshotDepth?: number;
-	lease?: string;
 };
 
 export type DaemonResult = {
 	text: string;
 	exitCode: number;
-	fallback?: { reason: string; address?: string };
-	lease?: string;
+	notice?: string;
 };
 
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
-	| { id: string; method: "ping" }
-	| { id: string; method: "commit"; lease: string }
-	| { id: string; method: "stay"; lease: string };;
+	| { id: string; method: "ping" };
 
 export type DaemonResponse =
 	| { id: string; result: DaemonResult }
 	| { id: string; error: string };
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+const SWITCH_TIMEOUT_MS = 240_000;
 
 export function call(
-	record: Pick<SessionRecord, "socketPath">,
+	record: Pick<SessionRecord, "socketPath" | "fallback">,
 	request: DaemonRequest,
-	timeoutMs = DEFAULT_TIMEOUT_MS,
+	timeoutMs = record.fallback ? SWITCH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
 ): Promise<DaemonResponse> {
 	return new Promise((resolve, reject) => {
 		const socket = net.connect({ path: record.socketPath });

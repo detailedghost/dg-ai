@@ -1,10 +1,12 @@
-import { type Leave, type LeaveTarget, leaveBlood } from "./blood-fallback";
 import type { SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv } from "./spec";
 import { type StorageState, statePathFor } from "./states";
 
-export type RestoreTarget = Pick<SessionRecord, "scratch"> & LeaveTarget;
+export type RestoreTarget = Pick<
+	SessionRecord,
+	"name" | "socketPath" | "scratch" | "fallback"
+>;
 
 export function restoreMessage(
 	target: RestoreTarget,
@@ -30,7 +32,6 @@ export async function restoreState(
 	name: string,
 	state: StorageState,
 	env: ClientEnv,
-	leave: Leave = leaveBlood,
 ): Promise<number> {
 	const request: Extract<DaemonRequest, { params: unknown }> = {
 		id: "state-load",
@@ -46,7 +47,8 @@ export async function restoreState(
 		env.err(response.error);
 		return 1;
 	}
-	const result = response.result.fallback ? await leave(target, request, response.result, env) : response.result;
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
 	if (result.exitCode !== 0) {
 		env.err(result.text);
 		return 1;
