@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
+import stateLoad from "../../../src/pw/commands/state-load/run";
+import stateLoadSpec from "../../../src/pw/commands/state-load/spec";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
 import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
 import { parse } from "../../../src/pw/core/args";
 import { dispatch } from "../../../src/pw/core/dispatch";
 import { createSharedLogins } from "../../../src/pw/core/cookies";
-import { createAllowFlow, withAllowances } from "../../../src/pw/core/phi-allow";
+import { createAllowFlow, ENDED_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { RUN_CODE_ERROR, TRACE_REFUSED_ERROR } from "../../../src/pw/core/phi-guard";
 import { prepareVerb } from "../../../src/pw/core/session";
 import type { Session } from "../../../src/pw/core/session";
@@ -59,6 +61,65 @@ describe("an allowed entry leaves the page hides but not the login secrecy", () 
 		expect(JSON.stringify(listed)).toContain("FINE");
 		expect(typeof stateSave).toBe("function");
 		expect(stateSaveSpec.name).toBe("state-save");
+	});
+});
+
+describe("state files and cookie reads follow the whole list when an entry is allowed", () => {
+	const cookies = [
+		{ name: "sid", value: "OWN", domain: "ehr.clinic.example", path: "/" },
+		{ name: "sso", value: "SHARED", domain: ".clinic.example", path: "/" },
+		{ name: "kept", value: "RESTORED", domain: "portal.clinic.example", path: "/" },
+		{ name: "open", value: "FINE", domain: "other.example", path: "/" },
+	];
+	const origins = [
+		{ origin: ENTRY, localStorage: [{ name: "k", value: "LISTED-STORAGE" }] },
+		{ origin: "https://other.example", localStorage: [{ name: "k", value: "FINE-STORAGE" }] },
+	];
+
+	test("state-save writes no cookie or storage of the allowed entry and no restored login", async () => {
+		const { ctx } = fakeCtx(dir);
+		Object.assign(ctx.context, { storageState: async () => ({ cookies, origins }) });
+		Object.assign(ctx, { outputDir: dir, phiSites: [], listedSites: [ENTRY], hiddenCookie: (c: { name: string }) => c.name === "kept" });
+		const out = await stateSave(ctx, args(stateSaveSpec, "saved.json"));
+		const text = readFileSync(path.join(dir, "saved.json"), "utf8");
+		expect(JSON.stringify(out)).not.toContain("SHARED");
+		for (const value of ["OWN", "SHARED", "RESTORED", "LISTED-STORAGE"]) expect(text).not.toContain(value);
+		expect(text).toContain("FINE");
+		expect(text).toContain("FINE-STORAGE");
+	});
+
+	test("state-load adds no cookie of the allowed entry from a file", async () => {
+		const { ctx } = fakeCtx(dir);
+		const added: unknown[] = [];
+		Object.assign(ctx.context, { addCookies: async (list: unknown[]) => void added.push(...list) });
+		Object.assign(ctx, { phiSites: [], listedSites: [ENTRY], clientCwd: dir });
+		writeFileSync(path.join(dir, "in.json"), JSON.stringify({ cookies, origins: [] }));
+		await stateLoad(ctx, args(stateLoadSpec, "in.json"));
+		expect(JSON.stringify(added)).not.toMatch(/OWN|SHARED/);
+		expect(JSON.stringify(added)).toContain("FINE");
+	});
+
+	test("cookie-list hides a restored login on a host that is not listed", async () => {
+		const { ctx } = fakeCtx(dir);
+		Object.assign(ctx.context, { cookies: async () => cookies });
+		Object.assign(ctx, { phiSites: [], listedSites: [ENTRY], hiddenCookie: (c: { name: string }) => c.name === "kept" });
+		expect(JSON.stringify(await cookieList(ctx, args(cookieListSpec)))).not.toContain("RESTORED");
+	});
+});
+
+describe("a reply is dropped when an allowance ended while the verb ran", () => {
+	test("the text of the page is not returned and the error names the cause", async () => {
+		const { ctx } = fakeCtx(dir);
+		const out = await dispatch(async () => ({ result: "PAGE-TEXT-OF-ALLOWED-SITE" }), cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), afterVerb: async () => true });
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("PAGE-TEXT-OF-ALLOWED-SITE");
+		expect(out.text).toContain(ENDED_ERROR);
+	});
+
+	test("a verb whose allowance did not end returns its reply", async () => {
+		const { ctx } = fakeCtx(dir);
+		const out = await dispatch(async () => ({ result: "PAGE-TEXT" }), cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), afterVerb: async () => false });
+		expect(out.text).toContain("PAGE-TEXT");
 	});
 });
 

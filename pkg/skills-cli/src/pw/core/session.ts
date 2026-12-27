@@ -116,6 +116,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 		listedSites: list.all?.() ?? list.get(),
+		...(logins ? { hiddenCookie: logins.isRestored } : {}),
 	};
 	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
 }

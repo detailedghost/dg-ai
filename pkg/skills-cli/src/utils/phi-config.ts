@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readDgToml } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 
@@ -13,17 +13,29 @@ export type PhiList = {
 	all?(): readonly string[];
 	refresh(): readonly string[];
 	failure(): string | undefined;
+	/** Changes when config.toml is replaced, rewritten or touched, also by an edit that restores the same list. */
+	stamp?(): string | undefined;
 };
 
 const MESSAGE_MAX = 200;
 
 const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
 
+const fileStamp = (): string => {
+	try {
+		const { mtimeNs, size, ino } = statSync(configFile(), { bigint: true });
+		return `${mtimeNs}:${size}:${ino}`;
+	} catch {
+		return "gone";
+	}
+};
+
 /** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(
 	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
 	now: () => number = Date.now,
 	exists: () => boolean = () => existsSync(configFile()),
+	stamp: () => string | undefined = fileStamp,
 ): PhiList {
 	let sites = read();
 	let readAt = now();
@@ -41,6 +53,6 @@ export function configPhiList(
 		readAt = now();
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, stamp };
 }
 

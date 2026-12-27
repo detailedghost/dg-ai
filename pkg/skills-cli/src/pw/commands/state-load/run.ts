@@ -48,7 +48,7 @@ export function stateLoadCode(file: string, origins: StoredOrigin[]): string {
 
 const stateLoad: DaemonHandler = async (ctx, args) => {
 	const file = args.positionals[0] as string;
-	const state = visibleState(parseStorageState(await readInput(ctx.clientCwd, file), file), ctx.listedSites);
+	const state = visibleState(parseStorageState(await readInput(ctx.clientCwd, file), file), ctx.listedSites, ctx.hiddenCookie);
 	const cookies = state.cookies ?? [];
 	const origins = (state.origins ?? []).filter(
 		(stored) => (stored.localStorage?.length ?? 0) > 0,

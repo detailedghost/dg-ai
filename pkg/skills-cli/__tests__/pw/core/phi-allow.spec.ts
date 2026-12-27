@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
-import { BUSY_ERROR, CHANGED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { BUSY_ERROR, CHANGED_ERROR, STOPPED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { askExtension, type AskLink } from "../../../src/pw/core/phi-ask";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
 import type { PhiList } from "../../../src/utils/phi-config";
@@ -23,7 +23,7 @@ function fakeContext(initial: Cookie[]) {
 	const context = {
 		cookies: async () => [...jar],
 		clearCookies: async ({ name, domain, path }: { name: string; domain: string; path: string }) => void (jar = jar.filter((c) => !(c.name === name && c.domain === domain && c.path === path))),
-		addCookies: async (added: Cookie[]) => void jar.push(...added),
+		addCookies: async (added: Cookie[]) => void (jar = [...jar.filter((c) => !added.some((a) => a.name === c.name && a.domain === c.domain && a.path === c.path)), ...added]),
 	} as unknown as BrowserContext;
 	return { context, jar: () => jar };
 }
@@ -142,7 +142,7 @@ describe("the answer applies to the browser that asked", () => {
 
 	test("a plan with no asking session allows nothing", async () => {
 		const { flow, ops, launch } = rig();
-		expect(await flow.apply({ kind: "go", instance: 1, allow: [EHR], yes: [], owner: undefined }, launch)).toBe(CHANGED_ERROR);
+		expect(await flow.apply({ kind: "go", instance: 1, allow: [EHR], yes: [], host: undefined, owner: undefined }, launch)).toBe(CHANGED_ERROR);
 		expect(flow.allowed.size).toBe(0);
 		expect(ops.relaunched).toBe(0);
 	});
@@ -194,14 +194,78 @@ describe("Stop ends an allowance", () => {
 		["the extension reports Stop", { yes: false, reason: "stopped" } as Asked],
 		["the dg daemon cannot be reached", { yes: false, reason: "connect failed" } as Asked],
 	])("%s: the allowance ends and the browser must relaunch", async (_name, dead) => {
-		const r = rig({ answers: (input) => (input.mode === "alive" ? dead : { yes: true }) });
+		let down = false;
+		const r = rig({ answers: (input) => (input.mode === "alive" && down ? dead : { yes: true }) });
 		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
 		if (plan.kind !== "go") throw new Error("plan");
 		await r.flow.apply(plan, r.launch);
+		down = true;
 		expect(await r.flow.sweep()).toBe(true);
 		expect(r.flow.allowed.size).toBe(0);
 		expect(r.flow.active()).toBe(false);
 		expect(r.asked.at(-1)).toMatchObject({ mode: "alive", agentSession: "agent-1" });
+	});
+
+	test("an Allow whose asking session was stopped while the goto waited is not applied", async () => {
+		let down = false;
+		const r = rig({ answers: (input) => (input.mode === "alive" && down ? { yes: false, reason: "stopped" } : { yes: true }) });
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		down = true;
+		expect(await r.flow.apply(plan, r.launch)).toBe(STOPPED_ERROR);
+		expect(r.flow.allowed.size).toBe(0);
+		expect(r.ops.relaunched).toBe(0);
+	});
+
+	test("ended() counts an allowance that Stop ended, so a verb that ran meanwhile has its reply dropped", async () => {
+		let down = false;
+		const r = rig({ answers: (input) => (input.mode === "alive" && down ? { yes: false, reason: "stopped" } : { yes: true }) });
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, r.launch);
+		const before = r.flow.ended();
+		expect(r.flow.ended()).toBe(before);
+		down = true;
+		await r.flow.sweep();
+		expect(r.flow.ended()).not.toBe(before);
+	});
+});
+
+describe("a change of config.toml ends every allowance", () => {
+	const stamped = (initial: string[]) => {
+		let stamp = "1";
+		const list = { ...config(initial), stamp: () => stamp, touch: () => void (stamp = String(Number(stamp) + 1)) };
+		return list;
+	};
+
+	async function allowedWith(list: ReturnType<typeof stamped>) {
+		const logins = createSharedLogins();
+		const flow = createAllowFlow({ list, logins, browserSession: "default", instance: () => 1, newId: () => "00000000aaaaaaaa", ask: async () => ({ yes: true }) });
+		const plan = await flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await flow.apply(plan, { relaunch: async () => undefined, context: () => fakeContext([]).context });
+		return flow;
+	}
+
+	test("an entry that leaves and returns between two polls ends the allowance and asks for a relaunch", async () => {
+		const list = stamped([EHR]);
+		const flow = await allowedWith(list);
+		list.touch();
+		expect(flow.settle()).toBe(true);
+		expect(flow.allowed.size).toBe(0);
+		expect(flow.settle()).toBe(false);
+	});
+
+	test("the same stamp keeps the allowance", async () => {
+		const list = stamped([EHR]);
+		const flow = await allowedWith(list);
+		expect(flow.settle()).toBe(false);
+		expect(flow.allowed.has(EHR)).toBe(true);
+	});
+
+	test("withAllowances passes the stamp on", () => {
+		const list = stamped([EHR]);
+		expect(withAllowances(list, new Set()).stamp?.()).toBe("1");
 	});
 });
 
@@ -223,6 +287,7 @@ describe("an allowance ends when its entry leaves the list", () => {
 		expect(r.view.get()).toEqual([EHR, LAB]);
 		expect(r.view.refresh()).toEqual([EHR, LAB]);
 		expect(r.flow.allowed.size).toBe(0);
+		expect(r.flow.settle()).toBe(true);
 		expect(r.flow.active()).toBe(false);
 	});
 
@@ -243,12 +308,13 @@ describe("an allowance ends when its entry leaves the list", () => {
 		expect(r.flow.allowed.has(EHR)).toBe(true);
 	});
 
-	test("a later sweep does not ask for or relaunch an allowance that already ended", async () => {
+	test("a later sweep asks nobody, and asks for one relaunch because the browser still runs without the block", async () => {
 		const r = await allowedRig();
 		r.list.set([LAB]);
 		r.view.refresh();
 		r.list.set([EHR, LAB]);
 		const before = r.asked.length;
+		expect(await r.flow.sweep()).toBe(true);
 		expect(await r.flow.sweep()).toBe(false);
 		expect(r.asked.length).toBe(before);
 	});
@@ -311,6 +377,7 @@ describe("no extension, no answer", () => {
 
 describe("shared logins", () => {
 	const shared = () => cookie("sso", ".clinic.example");
+	const PORTAL_HOST = "portal.clinic.example";
 
 	async function cleared(sites = [EHR]) {
 		const jar = fakeContext([shared(), cookie("own", "ehr.clinic.example")]);
@@ -318,11 +385,12 @@ describe("shared logins", () => {
 		await clearSharedLogins(jar.context, sites, logins);
 		return { jar, logins };
 	}
+	const names = (jar: ReturnType<typeof fakeContext>) => jar.jar().map((c) => `${c.name}@${c.domain}`).sort();
 
 	test("a clear holds a copy in memory and removes the cookie from the browser", async () => {
 		const { jar, logins } = await cleared();
-		expect(jar.jar().map((c) => c.name)).toEqual(["own"]);
-		expect(logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+		expect(logins.pending([EHR], PORTAL_HOST)).toEqual([EHR]);
 	});
 
 	test("the copy is offered only to a host that the cookie domain reaches", async () => {
@@ -330,56 +398,111 @@ describe("shared logins", () => {
 		expect(logins.pending([EHR], "other.example")).toEqual([]);
 	});
 
-	test("Yes puts the cookies back and later clears leave them", async () => {
+	test("Yes puts back a host-only session copy for that host only, and the parent-domain cookie stays cleared", async () => {
 		const { jar, logins } = await cleared();
-		await logins.approve(jar.context, EHR, [EHR]);
-		expect(jar.jar().map((c) => c.name).sort()).toEqual(["own", "sso"]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example", `sso@${PORTAL_HOST}`]);
+		expect(jar.jar().find((c) => c.name === "sso")).toMatchObject({ domain: PORTAL_HOST, expires: -1, httpOnly: true });
 		await clearSharedLogins(jar.context, [EHR], logins);
-		expect(jar.jar().map((c) => c.name).sort()).toEqual(["own", "sso"]);
-		expect(logins.pending([EHR], "portal.clinic.example")).toEqual([]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example", `sso@${PORTAL_HOST}`]);
+		expect(logins.pending([EHR], PORTAL_HOST)).toEqual([]);
+	});
+
+	test("a sister host that the person did not name is asked about on its own and gets no cookie", async () => {
+		const { jar, logins } = await cleared();
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(logins.pending([EHR], "third.clinic.example")).toEqual([EHR]);
+		expect(names(jar).some((name) => name.endsWith("@third.clinic.example"))).toBe(false);
+	});
+
+	test("a parent-domain cookie that the site sets again after the Yes is replaced by a host-only copy for the same host", async () => {
+		const { jar, logins } = await cleared();
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		await jar.context.addCookies([cookie("sso", ".clinic.example", "NEW-VALUE")]);
+		await clearSharedLogins(jar.context, [EHR], logins);
+		expect(jar.jar().filter((c) => c.name === "sso").map((c) => [c.domain, c.value])).toEqual([[PORTAL_HOST, "NEW-VALUE"]]);
+	});
+
+	test("a cookie that script can read is never put back", async () => {
+		const jar = fakeContext([{ ...shared(), httpOnly: false }]);
+		const logins = createSharedLogins();
+		await clearSharedLogins(jar.context, [EHR], logins);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		await clearSharedLogins(jar.context, [EHR], logins);
+		expect(names(jar)).toEqual([]);
 	});
 
 	test("Yes for one entry does not put back a login that another listed entry shares", async () => {
 		const { jar, logins } = await cleared([EHR, LAB]);
-		await logins.approve(jar.context, EHR, [EHR, LAB]);
-		expect(jar.jar().map((c) => c.name)).toEqual(["own"]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR, LAB]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 		await clearSharedLogins(jar.context, [EHR, LAB], logins);
-		expect(jar.jar().map((c) => c.name)).toEqual(["own"]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 	});
 
 	test("No drops the copy, so a later Yes has nothing to restore", async () => {
 		const { jar, logins } = await cleared();
 		logins.drop(EHR);
-		await logins.approve(jar.context, EHR, [EHR]);
-		expect(jar.jar().map((c) => c.name)).toEqual(["own"]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 	});
 
-	test("an approval that ends clears the login again", async () => {
+	test("an approval that ends removes the host-only copy on the next flush and keeps it ended", async () => {
 		const { jar, logins } = await cleared();
-		await logins.approve(jar.context, EHR, [EHR]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
 		logins.revoke(EHR);
+		expect(logins.isRestored({ name: "sso", domain: PORTAL_HOST, path: "/" })).toBe(true);
+		await logins.flush(jar.context);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+		expect(logins.isRestored({ name: "sso", domain: PORTAL_HOST, path: "/" })).toBe(false);
 		await clearSharedLogins(jar.context, [EHR], logins);
-		expect(jar.jar().map((c) => c.name)).toEqual(["own"]);
+		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 	});
 
-	test("a restored login stays hidden from cookie reads while its entry is listed", async () => {
+	test("a restored login is hidden from cookie reads", async () => {
 		const { jar, logins } = await cleared();
-		await logins.approve(jar.context, EHR, [EHR]);
-		expect(visibleCookies(await jar.context.cookies(), [EHR]).map((c) => c.name)).toEqual([]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(visibleCookies(await jar.context.cookies(), [EHR], logins.isRestored).map((c) => c.name)).toEqual([]);
 	});
 
-	test("Yes in the flow restores after the relaunch and is owned by the asking session", async () => {
-		const r = rig({ entries: [EHR], answers: (input) => (input.mode === "alive" ? { yes: false, reason: "stopped" } : { yes: true }) });
+	test("Yes in the flow restores for the host and is owned by the asking session", async () => {
+		let down = false;
+		const r = rig({ entries: [EHR], answers: (input) => (input.mode === "alive" && down ? { yes: false, reason: "stopped" } : { yes: true }) });
 		const jar = fakeContext([shared()]);
 		await clearSharedLogins(jar.context, [EHR], r.logins);
 		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
-		expect(plan).toMatchObject({ kind: "go", allow: [], yes: [EHR] });
+		expect(plan).toMatchObject({ kind: "go", allow: [], yes: [EHR], host: PORTAL_HOST });
 		if (plan.kind !== "go") throw new Error("plan");
 		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
-		expect(jar.jar().map((c) => c.name)).toEqual(["sso"]);
+		expect(names(jar)).toEqual([`sso@${PORTAL_HOST}`]);
 		expect(r.asked.find((a) => a.mode === "login")).toMatchObject({ entry: EHR, site: PORTAL });
+		down = true;
 		await r.flow.sweep();
-		expect(r.logins.approved(EHR)).toBe(false);
+		expect(r.logins.approved(EHR, PORTAL_HOST)).toBe(false);
+		await r.logins.flush(jar.context);
+		expect(names(jar)).toEqual([]);
+	});
+
+	test("a login Yes ends with the launch that it was given for", async () => {
+		const r = rig({ entries: [EHR] });
+		const jar = fakeContext([shared()]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
+		r.flow.relaunched();
+		expect(r.logins.approved(EHR, PORTAL_HOST)).toBe(false);
+		await r.logins.flush(jar.context);
+		expect(names(jar)).toEqual([]);
+		expect(await r.flow.plan("https://portal.clinic.example/", "agent-1", true)).toMatchObject({ yes: [EHR] });
+	});
+
+	test("an Allow that relaunches drops a login Yes asked for in the same plan and asks again on the next goto", async () => {
+		const r = rig({ entries: [EHR, "https://clinic.example"] });
+		await clearSharedLogins(fakeContext([shared()]).context, [EHR, "https://clinic.example"], r.logins);
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		expect(plan).toMatchObject({ kind: "go", yes: [] });
+		expect(r.asked.filter((a) => a.mode === "login")).toEqual([]);
 	});
 
 	test("No in the flow keeps the login cleared and drops the copy", async () => {
@@ -388,31 +511,31 @@ describe("shared logins", () => {
 		await clearSharedLogins(jar.context, [EHR], r.logins);
 		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
 		expect(plan).toMatchObject({ kind: "go", yes: [] });
-		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([]);
+		expect(r.logins.pending([EHR], PORTAL_HOST)).toEqual([]);
 	});
 
-	test("a Yes ends when its entry leaves the list, so the login is cleared and asked about again when the entry comes back", async () => {
+	test("a Yes ends when its entry leaves the list, and the login is asked about again when the entry comes back", async () => {
 		const r = rig({ entries: [EHR] });
 		const jar = fakeContext([shared()]);
 		await clearSharedLogins(jar.context, [EHR], r.logins);
 		const plan = await r.flow.plan("https://portal.clinic.example/", "agent-1", true);
 		if (plan.kind !== "go") throw new Error("plan");
 		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
-		expect(r.logins.approved(EHR)).toBe(true);
+		expect(r.logins.approved(EHR, PORTAL_HOST)).toBe(true);
 		r.list.set([]);
 		expect(r.flow.active()).toBe(false);
 		r.list.set([EHR]);
-		expect(r.logins.approved(EHR)).toBe(false);
-		await clearSharedLogins(jar.context, [EHR], r.logins);
-		expect(jar.jar().map((c) => c.name)).toEqual([]);
-		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
+		expect(r.logins.approved(EHR, PORTAL_HOST)).toBe(false);
+		await r.logins.flush(jar.context);
+		expect(names(jar)).toEqual([]);
+		expect(r.logins.pending([EHR], PORTAL_HOST)).toEqual([EHR]);
 	});
 
 	test("a busy refusal keeps the copy, so the next address can ask again", async () => {
 		const r = rig({ entries: [EHR], answers: (input) => (input.mode === "login" ? { yes: false, reason: DG_SITE_BUSY } : { yes: true }) });
 		await clearSharedLogins(fakeContext([shared()]).context, [EHR], r.logins);
 		expect(await r.flow.plan("https://portal.clinic.example/", "agent-1", true)).toMatchObject({ kind: "go", yes: [] });
-		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
+		expect(r.logins.pending([EHR], PORTAL_HOST)).toEqual([EHR]);
 	});
 
 	test("an agent without a session id gets no login question", async () => {
@@ -420,5 +543,73 @@ describe("shared logins", () => {
 		await clearSharedLogins(fakeContext([shared()]).context, [EHR], r.logins);
 		await r.flow.plan("https://portal.clinic.example/", undefined, true);
 		expect(r.asked).toEqual([]);
+	});
+});
+
+describe("a sign-in on the allowed entry itself", () => {
+	const OWN_HOST = "ehr.clinic.example";
+	const names = (jar: ReturnType<typeof fakeContext>) => jar.jar().map((c) => `${c.name}@${c.domain}`).sort();
+
+	async function allowedEntry() {
+		const r = rig({ entries: [EHR] });
+		const jar = fakeContext([]);
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
+		return { r, jar };
+	}
+
+	test("survives the guard as a host-only copy for the entry host, with no question", async () => {
+		const { r, jar } = await allowedEntry();
+		await jar.context.addCookies([cookie("sso", ".clinic.example", "TOKEN")]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		expect(jar.jar().map((c) => [c.name, c.domain, c.value, c.expires])).toEqual([["sso", OWN_HOST, "TOKEN", -1]]);
+		expect(r.asked.filter((a) => a.mode === "login")).toEqual([]);
+		expect(r.logins.pending([EHR], OWN_HOST)).toEqual([]);
+	});
+
+	test("the next goto to the entry asks no login question", async () => {
+		const { r, jar } = await allowedEntry();
+		await jar.context.addCookies([cookie("sso", ".clinic.example")]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		await r.flow.plan("https://ehr.clinic.example/next", "agent-1", true);
+		expect(r.asked.filter((a) => a.mode === "login")).toEqual([]);
+	});
+
+	test("a sister host gets no cookie and has to be asked on its own", async () => {
+		const { r, jar } = await allowedEntry();
+		await jar.context.addCookies([cookie("sso", ".clinic.example")]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		expect(names(jar).some((name) => name.endsWith("@portal.clinic.example"))).toBe(false);
+		expect(r.logins.pending([EHR], "portal.clinic.example")).toEqual([EHR]);
+	});
+
+	test("a cookie that script can read is cleared", async () => {
+		const { r, jar } = await allowedEntry();
+		await jar.context.addCookies([{ ...cookie("sso", ".clinic.example"), httpOnly: false }]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		expect(names(jar)).toEqual([]);
+	});
+
+	test("Stop removes it", async () => {
+		let down = false;
+		const r = rig({ entries: [EHR], answers: (input) => (input.mode === "alive" && down ? { yes: false, reason: "stopped" } : { yes: true }) });
+		const jar = fakeContext([]);
+		const plan = await r.flow.plan("https://ehr.clinic.example/", "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
+		await jar.context.addCookies([cookie("sso", ".clinic.example")]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		down = true;
+		expect(await r.flow.sweep()).toBe(true);
+		await r.logins.flush(jar.context);
+		expect(names(jar)).toEqual([]);
+	});
+
+	test("no cookie read shows it", async () => {
+		const { r, jar } = await allowedEntry();
+		await jar.context.addCookies([cookie("sso", ".clinic.example", "TOKEN")]);
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		expect(visibleCookies(await jar.context.cookies(), [EHR], r.logins.isRestored)).toEqual([]);
 	});
 });

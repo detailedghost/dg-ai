@@ -145,7 +145,7 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 
 		await pw("goto", `${sibling()}/sso`);
 		await new Promise((resolve) => setTimeout(resolve, 1_500));
-		answer({ login: "yes" });
+		answer({ login: "yes", alive: "yes" });
 		const yes = await pw("goto", `${sibling()}/read`);
 		const asked = calls().filter((c) => c.mode === "login");
 		expect(asked.at(-1)).toMatchObject({ url: listed(), site: sibling() });

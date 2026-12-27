@@ -16,6 +16,7 @@ import { phiCookieDomainListed, phiHostListed } from "@dg/common";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
+import type { CookieHider } from "./cookies";
 
 export const STATE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -83,7 +84,7 @@ export function parseStorageState(text: string, file: string): StorageState {
 }
 
 /** The state minus the cookies and stored origins of a listed site. */
-export function visibleState<T extends StorageState>(state: T, sites: readonly string[]): T {
+export function visibleState<T extends StorageState>(state: T, sites: readonly string[], hidden?: CookieHider): T {
 	if (sites.length === 0) return state;
 	const listedOrigin = (origin: string): boolean => {
 		try {
@@ -94,7 +95,7 @@ export function visibleState<T extends StorageState>(state: T, sites: readonly s
 	};
 	return {
 		...state,
-		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieDomainListed((cookie as { domain?: string }).domain ?? "", sites)) } : {}),
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieDomainListed((cookie as { domain?: string }).domain ?? "", sites) && !hidden?.(cookie as { name: string; domain: string; path: string })) } : {}),
 		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
 	};
 }

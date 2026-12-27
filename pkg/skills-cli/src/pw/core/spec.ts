@@ -81,6 +81,8 @@ export type Ctx = {
 	phiSites: readonly string[];
 	/** The whole configured list, also the entries that the person allowed in this browser; it keeps cookies and traces hidden. */
 	listedSites: readonly string[];
+	/** True for a cookie that dg put back for a login that the person approved; no verb shows it. */
+	hiddenCookie?: (cookie: { name: string; domain: string; path: string }) => boolean;
 };
 
 export type SnapshotRequest = {

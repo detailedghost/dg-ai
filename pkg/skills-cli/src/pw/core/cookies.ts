@@ -8,29 +8,64 @@ export const formatCookieDetail = (cookie: Cookie): string =>
 	`${cookie.name}=${cookie.value} (domain: ${cookie.domain}, path: ${cookie.path}, ` +
 	`httpOnly: ${cookie.httpOnly}, secure: ${cookie.secure}, sameSite: ${cookie.sameSite}, expires: ${cookie.expires})`;
 
-/** The cookies minus those a listed site sends or sets, so a listed session token never reaches the agent. */
-export const visibleCookies = <T extends Pick<Cookie, "domain">>(
+export type CookieHider = (cookie: Pick<Cookie, "name" | "domain" | "path">) => boolean;
+
+/** The cookies minus those a listed site sends or sets and those that dg restored for the person's Yes, so a login value never reaches the agent. */
+export const visibleCookies = <T extends Pick<Cookie, "name" | "domain" | "path">>(
 	cookies: readonly T[],
 	sites: readonly string[],
-): T[] => cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites));
+	hidden?: CookieHider,
+): T[] => cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites) && !hidden?.(cookie));
 
 /** True for a parent-domain cookie of a listed host: the browser sends it to unlisted siblings and `document.cookie` shows it there. A host-only cookie of a parent host never goes to the listed host. */
 export const sharedLogin = (cookie: Pick<Cookie, "domain">, sites: readonly string[]): boolean =>
 	cookie.domain.startsWith(".") && phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
 
 const HELD_MAX = 64;
+type Tracked = { entry: string; name: string; domain: string; path: string };
 const cookieKey = ({ name, domain, path }: Pick<Cookie, "name" | "domain" | "path">): string => `${name}\n${domain}\n${path}`;
 const reaches = (domain: string, host: string): boolean => {
 	const name = domain.replace(/^\.+/, "").toLowerCase();
 	const target = host.toLowerCase().replace(/\.+$/, "");
 	return name !== "" && (target === name || target.endsWith(`.${name}`));
 };
+const hostOf = (entry: string): string => new URL(entry).hostname;
 
-/** The shared logins that dg cleared and holds in memory only, and the entries whose shared logins the person let the browser use. Nothing here is written to disk, a log, a reply or a trace. */
+/** The shared logins that dg cleared and holds in memory only, the pairs of a list entry and a host that the person let use one, and the host-only copies that dg put back for those pairs. Nothing here is written to a file, a log, a reply or a trace. */
 export function createSharedLogins() {
 	const held = new Map<string, Cookie>();
-	const approved = new Set<string>();
+	const pairs = new Set<string>();
+	const restored = new Map<string, Tracked>();
+	let doomed: Tracked[] = [];
+	let ended = 0;
+	const pairKey = (entry: string, host: string): string => `${entry}\n${host}`;
 	const related = (cookie: Cookie, entry: string): boolean => sharedLogin(cookie, [entry]);
+
+	async function restore(context: BrowserContext, candidates: readonly Cookie[], sites: readonly string[]): Promise<void> {
+		const back = new Map<string, { cookie: Cookie; entry: string }>();
+		for (const pair of pairs) {
+			const [entry, host] = pair.split("\n") as [string, string];
+			const rest = sites.filter((site) => site !== entry && !pairs.has(pairKey(site, host)));
+			for (const cookie of candidates) {
+				if (!cookie.httpOnly || !related(cookie, entry) || !reaches(cookie.domain, host) || sharedLogin(cookie, rest)) continue;
+				back.set(cookieKey({ ...cookie, domain: host }), { cookie: { ...cookie, domain: host, expires: -1 }, entry });
+			}
+		}
+		if (back.size === 0) return;
+		await context.addCookies([...back.values()].map(({ cookie }) => cookie));
+		for (const [key, { cookie, entry }] of back) restored.set(key, { entry, name: cookie.name, domain: cookie.domain, path: cookie.path });
+	}
+
+	const end = (matches: (entry: string) => boolean): void => {
+		for (const pair of [...pairs]) if (matches(pair.split("\n")[0] as string)) pairs.delete(pair);
+		for (const [key, tracked] of [...restored]) {
+			if (!matches(tracked.entry)) continue;
+			doomed.push(tracked);
+			restored.delete(key);
+		}
+		ended += 1;
+	};
+
 	return {
 		hold(cookies: readonly Cookie[]): void {
 			for (const cookie of cookies) {
@@ -38,34 +73,41 @@ export function createSharedLogins() {
 				held.set(cookieKey(cookie), cookie);
 			}
 		},
-		approved: (entry: string): boolean => approved.has(entry),
+		approved: (entry: string, host: string): boolean => pairs.has(pairKey(entry, host)),
+		ended: (): number => ended,
+		isRestored: (cookie: Pick<Cookie, "name" | "domain" | "path">): boolean => restored.has(cookieKey(cookie)) || doomed.some((tracked) => cookieKey(tracked) === cookieKey(cookie)),
 		pending(sites: readonly string[], host: string): string[] {
-			return sites.filter((entry) => !approved.has(entry) && [...held.values()].some((cookie) => related(cookie, entry) && reaches(cookie.domain, host)));
+			return sites.filter((entry) => !pairs.has(pairKey(entry, host)) && !phiHostListed(host, [entry]) && [...held.values()].some((cookie) => related(cookie, entry) && reaches(cookie.domain, host)));
 		},
 		drop(entry: string): void {
 			for (const [key, cookie] of held) if (related(cookie, entry)) held.delete(key);
 		},
-		revoke(entry: string): void {
-			approved.delete(entry);
+		revoke: (entry: string): void => end((other) => other === entry),
+		endAll: (): void => end(() => true),
+		async approve(context: BrowserContext, entry: string, host: string, sites: readonly string[]): Promise<void> {
+			pairs.add(pairKey(entry, host));
+			await restore(context, [...held.values()], sites);
 		},
-		async approve(context: BrowserContext, entry: string, sites: readonly string[]): Promise<void> {
-			const rest = sites.filter((site) => site !== entry && !approved.has(site));
-			approved.add(entry);
-			const back = [...held].filter(([, cookie]) => cookie.httpOnly && related(cookie, entry) && !sharedLogin(cookie, rest));
-			if (back.length > 0) await context.addCookies(back.map(([, cookie]) => cookie));
-			for (const [key] of back) held.delete(key);
+		reapply: (context: BrowserContext, cookies: readonly Cookie[], sites: readonly string[]): Promise<void> => restore(context, cookies, sites),
+		async flush(context: BrowserContext): Promise<void> {
+			const gone = doomed;
+			doomed = [];
+			const failed: Tracked[] = [];
+			await Promise.all(gone.map((tracked) => context.clearCookies({ name: tracked.name, domain: tracked.domain, path: tracked.path }).catch(() => void failed.push(tracked))));
+			doomed.push(...failed);
+			if (failed.length > 0) throw new Error("a restored login could not be removed");
 		},
 	};
 }
 
 export type SharedLogins = ReturnType<typeof createSharedLogins>;
 
-/** Clears every shared login from the browser and returns the domains it cleared. A copy goes into memory first, for the question that the person may answer later; an entry that the person approved is left alone. */
+/** Clears every shared login from the browser, keeps a copy in memory for the question that the person may answer later, and puts back a host-only, session-only copy for each approved pair of entry and host. It returns the domains that it cleared. */
 export async function clearSharedLogins(context: BrowserContext, sites: readonly string[], logins?: SharedLogins): Promise<string[]> {
 	if (sites.length === 0) return [];
-	const open = logins ? sites.filter((site) => !logins.approved(site)) : sites;
-	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, open));
+	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, sites));
 	logins?.hold(shared);
 	await Promise.all(shared.map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
+	if (logins && shared.length > 0) await logins.reapply(context, shared, sites);
 	return shared.map(({ domain }) => domain);
 }

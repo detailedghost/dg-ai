@@ -11,6 +11,7 @@ import {
 import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { createSharedLogins } from "./core/cookies";
 import { ALIVE_MS, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
+import { withinMs } from "./core/within";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
@@ -54,12 +55,17 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	let session = await openSession(spec, view, logins);
 	let relaunching = false;
 	let lost = false;
-	const watchList = setInterval(() => void prepareVerb(session, view).catch(() => undefined), 1_000);
+	const watchList = setInterval(() => {
+		void prepareVerb(session, view).catch(() => undefined);
+		if (flow.settle()) void relaunch().catch(() => undefined);
+	}, 1_000);
 	watchList.unref();
 
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
 		cleanup ??= (async () => {
+			logins.endAll();
+			if (!lost) await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
 			const closed = lost || await session.handle.close().then(
 				() => true,
 				(error) => {
@@ -76,9 +82,11 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 
 	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (session.handle === handle && !relaunching ? shutdown(0) : undefined));
 
-	const relaunch = async (): Promise<void> => {
+	const relaunchNow = async (): Promise<void> => {
 		relaunching = true;
 		try {
+			flow.relaunched();
+			await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
 			await session.handle.close();
 			instance += 1;
 			session = await openSession(spec, view, logins);
@@ -92,6 +100,13 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		}
 	};
 
+	let relaunches: Promise<unknown> = Promise.resolve();
+	const relaunch = (): Promise<void> => {
+		const result = relaunches.then(relaunchNow, relaunchNow);
+		relaunches = result.catch(() => undefined);
+		return result;
+	};
+
 	let queue: Promise<unknown> = Promise.resolve();
 	const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
 		const result = queue.then(task, task);
@@ -100,12 +115,20 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	};
 
 	let aliveAt = 0;
-	const sweep = async (): Promise<void> => {
-		if (!flow.active() || Date.now() - aliveAt < ALIVE_MS) return;
+	const sweep = async (force = false): Promise<void> => {
+		if (!flow.active() || (!force && Date.now() - aliveAt < ALIVE_MS)) return;
 		aliveAt = Date.now();
 		if (await flow.sweep()) await relaunch();
+		else await logins.flush(session.ctx.context).catch(() => relaunch());
 	};
-	const watchAlive = setInterval(() => void enqueue(sweep).catch(() => undefined), ALIVE_MS);
+	let checking: Promise<void> | undefined;
+	const watchAlive = setInterval(() => {
+		checking ??= sweep(true)
+			.catch(() => undefined)
+			.finally(() => {
+				checking = undefined;
+			});
+	}, ALIVE_MS);
 	watchAlive.unref();
 
 	type RunRequest = Extract<DaemonRequest, { params: unknown }>;
@@ -160,12 +183,17 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
 			const gate = await prepareVerb(session, view);
+			const endedBefore = flow.ended();
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
+				afterVerb: async () => {
+					await sweep(true).catch(() => undefined);
+					return flow.ended() !== endedBefore;
+				},
 				...gate,
 			});
 			return { id: request.id, result };
@@ -217,6 +245,7 @@ type Wire = Record<string, unknown>;
 
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
+const CLEAR_MS = 3_000;
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);

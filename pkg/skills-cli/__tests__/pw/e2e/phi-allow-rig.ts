@@ -7,17 +7,21 @@ import { headlessShell, SECRET } from "./phi-sites-fixture";
 
 export type Call = { mode: string; url?: string; site?: string; agentSession?: string; session?: string };
 
-export type RigOptions = { cdp?: boolean; sites: "listed" | "none" | "two" };
+export type RigOptions = { cdp?: boolean; sites: "listed" | "none" | "two"; serve?: (request: Request, hits: { host: string; path: string; cookie: string }[]) => Response | undefined };
 
 export async function startRig(options: RigOptions, executablePath: string) {
 	const root = mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "phi-allow-rig-"));
 	const hits: string[] = [];
+	const detailed: { host: string; path: string; cookie: string }[] = [];
 	const server = Bun.serve({
 		port: 0,
 		hostname: "127.0.0.1",
 		fetch(request) {
 			const url = new URL(request.url);
 			hits.push(url.hostname);
+			detailed.push({ host: url.hostname, path: url.pathname, cookie: request.headers.get("cookie") ?? "" });
+			const custom = options.serve?.(request, detailed);
+			if (custom) return custom;
 			return new Response(`<!doctype html><title>t</title><p>${url.hostname.endsWith(".clinic.localhost") ? SECRET : "open"}</p>`, { headers: { "content-type": "text/html" } });
 		},
 	});
@@ -73,6 +77,11 @@ export async function startRig(options: RigOptions, executablePath: string) {
 	}
 
 	return {
+		root,
+		profile: path.join(root, "profile"),
+		port,
+		daemonPid: child.pid,
+		detailed,
 		listed,
 		second,
 		hits,
@@ -86,6 +95,10 @@ export async function startRig(options: RigOptions, executablePath: string) {
 			const text = response.result.text;
 			const snapshot = /\[Snapshot\]\(([^)]+)\)/.exec(text)?.[1];
 			return snapshot && existsSync(snapshot) ? `${text}\n${readFileSync(snapshot, "utf8")}` : text;
+		},
+		async closeBrowser(): Promise<void> {
+			await call({ socketPath: files.socket }, { id: "stop", method: "stop" }).catch(() => undefined);
+			await Promise.race([child.exited, new Promise((resolve) => setTimeout(resolve, 8_000))]);
 		},
 		async stop(): Promise<void> {
 			await call({ socketPath: files.socket }, { id: "stop", method: "stop" }).catch(() => undefined);

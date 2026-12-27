@@ -7,6 +7,7 @@ import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "./phi-guard";
+import { ENDED_ERROR } from "./phi-allow";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -45,6 +46,8 @@ export type DispatchOptions = VerbGate & {
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
+	/** Runs after the verb and before the reply; true drops the reply because an allowance ended while the verb ran. */
+	afterVerb?: () => Promise<boolean>;
 };
 
 export type Dispatched = { text: string; exitCode: number };
@@ -209,7 +212,8 @@ export async function dispatch(
 ): Promise<Dispatched> {
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	const stale = staleAfterVerb(options);
+	const dropped = options.afterVerb ? await options.afterVerb() : false;
+	const stale = staleAfterVerb(options) ?? (dropped ? ENDED_ERROR : undefined);
 	if (!stale) return result;
 	const saved = savedSince(ctx.outputDir, before);
 	const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")} in ${ctx.outputDir}; the file can hold a listed page, so delete it.` : "";

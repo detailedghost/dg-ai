@@ -16,7 +16,7 @@ type Rig = {
 	failClear: { error?: Error; hang?: boolean };
 };
 
-async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failClear"] = {}): Promise<Rig> {
+async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failClear"] = {}, view: { get: readonly string[]; all?: readonly string[] } = { get: LISTED }): Promise<Rig> {
 	const page = { isClosed: () => false, frames: () => [], on: () => undefined, off: () => undefined } as unknown as Page;
 	const rig = { cleared: [], cleaned: [], notes: [], discards: 0, jar, failClear } as unknown as Rig;
 	const context = {
@@ -36,7 +36,7 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 		clearRequests: (target) => void rig.cleaned.push(target),
 		note: (_page, text) => void rig.notes.push(text),
 	});
-	const list = { get: () => LISTED, refresh: () => LISTED, failure: () => undefined };
+	const list = { get: () => view.get, refresh: () => view.get, failure: () => undefined, ...(view.all ? { all: () => view.all as readonly string[] } : {}) };
 	rig.guard = await installPhiGuard(context as never, events, list, undefined, async () => void rig.discards++);
 	return rig;
 }
@@ -54,6 +54,18 @@ describe("a clear that removes a shared login", () => {
 		expect(rig.cleared).toEqual([]);
 		expect(rig.cleaned).toHaveLength(0);
 		expect(rig.discards).toBe(0);
+	});
+});
+
+describe("the clear follows the whole list, not the list that leaves allowed entries out", () => {
+	test("a shared login of an allowed entry is still cleared", async () => {
+		const rig = await rigWith([shared("sso")], {}, { get: [], all: LISTED });
+		expect(rig.cleared).toEqual(["sso"]);
+	});
+
+	test("an empty whole list clears nothing", async () => {
+		const rig = await rigWith([shared("sso")], {}, { get: [], all: [] });
+		expect(rig.cleared).toEqual([]);
 	});
 });
 
