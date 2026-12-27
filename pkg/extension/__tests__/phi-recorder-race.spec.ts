@@ -126,6 +126,16 @@ describe("a take is judged by the address of the navigation event", () => {
 		expect(aborted()[0]?.reason).toContain("PHI");
 	});
 
+	it.each([[0, 1], [3, 0]])("counts a blank page only in the top frame (frame %p)", async (frameId, drops) => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+
+		for (const listener of committed) listener({ tabId: TAB, frameId, url: "about:blank" });
+		await flush();
+
+		expect(aborted()).toHaveLength(drops);
+	});
+
 	it("is dropped for a PHI page that carries an allowance of another site only", async () => {
 		const { gate, allowances } = harness();
 		await allowances.set(PLAIN, "all");

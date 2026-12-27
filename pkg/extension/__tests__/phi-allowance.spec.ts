@@ -110,6 +110,25 @@ describe("the PHI allowance store", () => {
 	});
 });
 
+describe("an end of the allowances also ends a choice that is not saved yet", () => {
+	it.each(["clearAll", "clearSite"] as const)("%s wins over a choice whose write still runs", async (clear) => {
+		const session = area();
+		let write: () => void = () => undefined;
+		const slow = { ...session, set: async (items: Record<string, unknown>) => (await new Promise<void>((resolve) => (write = resolve)), session.set(items)) };
+		const allowances = createPhiAllowances({ storage: { session: slow } });
+
+		const saved = allowances.set(SITE, "all");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const cleared = allowances[clear](SITE);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		write();
+
+		expect(await saved).toBe(false);
+		await cleared;
+		expect(await allowances.all()).toEqual({});
+	});
+});
+
 describe("only the person can give a PHI allowance", () => {
 	const popup = { id: ID, url: POPUP };
 	const senders: [string, unknown][] = [
@@ -329,13 +348,20 @@ describe("the capture gate", () => {
 		expect(await h.allowances.levelOf(`blob:${SITE}/0b1f`)).toBe("capture");
 	});
 
-	it("judges a blank frame by its opener", async () => {
-		const h = await harness();
-
-		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toContain(SITE);
-		expect(await h.gate.captureRefusal("about:srcdoc", `${SITE}/chart`)).toContain(SITE);
+	it.each(["", "about:blank", "about:blank#1", "about:srcdoc", "blob:null/0b1f", "data:text/html,x"])("refuses the page %p, since any site can have filled it", async (page) => {
+		const h = await harness({ marked: false });
 		await h.allowances.set(SITE, "all");
-		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toBeUndefined();
+
+		const text = await h.gate.captureRefusal(page);
+
+		expect(text).toContain("no site of its own");
+		expect(text).not.toContain("is a PHI site");
+	});
+
+	it("lets a local file through", async () => {
+		const h = await harness({ marked: false });
+
+		expect(await h.gate.captureRefusal("file:///tmp/page.html")).toBeUndefined();
 	});
 
 	describe("for a tab and its frames", () => {
@@ -378,6 +404,15 @@ describe("the capture gate", () => {
 
 			expect(await nested.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
 			expect(await blob.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
+		});
+
+		it("refuses a blank tab, also when only its top frame says so, and lets a blank frame in a page through", async () => {
+			const blank = await tabGate([top("about:blank")]);
+			const inner = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: "about:blank" }]);
+
+			expect(await blank.gate.tabRefusal({ id: 1, url: "about:blank" })).toContain("no site of its own");
+			expect(await blank.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("no site of its own");
+			expect(await inner.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
 		});
 
 		it("lets a tab through when no frame is PHI", async () => {

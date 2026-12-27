@@ -360,11 +360,13 @@ function finishVideo(
 	return { video: kept, encoded: false, audio };
 }
 
-/** Keeps the first listed address that a frame of any page of the context loads, so a visit between two checks still drops the run. */
-function watchForListed(context: BrowserContext, sites: readonly string[]): () => string | undefined {
+/** Tells the first listed address that a frame of any page of the context loads and keeps it, so a visit between two checks still drops the run. */
+function watchForListed(context: BrowserContext, sites: readonly string[], onListed: (url: string) => void): () => string | undefined {
 	let first: string | undefined;
 	const note = (frame: Frame) => {
-		if (listedUrl(frame.url(), sites)) first ??= frame.url();
+		if (first !== undefined || !listedUrl(frame.url(), sites)) return;
+		first = frame.url();
+		onListed(first);
 	};
 	const watch = (page: Page) => {
 		page.on("framenavigated", note);
@@ -388,13 +390,13 @@ export async function runPlayer(
 	const closing = new Set<BrowserContext>();
 	let cancelled = false;
 	const pending = new Set<ReturnType<typeof setTimeout>>();
-	let stop: () => void = () => undefined;
-	const stopped = new Promise<"stopped">((resolve) => {
-		stop = () => {
+	let stop: (why?: DemoPhiRefusedError) => void = () => undefined;
+	const stopped = new Promise<"stopped" | DemoPhiRefusedError>((resolve) => {
+		stop = (why) => {
 			cancelled = true;
 			for (const wait of pending) clearTimeout(wait);
 			pending.clear();
-			resolve("stopped");
+			resolve(why ?? "stopped");
 		};
 	});
 	const pause = (ms: number): Promise<void> =>
@@ -406,7 +408,7 @@ export async function runPlayer(
 			}, ms);
 			pending.add(wait);
 		});
-	const timer = setTimeout(stop, timeoutMs);
+	const timer = setTimeout(() => stop(), timeoutMs);
 	let session: PlayerSession | undefined;
 	let finished: Finished = { encoded: false, audio: "none" };
 	let startOffsetMs: number | undefined;
@@ -426,6 +428,7 @@ export async function runPlayer(
 		});
 		return context;
 	};
+	const refuse = (url: string): void => stop(new DemoPhiRefusedError(url));
 	const close = async (context: BrowserContext): Promise<void> => {
 		closing.add(context);
 		await context.close().catch(() => undefined);
@@ -458,7 +461,7 @@ export async function runPlayer(
 		let tab: TabStorage | undefined;
 		if (setup && !setup.includeInTour && setup.steps.length > 0) {
 			const context = await open(false);
-			const reached = watchForListed(context, sites);
+			const reached = watchForListed(context, sites, refuse);
 			const { page } = await freshPage(context);
 			await recordTour(
 				page,
@@ -485,7 +488,7 @@ export async function runPlayer(
 		}
 
 		const context = await open(true, state);
-		const reached = watchForListed(context, sites);
+		const reached = watchForListed(context, sites, refuse);
 		if (tab && tab.items.length > 0) await context.addInitScript(seedTabStorage, tab);
 		const texts = steps.map(({ step }) => step.body);
 		const clips = job.narration ? await narrate(job, context, texts, hooks) : undefined;

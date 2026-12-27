@@ -164,6 +164,19 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(result().error).toContain("phi_sites");
 	});
 
+	test.each(["setup", "tour"])("does no more actions once a step of the %s reaches a listed page", async (part) => {
+		const browser = fakeBrowser({ dir, clickPasses: { "#login": [`${LISTED}/login`, START] } });
+		const steps = ["#login", "#next"].map((selector) => ({ body: "go", selector, action: { do: "click" as const }, advance: 0 }));
+		const plan = part === "setup" ? script({ setup: { includeInTour: false, steps } }) : script({ steps });
+
+		const code = await runPlayer(job({ script: plan }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+
+		expect(code).toBe(1);
+		expect(browser.locators.get("#login")?.clicked).toBe(1);
+		expect(browser.locators.get("#next")).toBeUndefined();
+		expect(result().error).toContain("phi_sites");
+	});
+
 	test("records nothing when the setup reaches a listed page after its sign-in state was read", async () => {
 		const browser = fakeBrowser({ dir, setupClosePasses: `${LISTED}/late` });
 		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };

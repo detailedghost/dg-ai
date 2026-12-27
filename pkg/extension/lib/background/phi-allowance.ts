@@ -26,16 +26,28 @@ const phiRefusal = (origin: string): string =>
 export const PHI_ASK_PERSON =
 	"Ask the person to choose an allowance for this site in the DeeGee popup. Nothing else can give one.";
 
-export function originOf(url: string | undefined, opener?: string): string | undefined {
+export function originOf(url: string | undefined): string | undefined {
 	if (!url) return undefined;
 	try {
-		const parsed = new URL(phiPageAddress(url, opener));
+		const parsed = new URL(phiPageAddress(url));
 		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
 		parsed.hostname = withoutFinalDots(parsed.hostname);
 		return parsed.origin;
 	} catch {
 		return undefined;
 	}
+}
+
+const NO_SITE = "This page is blank or has no site of its own, and a PHI page can have filled it. Nothing was captured.";
+
+/** True for a page whose content another site can have written, with no address that names that site. */
+export function hasNoSite(url: string | undefined): boolean {
+	return url !== undefined && originOf(url) === undefined && /^(?:$|(?:about|blob|data|filesystem|javascript|view-source):)/i.test(url);
+}
+
+/** The address of a navigation event to judge: a frame with no site of its own counts by the pages around it. */
+export function eventAddress(url: string | undefined, frameId: number | undefined): string | undefined {
+	return frameId !== undefined && frameId !== 0 && hasNoSite(url) ? undefined : url;
 }
 
 type SessionArea = AgentTabsStorage["session"];
@@ -57,12 +69,15 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			} catch {}
 		}
 	};
+	const enqueue = createRejectingQueue();
+	let latest = 0;
+	const begin = () => ++latest;
 	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
 
 	return {
 		/** The allowance for the exact origin of this address, or undefined. A failed read means none. */
-		async levelOf(url: string | undefined, opener?: string): Promise<PhiAllowanceLevel | undefined> {
-			const origin = originOf(url, opener);
+		async levelOf(url: string | undefined): Promise<PhiAllowanceLevel | undefined> {
+			const origin = originOf(url);
 			if (!origin) return undefined;
 			try {
 				const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
@@ -86,26 +101,35 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			}
 		},
 
-		/** Only the popup registrar may call this. */
-		async set(url: string, choice: PhiAllowanceChoice): Promise<boolean> {
+		/** Takes the number of a choice. A later choice or any clear makes it stale. */
+		begin,
+
+		/** Only the popup registrar may call this. False when the choice was not kept. */
+		async set(url: string, choice: PhiAllowanceChoice, turn = begin()): Promise<boolean> {
 			const origin = originOf(url);
 			if (!origin) return false;
-			if (choice === "off") await storage.session.remove(keyOf(origin));
-			else await storage.session.set({ [keyOf(origin)]: choice });
+			await enqueue(async () => {
+				if (choice === "off") await storage.session.remove(keyOf(origin));
+				else if (turn === latest) await storage.session.set({ [keyOf(origin)]: choice });
+			});
 			changed();
-			return true;
+			return choice === "off" || turn === latest;
 		},
 
 		async clearSite(url: string): Promise<void> {
+			begin();
 			const origin = originOf(url);
 			if (!origin) return;
-			await storage.session.remove(keyOf(origin));
+			await enqueue(() => storage.session.remove(keyOf(origin)));
 			changed();
 		},
 
 		async clearAll(): Promise<void> {
-			const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
-			if (held.length > 0) await storage.session.remove(held);
+			begin();
+			await enqueue(async () => {
+				const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
+				if (held.length > 0) await storage.session.remove(held);
+			});
 			changed();
 		},
 
@@ -183,11 +207,11 @@ export function createPhiGate({
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
-		async captureRefusal(url: string | undefined, opener?: string, pass?: CapturePass): Promise<string | undefined> {
-			const origin = originOf(url, opener);
-			if (!origin) return undefined;
+		async captureRefusal(url: string | undefined, pass?: CapturePass): Promise<string | undefined> {
+			const origin = originOf(url);
+			if (!origin) return hasNoSite(url) ? NO_SITE : undefined;
 			try {
-				const allowed = (await allowances.levelOf(url, opener)) !== undefined;
+				const allowed = (await allowances.levelOf(url)) !== undefined;
 				if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
 				if (allowed) return undefined;
 				const list = await configList();
@@ -203,7 +227,7 @@ export function createPhiGate({
 		/** Like captureRefusal for the tab, and for every frame of it: an allowance for the page does not cover a PHI frame of another origin. Frames that cannot be listed refuse. seen holds the origins that the capture showed; this adds the origins of now and asks again for each earlier one. */
 		async tabRefusal(tab: { id?: number; url?: string } | undefined, seen: Set<string> = new Set()): Promise<string | undefined> {
 			const pass: CapturePass = {};
-			const top = await gate.captureRefusal(tab?.url, undefined, pass);
+			const top = await gate.captureRefusal(tab?.url, pass);
 			if (top) return top;
 			if (tab?.id === undefined) return FRAMES_UNKNOWN;
 			const listed = await listEveryFrame(frames, tab.id).catch(() => undefined);
@@ -220,8 +244,9 @@ export function createPhiGate({
 			note(originOf(tab.url));
 			for (const frame of listed) {
 				const origin = originOf(frame.url);
+				if (origin === undefined && frame.parentFrameId === -1 && hasNoSite(frame.url)) return NO_SITE;
 				if (!note(origin)) continue;
-				const refusal = await gate.captureRefusal(frame.url, undefined, pass);
+				const refusal = await gate.captureRefusal(frame.url, pass);
 				if (refusal && frame.parentFrameId === -1) return refusal;
 				if (refusal) {
 					const site = origin ?? "another site";
@@ -229,7 +254,7 @@ export function createPhiGate({
 				}
 			}
 			for (const origin of seen) {
-				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, undefined, pass);
+				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, pass);
 				if (refusal) return `The capture showed ${origin} before. ${refusal}`;
 			}
 			return undefined;
@@ -289,6 +314,7 @@ export function registerPhiAllowance({
 			sendResponse(undefined);
 			return undefined;
 		}
+		const turn = type === PHI_ALLOWANCE_MSG.set ? allowances.begin() : undefined;
 		void (async () => {
 			const url = await tabUrl(tabId);
 			if (type === PHI_ALLOWANCE_MSG.set) {
@@ -296,7 +322,7 @@ export function registerPhiAllowance({
 				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && choice !== "off")) return { ok: false };
 				const live = originOf(url);
 				if (url !== undefined && live === shown) {
-					if (!(await allowances.set(url, choice as PhiAllowanceChoice))) return { ok: false };
+					if (!(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
 					return { ok: true, view: await gate.viewOf(url) };
 				}
 				const off = choice === "off";

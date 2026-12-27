@@ -11,7 +11,7 @@ import {
 } from "@dg/common";
 import { type Browser, browser } from "wxt/browser";
 import { callBrowserApi } from "@/lib/browser-call";
-import { originOf, type PhiGate } from "./phi-allowance";
+import { eventAddress, originOf, type PhiGate } from "./phi-allowance";
 import {
 	PROTO_CAPTURE_PREVIEW,
 	PROTO_HAS_PENDING,
@@ -61,7 +61,7 @@ export type ProtoBrowserApi = {
 		};
 	};
 	webNavigation?: {
-		onCommitted: { addListener(callback: (details: { tabId: number; url?: string }) => void): void };
+		onCommitted: { addListener(callback: (details: { tabId: number; frameId?: number; url?: string }) => void): void };
 	};
 	runtime: {
 		lastError?: { message?: string };
@@ -472,12 +472,12 @@ export function registerProto({
 	gate.onChange(() => {
 		for (const [tabId, pending] of [...pendingByTab]) track(tabId, pending);
 	});
-	api.webNavigation?.onCommitted.addListener(({ tabId, url }) => {
+	api.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
 		const visited = originOf(url);
 		if (visited) pending.seen.add(visited);
-		track(tabId, pending, url);
+		track(tabId, pending, eventAddress(url, frameId));
 	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;

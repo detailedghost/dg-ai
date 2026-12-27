@@ -417,7 +417,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     every frame of the tab, visible or not, when a take or a request starts,
     when a frame commits while it runs, around the preview picture and at save.
     The person allows a PHI frame in the popup on a tab of that frame's site.
-    Frames that cannot be listed refuse the capture.
+    Frames that cannot be listed refuse the capture. A blank tab does too,
+    because a PHI page can have filled it.
   - A reply that began under an allowance and ends after it ended, or after the
     tab moved to a PHI site, is dropped. The text names both causes.
   - The daemon sends the extension the list of `pw.phi_sites` when the

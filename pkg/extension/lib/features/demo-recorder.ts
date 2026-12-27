@@ -18,7 +18,7 @@
  * finally arrives on a freshly-woken worker.
  */
 
-import { originOf } from "@/lib/background/phi-allowance";
+import { eventAddress, originOf } from "@/lib/background/phi-allowance";
 import { partitionTourSteps, slugify, wait } from "@dg/common";
 import { getConfig } from "@/lib/config";
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
@@ -331,7 +331,7 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
 		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url));
 	});
-	chrome.webNavigation?.onCommitted.addListener(({ tabId, url }) => track(check(tabId, url)));
+	chrome.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => track(check(tabId, eventAddress(url, frameId))));
 	gate.onChange(() => track(check()));
 }
 

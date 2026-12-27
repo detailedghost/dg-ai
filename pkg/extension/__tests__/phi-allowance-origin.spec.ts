@@ -28,6 +28,7 @@ type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: bool
 function popup(shownUrl = `${SHOWN}/chart/1`) {
 	const session = area();
 	let url: string | undefined = shownUrl;
+	let held: Promise<void> = Promise.resolve();
 	const allowances = createPhiAllowances({ storage: { session } });
 	const gate = createPhiGate({ siteAllow: { siteMarked: async () => true }, allowances, storage: { session } });
 	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
@@ -35,13 +36,18 @@ function popup(shownUrl = `${SHOWN}/chart/1`) {
 		runtime: { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}`, onMessage: { addListener: (listener) => listeners.push(listener) } },
 		allowances,
 		gate,
-		tabUrl: async () => url,
+		tabUrl: async () => (await held, url),
 	});
 	const send = (message: unknown) =>
 		new Promise<Reply>((resolve) => {
 			listeners[0]?.(message, POPUP, resolve as (value: unknown) => void);
 		});
-	return { allowances, send, moveTo: (next: string | undefined) => void (url = next) };
+	const hold = () => {
+		let release: () => void = () => undefined;
+		held = new Promise((resolve) => (release = resolve));
+		return () => release();
+	};
+	return { allowances, send, hold, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -54,6 +60,18 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 
 		expect(reply?.ok).toBe(true);
 		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it.each(["the end of a session", "a later Off"])("is not given when %s comes while the choice still runs", async (end) => {
+		const h = popup();
+		const release = h.hold();
+		const choice = h.send(give("all", SHOWN));
+		const off = end === "a later Off" ? h.send(give("off", SHOWN)) : h.allowances.clearAll();
+		release();
+
+		expect((await choice)?.ok).toBe(false);
+		await off;
+		expect(await h.allowances.all()).toEqual({});
 	});
 
 	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
