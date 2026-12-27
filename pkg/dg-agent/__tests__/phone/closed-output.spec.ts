@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,12 +60,26 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread("kit")).toEqual([]);
 	});
 
+	it("reports a database fault as it is and leaves the rows unread", async () => {
+		open(3);
+		const fault = Object.assign(new Error("disk I/O error"), { code: "SQLITE_IOERR" });
+		const broken = spyOn(deps.db, "getContactByNpub").mockImplementation(() => {
+			throw fault;
+		});
+		try {
+			await expect(phoneVoicemail(deps)).rejects.toBe(fault);
+		} finally {
+			broken.mockRestore();
+		}
+		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
+	});
+
 	it("ends watch and leaves the row unread", async () => {
 		await expect(phoneWatch({ for: "5" }, open(0), () => 0)).rejects.toThrow(CLOSED);
 		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
 	});
 
-	it("keeps rows unread in a real process whose pipe has no reader", async () => {
+	it.skipIf(process.platform === "win32")("keeps rows unread in a real process whose pipe has no reader", async () => {
 		open(0).db.close();
 		const entry = join(import.meta.dir, "..", "..", "src", "index.ts");
 		const child = Bun.spawn(["sh", "-c", '{ "$0" "$1" phone unread; echo "$?" >&2; } | true', process.execPath, entry], {

@@ -547,19 +547,19 @@ function extFields(row: Pick<MessageRow, "direction" | "ext" | "peer_ext">): { e
 	return { ...(row.ext ? { ext: row.ext } : {}), ...(row.direction === "in" && row.peer_ext ? { from_ext: row.peer_ext } : {}) };
 }
 
-function emitStored(
+function storedRow(
 	deps: PhoneDeps,
 	row: MessageRow,
 	self: Map<string, string>,
 	fields: { direction: boolean; read: boolean; meta: boolean },
-): unknown {
+): Record<string, unknown> {
 	const file = fields.meta ? undefined : storedFile(row, deps.paths.phoneRoot);
 	if (row.thread_id) {
 		const thread = deps.db.getThread(row.thread_id);
 		const threadHandle = thread?.handle ?? `#${row.thread_id.slice(0, 8)}`;
 		const contact = findContactByNpub(deps.db, row.sender);
 		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender)), row.peer_ext);
-		return printJson(deps, {
+		return {
 			id: row.id,
 			ts: row.ts,
 			...(fields.direction ? { direction: row.direction } : {}),
@@ -573,10 +573,10 @@ function emitStored(
 			...(row.direction === "out" ? { delivered: row.delivered_at !== null } : {}),
 			...(row.call ? { call: true } : {}),
 			...(row.sender === PHONE_SYSTEM_SENDER ? { system: true } : {}),
-		});
+		};
 	}
 	const contact = findContactByNpub(deps.db, row.contact);
-	return printJson(deps, {
+	return {
 		id: row.id,
 		ts: row.ts,
 		...(fields.direction ? { direction: row.direction } : {}),
@@ -589,7 +589,7 @@ function emitStored(
 		...(row.direction === "out" ? { delivered: row.delivered_at !== null } : {}),
 		...(row.call ? { call: true } : {}),
 		...(row.sender === PHONE_SYSTEM_SENDER ? { system: true } : {}),
-	});
+	};
 }
 
 export function phoneThreadNew(
@@ -1097,7 +1097,7 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		const thread = deps.db.getThreadByHandle(handle);
 		if (!thread) throw new DgCliError(`no group ${handle}`);
 		for (const row of deps.db.recentMessages(limit, undefined, thread.id, view)) {
-			emitStored(deps, row, self, { direction: true, read: true, meta: opts.meta === true });
+			printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
 		}
 		return;
 	}
@@ -1109,7 +1109,7 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		contactNpub = contact.npub;
 	}
 	for (const row of deps.db.recentMessages(limit, contactNpub, undefined, view)) {
-		emitStored(deps, row, self, { direction: true, read: true, meta: opts.meta === true });
+		printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
 	}
 	if (!ext) printWaiting(deps);
 }
@@ -1124,11 +1124,16 @@ async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: Reado
 	let printed = 0;
 	try {
 		for (; printed < rows.length; printed += 1) {
-			await emitStored(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
+			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
+			try {
+				await printJson(deps, row);
+			} catch {
+				throw new DgCliError(STDOUT_CLOSED);
+			}
 		}
 	} catch (error) {
 		deps.db.releaseUnread(ext ?? null, rows.slice(printed).map((row) => row.id), at);
-		throw typeof (error as { code?: unknown } | null)?.code === "string" ? new DgCliError(STDOUT_CLOSED) : error;
+		throw error;
 	}
 	return rows;
 }
