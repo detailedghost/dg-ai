@@ -27,6 +27,7 @@ import {
 	killAndWait,
 	sandboxDisabled,
 } from "../src/utils/cdp-harness";
+import { daemonRangeIsClear } from "./daemon-range";
 import { callInSubprocess, mergeEnv } from "./module-call";
 
 const ENTRY = join(import.meta.dir, "..", "src", "index.ts");
@@ -112,7 +113,9 @@ function describeFindings(result: VerifyResult): string {
 	return JSON.stringify(result.findings, null, 1);
 }
 
-describe.skipIf(process.env.PW_E2E !== "1")("demo --verify", () => {
+const daemonClear = await daemonRangeIsClear();
+
+describe.skipIf(process.env.PW_E2E !== "1" || !daemonClear)("demo --verify", () => {
 	let server: ReturnType<typeof Bun.serve>;
 	let base: string;
 	let dir: string;

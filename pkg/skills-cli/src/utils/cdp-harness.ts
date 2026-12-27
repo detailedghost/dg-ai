@@ -119,6 +119,52 @@ export async function killAndWait(
 	await proc.exited.catch(() => undefined);
 }
 
+const liveBrowsers = new Map<string, number>();
+let sweepHooked = false;
+
+function killGroup(pid: number, signal: NodeJS.Signals | number): void {
+	try {
+		process.kill(-pid, signal);
+	} catch {}
+}
+
+function sweepBrowsers(): void {
+	for (const [profileDir, pid] of liveBrowsers) {
+		killGroup(pid, "SIGKILL");
+		rmSync(profileDir, { recursive: true, force: true });
+	}
+	liveBrowsers.clear();
+}
+
+function hookSweep(): void {
+	if (sweepHooked) return;
+	sweepHooked = true;
+	process.on("exit", sweepBrowsers);
+	for (const [signal, code] of [
+		["SIGINT", 130],
+		["SIGTERM", 143],
+		["SIGHUP", 129],
+	] as const) {
+		process.on(signal, () => {
+			sweepBrowsers();
+			process.exit(code);
+		});
+	}
+}
+
+async function stopBrowser(
+	proc: ReturnType<typeof Bun.spawn>,
+	profileDir: string,
+): Promise<void> {
+	await killAndWait({
+		kill: (signal) => killGroup(proc.pid, signal ?? "SIGTERM"),
+		exited: proc.exited,
+	});
+	killGroup(proc.pid, "SIGKILL");
+	rmSync(profileDir, { recursive: true, force: true });
+	liveBrowsers.delete(profileDir);
+}
+
 /** Scan the browser's stderr for the `DevTools listening on ws://...` line CLI prints
  *  once `--remote-debugging-port` is bound (port 0 means "OS picks one, tell me which"). */
 export async function waitForDevtoolsUrl(
@@ -462,8 +508,10 @@ export class DemoVerifyHarness {
 					...wslChromiumArgs(),
 					"about:blank",
 				],
-				{ stdout: "ignore", stderr: "pipe" },
+				{ stdout: "ignore", stderr: "pipe", detached: true },
 			);
+			liveBrowsers.set(profileDir, proc.pid);
+			hookSweep();
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
 					proc.stderr,
@@ -472,7 +520,7 @@ export class DemoVerifyHarness {
 				const conn = await CdpConnection.connect(wsUrl);
 				return new DemoVerifyHarness(proc, conn, profileDir);
 			} catch (err) {
-				proc.kill();
+				await stopBrowser(proc, profileDir);
 				throw err;
 			}
 		} catch (err) {
@@ -483,8 +531,7 @@ export class DemoVerifyHarness {
 
 	async close(): Promise<void> {
 		this.conn.close();
-		await killAndWait(this.proc);
-		rmSync(this.profileDir, { recursive: true, force: true });
+		await stopBrowser(this.proc, this.profileDir);
 	}
 
 	/**
