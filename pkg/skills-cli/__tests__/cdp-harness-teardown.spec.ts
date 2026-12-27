@@ -18,15 +18,22 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DemoVerifyHarness } from "../src/utils/cdp-harness";
+import { isLive } from "./bg-fixtures";
 
 const HARNESS = join(import.meta.dir, "..", "src", "utils", "cdp-harness.ts");
 
 setDefaultTimeout(20_000);
 
 let root = "";
+const spawned: Array<{ kill(signal?: NodeJS.Signals): void }> = [];
 let wsServer: ReturnType<typeof Bun.serve>;
 
 type FakeRecord = { main: number; child: number; profile: string };
+
+function track<T extends { kill(signal?: NodeJS.Signals): void }>(proc: T): T {
+	spawned.push(proc);
+	return proc;
+}
 
 function recordPath(tag: string): string {
 	return join(root, `${tag}.record`);
@@ -49,7 +56,7 @@ for arg in "$@"; do
 done
 sleep 300 &
 child=$!
-printf '%s\\n%s\\n%s\\n' "$$" "$child" "$profile" > ${recordPath(tag)}
+printf '%s\\n%s\\n%s\\n' "$$" "$child" "$profile" > '${recordPath(tag)}'
 ${mode === "silent" ? "" : `echo "DevTools listening on ${url}" >&2`}
 wait
 `,
@@ -73,22 +80,13 @@ async function readRecord(tag: string): Promise<FakeRecord> {
 	throw new Error(`fake browser ${tag} never recorded itself`);
 }
 
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 async function expectTornDown(record: FakeRecord): Promise<void> {
 	const deadline = Date.now() + 3_000;
-	while (Date.now() < deadline && (alive(record.main) || alive(record.child))) {
+	while (Date.now() < deadline && (isLive(record.main) || isLive(record.child))) {
 		await Bun.sleep(20);
 	}
-	expect(alive(record.main)).toBe(false);
-	expect(alive(record.child)).toBe(false);
+	expect(isLive(record.main)).toBe(false);
+	expect(isLive(record.child)).toBe(false);
 	expect(existsSync(record.profile)).toBe(false);
 }
 
@@ -116,6 +114,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+	for (const proc of spawned) proc.kill("SIGKILL");
 	for (const name of readdirSync(root).filter((f) => f.endsWith(".record"))) {
 		const [main, child, profile] = readFileSync(join(root, name), "utf8")
 			.trim()
@@ -138,7 +137,7 @@ describe.skipIf(process.platform === "win32")(
 		await withEnv(fakeEnv("close", "serve"), async () => {
 			const harness = await DemoVerifyHarness.launch();
 			const record = await readRecord("close");
-			expect(alive(record.child)).toBe(true);
+			expect(isLive(record.child)).toBe(true);
 			await harness.close();
 			await expectTornDown(record);
 		});
@@ -167,7 +166,8 @@ describe.skipIf(process.platform === "win32")(
 
 	test("after the process exits without ever calling close", async () => {
 		const tag = "exit";
-		const proc = Bun.spawn(
+		const proc = track(
+			Bun.spawn(
 			[
 				process.execPath,
 				"-e",
@@ -176,6 +176,7 @@ await DemoVerifyHarness.launch();
 process.exit(0);`,
 			],
 			{ env: { ...process.env, ...fakeEnv(tag, "serve") }, stdout: "pipe", stderr: "pipe" },
+			),
 		);
 		expect(await proc.exited).toBe(0);
 		await expectTornDown(await readRecord(tag));
@@ -187,7 +188,8 @@ process.exit(0);`,
 			["while the harness is open", "serve"],
 		] as const)("%s", async (_label, mode) => {
 			const tag = `${signal}-${mode}`;
-			const proc = Bun.spawn(
+			const proc = track(
+			Bun.spawn(
 				[
 					process.execPath,
 					"-e",
@@ -197,6 +199,7 @@ await DemoVerifyHarness.launch();
 console.log("ready");`,
 				],
 				{ env: { ...process.env, ...fakeEnv(tag, mode) }, stdout: "pipe", stderr: "pipe" },
+				),
 			);
 			const record = await readRecord(tag);
 			if (mode === "serve") {
