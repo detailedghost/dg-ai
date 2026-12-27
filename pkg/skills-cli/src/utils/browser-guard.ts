@@ -61,11 +61,12 @@ using System.Threading;
 
 public static class DgBrowserGuard
 {
-	const uint CreateSuspended = 0x4;
+	const uint ExtendedStartup = 0x00080000;
 	const uint CreateNoWindow = 0x08000000;
 	const int UseStdHandles = 0x100;
 	const uint KillOnJobClose = 0x2000;
 	const int StdError = -12;
+	static readonly IntPtr JobListAttribute = (IntPtr)0x0002000D;
 
 	[StructLayout(LayoutKind.Sequential)]
 	struct StartupInfo
@@ -75,6 +76,7 @@ public static class DgBrowserGuard
 		public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
 		public short Show, Reserved2Size;
 		public IntPtr Reserved2, Input, Output, Error;
+		public IntPtr Attributes;
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
@@ -111,15 +113,13 @@ public static class DgBrowserGuard
 	[DllImport("kernel32.dll", SetLastError = true)]
 	static extern bool QueryInformationJobObject(IntPtr job, int kind, out JobAccounting info, int size, IntPtr returned);
 	[DllImport("kernel32.dll", SetLastError = true)]
-	static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+	static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+	[DllImport("kernel32.dll", SetLastError = true)]
+	static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returned);
 	[DllImport("kernel32.dll", SetLastError = true)]
 	static extern bool TerminateJobObject(IntPtr job, uint code);
 	[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 	static extern bool CreateProcessW(string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inherit, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo info);
-	[DllImport("kernel32.dll", SetLastError = true)]
-	static extern bool TerminateProcess(IntPtr process, uint code);
-	[DllImport("kernel32.dll", SetLastError = true)]
-	static extern uint ResumeThread(IntPtr thread);
 	[DllImport("kernel32.dll", SetLastError = true)]
 	static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
 	[DllImport("kernel32.dll", SetLastError = true)]
@@ -138,22 +138,21 @@ public static class DgBrowserGuard
 		limits.Flags = KillOnJobClose;
 		Check(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(JobLimits))));
 
+		IntPtr size = IntPtr.Zero;
+		InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+		IntPtr attributes = Marshal.AllocHGlobal(size);
+		Check(InitializeProcThreadAttributeList(attributes, 1, 0, ref size));
+		IntPtr jobs = Marshal.AllocHGlobal(IntPtr.Size);
+		Marshal.WriteIntPtr(jobs, job);
+		Check(UpdateProcThreadAttribute(attributes, 0, JobListAttribute, jobs, (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero));
+
 		StartupInfo startup = new StartupInfo();
 		startup.Size = Marshal.SizeOf(typeof(StartupInfo));
 		startup.Flags = UseStdHandles;
 		startup.Error = GetStdHandle(StdError);
+		startup.Attributes = attributes;
 		ProcessInfo browser;
-		Check(CreateProcessW(null, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, true, CreateSuspended | CreateNoWindow, IntPtr.Zero, null, ref startup, out browser));
-		try
-		{
-			Check(AssignProcessToJobObject(job, browser.Process));
-			Check(ResumeThread(browser.Thread) != 0xFFFFFFFF);
-		}
-		catch
-		{
-			TerminateProcess(browser.Process, 1);
-			throw;
-		}
+		Check(CreateProcessW(null, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero, true, ExtendedStartup | CreateNoWindow, IntPtr.Zero, null, ref startup, out browser));
 
 		Thread harness = new Thread(delegate()
 		{
