@@ -75,17 +75,29 @@ public sealed class PhoneDbTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData("kit")]
-    public void ReleaseUnread_RowChangedAndAnotherReaderTookItInTheSameSecond_KeepsTheMarkOfThatReader(string? ext)
+    public void ReleaseUnread_AnotherReaderTookTheSameRowInTheSameSecond_KeepsTheMarkOfThatReader(string? ext)
     {
-        _db.AddMessage(new MessageWrite("img", "in", Start, "npub1them", "npub1them", "[image pending]", 0));
+        _db.AddMessage(new MessageWrite("img", "in", Start, "npub1them", "npub1them", "[image]", 0));
         _db.AddMessage(new MessageWrite("txt", "in", Start, "npub1them", "npub1them", "hi", 0));
         var first = _db.TakeUnreadFor(ext, null, static row => row.Id);
-        _db.FinishImage("img", "[image]", FileJson(Sha));
+        _db.FinishImage("img", "[image]", null);
         _db.TakeUnreadFor(ext, null, static row => row.Id);
 
         _db.ReleaseUnread(ext, first);
 
         Assert.Equal(["txt"], _db.UnreadFor(ext).Select(static row => row.Id));
+    }
+
+    [Fact]
+    public void ReleaseUnread_TheHookDeliveredTheRowInTheSameSecond_KeepsItRead()
+    {
+        _db.AddMessage(new MessageWrite("txt", "in", Start, "npub1them", "npub1them", "hi", 0));
+        var taken = _db.TakeUnreadFor(null, null, static row => row.Id);
+        _db.MarkRead(["txt"]);
+
+        _db.ReleaseUnread(null, taken);
+
+        Assert.Empty(_db.UnreadFor(null));
     }
 
     [Theory]

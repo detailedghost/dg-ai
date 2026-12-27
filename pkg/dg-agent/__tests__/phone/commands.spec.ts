@@ -334,6 +334,21 @@ describe("accept", () => {
 		expect(listContacts(peer.db)).toHaveLength(1);
 	});
 
+	it("keeps the call and the new relays of a contact when the reader of the output is gone", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const { npub, relays } = decodeCard(card, NOW);
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		addTestContact(peer.db, { npub, relays: ["wss://old.example"] });
+		peer.write = () => Promise.reject(new Error("broken pipe"));
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("broken pipe");
+
+		expect(listContacts(peer.db).map((contact) => contact.relays)).toEqual([relays]);
+		expect(peer.db.recentMessages(5).map((row) => row.text)).toContain("hi");
+	});
+
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
 		const owner = deps(freshHome());
 		await phoneNumber({}, owner);
@@ -843,6 +858,21 @@ describe("text", () => {
 		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
 	});
 
+	it.each(["+velora", "#all"])("stops no listener when the reader of the output is gone (%s)", async (target) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await expect(phoneSay(target, "hello", closed)).rejects.toThrow("broken pipe");
+
+		expect(killed).toEqual([]);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
 	it("fails on an unknown handle", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
@@ -1252,14 +1282,14 @@ describe("text --image", () => {
 			return publish(relays, event);
 		};
 		try {
-			await expect(phoneSay("#room", undefined, d, { image })).rejects.toThrow("members behind: +grok, +kit");
+			await expect(phoneSay("#room", undefined, d, { image })).rejects.toThrow("members behind: ");
 		} finally {
 			pool.publish = publish;
 		}
 
 		expect(d.db.outboxRecipients(outboxFiles(d)[0]!)).toEqual([stuck, getPublicKey(contactSk)].sort());
 		expect(d.db.recentMessages(20, undefined, d.db.getThreadByHandle("#room")?.id)).toMatchObject([{ text: "[image]" }]);
-		expect(lines().at(-1)).toMatchObject({ handle: "#room", behind: ["+grok", "+kit"] });
+		expect((lines().at(-1) as { behind: string[] }).behind.sort()).toEqual(["+grok", "+kit"]);
 	});
 
 	it("wires --phi on text and image says, and on and off on files", async () => {

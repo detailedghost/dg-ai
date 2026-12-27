@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { randomInt } from "node:crypto";
 import { chmodSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import {
 	applyConnectionPragmas,
@@ -353,6 +354,13 @@ const SCHEMA: MigrationStep[] = [
 		},
 	},
 ];
+
+const CLAIMS_PER_SECOND = 1_000_000;
+
+/** A `read_at` value that names one reader, so only that reader can give it back. Every query tests `read_at` for null only. */
+export function readClaim(now: number): number {
+	return now * CLAIMS_PER_SECOND + randomInt(CLAIMS_PER_SECOND);
+}
 
 function isRoomRowOfAnother(row: MessageRow, ext: string): boolean {
 	return row.direction === "out" && row.thread_id !== null && row.peer_ext !== null && row.peer_ext !== ext;
@@ -1040,28 +1048,29 @@ export class PhoneDb {
 			.all({ ext }) as MessageRow[];
 	}
 
-	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>, at = this.now()): MessageRow[] {
+	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>, claim = readClaim(this.now())): MessageRow[] {
 		return this.transaction(() => {
 			const rows = this.unreadFor(ext).filter((row) => !skip?.has(row.id));
 			if (ext === null) {
-				this.markRead(rows.map((row) => row.id), at);
+				this.markRead(rows.map((row) => row.id), claim);
 				return rows;
 			}
-			const mark = this.db.query("INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)");
-			for (const row of rows) mark.run({ id: row.id, ext, now: at });
+			const mark = this.db.query("INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $claim)");
+			for (const row of rows) mark.run({ id: row.id, ext, claim });
 			return rows;
 		});
 	}
 
-	/** Gives back the read marks that one `takeUnreadFor` call made at `at`. A row that changed since then was unread again, so its mark belongs to another reader. */
-	releaseUnread(ext: string | null, rows: readonly MessageRow[], at: number): void {
-		const same = "id = $id AND ts = $ts AND text = $text AND file IS $file";
+	/** Gives back the read marks that one `takeUnreadFor` call made with `claim`. */
+	releaseUnread(ext: string | null, ids: string[], claim: number): void {
 		this.transaction(() => {
-			const release =
-				ext === null
-					? this.db.query(`UPDATE messages SET read_at = NULL WHERE ${same} AND read_at = $at`)
-					: this.db.query(`DELETE FROM ext_reads WHERE message_id = (SELECT id FROM messages WHERE ${same}) AND ext = $ext AND read_at = $at`);
-			for (const { id, ts, text, file } of rows) release.run({ id, ts, text, file, at, ...(ext === null ? {} : { ext }) });
+			if (ext === null) {
+				const release = this.db.query("UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $claim");
+				for (const id of ids) release.run({ id, claim });
+				return;
+			}
+			const release = this.db.query("DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $claim");
+			for (const id of ids) release.run({ id, ext, claim });
 		});
 	}
 

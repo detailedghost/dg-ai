@@ -129,7 +129,7 @@ describe("PhoneDb extensions", () => {
 		db.addMessage(incoming("shared", NOW - 1));
 
 		expect(ids(db.takeUnreadFor(null))).toEqual(["shared"]);
-		expect(db.getMessage("shared")?.read_at).toBe(NOW);
+		expect(Math.floor((db.getMessage("shared")?.read_at ?? 0) / 1e6)).toBe(NOW);
 		expect(ids(db.unreadFor("merc"))).toEqual(["shared"]);
 	});
 
@@ -181,7 +181,7 @@ describe("PhoneDb extensions", () => {
 		expect(ids(kit)).toEqual(["shared", "kit"]);
 		expect(kit.map((row) => row.read_at)).toEqual([null, null]);
 		const merc = db.recentMessages(10, undefined, undefined, { ext: "merc" });
-		expect(merc.map((row) => row.read_at)).toEqual([NOW, NOW]);
+		expect(merc.map((row) => Math.floor((row.read_at ?? 0) / 1e6))).toEqual([NOW, NOW]);
 	});
 
 	it("records the extensions a contact used, newest first, capped at 16, and drops them with the contact", () => {

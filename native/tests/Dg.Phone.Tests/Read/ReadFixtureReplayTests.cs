@@ -195,9 +195,13 @@ public sealed class ReadFixtureReplayTests
                 var line = new StringBuilder(name).Append(':');
                 for (var i = 0; i < rows.FieldCount; i++)
                     line.Append(rows.GetName(i)).Append('=').Append(
-                        rows.IsDBNull(i)
-                            ? "null"
-                            : rows.GetValue(i) is string text ? "s" + text : "n" + Convert.ToString(rows.GetValue(i), CultureInfo.InvariantCulture)
+                        rows.GetValue(i) switch
+                        {
+                            DBNull => "null",
+                            string text => "s" + text,
+                            long claim when rows.GetName(i) == "read_at" && claim > 1_000_000_000_000 => $"n{claim / 1_000_000}",
+                            var value => "n" + Convert.ToString(value, CultureInfo.InvariantCulture),
+                        }
                     ).Append('|');
                 lines.Add(line.ToString());
             }

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { DgCliError } from "@dg/common";
+import { describeError, DgCliError } from "@dg/common";
 import {
 	type AutostartDeps,
 	defaultAutostartDeps,
@@ -34,7 +34,7 @@ import {
 	resolvePublishConfirmMs,
 	PUBLISH_CONFIRM_ENV,
 } from "./delivery";
-import { type ContactExtRow, type MessageRow, type NewMessage, OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "./db";
+import { type ContactExtRow, type MessageRow, type NewMessage, OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb, readClaim } from "./db";
 import { IMAGE_TEXT, MAX_IMAGE_BYTES, prepareImage, type PreparedImage, storedFile } from "./image";
 import type { WormholeDeps } from "./wormhole";
 import { defaultVaultClient, PHI_NOT_STORED_TEXT, type VaultClient, vaultPlaceholder } from "./vault";
@@ -465,9 +465,12 @@ export async function phoneAccept(
 			text: words,
 			call: 1,
 		});
-		printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
-		if (existing) addContact(deps.db, { ...existing, relays: card.relays });
-		await announceRoster(deps, card.npub).catch(() => undefined);
+		try {
+			await printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
+		} finally {
+			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
+			await announceRoster(deps, card.npub).catch(() => undefined);
+		}
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 		if (!existing) addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
 		await restartStaleListener(deps, { spawn: true });
@@ -893,12 +896,12 @@ async function phoneSayThread(
 			delivered: false,
 		};
 		if (!threadSendSucceeded(delivered.members)) {
-			if (kept) printJson(deps, payload);
+			if (kept) await printJson(deps, payload);
 			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
 			else if (kept) await restartStaleListener(deps, { spawn: true });
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
-		printJson(deps, payload);
+		await printJson(deps, payload);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 		await restartStaleListener(deps, { spawn: true });
 	} finally {
@@ -938,7 +941,7 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			throw err;
 		}
 		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
-		printJson(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false });
+		await printJson(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false });
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 		await restartStaleListener(deps, { spawn: true });
 	} finally {
@@ -1131,8 +1134,8 @@ const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread"
 /** Marks the rows read, then prints them; a failed write gives back the marks of the rows that were not printed. */
 async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): Promise<MessageRow[]> {
 	const self = selfNames(deps);
-	const at = deps.now();
-	const rows = deps.db.takeUnreadFor(ext ?? null, skip, at);
+	const claim = readClaim(deps.now());
+	const rows = deps.db.takeUnreadFor(ext ?? null, skip, claim);
 	let printed = 0;
 	try {
 		for (; printed < rows.length; printed += 1) {
@@ -1144,7 +1147,13 @@ async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: Reado
 			}
 		}
 	} catch (error) {
-		deps.db.releaseUnread(ext ?? null, rows.slice(printed), at);
+		const left = rows.slice(printed).map((row) => row.id);
+		try {
+			deps.db.releaseUnread(ext ?? null, left, claim);
+		} catch (fault) {
+			const cause = error instanceof DgCliError ? "cannot write to stdout" : describeError(error);
+			throw new DgCliError(`${cause}; ${left.length} not printed and could not be marked unread again: ${describeError(fault)}`);
+		}
 		throw error;
 	}
 	return rows;

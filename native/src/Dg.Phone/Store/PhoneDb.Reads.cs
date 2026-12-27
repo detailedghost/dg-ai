@@ -1,12 +1,13 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 
 namespace Dg.Phone.Store;
 
-public readonly record struct TakenRow(MessageRow Row, string Text, long At, bool Marked);
+public readonly record struct TakenRow(MessageRow Row, string Text, long Claim, bool Marked);
 
 public sealed partial class PhoneDb
 {
-    private const string SameRow = "id = $id AND ts = $ts AND text = $text AND file IS $file";
+    private const int ClaimsPerSecond = 1_000_000;
 
     private const string ReadOrder = "ORDER BY ts, rowid";
 
@@ -36,26 +37,28 @@ public sealed partial class PhoneDb
         return Transaction(() =>
         {
             List<TakenRow> taken = [];
+            var claim = ReadClaim();
             foreach (var row in UnreadFor(ext))
             {
                 if (skip is not null && skip.Contains(row.Id))
                     continue;
-                var at = Now;
                 var changes = ext is null
-                    ? Run("UPDATE messages SET read_at = $now WHERE id = $id", ("$now", at), ("$id", row.Id))
+                    ? Run("UPDATE messages SET read_at = $claim WHERE id = $id", ("$claim", claim), ("$id", row.Id))
                     : Run(
-                        "INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)",
+                        "INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $claim)",
                         ("$id", row.Id),
                         ("$ext", ext),
-                        ("$now", at)
+                        ("$claim", claim)
                     );
-                taken.Add(new TakenRow(row, render(row), at, changes > 0));
+                taken.Add(new TakenRow(row, render(row), claim, changes > 0));
             }
             return taken;
         }, lockWait);
     }
 
-    /// <summary>Gives back marks of one take. A row that changed since then was unread again, so its mark belongs to another reader.</summary>
+    /// <summary>A <c>read_at</c> value that names one reader, so only that reader can give it back. Every query tests <c>read_at</c> for null only.</summary>
+    private long ReadClaim() => Now * ClaimsPerSecond + RandomNumberGenerator.GetInt32(ClaimsPerSecond);
+
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void ReleaseUnread(string? ext, IEnumerable<TakenRow> rows, TimeSpan? lockWait = null)
     {
@@ -66,22 +69,19 @@ public sealed partial class PhoneDb
             {
                 if (!taken.Marked)
                     continue;
-                List<(string, object?)> args =
-                [
-                    ("$id", taken.Row.Id),
-                    ("$ts", taken.Row.Ts),
-                    ("$text", taken.Row.Text),
-                    ("$file", taken.Row.File),
-                    ("$at", taken.At),
-                ];
-                if (ext is not null)
-                    args.Add(("$ext", ext));
-                Run(
-                    ext is null
-                        ? $"UPDATE messages SET read_at = NULL WHERE {SameRow} AND read_at = $at"
-                        : $"DELETE FROM ext_reads WHERE message_id = (SELECT id FROM messages WHERE {SameRow}) AND ext = $ext AND read_at = $at",
-                    [.. args]
-                );
+                if (ext is null)
+                    Run(
+                        "UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $claim",
+                        ("$id", taken.Row.Id),
+                        ("$claim", taken.Claim)
+                    );
+                else
+                    Run(
+                        "DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $claim",
+                        ("$id", taken.Row.Id),
+                        ("$ext", ext),
+                        ("$claim", taken.Claim)
+                    );
             }
             return true;
         }, lockWait);

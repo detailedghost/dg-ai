@@ -311,13 +311,20 @@ function addMessages(db: PhoneDb, messages: MessageSeed[]): void {
 	}
 }
 
+/** A read mark holds the second and a random claim number; a fixture keeps the second. */
+function withReadSecond(row: unknown): Json {
+	const fields = row as Record<string, Json>;
+	const { read_at } = fields;
+	return typeof read_at === "number" && read_at > 1e12 ? { ...fields, read_at: Math.floor(read_at / 1e6) } : fields;
+}
+
 function dumpTables(db: PhoneDb): Record<string, Json[]> {
 	const connection = (db as unknown as { db: { query(sql: string): { all(): unknown[] } } }).db;
 	const names = (connection.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map(
 		(row) => row.name,
 	);
 	const tables: Record<string, Json[]> = {};
-	for (const name of names) tables[name] = connection.query(`SELECT * FROM "${name}" ORDER BY rowid`).all() as Json[];
+	for (const name of names) tables[name] = connection.query(`SELECT * FROM "${name}" ORDER BY rowid`).all().map(withReadSecond);
 	return tables;
 }
 
