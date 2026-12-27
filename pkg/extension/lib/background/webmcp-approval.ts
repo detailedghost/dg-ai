@@ -185,13 +185,7 @@ export function createRememberedWebMcpGrants({
 		},
 
 		/** Removes the tool's grant at every scope, so a revoke from the panel leaves none behind. */
-		async revoke(grant: WebMcpGrant): Promise<void> {
-			const { site, tool } = grant;
-			await store.revoke({ scope: "all", site, tool });
-			for (const entry of await store.list())
-				if (entry.scope === "group" && entry.groupKey !== undefined && entry.site === site && entry.tool === tool)
-					await store.revoke({ scope: "group", groupKey: entry.groupKey, site, tool });
-		},
+		revoke: ({ site, tool }: WebMcpGrant): Promise<void> => store.revokeEveryScope({ site, tool }),
 
 		forgetAll: store.forgetAll,
 	};

@@ -121,18 +121,18 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		return true;
 	}
 
-	/** Drops the sites at once and again after the grants are gone, so a request that read a grant in between keeps no approval. It rejects when the last removal failed. */
-	async function revoke(subject: readonly string[] | undefined, drop: () => Promise<void>, forgetGrants?: () => Promise<unknown>): Promise<void> {
-		marks.note(subject);
-		const remove = () => exclusive(() => marks.during(subject, drop));
-		if (!forgetGrants) return remove();
-		const first = remove().catch(() => undefined);
-		try {
-			await forgetGrants();
-		} finally {
-			await first;
-			await remove();
-		}
+	/** Drops the sites at once and again after the grants are gone, all as one revoke. It rejects when the last removal failed. */
+	function revoke(subject: readonly string[] | undefined, drop: () => Promise<void>, forgetGrants?: () => Promise<unknown>): Promise<void> {
+		return marks.during(subject, async () => {
+			if (!forgetGrants) return exclusive(drop);
+			const first = exclusive(drop).catch(() => undefined);
+			try {
+				await forgetGrants();
+			} finally {
+				await first;
+				await exclusive(drop);
+			}
+		});
 	}
 
 	async function phiGroupKey(sessionId: string): Promise<string | undefined> {

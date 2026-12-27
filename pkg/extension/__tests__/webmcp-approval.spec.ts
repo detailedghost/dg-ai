@@ -527,6 +527,25 @@ describe("remember for 30 days", () => {
 		expect(await remembered.list()).toEqual([]);
 	});
 
+	it("removes a group grant that cannot be verified during the revoke", async () => {
+		const { storage, nonces, key } = setup();
+		const signer = createWebMcpSigner({ loadKey: () => key });
+		let down = false;
+		const remembered = createRememberedWebMcpGrants({
+			storage,
+			nonces,
+			now: () => START,
+			signer: { ...signer, verify: async (...at) => (down ? Promise.reject(new Error("no key")) : signer.verify(...at)) },
+		});
+		for (const tool of ["dg_outlook_move", "dg_outlook_flag"]) await remembered.add({ site: SITE, tool }, "group", "g1");
+
+		down = true;
+		await remembered.revoke({ site: SITE, tool: "dg_outlook_move" });
+		down = false;
+
+		expect((await remembered.list()).map(({ tool }) => tool)).toEqual(["dg_outlook_flag"]);
+	});
+
 	it("rejects a revoke whose nonce delete fails, and keeps working after", async () => {
 		const nonces = createIdbGrantNonces(new IDBFactory());
 		let broken = true;

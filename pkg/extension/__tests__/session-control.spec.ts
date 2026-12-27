@@ -324,7 +324,9 @@ describe("session control stop expiry", () => {
 
 		await revoke(control, async () => {
 			expect(before("https://a.test")).toBe(true);
+			await Bun.sleep(1);
 			during = control.revokeMark();
+			expect(during("https://a.test")).toBe(true);
 			await control.allow("s1", "https://a.test");
 			await control.allowValues("s1", "https://a.test");
 		});

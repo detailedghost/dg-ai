@@ -1,31 +1,29 @@
 /** Counts the revokes of each subject, so an answer, a grant or a reply from before one can be told apart. */
 export function createRevokeMarks() {
 	const counts = new Map<string, number>();
-	let all = 0;
-	const keyOf = (subject: readonly string[]) => JSON.stringify(subject);
-
-	/** Marks one subject, or every subject when none is given. */
-	function note(subject?: readonly string[]): void {
-		if (subject === undefined) all += 1;
-		else counts.set(keyOf(subject), (counts.get(keyOf(subject)) ?? 0) + 1);
-	}
+	const running = new Map<string, number>();
+	const EVERY = "every";
+	const keyOf = (subject: readonly string[] | undefined) => (subject === undefined ? EVERY : JSON.stringify(subject));
+	const step = (map: Map<string, number>, key: string, by: number) => void map.set(key, (map.get(key) ?? 0) + by);
 
 	return {
-		note,
-
-		/** Tells later if one of the subjects was revoked since this call. */
+		/** Tells later if one of the subjects was revoked since this call, or if a revoke of one is not done. */
 		since(): (...subjects: readonly string[][]) => boolean {
-			const [allBefore, before] = [all, new Map(counts)];
-			return (...subjects) => all !== allBefore || subjects.some((subject) => counts.get(keyOf(subject)) !== before.get(keyOf(subject)));
+			const before = new Map(counts);
+			return (...subjects) =>
+				[undefined, ...subjects].map(keyOf).some((key) => (running.get(key) ?? 0) > 0 || counts.get(key) !== before.get(key));
 		},
 
-		/** Marks before and after the task, so a request that read a grant while it was being removed counts as older too. */
+		/** Runs the removal of one subject, or of every subject when none is given, as one revoke. A request that arrives before the removal is done counts as revoked too. */
 		async during(subject: readonly string[] | undefined, task: () => Promise<unknown>): Promise<void> {
-			note(subject);
+			const key = keyOf(subject);
+			step(counts, key, 1);
+			step(running, key, 1);
 			try {
 				await task();
 			} finally {
-				note(subject);
+				step(running, key, -1);
+				step(counts, key, 1);
 			}
 		},
 	};

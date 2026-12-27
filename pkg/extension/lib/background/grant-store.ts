@@ -243,6 +243,17 @@ export function createGrantStore({
 			});
 		},
 
+		/** Removes the grants of a tool for every scope, also one that cannot be verified now. */
+		revokeEveryScope({ site, tool }: { site: string; tool: string }): Promise<void> {
+			return enqueue(async () => {
+				const covers = (entry: StoredGrant) => entry.site === site && entry.tool === tool;
+				const held = await writable();
+				await nonces.removeGrant(bindingOf({ kind, scope: "all", site, tool }));
+				for (const entry of held.filter(covers)) await nonces.removeGrant(bindingOf(normalize(entry)));
+				await storage.local.set({ [storageKey]: held.filter((entry) => !covers(entry)) });
+			});
+		},
+
 		forgetAll(): Promise<void> {
 			return enqueue(async () => {
 				await nonces.clear();
