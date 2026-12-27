@@ -165,6 +165,103 @@ describe("session project folder", () => {
 	});
 });
 
+describe("deny rules", () => {
+	const deny = (rule: string) => ({ permissions: { deny: [rule] } });
+	const BLOCKS_ALL = [
+		"Bash",
+		"Bash(*)",
+		"*",
+		"Bash(dg pw --ext remote-approve:*)",
+		"Bash(dg pw --ext remote-approve *)",
+		"Bash(dg *)",
+		"Bash(* --ext *)",
+	];
+	const LEAVES = ["Bash(git push *)", "Bash(dgx *)", "Read(./.env)", "WebFetch", "Bash(run_in_background:true)"];
+
+	test.each(BLOCKS_ALL)("claude with %s denied in a project layer gives missing", async (rule) => {
+		await adapter("claude").add(world.launcher);
+		put(join(project, ".claude", "settings.json"), deny(rule));
+		expect(kindOf("claude")).toBe("missing");
+	});
+
+	test("claude with a deny rule in the user layer gives missing", async () => {
+		put(join(world.home, ".claude", "settings.json"), deny("Bash(dg pw *)"));
+		await adapter("claude").add(world.launcher);
+		expect(kindOf("claude")).toBe("missing");
+	});
+
+	test.each([...LEAVES, "Bash(dg pw)"])("claude with %s denied stays ready", async (rule) => {
+		await adapter("claude").add(world.launcher);
+		put(join(project, ".claude", "settings.json"), deny(rule));
+		expect(kindOf("claude")).toBe("ready");
+	});
+
+	test.each([...BLOCKS_ALL.filter((rule) => rule !== "*"), "run_shell_command", "ShellTool(dg pw)"])(
+		"qwen with %s denied gives missing",
+		async (rule) => {
+			await adapter("qwen").add(world.launcher);
+			put(join(project, ".qwen", "settings.json"), deny(rule));
+			expect(kindOf("qwen")).toBe("missing");
+		},
+	);
+
+	test.each(LEAVES)("qwen with %s denied stays ready", async (rule) => {
+		await adapter("qwen").add(world.launcher);
+		put(join(project, ".qwen", "settings.json"), deny(rule));
+		expect(kindOf("qwen")).toBe("ready");
+	});
+
+	test.each([
+		["exclude", ["ShellTool"], "missing"],
+		["disabled", ["run_shell_command"], "missing"],
+		["core", ["read_file"], "missing"],
+		["core", ["read_file", "run_shell_command"], "ready"],
+		["core", [], "ready"],
+	])("qwen with tools.%s of %p is %s", async (key, tools, kind) => {
+		await adapter("qwen").add(world.launcher);
+		put(join(project, ".qwen", "settings.json"), { tools: { [key]: tools } });
+		expect(kindOf("qwen")).toBe(kind as "ready");
+	});
+});
+
+describe("fields on an owned entry", () => {
+	const FILES: Record<string, string> = {
+		claude: join(".claude", "settings.json"),
+		codex: join(".codex", "hooks.json"),
+		qwen: join(".qwen", "settings.json"),
+	};
+	const setField = (app: string, fields: object) => {
+		const file = join(world.home, FILES[app] ?? "");
+		const doc = world.readJson(file);
+		for (const g of doc.hooks?.PreToolUse ?? []) for (const h of g.hooks) Object.assign(h, fields);
+		put(file, doc);
+	};
+	const CASES: [string, string, object][] = Object.keys(FILES).flatMap((app): [string, string, object][] => [
+		[app, "if", { if: "Bash(git *)" }],
+		[app, "args", { args: ["x"] }],
+		[app, "async", { async: true }],
+	]);
+
+	test.each(CASES)("%s with %s is missing, and a second add repairs it", async (app, _name, fields) => {
+		await adapter(app).add(world.launcher);
+		const active = kindOf(app);
+		expect(active).not.toBe("missing");
+		setField(app, fields);
+		expect(kindOf(app)).toBe("missing");
+		await adapter(app).add(world.launcher);
+		expect(kindOf(app)).toBe(active);
+	});
+
+	test.each(Object.keys(FILES))("%s keeps a harmless field", async (app) => {
+		await adapter(app).add(world.launcher);
+		const active = kindOf(app);
+		setField(app, { timeout: 30, statusMessage: "dg" });
+		expect(kindOf(app)).toBe(active);
+		await adapter(app).add(world.launcher);
+		expect(JSON.stringify(world.readJson(join(world.home, FILES[app] ?? "")))).toContain('"timeout":30');
+	});
+});
+
 describe("environment switches", () => {
 	test.each([
 		["claude", "CLAUDE_CODE_SAFE_MODE"],

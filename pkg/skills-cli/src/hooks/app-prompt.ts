@@ -23,6 +23,7 @@ import {
 	readJsonObject,
 	updateJsonFile,
 } from "./settings/json-file";
+import { type ShellRuleDialect, shellRuleCovers } from "./settings/shell-rule";
 import type { HookDefinition, HookEnv, SettingsWriter } from "./types";
 
 export type AppPromptState =
@@ -68,6 +69,22 @@ export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-
 
 const PRIVATE_MODE = 0o600;
 const OWNED_BLOCK = { onFailure: "block" } as const;
+const SAMPLE_COMMAND = "dg pw --ext remote-approve https://example.org ABCD-EFGH";
+const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], bareIsPrefix: false };
+const QWEN_SHELL: ShellRuleDialect = {
+	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
+	bareIsPrefix: true,
+};
+const INERT_FIELDS = new Set([
+	"type",
+	"command",
+	"timeout",
+	"statusMessage",
+	"description",
+	"async",
+	"enabled",
+	"onFailure",
+]);
 
 const hookIdOf = (app: string) => `pw-remote-approve-${app}`;
 
@@ -97,13 +114,27 @@ const launcherLives = (command: unknown): boolean => {
 	return isAbsolute(launcher) ? runnable(launcher) : Bun.which(launcher) !== null;
 };
 
+const runsAlways = (entry: JsonObject): boolean =>
+	entry.type === "command" &&
+	entry.async !== true &&
+	entry.enabled !== false &&
+	Object.keys(entry).every((key) => INERT_FIELDS.has(key));
+
+async function installEntry(
+	writer: SettingsWriter,
+	def: HookDefinition,
+	launcher: string,
+): Promise<void> {
+	if (ownedHookEntries(writer.file, def.id).some((found) => !runsAlways(found.entry)))
+		await writer.disable([def.id]);
+	await writer.enable([def], launcher);
+}
+
 const hasEntry = (file: string, def: HookDefinition, fields: JsonObject = {}) =>
 	ownedHookEntries(file, def.id).some(
 		(found) =>
 			found.event === def.event &&
-			found.entry.type === "command" &&
-			found.entry.async !== true &&
-			found.entry.enabled !== false &&
+			runsAlways(found.entry) &&
 			launcherLives(found.entry.command) &&
 			found.matcher === def.matcher &&
 			Object.entries(fields).every(([key, value]) => found.entry[key] === value),
@@ -232,6 +263,11 @@ function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
 	];
 }
 
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+
+const covers = (rules: readonly unknown[], dialect: ShellRuleDialect): boolean =>
+	rules.some((rule) => shellRuleCovers(rule, SAMPLE_COMMAND, dialect));
+
 function claudeTurnsOff(layer: Layer): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
@@ -241,7 +277,8 @@ function claudeTurnsOff(layer: Layer): boolean {
 		layer.allowManagedHooksOnly === true ||
 		layer.allowManagedPermissionRulesOnly === true ||
 		permissions?.denyInsteadOfPrompting === true ||
-		permissions?.defaultMode === "dontAsk"
+		permissions?.defaultMode === "dontAsk" ||
+		covers(listOf(permissions?.deny), CLAUDE_SHELL)
 	);
 }
 
@@ -258,7 +295,7 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 		async add(launcher) {
 			requireFolder("claude", dir);
 			await updateJsonFile(file, (doc) => withAskRule(file, doc));
-			await writer.enable([def], launcher);
+			await installEntry(writer, def, launcher);
 		},
 		async remove() {
 			if (!existsSync(file)) return false;
@@ -401,7 +438,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
 			writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
-			await writer.enable([def], launcher);
+			await installEntry(writer, def, launcher);
 		},
 		async remove() {
 			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
@@ -435,11 +472,20 @@ function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 function qwenTurnsOff(layer: Layer): boolean {
 	if (layer === "absent") return false;
 	if (layer === "unreadable") return true;
-	const disabled = asObject(layer.hooks)?.disabled;
+	const tools = asObject(layer.tools);
+	const core = listOf(tools?.core);
+	const denied = [
+		...listOf(asObject(layer.permissions)?.deny),
+		...listOf(tools?.exclude),
+		...listOf(tools?.disabled),
+	];
 	return (
 		layer.disableAllHooks === true ||
-		(Array.isArray(disabled) &&
-			disabled.some((key) => typeof key === "string" && key.startsWith("v1:PreToolUse:")))
+		listOf(asObject(layer.hooks)?.disabled).some(
+			(key) => typeof key === "string" && key.startsWith("v1:PreToolUse:"),
+		) ||
+		covers(denied, QWEN_SHELL) ||
+		(core.length > 0 && !covers(core, QWEN_SHELL))
 	);
 }
 
@@ -453,7 +499,7 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 		hookId: def.id,
 		async add(launcher) {
 			requireFolder("qwen", dir);
-			await writer.enable([def], launcher);
+			await installEntry(writer, def, launcher);
 		},
 		async remove() {
 			return (await writer.disable([def.id])).length > 0;
