@@ -70,12 +70,13 @@ export type AgentTabsReply = {
 	ended?: string[];
 };
 
-/** A Web MCP or site grant: session grants end with their MCP session, shared ones when the session that made them ends, remembered ones at expiresAt. */
+/** A Web MCP or site grant: session grants end with their MCP session, shared ones when the session that made them ends, remembered ones at expiresAt; a scoped grant is read-only access to one site for one dg session. */
 export type WebMcpGrantView =
 	| { kind: "session"; sessionId: string; site: string; tool: string }
 	| { kind: "remembered"; site: string; tool: string; expiresAt: number }
 	| { kind: "shared"; target: "site" | "tool"; sessionId: string; site: string; tool?: string; phi?: boolean }
-	| { kind: "site"; scope: "all" | "group"; groupKey?: string; site: string; phi: boolean; expiresAt: number };
+	| { kind: "site"; scope: "all" | "group"; groupKey?: string; site: string; phi: boolean; expiresAt: number }
+	| { kind: "scoped"; sessionId: string; site: string; access: "read"; source: "prompt" | "passkey" | "app"; expiresAt?: number };
 
 export type WebMcpGrantsReply = { grants: WebMcpGrantView[] };
 

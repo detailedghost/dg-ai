@@ -21,6 +21,11 @@ export type PromptView = {
 };
 
 const ALLOW_CARD: Card = { choice: "allow", title: "Allow", hint: "Full access to this site." };
+const READ_CARD: Card = {
+	choice: "read",
+	title: "Allow read-only",
+	hint: "Open pages and read them. No clicks, typing, uploads, eval or fetch. The agent can open each address on this site with your sign-in.",
+};
 const PHI_CARD: Card = {
 	choice: "phi",
 	title: "Allow (PHI: no page reads)",
@@ -41,6 +46,7 @@ export function siteAllowView(request: SiteAllowRequest): PromptView {
 		lines: [],
 		cards: [
 			ALLOW_CARD,
+			...(request.need === "full" ? [] : [READ_CARD]),
 			PHI_CARD,
 			{ choice: "deny", title: "Deny", hint: "The agent gets an error that names this site." },
 		],
@@ -233,21 +239,24 @@ export function buildPromptPage(
 	const deny = button(doc, "btn act act-deny", "Deny", () => send("deny"));
 	pin.append(choices, confirm, deny);
 
-	const keptOnlyForGroup = () => scope === "session" && remember === "30d" && !view.groupAvailable;
+	const keptOnlyForGroup = () => choice !== "read" && scope === "session" && remember === "30d" && !view.groupAvailable;
 
 	function ruleText(): string {
-		const verb = choice === "phi" ? "Allowed with no page reads" : "Allowed";
+		const readOnly = choice === "read";
+		const verb = choice === "phi" ? "Allowed with no page reads" : readOnly ? "Allowed read-only" : "Allowed";
 		const target = view.where === undefined ? "" : ` on ${view.where}`;
-		const who = scope === "all" ? "all agent sessions" : "this agent session";
+		const who = scope === "all" && !readOnly ? "all agent sessions" : "this agent session";
 		const until =
-			remember === "30d"
+			remember === "30d" && !readOnly
 				? `until ${new Date(now() + REMEMBER_MS).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
 				: `until ${view.sessionEnd} ends`;
-		const notes = [
-			scope === "session" && remember === "30d" ? "The same folder keeps it after a restart." : "",
-			scope === "all" && remember === "session" ? "Sessions that start before then get it too." : "",
-			scope === "all" && view.where !== undefined ? "The PHI choice carries over." : "",
-		].filter((note) => note !== "");
+		const notes = readOnly
+			? []
+			: [
+					scope === "session" && remember === "30d" ? "The same folder keeps it after a restart." : "",
+					scope === "all" && remember === "session" ? "Sessions that start before then get it too." : "",
+					scope === "all" && view.where !== undefined ? "The PHI choice carries over." : "",
+				].filter((note) => note !== "");
 		return [`${verb}${target} for ${who} ${until}.`, ...notes].join(" ");
 	}
 
@@ -268,8 +277,11 @@ export function buildPromptPage(
 			thirty.disabled = scope === "session" && !view.groupAvailable;
 			thirty.title = thirty.disabled ? "Needs an agent tab group. Pick All agent sessions to keep it." : "";
 		}
-		rememberSelect.value = remember;
-		scopeSelect.value = scope;
+		const readOnly = choice === "read";
+		rememberSelect.value = readOnly ? "session" : remember;
+		scopeSelect.value = readOnly ? "session" : scope;
+		scopeSelect.disabled = readOnly;
+		rememberSelect.disabled = readOnly;
 		confirm.disabled = keptOnlyForGroup();
 		rule.textContent = ruleText();
 		showPreview();
@@ -291,7 +303,7 @@ export function buildPromptPage(
 		sent = true;
 		confirm.disabled = true;
 		deny.disabled = true;
-		const kept = given !== "deny" && view.durations;
+		const kept = given !== "deny" && given !== "read" && view.durations;
 		const note = given === "deny" ? reason.value.trim() : "";
 		onAnswer({
 			choice: given,
