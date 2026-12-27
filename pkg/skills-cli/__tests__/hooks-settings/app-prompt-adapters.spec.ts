@@ -286,7 +286,7 @@ describe("qwen adapter", () => {
 
 	test("add keeps user groups and writes the block entry", async () => {
 		world.seed(paths().qwen, {
-			hooks: { PreToolUse: [{ matcher: "x", hooks: [{ type: "command", command: "/x/mine" }] }] },
+			hooks: { PreToolUse: [{ matcher: "write_file", hooks: [{ type: "command", command: "/x/mine" }] }] },
 		});
 		await adapter("qwen").add(world.launcher);
 		expect(JSON.stringify(world.readJson(paths().qwen))).toContain("/x/mine");
@@ -320,7 +320,7 @@ describe("qwen adapter", () => {
 	test("remove deletes only the owned entry", async () => {
 		world.seed(paths().qwen, {
 			theme: "dark",
-			hooks: { PreToolUse: [{ matcher: "x", hooks: [{ type: "command", command: "/x/mine" }] }] },
+			hooks: { PreToolUse: [{ matcher: "write_file", hooks: [{ type: "command", command: "/x/mine" }] }] },
 		});
 		await adapter("qwen").add(world.launcher);
 		await adapter("qwen").remove();

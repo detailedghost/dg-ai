@@ -506,9 +506,17 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 	const hooksFile = join(dir, "hooks.json");
 	const writer = codexWriter(home, io.env["CODEX_HOME"]);
 	const def = definitionOf("codex");
+	const ownsRules = () => readFileSync(rules, "utf8") === CODEX_RULES;
+	const requireOwnFiles = () => {
+		requireAbsolute(io, "CODEX_HOME");
+		if (existsSync(rules) && !ownsRules())
+			throw new Error(
+				`${rules} has changes that dg did not make; move your rules to another file there and delete this one`,
+			);
+	};
 	const installed = () => {
 		try {
-			return readFileSync(rules, "utf8") === CODEX_RULES && hasEntry(hooksFile, def);
+			return ownsRules() && hasEntry(hooksFile, def);
 		} catch {
 			return false;
 		}
@@ -517,7 +525,7 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 		app: "codex",
 		hookId: def.id,
 		async add(launcher) {
-			requireAbsolute(io, "CODEX_HOME");
+			requireOwnFiles();
 			requireFolder("codex", dir);
 			const value =
 				codexReviewer(codexLayers(io, dir, cwd)) ?? codexRequiredReviewer(codexRequirements(io));
@@ -527,11 +535,11 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			await installEntry(writer, def, launcher);
 		},
 		check() {
-			requireAbsolute(io, "CODEX_HOME");
+			requireOwnFiles();
 			writer.check();
 		},
 		async remove() {
-			requireAbsolute(io, "CODEX_HOME");
+			requireOwnFiles();
 			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
 			rmSync(rules, { force: true });
 			return removed;

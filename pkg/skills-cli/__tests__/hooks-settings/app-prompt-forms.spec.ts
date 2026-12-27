@@ -99,6 +99,13 @@ describe("a setting that dg does not know is unverified and named", () => {
 		["claude", { hooks: { PreToolUse: group("Bash|Edit", "guard") } }, "hooks.PreToolUse"],
 		["claude", { hooks: { PreToolUse: group("^B", "guard") } }, "hooks.PreToolUse"],
 		["claude", { hooks: { PreToolUse: group("*", "guard") } }, "hooks.PreToolUse"],
+		...["Edit||Write", "|Edit", "Edit|", "Edit,,Write", "Edit|SomeNewTool", "bash"].map(
+			(matcher): [string, object, string] => [
+				"claude",
+				{ hooks: { PermissionRequest: group(matcher, "answer") } },
+				"hooks.PermissionRequest",
+			],
+		),
 		["claude", { hooks: { Stop: "x" } }, "hooks.Stop"],
 		["claude", { hooks: { PreToolUse: group("Bash", "dg hooks run company-policy") } }, "hooks.PreToolUse"],
 		["claude", { hooks: { PreToolUse: group("Bash", "dg hooks run pw-remote-approve-qwen") } }, "hooks.PreToolUse"],
@@ -142,6 +149,7 @@ describe("settings of a known harmless form stay ready", () => {
 		["claude", { env: {}, enabledPlugins: { "a@b": false } }],
 		["claude", { permissions: { defaultMode: "auto", allow: ["Bash(ls *)"], deny: ["Read(./.env)"] } }],
 		["claude", { hooks: { PreToolUse: group("Edit|Write", "guard"), Stop: group(undefined, "bell") } }],
+		["claude", { hooks: { PermissionRequest: group("Edit, Write|mcp__docs__read", "answer") } }],
 		["claude", { hooks: { PreToolUse: group("Bash", OWNED) } }],
 		["claude", { statusLine: { type: "command", command: "x", padding: 0 } }],
 		["qwen", { $version: 3, tools: { approvalMode: "yolo" }, model: { name: "m" } }],
@@ -202,6 +210,26 @@ test("enable fails when the state after the write is refused", async () => {
 	} finally {
 		refusing.mockRestore();
 	}
+});
+
+describe("codex rules file with changes", () => {
+	test("add, remove and disable --all keep it and change nothing", async () => {
+		await adapter("codex").add(world.launcher);
+		await adapter("claude").add(world.launcher);
+		const rules = join(world.home, ".codex", "rules", "dg-pw-remote-approve.rules");
+		const changed = `${readFileSync(rules, "utf8")}# mine\n`;
+		writeFileSync(rules, changed);
+		const hooks = readFileSync(join(world.home, ".codex", "hooks.json"), "utf8");
+		const text = "has changes that dg did not make";
+		await expect(adapter("codex").add(world.launcher)).rejects.toThrow(text);
+		await expect(adapter("codex").remove()).rejects.toThrow(text);
+		const result = await world.cli(["disable", "--all"], { cwd: project });
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain(text);
+		expect(readFileSync(rules, "utf8")).toBe(changed);
+		expect(readFileSync(join(world.home, ".codex", "hooks.json"), "utf8")).toBe(hooks);
+		expect(adapter("claude").state().kind).toBe("ready");
+	});
 });
 
 describe("owned entries", () => {

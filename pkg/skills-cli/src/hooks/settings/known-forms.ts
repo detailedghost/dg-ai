@@ -85,23 +85,26 @@ const isBuiltIn = (event: string, entry: JsonObject): boolean =>
 const hasId = (entry: JsonObject, id: string | undefined): boolean =>
 	id !== undefined && typeof entry.command === "string" && ownedId(entry.command) === id;
 
-function missesShell(matcher: unknown, { tools }: ShellRuleDialect): boolean {
-	if (typeof matcher !== "string" || !/^\w+(?:[|, ]+\w+)*$/.test(matcher)) return false;
-	return matcher.split(/[|, ]+/).every((part) => !tools.some((tool) => tool.includes(part)));
-}
+const OTHER_TOOLS = new Set(
+	"Agent AskUserQuestion Edit ExitPlanMode Glob Grep MultiEdit NotebookEdit Read Skill Task TodoWrite WebFetch WebSearch Write edit glob grep_search list_directory read_file web_fetch write_file".split(" "),
+);
+
+/** Only a plain list of known other tools; an empty part or an unknown name can match the shell tool. */
+const missesShell = (matcher: unknown): boolean =>
+	typeof matcher === "string" &&
+	matcher.split(/\||, ?/).every((name) => OTHER_TOOLS.has(name) || /^mcp__\w+$/.test(name));
 
 /** A hook of someone else on the shell tool can block the command or answer the prompt. */
 function harmlessGroup(
 	event: string,
 	value: unknown,
-	dialect: ShellRuleDialect,
 	checkedId: string | undefined,
 ): boolean {
 	const group = asObject(value);
 	if (!group || !Array.isArray(group.hooks)) return false;
 	const entries = group.hooks.map(asObject);
 	if (entries.includes(undefined)) return false;
-	if (!DECIDING_EVENTS.has(event) || missesShell(group.matcher, dialect)) return true;
+	if (!DECIDING_EVENTS.has(event) || missesShell(group.matcher)) return true;
 	return (
 		Object.keys(group).every((key) => GROUP_FIELDS.has(key)) &&
 		entries.every(
@@ -111,7 +114,7 @@ function harmlessGroup(
 }
 
 const hooksOf =
-	(dialect: ShellRuleDialect, checkedId?: string, extra: Record<string, Form> = {}): Form =>
+	(checkedId?: string, extra: Record<string, Form> = {}): Form =>
 	(value, name) => {
 		const hooks = asObject(value);
 		if (!hooks) return OFF;
@@ -120,7 +123,7 @@ const hooksOf =
 			const form = Object.hasOwn(extra, event) ? extra[event] : undefined;
 			if (form) return form(groups, at);
 			return Array.isArray(groups) &&
-				groups.every((group) => harmlessGroup(event, group, dialect, checkedId))
+				groups.every((group) => harmlessGroup(event, group, checkedId))
 				? []
 				: [{ unknown: at }];
 		});
@@ -147,7 +150,7 @@ export const claudeForm = (checkedId?: string): Form => table({
 		},
 		() => OFF,
 	),
-	hooks: hooksOf(CLAUDE_SHELL, checkedId),
+	hooks: hooksOf(checkedId),
 	env: envBlock(CLAUDE_SWITCHES),
 	enabledPlugins,
 	statusLine: table({
@@ -169,7 +172,7 @@ const isHookKey = (key: string): boolean => /^[^:]+$|^v1:(?!PreToolUse:)\w+:/.te
 
 export const qwenForm = (checkedId?: string): Form => table({
 	disableAllHooks: mustBeFalse,
-	hooks: hooksOf(QWEN_SHELL, checkedId, {
+	hooks: hooksOf(checkedId, {
 		disabled: must((value) => isStrings(value) && value.every(isHookKey)),
 	}),
 	permissions: table(each(mustBeStrings, "allow ask deny"), () => OFF),
