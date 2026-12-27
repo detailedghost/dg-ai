@@ -1,0 +1,445 @@
+import { randomUUID } from "node:crypto";
+import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } from "./checks";
+import { sleepUntil } from "./clock";
+import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant } from "./direct";
+import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, openedTab, pageUrl, parseCount, parseCurrent, tabAddress } from "./driver";
+import { type Field, type Identity, type Stage, strangeField } from "./identity";
+import { type DirectRecipe, fitsText, isWhole, recipeHash } from "./recipe";
+import {
+	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
+	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
+} from "./run";
+import type { OrderRecord } from "./store";
+import { amountToMinor, formatAmount, parseTotal } from "./total";
+
+/** How long the answer of one look at the tab list serves the page reads after it. */
+export const TAB_CHECK_MS = 100;
+const APPROVAL_MS = 75_000;
+const DRAW_MS = 8_000;
+const ORDER_POLL_MS = 500;
+const ORDER_READS = 10;
+const HOME_POLL_MS = 500;
+const EARLY_READS_MS = [1_500, 3_000, 5_000];
+const READ_GAP_MS = 5_000;
+const READ_JITTER_MS = 1_000;
+const PROMPTS = 'input[type="password"], input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i]';
+
+/** The order that the Shop Pay page showed. `variant` is the one that `--item` names. */
+export type OrderReport = { item: string | null; quantity: number | null; variant: string };
+export type ShopPayResult = RunResult & { checkout: OrderReport | null; message: string };
+export type ShopPayOptions = Omit<RunOptions, "find" | "allowRepeat"> & { variant: string; orderKey: string };
+export type ShopPayDeps = Omit<RunDeps, "driver" | "saveOrder" | "standingOrder"> & {
+	driver: Driver<DirectVerb>;
+	saveOrder: (record: OrderRecord) => Promise<void>;
+};
+
+/** The tab shows a page that does not belong to the run. */
+class Elsewhere extends Error {
+	constructor(readonly field: Field) {
+		super(field);
+	}
+}
+
+/** Answers that say that the link did not open. After any other one it can be open. */
+const NOT_OPENED: ReadonlySet<ReplyClass> = new Set(["page-changed", "phi-site", "site-not-allowed", "no-session", "no-tab"]);
+const ANSWER_LOST: ReadonlySet<ReplyClass> = new Set(["reply-lost", "timeout", "browser-error"]);
+
+/** Waits for each of the requests, also when one of them fails. */
+async function all<T extends unknown[]>(reads: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
+	const found = await Promise.allSettled(reads);
+	for (const one of found) if (one.status === "rejected") throw one.reason;
+	return found.map((one) => (one as PromiseFulfilledResult<unknown>).value) as T;
+}
+
+/** Opens the checkout link of one variant once, checks the order on Shop Pay and stops there. The person clicks Pay. */
+export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, deps: ShopPayDeps): Promise<ShopPayResult> {
+	const startedAt = deps.now();
+	const run = randomUUID();
+	const time = () => deps.now().getTime();
+	const startsIn = options.at ? Math.floor((options.at.getTime() - startedAt.getTime()) / 1000) : null;
+	const { review } = recipe;
+	const buying = options.mode === "buy" && options.maxTotal !== undefined;
+	const identity: Identity = { item: options.item, variant: options.variant, payOrigin: SHOP_PAY_ORIGIN };
+	const linkStep: StepResult = { page: "direct", name: "checkout link", verb: "open", result: "not-reached" };
+	const orderSteps = [...review.ready.map(({ name }) => name), "item", "quantity"].map((name): StepResult => ({ page: "review", name, verb: "check", result: "not-reached" }));
+	let stage: Stage | "home" = "item";
+	let where: Where = { page: null, step: null };
+	let firedAt: Date | null = null;
+	let report: OrderReport | null = null;
+	let total: string | null = null;
+	let linkOpen = false;
+
+	const stopFor = (reply: DriverReply): Stop => {
+		if (reply.class === "no-tab") return new Stop("no-tab");
+		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		return new Stop(reason);
+	};
+	const read = <T>(parse: (text: string) => T, text: string): T => {
+		try {
+			return parse(text);
+		} catch {
+			throw new Stop("browser-error");
+		}
+	};
+
+	/** Each address that a look or a page read gave since the last clear. */
+	const looks = new Set<string>();
+	let pageChanges = 0;
+	let sends = 0;
+	let checked: { at: number; sends: number } | undefined;
+	let looking: Promise<string | undefined> | undefined;
+	/** Reads the address of the tab of the run from the tab list, the one read that raises no site question. */
+	const look = (): Promise<string | undefined> => {
+		looking ??= (async () => {
+			const [before, tab] = [sends, identity.tab];
+			if (tab === undefined) throw new Stop("no-tab");
+			const reply = await deps.driver.send("tabs", []);
+			if (reply.class !== "ok") throw stopFor(reply);
+			const address = read((text) => tabAddress(text, tab), reply.text);
+			if (address === null) throw new Stop("no-tab");
+			looks.add(address ?? "");
+			const field = stage === "home" ? (originOf(address ?? "") === identity.payOrigin ? undefined : "shop") : strangeField(identity, stage, address);
+			checked = field === undefined ? { at: time(), sends: before } : undefined;
+			strange = field;
+			return address;
+		})().finally(() => {
+			looking = undefined;
+		});
+		return looking;
+	};
+	let strange: Field | undefined;
+	/** Sends what can change the page. */
+	const tell = (verb: "open" | "new", args: string[]): Promise<DriverReply> => {
+		sends += 1;
+		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
+	};
+	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. */
+	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
+		const deadline = time() + PAGE_CHANGE_MS;
+		for (;;) {
+			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
+			if (strange !== undefined) throw new Elsewhere(strange);
+			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
+			if (reply.class === "ok") {
+				looks.add(pageUrl(reply.text) ?? "");
+				return reply;
+			}
+			checked = undefined;
+			if ((reply.class !== "page-changed" && reply.class !== "reply-lost") || time() >= deadline) return reply;
+			pageChanges += 1;
+			await deps.sleep(POLL_MS);
+		}
+	};
+	const pageText = async (verb: "current" | "count" | "selection", args: string[] = []): Promise<string> => {
+		const reply = await toPage(verb, args);
+		if (reply.class !== "ok") throw stopFor(reply);
+		return reply.text;
+	};
+	const count = async (target: string) => read(parseCount, await pageText("count", [target]));
+	const botCheck = async (): Promise<boolean> => {
+		const [here, { matches }] = await all<[{ url: string; title: string }, { matches: number }]>([pageText("current").then((text) => read(parseCurrent, text)), count(CHALLENGE_SELECTORS)]);
+		return matches > 0 || CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url));
+	};
+	const phiChecked = new Set<Stage | "home">();
+	/** Stops the run on a bot check, on a `stopIf` target and on a PHI site. */
+	const clearPage = async (): Promise<void> => {
+		const [bot, ...shown] = await all<[boolean, ...{ matches: number }[]]>([botCheck(), ...(recipe.stopIf ?? []).map(({ target }) => count(target))]);
+		if (bot) throw new Stop("challenge");
+		const blocked = shown.findIndex(({ matches }) => matches > 0);
+		if (blocked >= 0) {
+			where = { ...where, step: recipe.stopIf?.[blocked]?.name ?? null };
+			throw new Stop("blocked");
+		}
+		if (phiChecked.has(stage)) return;
+		await pageText("selection");
+		phiChecked.add(stage);
+	};
+
+	const fetchText = async (path: string, timeoutMs?: number): Promise<string | undefined> => {
+		const reply = await toPage("fetch", [`${path}?_=${time()}`], timeoutMs, { values: true });
+		if (reply.class === "ok") return reply.text;
+		if (reply.class === "timeout" && timeoutMs === undefined) return undefined;
+		throw stopFor(reply);
+	};
+	const cartState = async (timeoutMs?: number) => {
+		const text = await fetchText("/cart.js", timeoutMs);
+		return text === undefined ? undefined : readCart(text);
+	};
+	const variantState = async (): Promise<VariantState> => {
+		const text = await fetchText(`/products/${productHandle(options.item)}.js`);
+		return text === undefined ? "no-answer" : readVariant(text, identity.variant);
+	};
+	const linkFacts = async (): Promise<LinkFacts> => {
+		looks.clear();
+		const seen = pageChanges;
+		const [variant, cart] = await all<[VariantState, LinkFacts["cart"], void]>([variantState(), cartState(), clearPage()]);
+		await look();
+		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
+	};
+
+	const openPage = async (url: string): Promise<void> => {
+		let reply = identity.tab === undefined ? undefined : await tell("open", [url]);
+		if (reply === undefined || reply.class === "no-tab") {
+			identity.tab = undefined;
+			reply = await tell("new", [url]);
+		}
+		if (reply.class !== "ok") throw stopFor(reply);
+		const tab = openedTab(reply.text);
+		if (tab === undefined || (identity.tab !== undefined && identity.tab !== tab)) throw new Stop("browser-error");
+		identity.tab = tab;
+	};
+	const openItem = async (): Promise<void> => {
+		deps.log("snipe: opening the item page");
+		where = { page: "item", step: null };
+		stage = "item";
+		await openPage(options.item);
+		const deadline = time() + TARGET_WAIT_MS;
+		for (;;) {
+			const address = await look();
+			if (strange === undefined) break;
+			if (address !== undefined && originOf(address) === originOf(options.item) && CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
+			if (time() >= deadline) throw new Stop(strange === "shop" ? "off-site" : "page-changed");
+			await deps.sleep(POLL_MS);
+		}
+		await clearPage();
+	};
+	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. */
+	const visitShopPay = async (): Promise<void> => {
+		stage = "home";
+		await openPage(`${identity.payOrigin}/`);
+		const deadline = time() + TARGET_WAIT_MS;
+		for (let before: string | undefined; ; ) {
+			const address = await look();
+			if (strange === undefined && address === before) return clearPage();
+			if (time() >= deadline) return deps.log("snipe: the start page of Shop Pay did not show, so its site question can come later");
+			before = address;
+			await deps.sleep(HOME_POLL_MS);
+		}
+	};
+	/** Checks the item page and the cart, and asks for each approval of the browser early. An item that is not in stock yet is no fault here. */
+	const prepare = async (): Promise<void> => {
+		deps.log("snipe: preparing");
+		await openItem();
+		if (options.mode !== "dry-run") {
+			await visitShopPay();
+			await openItem();
+		}
+		where = { page: "item", step: "cart" };
+		if ((await cartState(APPROVAL_MS)) === "limited") throw new Stop("challenge");
+		const facts = await linkFacts();
+		const fault = faultOf(LINK_CHECKS, facts);
+		if (fault && fault.name !== "stock") throw new Stop(fault.reason);
+		deps.log(`snipe: the variant is ${facts.variant}`);
+	};
+
+	/** Saves that the person can pay for the item in the checkout of this run, so a later run does not open one more. */
+	const record = async (state: OrderRecord["state"]): Promise<void> => {
+		try {
+			await deps.saveOrder({ key: options.orderKey, run, state, at: deps.now().toISOString() });
+		} catch {
+			throw new Stop("state-error");
+		}
+	};
+	/** Opens the checkout link once. A timed run waits for the variant until the watch ends. False when the answer was lost, because no later page then proves that it came from the link. */
+	const openLink = async (at: Date | undefined): Promise<boolean> => {
+		const end = at && at.getTime() + WATCH_WINDOW_MS;
+		where = { page: linkStep.page, step: linkStep.name };
+		let late = "not-released";
+		for (let reads = 0; ; reads++) {
+			const started = time();
+			if (end !== undefined && started >= end) throw new Stop(late);
+			firedAt ??= deps.now();
+			const fault = faultOf(LINK_CHECKS, await linkFacts());
+			if (!fault) {
+				if (end !== undefined && time() >= end) throw new Stop("not-released");
+				if (buying) await record("handed-off");
+				deps.log("snipe: opening the checkout link");
+				stage = "link";
+				linkOpen = true;
+				linkStep.result = "done";
+				const reply = await tell("open", [checkoutLink(options.item, identity.variant)]);
+				if (reply.class === "ok") return true;
+				if (ANSWER_LOST.has(reply.class)) return false;
+				if (!NOT_OPENED.has(reply.class)) throw stopFor(reply);
+				linkOpen = false;
+				linkStep.result = "failed";
+				if (buying) await record("not-sent");
+				throw stopFor(reply);
+			}
+			if (at === undefined || !["stock", "product", "page"].includes(fault.name)) throw new Stop(fault.reason);
+			late = fault.name === "stock" ? "not-released" : fault.reason;
+			const early = EARLY_READS_MS[reads];
+			const next = early === undefined ? started + READ_GAP_MS + (2 * (deps.random ?? Math.random)() - 1) * READ_JITTER_MS : Math.max(started + 1_000, at.getTime() + early);
+			await deps.sleep(Math.max(0, next - time()));
+		}
+	};
+	/** Waits until the tab shows the Shop Pay page of the checkout that the link opened. False when the shop keeps the checkout. */
+	const reachShopPay = async (): Promise<boolean> => {
+		where = { page: "payment", step: null };
+		const deadline = time() + TARGET_WAIT_MS;
+		for (;;) {
+			const address = await look();
+			const id = address === undefined || strange !== undefined ? undefined : checkoutId(address);
+			if (address !== undefined && CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
+			if (strange === "checkout") throw new Elsewhere(strange);
+			if (strange === "shop" && address !== undefined) return false;
+			if (id !== undefined) identity.checkout ??= id;
+			const seen = [...looks].map((shown) => strangeField(identity, "link", shown));
+			if (seen.includes("checkout")) throw new Elsewhere("checkout");
+			if (seen.includes("shop")) return false;
+			if (id !== undefined && originOf(address as string) === identity.payOrigin) {
+				stage = "pay";
+				return true;
+			}
+			if (address !== undefined && originOf(address) !== identity.payOrigin) await clearPage();
+			if (time() >= deadline) {
+				if (id !== undefined || address === undefined || originOf(address) === identity.payOrigin) return false;
+				throw new Stop("stuck");
+			}
+			await deps.sleep(POLL_MS);
+		}
+	};
+
+	/** Shop Pay draws its page in parts, so this waits until each target of the review shows, or a sign-in or code field does. */
+	const drawn = async (): Promise<void> => {
+		const targets = [...review.ready.map(({ target }) => target), review.quantity, review.item.target, review.total.target];
+		const deadline = time() + DRAW_MS;
+		await clearPage();
+		while (targets.length > 0 && time() < deadline) {
+			if ((await count(targets[0] as string)).matches > 0) targets.shift();
+			else if ((await count(PROMPTS)).matches > 0) return;
+			else {
+				await clearPage();
+				await deps.sleep(POLL_MS);
+			}
+		}
+	};
+	const orderFacts = async (): Promise<OrderFacts> => {
+		const targets = [...review.ready.map(({ target }) => target), review.item.target, review.quantity, review.total.target];
+		const [, confirmation, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearPage(), count(review.confirmation), count(PROMPTS), ...targets.map(count)]);
+		const texts = seen.map(({ matches, label }) => (matches === 1 && isWhole(label) ? label : undefined));
+		const ready = texts.slice(0, review.ready.length);
+		const [item, quantity, sum] = texts.slice(review.ready.length);
+		const address = await look();
+		if (confirmation?.matches && strange === undefined) throw new Stop("already-ordered");
+		return {
+			strange: strange ?? null,
+			address,
+			ready,
+			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
+			item,
+			quantity: /^\D*1\D*$/.test(quantity ?? "") ? 1 : undefined,
+			total: sum === undefined ? undefined : parseTotal(sum, review.total),
+			wanted: review.item.text,
+		};
+	};
+	/** Reads the order until two reads after each other show the same, since Shop Pay adds shipping and tax late. */
+	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
+		let before: string | undefined;
+		for (let reads = 0; reads < ORDER_READS; reads++) {
+			const facts = await orderFacts();
+			const shown = JSON.stringify(facts);
+			if (shown === before) return facts;
+			before = shown;
+			await deps.sleep(ORDER_POLL_MS);
+		}
+		return undefined;
+	};
+	const stopAt = (fault: Fault, facts: OrderFacts): Outcome => {
+		where = { page: "review", step: fault.name === "ready" ? (facts.missing?.[0] ?? null) : fault.name === "item" || fault.name === "quantity" ? fault.name : null };
+		return { status: "at-review", reason: fault.reason };
+	};
+	const reviewOrder = async (): Promise<Outcome> => {
+		deps.log("snipe: reading the Shop Pay page");
+		where = { page: "review", step: null };
+		await drawn();
+		const facts = await steadyOrder();
+		if (!facts) return { status: "at-review", reason: "page-changed" };
+		report = { item: facts.item ?? null, quantity: facts.quantity ?? null, variant: identity.variant };
+		for (const step of orderSteps) {
+			const ok = step.name === "item" ? fitsText(facts.item, facts.wanted) : step.name === "quantity" ? facts.quantity === 1 : !facts.missing?.includes(step.name);
+			step.result = ok ? "done" : "failed";
+		}
+		const fault = faultOf(ORDER_CHECKS, facts);
+		if (fault) return stopAt(fault, facts);
+		const minor = facts.total as number;
+		total = formatAmount(minor);
+		if (buying && minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
+		if (buying) return { status: "at-review", reason: "pay-by-hand" };
+		try {
+			await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
+		} catch {
+			throw new Stop("state-error");
+		}
+		return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
+	};
+
+	const closing = ({ status, reason }: Outcome): string => {
+		const head = `snipe ${recipe.shop}:`;
+		if (reason === "already-ordered") return `${head} ${status} (${reason}). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop.`;
+		if (reason === "pay-by-hand") return `${head} the order is NOT placed. Total ${total}. Check the page in your browser, then click Pay yourself.`;
+		const checked = status === "at-review" && where.step !== null ? ` Check: ${where.step}.` : "";
+		const open = linkOpen ? " The checkout is open in your browser. Check that page and your orders before you pay or run again." : "";
+		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} The order is NOT placed.${checked}${open}`.slice(0, MAX_ALERT_CHARS);
+	};
+
+	const waitFor = async (at: Date): Promise<void> => {
+		const clock = { now: deps.now, sleep: deps.sleep };
+		const second = at.getTime() - time() > LEAD_MS;
+		const armed = (await deps.alert?.(`snipe ${recipe.shop}: armed for ${options.atText ?? at.toISOString()}`)) ?? { alert: "off", notice: "off" };
+		if (armed.alert !== "sent" && !(armed.alert === "off" && armed.notice === "sent")) throw new Stop("alert-failed");
+		deps.log("snipe: armed");
+		if (second) {
+			await sleepUntil(new Date(at.getTime() - LEAD_MS), clock);
+			await prepare();
+		}
+		deps.log(`snipe: waiting until ${at.toISOString()}`);
+		await sleepUntil(at, clock);
+	};
+	const live = async (): Promise<Outcome> => {
+		await prepare();
+		if (options.mode === "dry-run") return { status: "dry-run-passed", reason: null };
+		if (options.at) await waitFor(options.at);
+		return (await openLink(options.at)) && (await reachShopPay()) ? reviewOrder() : { status: "at-review", reason: "payment-page" };
+	};
+
+	let outcome: Outcome;
+	let failure: unknown;
+	try {
+		outcome = await live();
+	} catch (error) {
+		if (error instanceof Elsewhere) outcome = linkOpen ? { status: "at-review", reason: "page-changed" } : { status: "stopped", reason: error.field === "shop" ? "off-site" : "page-changed" };
+		else outcome = { status: "stopped", reason: error instanceof Stop ? error.reason : "browser-error" };
+		if (!(error instanceof Stop) && !(error instanceof Elsewhere)) failure = error;
+		if (options.mode === "dry-run") outcome = { status: "dry-run-failed", reason: outcome.reason };
+	}
+	const message = closing(outcome);
+	deps.log(message);
+	const sent = options.mode === "dry-run" ? null : ((await deps.alert?.(message)) ?? { alert: "off" as const, notice: "off" as const });
+	if (failure !== undefined) throw failure;
+
+	return {
+		run,
+		shop: recipe.shop,
+		item: options.shown,
+		mode: options.mode,
+		status: outcome.status,
+		reason: outcome.reason,
+		page: where.page,
+		step: where.step,
+		steps: [linkStep, ...orderSteps],
+		total,
+		maxTotal: options.maxTotal ?? null,
+		checkout: report,
+		message,
+		at: options.at?.toISOString() ?? null,
+		startsIn,
+		leadOk: startsIn === null ? null : startsIn >= LEAD_MS / 1000,
+		startedAt: startedAt.toISOString(),
+		firedAt: (firedAt as Date | null)?.toISOString() ?? null,
+		endedAt: deps.now().toISOString(),
+		alert: sent?.alert ?? null,
+		notice: sent?.notice ?? null,
+	};
+}

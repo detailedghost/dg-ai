@@ -9,7 +9,8 @@ const skill = readRepoFile(...SKILL_DIR, "SKILL.md");
 const recipeRef = readRepoFile(...SKILL_DIR, "references", "recipe.md");
 const runRef = readRepoFile(...SKILL_DIR, "references", "run.md");
 const runbook = readRepoFile("docs", "runbooks", "snipe.md");
-const runSource = readFileSync(join(SNIPE_SRC, "run.ts"), "utf8");
+const shopPayRef = readRepoFile(...SKILL_DIR, "references", "shop-pay.md");
+const runSource = ["run", "shop-pay", "checks"].map((name) => readFileSync(join(SNIPE_SRC, `${name}.ts`), "utf8")).join("\n");
 const indexSource = readFileSync(join(SNIPE_SRC, "index.ts"), "utf8");
 const sourceFiles = readdirSync(SNIPE_SRC).filter((name) => name.endsWith(".ts"));
 const allSource = sourceFiles.map((name) => readFileSync(join(SNIPE_SRC, name), "utf8")).join("\n");
@@ -200,9 +201,9 @@ describe("snipe skill", () => {
 		}
 	});
 
-	test("the skill folder holds exactly three files and no home path or email", () => {
+	test("the skill folder holds exactly four files and no home path or email", () => {
 		const files = skillFiles(join(REPO_ROOT, ...SKILL_DIR));
-		expect(files.length).toBe(3);
+		expect(files.length).toBe(4);
 		for (const file of files) {
 			const text = readFileSync(file, "utf8");
 			expect([file, /\/home\/|\/Users\/|~\//.test(text)]).toEqual([file, false]);
@@ -214,6 +215,7 @@ describe("snipe skill", () => {
 		expect(Buffer.byteLength(skill)).toBeLessThanOrEqual(7000);
 		expect(Buffer.byteLength(recipeRef)).toBeLessThanOrEqual(5000);
 		expect(Buffer.byteLength(runRef)).toBeLessThanOrEqual(5000);
+		expect(Buffer.byteLength(shopPayRef)).toBeLessThanOrEqual(5000);
 	});
 });
 
@@ -231,6 +233,26 @@ describe("snipe recipe reference", () => {
 
 	test("the recipe holds no profile fill from the credential store", () => {
 		expect(recipeRef).not.toMatch(/credential.*(address|postal|phone)/i);
+	});
+});
+
+describe("snipe Shop Pay reference", () => {
+	test("says that the order is not placed and that the person clicks Pay", () => {
+		expect(shopPayRef).toContain("The order is NOT placed. The person clicks Pay.");
+		expect(shopPayRef).not.toContain('"buy"');
+		expect(skill).toContain("On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must click Pay. Never click it.");
+	});
+
+	test("explains each reason that only a direct run prints", () => {
+		for (const reason of ["pay-by-hand", "payment-page", "item-not-confirmed", "cart-not-empty", "cart-not-known", "variant-not-listed", "not-available", "product-not-known", "no-tab"]) expect([reason, sectionOf(shopPayRef, "## Reasons").includes(`\`${reason}\``)]).toEqual([reason, true]);
+	});
+});
+
+describe("snipe notice", () => {
+	test("the skill shows it and never says that a site allows bots", () => {
+		expect(skill).toContain("Show the human the lines of `useNotice`");
+		expect(skill).toContain("Never say that a site allows bots.");
+		expect(recipeRef).toContain("It never means that the site allows bots.");
 	});
 });
 

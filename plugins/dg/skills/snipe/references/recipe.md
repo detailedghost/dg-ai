@@ -1,12 +1,13 @@
 # Recipe
 
-One JSON file for each shop. Every key outside this example fails `dg snipe recipe save`. `signIn`, `drop`, `stopIf`, `review.ready` and `review.quantity` are optional.
+One JSON file for each shop. For Shop Pay see `shop-pay.md`. Every key outside this example fails `dg snipe recipe save`. `terms`, `signIn`, `drop`, `stopIf`, `review.ready` and `review.quantity` are optional.
 
 ```json
 {
   "version": 1,
   "shop": "<shop>",
   "origins": ["https://shop.example.test"],
+  "terms": [{ "site": "https://shop.example.test", "source": "https://shop.example.test/terms", "date": "2027-01-10", "bots": "not-allowed" }],
   "signedIn": "#account-menu",
   "signIn": [
     { "name": "Email", "verb": "fill", "target": "#email", "value": "<text>" },
@@ -37,6 +38,15 @@ Verbs: `open`, `click`, `fill`, `check`. The item URL, the time and the limit ar
 2. After each page, read it with `dg pw --ext snapshot`. Pick a CSS selector or a `getBy` locator for each control, never a snapshot ref. A ref ends with its snapshot.
 3. Test each target with `dg pw --ext count <target>`. Keep it only when it matches 1 element.
 4. Write the draft at the path that `dg stash -u snipe .json` prints. Then run `dg snipe recipe save <file>`.
+
+## Terms
+
+Read `robots.txt` and the terms page of each site in `origins`. Add one `terms` entry for each page that you read: the `site`, the `source` address, the `date` of the read, and `bots`.
+
+- `not-allowed`: the page says that bots, scripts or automated tools are not allowed, for all use or for a purchase.
+- `no-statement`: you read the whole page and it has no such text. It never means that the site allows bots.
+
+Do not add a page that you could not read. Each run prints the finding, or that the rules were not checked. A change of `terms` needs no new test drive.
 
 ## Rules
 

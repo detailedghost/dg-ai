@@ -5,12 +5,38 @@ import { Window } from "happy-dom";
 import type { PwExtCliCancel, PwExtCliRequest, PwExtRequest } from "@dg/common";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { ExtClient, ExtDeps } from "../src/pw/ext";
-import { DRIVER_VERBS } from "../src/snipe/driver";
-import type { Recipe } from "../src/snipe/recipe";
+import { DIRECT_VERBS, DRIVER_VERBS } from "../src/snipe/driver";
+import type { DirectRecipe, Recipe } from "../src/snipe/recipe";
+import { TAB_CHECK_MS } from "../src/snipe/shop-pay";
 import { fenceEnv } from "./fence-env";
-import { SHOP_ORIGIN, type ShopState, shopFetch } from "./snipe-shop";
+import { SHOP_ORIGIN, type ShopState, payFetch, shopFetch } from "./snipe-shop";
 
 export const FAKE_ORIGIN = "http://127.0.0.1:4173";
+export const PAY_ORIGIN = "https://shop.app";
+export const DIRECT_ITEM = `${FAKE_ORIGIN}/products/item-a?variant=1004522`;
+export const PAY_PAGE = `${PAY_ORIGIN}/checkout/7/cn/example1`;
+
+export function directRecipe(change: Partial<DirectRecipe> = {}, review: Partial<DirectRecipe["review"]> = {}): DirectRecipe {
+	return {
+		version: 1,
+		shop: "fake-shop",
+		origins: [FAKE_ORIGIN],
+		direct: "shopify-cart-link",
+		stopIf: [{ name: "Security code prompt", target: "#security-code" }],
+		review: {
+			total: { target: "#pay-total", currency: "$", decimal: "." },
+			ready: [
+				{ name: "card", target: "#pay-card" },
+				{ name: "address", target: "#pay-address" },
+			],
+			quantity: '.pay-qty[data-count="1"]',
+			item: { target: ".pay-line", text: "Item A Extra Large" },
+			confirmation: "#confirmation",
+			...review,
+		},
+		...change,
+	};
+}
 export const FAKE_PASSWORD = "not-a-real-password";
 export const FAKE_PROFILE_VALUE = "Example Profile Text";
 export const CARD_LIKE = "4111 1111 1111 1111";
@@ -141,6 +167,12 @@ export type FakeExt = {
 	lagNext(replies: number): void;
 	lagOpen(replies: number): void;
 	leave(target: string): void;
+	loseTab(): void;
+	movePath(address: string): void;
+	redraw(target: string, text: string): void;
+	swap(target: string, html: string): void;
+	add(html: string): void;
+	otherTab(): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -247,13 +279,14 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		let fields = form;
 		for (let hops = 0; hops < 10; hops++) {
 			const next = new URL(location);
-			if (next.origin !== SHOP_ORIGIN) {
+			const paying = next.origin === PAY_ORIGIN;
+			if (next.origin !== SHOP_ORIGIN && !paying) {
 				url = location;
 				doc = parse('<!doctype html><title>Elsewhere</title><input id="other-field" type="text">');
 				return;
 			}
-			if (verb === "POST" && next.pathname === "/buy") buys += 1;
-			const response = shopFetch({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
+			if (verb === "POST" && next.pathname === (paying ? "/pay" : "/buy")) buys += 1;
+			const response = (paying ? payFetch : shopFetch)({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
 			if (response.location) {
 				location = new URL(response.location, location).href;
 				verb = "GET";
@@ -266,6 +299,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		}
 		throw new Error("The fake shop redirected too many times.");
 	}
+
+	let tab = 1;
+	let gone = false;
+	let elsewhere = false;
 
 	const pageLines = (): string[] => [
 		"### Page",
@@ -372,12 +409,30 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	}
 
 	function answer(request: PwExtRequest): Reply {
+		if (gone && request.verb === "new") {
+			gone = false;
+			tab += 1;
+		}
+		if (request.tabId !== undefined && (gone || request.tabId !== tab)) return bad(`pw --ext: tab ${request.tabId} is not in this agent's tab group; run pw --ext tabs to list them.`);
+		if (elsewhere && request.tabId === undefined && !["tabs", "new"].includes(request.verb)) throw new Error(`A ${request.verb} went to the selected tab.`);
 		switch (request.verb) {
 			case "open": {
 				const before = stale && stale.left > 0 ? stale : { url, title: doc.title };
 				navigate(request.url as string);
 				if (lagOpens > 0) stale = { ...before, left: lagOpens };
-				return good(`### Result\nOpened ${request.url} in tab 1`);
+				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
+			}
+			case "new":
+				navigate(request.url as string);
+				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
+			case "tabs":
+				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${doc.title} — ${url}`])].join("\n"));
+			case "fetch": {
+				const target = new URL(request.url as string, url);
+				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
+				const text = response.json ?? response.html ?? "";
+				const body = text.length > 8000 ? `${text.slice(0, 8000).replace(/\S+$/, "")}[redacted]…` : text;
+				return good([...pageLines(), "### Fetch", `- 12:00:00 fetch GET ${target.href} → ${response.status}`, `  response body: application/json, ${text.length} bytes`, `    ${body}`].join("\n"));
 			}
 			case "reload":
 				navigate(url);
@@ -477,6 +532,26 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		leave(target) {
 			navigate(target);
 		},
+		redraw(target, text) {
+			for (const el of Array.from(doc.querySelectorAll(target))) el.textContent = text;
+		},
+		add(html) {
+			doc.body.insertAdjacentHTML("beforeend", html);
+		},
+		swap(target, html) {
+			const el = doc.querySelector(target);
+			el?.removeAttribute("id");
+			el?.insertAdjacentHTML("afterend", html);
+		},
+		movePath(address) {
+			url = address;
+		},
+		loseTab() {
+			gone = true;
+		},
+		otherTab() {
+			elsewhere = true;
+		},
 		swallowNext(verb) {
 			swallowed.add(verb);
 		},
@@ -500,4 +575,24 @@ export function checkFlow(fake: FakeExt): void {
 	const outside = fake.verbs().filter((verb) => !(DRIVER_VERBS as readonly string[]).includes(verb));
 	if (outside.length > 0) throw new Error(`A run sent a verb outside the driver list: ${outside.join(", ")}`);
 	if (fake.buyPosts() > 1) throw new Error(`A run posted ${fake.buyPosts()} buys.`);
+}
+
+/** Fails when a direct run sent a verb that can press something, opened more than one checkout, ordered, or read a page with no look at the tab list just before it. */
+export function checkDirect(fake: FakeExt): void {
+	const outside = fake.verbs().filter((verb) => !(DIRECT_VERBS as readonly string[]).includes(verb));
+	if (outside.length > 0) throw new Error(`A direct run sent ${outside.join(", ")}.`);
+	if (fake.buyPosts() > 0 || fake.state.orders > 0) throw new Error("A direct run placed an order.");
+	const links = fake.requests().filter(({ request }) => String(request.url).includes("/cart/"));
+	if (links.length > 1) throw new Error(`A direct run opened ${links.length} checkouts.`);
+	let action = Number.NEGATIVE_INFINITY;
+	const looks: number[] = [];
+	for (const { at, verb, request } of fake.requests()) {
+		if (verb === "tabs") {
+			looks.push(at);
+			continue;
+		}
+		if (verb !== "new" && request.tabId === undefined) throw new Error(`A ${verb} at ${at} ms named no tab.`);
+		if (verb === "new" || verb === "open") action = at;
+		else if (!looks.some((look) => look >= action && look + REQUEST_MS <= at && at - look - REQUEST_MS <= TAB_CHECK_MS)) throw new Error(`A ${verb} at ${at} ms had no look at the tab just before it.`);
+	}
 }

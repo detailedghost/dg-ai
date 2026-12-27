@@ -5,8 +5,10 @@ import type { DesktopNotice, NoticeResult } from "@dg/common/node";
 import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
-import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
-import { listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, updateState, withRunLock } from "./store";
+import { productHandle } from "./direct";
+import { type AnyRecipe, LOOPBACK_HOSTS, isDirect, parseRecipe, recipeHash, sitesOf } from "./recipe";
+import { type OrderRecord, type Proof, listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, standingProduct, updateState, withRunLock } from "./store";
+import { useNotice } from "./terms";
 import { amountToMinor } from "./total";
 
 export type SnipeSubcommand = "recipe-save" | "recipe-show" | "run";
@@ -31,7 +33,8 @@ const MAX_AHEAD_MS = 23 * 60 * 60 * 1000;
 const FIND_FORMAT = /^[A-Za-z0-9 .'-]{2,80}$/;
 const EXIT = { "dry-run-passed": 0, "dry-run-failed": 3, "at-review": 0, bought: 0, unknown: 4, stopped: 3 } as const;
 
-const stepCount = (recipe: Recipe) => recipe.pages.reduce((sum, page) => sum + page.steps.length, 0);
+const pagesOf = (recipe: AnyRecipe) => (isDirect(recipe) ? [] : recipe.pages);
+const stepCount = (recipe: AnyRecipe) => pagesOf(recipe).reduce((sum, page) => sum + page.steps.length, 0);
 
 function readRecipeFile(file: string | undefined): unknown {
 	if (!file) throw new DgCliError("dg snipe recipe save needs a recipe file.");
@@ -48,12 +51,12 @@ function readRecipeFile(file: string | undefined): unknown {
 	}
 }
 
-function refusePhiOrigins(recipe: Recipe, phiSites: string[]): void {
-	const origin = recipe.origins.find((item) => isPhiSite(item, phiSites));
+function refusePhiOrigins(recipe: AnyRecipe, phiSites: string[]): void {
+	const origin = sitesOf(recipe).find((item) => isPhiSite(item, phiSites));
 	if (origin) throw new DgCliError(`${origin} is in pw.phi_sites. dg snipe does not run on a PHI site.`);
 }
 
-function itemUrl(text: unknown, recipe: Recipe): URL {
+function itemUrl(text: unknown, recipe: AnyRecipe): URL {
 	const refusal = new DgCliError(`--item is not on a site of the ${recipe.shop} recipe.`);
 	if (typeof text !== "string") throw new DgCliError("--item is required.");
 	let url: URL;
@@ -65,6 +68,13 @@ function itemUrl(text: unknown, recipe: Recipe): URL {
 	const scheme = url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname));
 	if (!scheme || url.username !== "" || url.password !== "" || !recipe.origins.includes(url.origin)) throw refusal;
 	return url;
+}
+
+/** The one variant that the item address of a direct run names. */
+function namedVariant(item: URL): string {
+	const [variant = "", ...more] = item.searchParams.getAll("variant");
+	if (productHandle(item.href) === undefined || !/^[1-9]\d*$/.test(variant) || more.length > 0) throw new DgCliError("A recipe with direct needs an --item such as https://<shop>/products/<name>?variant=<id>, with one variant.");
+	return variant;
 }
 
 function startTime(text: unknown, now: Date): Date | undefined {
@@ -89,51 +99,54 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
 	const item = itemUrl(options.item, recipe);
+	if (isDirect(recipe) && options.find !== undefined) throw new DgCliError("A recipe with direct takes no --find. Give the address of the product with ?variant=<id>.");
+	const variant = isDirect(recipe) ? namedVariant(item) : "";
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	const key = orderKey(recipe.shop, item);
 	const allowRepeat = options.allowRepeat === true;
 
-	const [{ createDriver, sleepFor }, { runRecipe }, alerts] = await Promise.all([import("./driver"), import("./run"), mode === "dry-run" ? undefined : import("./alert")]);
+	const [{ DIRECT_VERBS, createDriver, sleepFor }, { runRecipe }, { runShopPay }, alerts] = await Promise.all([import("./driver"), import("./run"), import("./shop-pay"), mode === "dry-run" ? undefined : import("./alert")]);
 	const alertTo = alerts?.parseAlertTo(readDgToml(env).plugins.snipe?.settings.alert_to);
 	const log = deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
 	const sleep = deps.sleep ?? sleepFor;
-	const driver = createDriver({
-		ext: { phiSites: () => phiSites, ...deps.ext },
-		sleep,
-	});
+	const driverDeps = { ext: { phiSites: () => phiSites, ...deps.ext }, sleep };
 	const alert = alerts
 		? (text: string) => alerts.sendAlert(text, { alertTo, runPhone: deps.phone ?? alerts.defaultAlertDeps.runPhone, notice: deps.notice ?? alerts.defaultAlertDeps.notice })
 		: undefined;
+	const terms = useNotice(recipe);
+	for (const line of terms) log(`snipe: notice: ${line}`);
 	return withRunLock(paths, async () => {
 		if (mode === "buy" && options.maxTotal !== undefined) {
 			const state = readState(paths);
 			if (state.proofs[recipe.shop]?.hash !== recipeHash(recipe))
 				throw new DgCliError(`The ${recipe.shop} recipe is not proven. Run dg snipe run ${recipe.shop} --item <url> --ext --stop-at-review on a normal item first.`);
-			const standing = options.find !== undefined || allowRepeat ? undefined : standingOrder(state, key);
+			const standing = options.find !== undefined || allowRepeat ? undefined : isDirect(recipe) ? standingProduct(state, key) : standingOrder(state, key);
 			if (standing)
 				throw new DgCliError(`An order record exists for this item (${standing.state}, ${standing.at.slice(0, 10)}). Check your orders in the shop. Pass --allow-repeat only when you want one more.`);
 		}
-		const result = await runRecipe(
-			recipe,
-			{ item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, allowRepeat, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.find === "string" ? { find: options.find.trim() } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) },
-			{
-				driver,
-				now,
-				sleep,
-				...(deps.random ? { random: deps.random } : {}),
-				log,
-				...(alert ? { alert } : {}),
-				saveOrder: (...records) => saveOrder(paths, ...records),
-				standingOrder: (itemKey) => standingOrder(readState(paths), itemKey),
-				saveProof: (proof) =>
-					updateState(paths, (state) => {
-						state.proofs[recipe.shop] = proof;
-					}),
-			},
-		);
-		write(`${JSON.stringify(result)}\n`);
+		const request = { item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) } as const;
+		const shared = {
+			now,
+			sleep,
+			...(deps.random ? { random: deps.random } : {}),
+			log,
+			...(alert ? { alert } : {}),
+			saveOrder: (...records: OrderRecord[]) => saveOrder(paths, ...records),
+			saveProof: (proof: Proof) =>
+				updateState(paths, (state) => {
+					state.proofs[recipe.shop] = proof;
+				}),
+		};
+		const result = isDirect(recipe)
+			? await runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS }) })
+			: await runRecipe(
+					recipe,
+					{ ...request, allowRepeat, ...(typeof options.find === "string" ? { find: options.find.trim() } : {}) },
+					{ ...shared, driver: createDriver(driverDeps), standingOrder: (itemKey) => standingOrder(readState(paths), itemKey) },
+				);
+		write(`${JSON.stringify({ ...result, useNotice: terms })}\n`);
 		return EXIT[result.status];
 	});
 }
@@ -157,11 +170,11 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 		const proven = readState(paths).proofs[recipe.shop]?.hash === hash;
 		saveRecipe(paths, recipe);
 		if (!recipe.review.ready) (deps.log ?? ((line: string) => void process.stderr.write(`${line}\n`)))("no review.ready: payment and shipping are not checked");
-		return print({ shop: recipe.shop, hash, pages: recipe.pages.length, steps: stepCount(recipe), proven });
+		return print({ shop: recipe.shop, hash, pages: pagesOf(recipe).length, steps: stepCount(recipe), proven });
 	}
 
 	const state = readState(paths);
-	const proofOf = (recipe: Recipe) => {
+	const proofOf = (recipe: AnyRecipe) => {
 		const hash = recipeHash(recipe);
 		const proof = state.proofs[recipe.shop];
 		return { hash, proven: proof?.hash === hash, provenAt: proof?.hash === hash ? proof.provenAt : null };
@@ -173,7 +186,7 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 			recipes: listRecipes(paths).map((recipe) => ({
 				shop: recipe.shop,
 				origins: recipe.origins,
-				pages: recipe.pages.length,
+				pages: pagesOf(recipe).length,
 				steps: stepCount(recipe),
 				...proofOf(recipe),
 			})),

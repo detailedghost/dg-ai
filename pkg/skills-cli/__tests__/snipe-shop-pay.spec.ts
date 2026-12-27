@@ -1,0 +1,573 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { DgCliError } from "@dg/common";
+import { runSnipe } from "../src/snipe";
+import { LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } from "../src/snipe/checks";
+import { DIRECT_VERBS, createDriver } from "../src/snipe/driver";
+import { type AnyRecipe, type DirectRecipe, fitsText, parseRecipe, recipeHash } from "../src/snipe/recipe";
+import { readState, saveOrder, saveRecipe, updateState } from "../src/snipe/store";
+import { DIRECT_ITEM, FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_PAGE, type TempHome, checkDirect, directRecipe, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
+import { type ShopState, newShopState } from "./snipe-shop";
+
+const AT = "2027-01-15T12:10:00Z";
+const DROP = Date.parse(AT);
+const LOST = "pw --ext failed in the browser: Frame with ID 0 was removed.";
+const MOVED = "The page changed while the site question was open; nothing ran. Retry.";
+const OPEN_CHECKOUT = " The checkout is open in your browser. Check that page and your orders before you pay or run again.";
+
+let home: TempHome;
+let clock: FakeClock;
+let fake: FakeExt;
+let texts: string[];
+let logs: string[];
+
+function arm(state: Partial<ShopState> = {}): void {
+	fake?.dispose();
+	fake = fakeExt(newShopState(state), { clock });
+}
+
+async function use(recipe: AnyRecipe, proven = true): Promise<void> {
+	saveRecipe(home.paths, recipe);
+	await updateState(home.paths, (state) => {
+		state.proofs = proven ? { "fake-shop": { hash: recipeHash(recipe), provenAt: "2027-01-15T11:00:00Z", run: "r" } } : {};
+	});
+}
+
+beforeEach(async () => {
+	home = tempHome();
+	clock = fakeClock();
+	texts = [];
+	logs = [];
+	arm();
+	await use(directRecipe());
+});
+
+afterEach(() => {
+	try {
+		checkDirect(fake);
+	} finally {
+		fake.dispose();
+		home.cleanup();
+	}
+});
+
+type Hook = (verb: string, target: string | undefined) => void;
+
+async function run(extra: Record<string, unknown> = {}, before: Hook = () => {}, after: Hook = () => {}) {
+	const out: string[] = [];
+	const code = await runSnipe("run", ["fake-shop"], { ext: true, item: DIRECT_ITEM, maxTotal: "500", ...extra }, {
+		env: home.env,
+		paths: home.paths,
+		write: (text) => void out.push(text),
+		log: (line) => void logs.push(line),
+		now: clock.now,
+		sleep: clock.sleep,
+		random: () => 0.5,
+		assertExtension: () => {},
+		ext: {
+			...fake.deps,
+			connect: async (...args) => {
+				const client = await fake.deps.connect(...args);
+				return {
+					...client,
+					request: async (frame, ...rest) => {
+						const { verb, target, url } = (frame as unknown as { request: { verb: string; target?: string; url?: string } }).request;
+						before(verb, target ?? url);
+						const reply = await client.request(frame, ...rest);
+						after(verb, target ?? url);
+						return reply;
+					},
+				};
+			},
+		},
+		notice: async ({ body }) => {
+			texts.push(body);
+			return "sent";
+		},
+	});
+	return { code, result: JSON.parse(out.join("")) as Record<string, any> };
+}
+
+const setTotal = (text: string) => fake.redraw("#pay-total", text);
+const TEST_DRIVE = { stopAtReview: true, maxTotal: undefined };
+const linkOpens = () => fake.requests().filter(({ request }) => String(request.url).includes("/cart/"));
+const states = () => readState(home.paths).orders.map(({ state }) => state);
+
+async function refusal(extra: Record<string, unknown>): Promise<string> {
+	try {
+		await run(extra);
+	} catch (error) {
+		expect(error).toBeInstanceOf(DgCliError);
+		expect(fake.requests()).toEqual([]);
+		return (error as Error).message;
+	}
+	throw new Error("the command did not fail");
+}
+
+describe("a run to the Shop Pay review", () => {
+	test("opens the link of the named variant once and stops for the person", async () => {
+		const { code, result } = await run();
+		expect(code).toBe(0);
+		expect(result).toMatchObject({ status: "at-review", reason: "pay-by-hand", total: "123.45", maxTotal: "500", checkout: { item: "Item A Extra-Large", quantity: 1, variant: "1004522" } });
+		expect(linkOpens().map(({ request }) => request.url)).toEqual([`${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`]);
+		expect(fake.url()).toBe(PAY_PAGE);
+		const message = "snipe fake-shop: the order is NOT placed. Total 123.45. Check the page in your browser, then click Pay yourself.";
+		expect(result.message).toBe(message);
+		expect(texts).toEqual([message]);
+		expect(logs.at(-1)).toBe(message);
+		expect(states()).toEqual(["handed-off"]);
+	});
+
+	test("the record is saved before the link opens", async () => {
+		let saved: string[] = [];
+		await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && (saved = states())));
+		expect(saved).toEqual(["handed-off"]);
+	});
+
+	test("each request names the tab of the run when another tab is selected", async () => {
+		const { result } = await run({}, (verb) => void (verb === "current" && fake.otherTab()));
+		expect(result.reason).toBe("pay-by-hand");
+	});
+
+	test("--stop-at-review proves the recipe, also with no pay button on the page", async () => {
+		await use(directRecipe(), false);
+		arm({ pay: { button: false } });
+		const { result } = await run(TEST_DRIVE);
+		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review", total: "123.45" });
+		expect(result.message).toContain("The order is NOT placed.");
+		expect(readState(home.paths).proofs["fake-shop"]?.hash).toBe(recipeHash(directRecipe()));
+		expect(states()).toEqual([]);
+	});
+
+	test("a run with no --max-total stops on the review", async () => {
+		expect((await run({ maxTotal: undefined })).result).toMatchObject({ status: "at-review", reason: "no-max-total" });
+	});
+
+	test("--dry-run opens no link", async () => {
+		expect((await run({ dryRun: true })).result).toMatchObject({ status: "dry-run-passed", reason: null, checkout: null, message: "snipe fake-shop: dry-run-passed. The order is NOT placed." });
+		expect(linkOpens()).toEqual([]);
+		expect(texts).toEqual([]);
+	});
+});
+
+describe("no path to a pay button", () => {
+	test("the driver of a direct run refuses each verb that can act on an element", async () => {
+		const driver = createDriver({ ext: fake.deps, sleep: clock.sleep, verbs: DIRECT_VERBS });
+		for (const verb of ["click", "fill", "check", "press", "type", "eval", "unmask", "reload"]) await expect(driver.send(verb as "open", ["#pay-now"])).rejects.toThrow(`does not send ${verb}`);
+		expect(fake.requests()).toEqual([]);
+	});
+
+	test("the code of a direct run has no buy click and gets only that driver", async () => {
+		const source = (name: string) => Bun.file(new URL(`../src/snipe/${name}.ts`, import.meta.url)).text();
+		for (const name of ["shop-pay", "checks", "direct", "identity"]) expect([name, /"(click|fill|press|type|eval)"|sendBuyClick|from "\.\/buy"/.test(await source(name))]).toEqual([name, false]);
+		expect(await source("index")).toContain("runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS }) })");
+	});
+
+	test("the recipe cannot name a pay button", () => {
+		expect(() => parseRecipe(directRecipe({}, { buy: "#pay-now" } as never))).toThrow("recipe.review.buy is not a recipe key");
+	});
+});
+
+describe("the Shop Pay page", () => {
+	test.each<[string, ShopState["pay"], string, string | null]>([
+		["a total over the limit", { total: "$999.00" }, "over-max-total", null],
+		["no readable total", { total: "soon" }, "total-unreadable", null],
+		["another quantity", { quantity: 3 }, "quantity-not-one", "quantity"],
+		["another item", { lines: ["Item B Extra-Large"] }, "item-not-confirmed", "item"],
+		["another size", { lines: ["Item A Small"] }, "item-not-confirmed", "item"],
+		["the item with more text", { lines: ["Item A Extra-Large Plus"] }, "item-not-confirmed", "item"],
+		["two lines", { lines: ["Item A Extra-Large", "Item A Lid"] }, "item-not-confirmed", "item"],
+		["no saved card", { card: false }, "checkout-not-ready", "card"],
+		["a code field", { extra: '<input autocomplete="one-time-code">' }, "checkout-not-ready", "sign-in or code"],
+		["two addresses", { extra: '<p id="pay-address">Other address</p>' }, "checkout-not-ready", "address"],
+	])("with %s stops with its own reason", async (_, pay, reason, step) => {
+		arm({ pay });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "at-review", reason, step });
+		expect(result.total).toBe(reason === "over-max-total" ? "999.00" : null);
+		expect(result.message).toBe(`snipe fake-shop: at-review (${reason}).${reason === "over-max-total" ? " Total 999.00." : ""} The order is NOT placed.${step === null ? "" : ` Check: ${step}.`}${OPEN_CHECKOUT}`);
+	});
+
+	test.each<[string, ShopState["pay"], string]>([
+		["a stopIf target", { extra: '<div id="security-code"></div>' }, "blocked"],
+		["a bot check", { extra: '<div class="g-recaptcha"></div>' }, "challenge"],
+	])("with %s stops the run", async (_, pay, reason) => {
+		arm({ pay });
+		const { code, result } = await run();
+		expect(code).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason, checkout: null });
+		expect(texts).toEqual([`snipe fake-shop: stopped (${reason}). The order is NOT placed.${OPEN_CHECKOUT}`]);
+	});
+
+	test("a page that shows a confirmation is not called an order that is not placed", async () => {
+		arm({ pay: { extra: '<p id="confirmation"></p>' } });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
+		expect(texts).toEqual(["snipe fake-shop: stopped (already-ordered). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop."]);
+	});
+
+	test("a total that is equal to the limit is under it", async () => {
+		expect((await run({ maxTotal: "123.45" })).result.reason).toBe("pay-by-hand");
+	});
+
+	test("a total that grows while the page adds shipping is compared after it stays the same", async () => {
+		let reads = 0;
+		const { result } = await run({ maxTotal: "130" }, () => {}, (verb, target) => void (verb === "count" && target === "#confirmation" && ++reads === 1 && setTotal("$140.00")));
+		expect(result).toMatchObject({ reason: "over-max-total", total: "140.00" });
+	});
+
+	test("a page that never stays the same gives no total", async () => {
+		await use(directRecipe(), false);
+		let reads = 0;
+		const { result } = await run(TEST_DRIVE, (verb, target) => void (verb === "count" && target === "#confirmation" && setTotal(`$${++reads}.00`)));
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
+	test("a page that draws its card late is read after it", async () => {
+		arm({ pay: { card: false } });
+		let reads = 0;
+		const { result } = await run({}, (verb, target) => {
+			if (verb !== "count" || target !== "#pay-card" || ++reads !== 5) return;
+			fake.add('<p id="pay-card">Saved card</p>');
+		});
+		expect(result.reason).toBe("pay-by-hand");
+	});
+
+	test.each([PAY_PAGE.replace("example1", "example2"), `${PAY_ORIGIN}/`, "https://other.example.test/", `${FAKE_ORIGIN}/products/item-a`])("a tab that goes to %s during the check ends as page-changed", async (address) => {
+		let left = false;
+		const { result } = await run({}, (verb, target) => {
+			if (left || verb !== "count" || target !== "#confirmation") return;
+			left = true;
+			fake.leave(address);
+		});
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+	});
+
+	test.each([3, 11, 0])("a quantity target that also matches a quantity of %d stops the run", async (quantity) => {
+		await use(directRecipe({}, { quantity: ".pay-qty" }));
+		arm({ pay: { quantity } });
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "quantity-not-one", checkout: { quantity: null } });
+	});
+
+	test("a quantity text that is cut stops the run", async () => {
+		await use(directRecipe({}, { quantity: ".cut" }));
+		arm({ pay: { extra: `<p class="cut">${"x".repeat(79)}10</p>` } });
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "quantity-not-one" });
+	});
+
+	test("a Stop click of the person ends the run", async () => {
+		const { result } = await run({}, (verb, target) => void (verb === "count" && target === "#confirmation" && fake.stop()));
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(states()).toEqual(["handed-off"]);
+	});
+});
+
+test("the site question of Shop Pay comes before the checkout link", async () => {
+	await use(directRecipe(), false);
+	await run(TEST_DRIVE);
+	const urls = fake.requests().map(({ request }) => String(request.url));
+	expect(urls.indexOf(`${PAY_ORIGIN}/`)).toBeGreaterThan(0);
+	expect(urls.indexOf(`${PAY_ORIGIN}/`)).toBeLessThan(urls.findIndex((url) => url.includes("/cart/")));
+});
+
+describe("the way to Shop Pay", () => {
+	test.each<[string, Partial<ShopState>, string]>([
+		["an item in the cart", { cart: 1 }, "cart-not-empty"],
+		["a cart that cannot be read", { cartFile: 404 }, "cart-not-known"],
+		["a rate limit", { cartFile: 429 }, "challenge"],
+		["a rate limit of the product", { productStatus: 430 }, "challenge"],
+		["a variant that the product does not have", { variants: [{ id: 8, available: true }] }, "variant-not-listed"],
+		["a product file that does not answer", { productStatus: 503 }, "product-not-known"],
+		["no stock", { variants: [{ id: 7, available: true }, { id: 1004522, available: false }] }, "not-available"],
+		["a bot check on the item page", { captchaOn: "item" }, "challenge"],
+		["an item page that goes to another site", { offSite: true }, "off-site"],
+		["a stopIf target on the item page", { promptOn: "item" }, "blocked"],
+	])("%s stops the run before the link", async (_, state, reason) => {
+		arm(state);
+		expect((await run()).result).toMatchObject({ status: "stopped", reason });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a product file that is cut before the variant does not stop the link", async () => {
+		arm({ productNote: "x".repeat(9000) });
+		expect((await run()).result.reason).toBe("pay-by-hand");
+	});
+
+	test("a shop that keeps its own checkout page is left to the person", async () => {
+		arm({ checkoutTo: "/checkouts/cn/example1" });
+		const { result } = await run();
+		expect(result).toMatchObject({ status: "at-review", reason: "payment-page", checkout: null });
+		expect(texts[0]).toBe(`snipe fake-shop: at-review (payment-page). The order is NOT placed.${OPEN_CHECKOUT}`);
+	});
+
+	test("a Shop Pay address with no checkout id gets no page read ", async () => {
+		arm({ checkoutTo: `${PAY_ORIGIN}/pay/example` });
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+		expect(fake.requests().slice(fake.requests().indexOf(linkOpens()[0] as never) + 1).every(({ verb }) => verb === "tabs")).toBe(true);
+	});
+
+	test.each(["dryRun", "at"])("a product file that does not answer stops the preparation with %s", async (mode) => {
+		arm({ productStatus: 503 });
+		const { result } = await run(mode === "at" ? { at: AT } : { dryRun: true });
+		expect(result).toMatchObject({ status: mode === "at" ? "stopped" : "dry-run-failed", reason: "product-not-known" });
+		expect(texts.some((text) => text.includes("armed"))).toBe(false);
+	});
+
+	test("a product file that does not answer at the time is read again", async () => {
+		const { result } = await run({ at: AT }, () => {
+			if (texts.length === 1) fake.state.productStatus = clock.now().getTime() >= DROP && clock.now().getTime() < DROP + 4_000 ? 503 : 200;
+		});
+		expect(result.reason).toBe("pay-by-hand");
+	});
+
+	test("a bot check on the checkout page of the shop stops the run, also when the page would move on", async () => {
+		arm({ checkoutTo: "/captcha" });
+		const { result } = await run({}, () => void (linkOpens().length > 0 && clock.elapsed() > 3_000 && fake.url().endsWith("/captcha") && fake.leave(PAY_PAGE)));
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test("a tab that leaves for another site after the link does not come back into the run", async () => {
+		arm({ checkoutTo: "https://other.example.test/" });
+		let looks = 0;
+		const { result } = await run({}, (verb) => {
+			if (verb === "tabs" && fake.url().startsWith("https://other.example.test/") && ++looks === 2) fake.leave(PAY_PAGE);
+		});
+		expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	});
+
+	test("a link that leads back to the cart stops as stuck", async () => {
+		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && (fake.state.variants = [])));
+		expect(result).toMatchObject({ status: "stopped", reason: "stuck" });
+	});
+
+	test("a challenge page of Shop Pay on the way to the checkout stops the run", async () => {
+		let left = false;
+		const { result } = await run({}, () => {}, (verb, url) => {
+			if (left || verb !== "open" || !url?.includes("/cart/")) return;
+			left = true;
+			fake.movePath(`${PAY_ORIGIN}/challenge`);
+		});
+		expect(left).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test("a lost answer to the link does not open it again", async () => {
+		fake.failNext("open", LOST, 2);
+		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
+		expect(linkOpens()).toHaveLength(1);
+	});
+
+	test("another checkout in the redirect than the one of Shop Pay stops the run", async () => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step === 1 && verb === "current") {
+				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example9`);
+				step = 2;
+			} else if (step === 2 && verb === "tabs") {
+				fake.leave(PAY_PAGE);
+				step = 3;
+			}
+		}, (verb, url) => {
+			if (verb !== "open" || !url?.includes("/cart/")) return;
+			fake.leave(`${FAKE_ORIGIN}/cart`);
+			step = 1;
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+	});
+
+	test("a page of another site in the redirect gives the checkout to the person", async () => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step === 1 && verb === "current") {
+				fake.leave("https://other.example.test/");
+				step = 2;
+			} else if (step === 2 && verb === "tabs") {
+				fake.leave(PAY_PAGE);
+				step = 3;
+			}
+		}, (verb, url) => {
+			if (verb !== "open" || !url?.includes("/cart/")) return;
+			fake.leave(`${FAKE_ORIGIN}/cart`);
+			step = 1;
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	});
+
+	test("a checkout that shows after a lost answer to the link is left to the person", async () => {
+		const { result } = await run({}, (verb, url) => {
+			if (verb === "open" && url?.includes("/cart/")) fake.failNext("open", LOST);
+		}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.leave(PAY_PAGE)));
+		expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
+	});
+
+	test("a stopIf target on a page of the shop before Shop Pay stops the run", async () => {
+		const { result } = await run({}, () => {}, (verb, url) => {
+			if (verb !== "open" || !url?.includes("/cart/")) return;
+			fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
+			fake.add('<div id="security-code"></div>');
+		});
+		expect(result).toMatchObject({ status: "stopped", reason: "blocked" });
+	});
+});
+
+describe("the order record", () => {
+	test("a denied link leaves no standing record", async () => {
+		await use(directRecipe());
+		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.failNext("open", MOVED)));
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error" });
+		expect(states()).toEqual(["not-sent"]);
+	});
+
+	test("a Stop click at the link keeps the record, because the checkout can be open", async () => {
+		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.stop()));
+		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
+		expect(states()).toEqual(["handed-off"]);
+		expect(result.message).toContain("The checkout is open in your browser.");
+	});
+
+	test("the next run for the product is refused until --allow-repeat", async () => {
+		await run();
+		arm();
+		expect(await refusal({ item: DIRECT_ITEM.replace("/products/", "/collections/new/products/") })).toContain("An order record exists for this item (handed-off, 2027-01-15).");
+		expect((await run({ allowRepeat: true })).result.reason).toBe("pay-by-hand");
+	});
+});
+
+describe("a timed run", () => {
+	test("opens the link within 300 ms of the time", async () => {
+		arm({ releaseAt: DROP, variantsAt: DROP });
+		const { result } = await run({ at: AT });
+		expect(result).toMatchObject({ reason: "pay-by-hand", at: "2027-01-15T12:10:00.000Z" });
+		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(300);
+		expect(texts[0]).toBe(`snipe fake-shop: armed for ${AT}`);
+	});
+
+	test("waits for a late release and reads the product at a slow pace", async () => {
+		arm({ variantsAt: DROP + 20_000 });
+		const { result } = await run({ at: AT });
+		expect(result.reason).toBe("pay-by-hand");
+		const start = DROP - Date.parse("2027-01-15T12:00:00Z");
+		expect(fake.requests().filter(({ at, request }) => at >= start && String(request.url).includes(".js?")).length).toBeLessThanOrEqual(18);
+	});
+
+	test("a product file that never answers in the watch ends as product-not-known", async () => {
+		const { result } = await run({ at: AT }, () => void (clock.now().getTime() >= DROP && (fake.state.productStatus = 503)));
+		expect(result).toMatchObject({ status: "stopped", reason: "product-not-known" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("ends as not-released after 120 s", async () => {
+		arm({ variantsAt: DROP + 200_000 });
+		expect((await run({ at: AT })).result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("opens a new tab when its tab went away during the wait", async () => {
+		let lost = false;
+		const { result } = await run({ at: "2027-01-15T13:30:00Z" }, () => {
+			if (lost || texts.length === 0) return;
+			lost = true;
+			fake.loseTab();
+		});
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("an item that comes into the cart during the wait stops the run", async () => {
+		const { result } = await run({ at: AT }, () => void (texts.length === 1 && (fake.state.cart = 1)));
+		expect(result).toMatchObject({ status: "stopped", reason: "cart-not-empty" });
+	});
+});
+
+describe("refusals before the browser", () => {
+	test.each([`${FAKE_ORIGIN}/products/item-a`, `${FAKE_ORIGIN}/products/item-a?variant=1&variant=1`, `${FAKE_ORIGIN}/products/item-a?variant=x`, `${FAKE_ORIGIN}/item?variant=1`])("the item address %s", async (item) => {
+		expect(await refusal({ item })).toBe("A recipe with direct needs an --item such as https://<shop>/products/<name>?variant=<id>, with one variant.");
+	});
+
+	test("--find", async () => {
+		expect(await refusal({ find: "Item A" })).toBe("A recipe with direct takes no --find. Give the address of the product with ?variant=<id>.");
+	});
+
+	test("a recipe that no test drive proved", async () => {
+		await use(directRecipe(), false);
+		expect(await refusal({})).toContain("The fake-shop recipe is not proven.");
+	});
+
+	test.each(["fake-shop", "other-name"])("a standing order of the recipe %s", async (shop) => {
+		await saveOrder(home.paths, { key: `${shop}|${FAKE_ORIGIN}/collections/new/products/%49tem%2DA`, run: "old", state: "unknown", at: "2027-01-15T10:00:00Z" });
+		expect(await refusal({})).toContain("An order record exists for this item (unknown, 2027-01-15).");
+		expect((await run({ allowRepeat: true })).result.reason).toBe("pay-by-hand");
+	});
+
+});
+
+test("another text keeps the proof, and another target does not", () => {
+	const other = directRecipe({}, { item: { target: ".pay-line", text: "item b" } });
+	expect(recipeHash(other)).toBe(recipeHash(directRecipe()));
+	expect(recipeHash(directRecipe({}, { item: { target: ".other", text: "Item A Extra Large" } }))).not.toBe(recipeHash(directRecipe()));
+});
+
+test.each<[string, (recipe: Record<string, any>) => void]>([
+	["recipe.review.item must be an object", (recipe) => void delete recipe.review.item],
+	["recipe.review.ready needs the entries address and card with direct", (recipe) => void delete recipe.review.ready],
+	["recipe.review.ready needs the entries address and card with direct", (recipe) => void recipe.review.ready.pop()],
+	["recipe.review.ready needs the entries address and card with direct", (recipe) => void recipe.review.ready.shift()],
+	["recipe.review.quantity is required with direct", (recipe) => void delete recipe.review.quantity],
+	["recipe.review.item.text needs a letter or a digit", (recipe) => void (recipe.review.item.text = " - ")],
+	["recipe.origins needs exactly one site with direct", (recipe) => void recipe.origins.push("https://two.example.test")],
+	["recipe.direct must be shopify-cart-link", (recipe) => void (recipe.direct = "other")],
+	["recipe.pages is not a recipe key", (recipe) => void (recipe.pages = [])],
+])("the recipe check says: %s", (message, change) => {
+	const recipe = structuredClone(directRecipe()) as Record<string, any>;
+	change(recipe);
+	expect(() => parseRecipe(recipe)).toThrow(message);
+});
+
+test.each([
+	["Item A Extra-Large", "item a EXTRALARGE", true],
+	["Item A - Extra\u2011Large / Black", "Item A Extra Large Black", true],
+	["Item A Extra-Large", "Item A Large", false],
+	["Item A 105", "Item A 10.5", false],
+	["Item A [redacted]", "Item A [redacted]", false],
+	["Item A 10 5", "Item A 105", false],
+	["Item A 10 / 5", "Item A 10 - 5", false],
+	["Item A 10 / Black", "Item A 10 - Black", true],
+	["Item A 10-5", "Item A 10/5", false],
+	["Item A+", "Item A", false],
+	["Item A Extra…", "Item A Extra…", false],
+	[undefined, "Item A", false],
+])("the line %p fits %p: %p", (shown, wanted, fits) => {
+	expect(fitsText(shown, wanted)).toBe(fits);
+});
+
+test("a rate limit of the first cart read stops the run, also when the next one would answer", async () => {
+	arm({ cartFile: 429 });
+	const { result } = await run({}, () => {}, (verb) => void (verb === "fetch" && (fake.state.cartFile = 200)));
+	expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	expect(fake.verbs().filter((verb) => verb === "fetch")).toHaveLength(1);
+});
+
+test("a recipe with no direct does not take review.item", () => {
+	expect(() => parseRecipe({ ...validRecipe(), review: directRecipe().review })).toThrow("recipe.review.item is not a recipe key");
+	expect(parseRecipe(directRecipe())).toEqual(directRecipe());
+});
+
+describe("the gate", () => {
+	const page = { strange: null, steady: true };
+	const order: OrderFacts = { strange: null, address: PAY_PAGE, missing: [], ready: [], item: "Item A", quantity: 1, total: 100, wanted: "Item A" };
+	const link: LinkFacts = { ...page, cart: "empty", variant: "available" };
+
+	test("a rate limit counts before a page that can be read again", () => {
+		expect(faultOf(LINK_CHECKS, { ...link, steady: false, variant: "limited" })?.reason).toBe("challenge");
+		expect(faultOf(LINK_CHECKS, { ...link, strange: undefined, cart: "limited" })?.reason).toBe("challenge");
+	});
+
+	test("a value that is not known never passes", () => {
+		expect(faultOf(ORDER_CHECKS, order)).toBeUndefined();
+		expect(faultOf(LINK_CHECKS, link)).toBeUndefined();
+		for (const key of Object.keys(order)) if (key !== "wanted" && key !== "ready") expect([key, faultOf(ORDER_CHECKS, { ...order, [key]: undefined })]).not.toEqual([key, undefined]);
+		for (const key of Object.keys(link)) expect([key, faultOf(LINK_CHECKS, { ...link, [key]: undefined })]).not.toEqual([key, undefined]);
+	});
+});

@@ -27,7 +27,18 @@ export type ShopState = {
 	noConfirmation: boolean;
 	confirmationOnReview: boolean;
 	challengePath: string | undefined;
+	variants: Array<{ id: number; available: boolean }>;
+	variantsAt: number;
+	productStatus: number;
+	productNote: string;
+	cartFile: number;
+	checkoutTo: string;
+	payTo: string;
+	pay: Partial<PayPage>;
 };
+
+/** What the fake Shop Pay page shows. */
+export type PayPage = { lines: string[]; quantity: number; total: string; card: boolean; button: boolean; extra: string };
 
 export type ShopRequest = {
 	method: "GET" | "POST";
@@ -36,7 +47,7 @@ export type ShopRequest = {
 	now: number;
 };
 
-export type ShopResponse = { status: number; location?: string; html?: string };
+export type ShopResponse = { status: number; location?: string; html?: string; json?: string };
 
 export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 	return {
@@ -65,6 +76,14 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		noConfirmation: false,
 		confirmationOnReview: false,
 		challengePath: undefined,
+		variants: [{ id: 7, available: true }, { id: 1004522, available: true }],
+		variantsAt: 0,
+		productStatus: 200,
+		productNote: "",
+		cartFile: 200,
+		checkoutTo: "https://shop.app/checkout/7/cn/example1",
+		payTo: `${SHOP_ORIGIN}/checkouts/cn/example1/thank-you`,
+		pay: {},
 		...overrides,
 	};
 }
@@ -124,10 +143,40 @@ function reviewBody(state: ShopState): string {
 	return `<p id="order-total">${state.total}</p>${payment}<p id="ship-to">Saved shipping address</p><p id="ship-method">Standard shipping</p>${quantity}${state.confirmationOnReview ? '<p id="confirmation">Order placed</p>' : ""}${form("/buy", "", `<button id="buy" type="submit"${state.buyDisabled ? " disabled" : ""}>Buy</button>`)}`;
 }
 
+/** The fake Shop Pay page on its own origin. */
+export function payFetch({ method, path }: ShopRequest, state: ShopState): ShopResponse {
+	if (method === "POST" && path === "/pay") {
+		state.orders += 1;
+		return redirect(state.payTo);
+	}
+	if (path === "/") return page("Shop", "<h1>Shop</h1>");
+	if (path !== "/checkout/7/cn/example1") return page("Checkout", '<p id="confirmation">Order placed</p>');
+	const { lines, quantity, total, card, button, extra } = { lines: ["Item A Extra-Large"], quantity: 1, total: "$123.45", card: true, button: true, extra: "", ...state.pay };
+	return page(
+		"Pay",
+		`${lines.map((line) => `<p class="pay-line">${line}</p>`).join("")}<span class="pay-qty" data-count="${quantity}">${quantity}</span><p id="pay-total">${total}</p>${card ? '<p id="pay-card">Saved card</p>' : ""}<p id="pay-address">Saved address</p>${extra}${button ? form("/pay", "", '<button id="pay-now" type="submit">Pay now</button>') : ""}`,
+	);
+}
+
 /** One fake shop: the specs call it in process and scripts/snipe-fake-shop.ts serves the same function over HTTP. */
 export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse {
 	const { method, path } = request;
 	if (method === "GET") {
+		const link = /^\/cart\/(\d+):1$/.exec(path);
+		if (link) {
+			const open = state.variants.some(({ id, available }) => id === Number(link[1]) && available && request.now >= state.variantsAt);
+			if (open) state.cart = 1;
+			return redirect(open ? state.checkoutTo : "/cart");
+		}
+		if (path === "/cart.js") return { status: state.cartFile, json: JSON.stringify({ token: "example", item_count: state.cart, items: [] }) };
+		if (path === "/products/item-a.js")
+			return {
+				status: request.now < state.releaseAt ? 404 : state.productStatus,
+				json: JSON.stringify({ id: 3, description: state.productNote, available: true, variants: state.variants.map(({ id, available }) => ({ id, title: "One", featured_image: { id: 5 }, available: available && request.now >= state.variantsAt })) }),
+			};
+		if (path === "/products/item-a") return itemPage(request, state);
+		if (path === "/checkouts/cn/example1") return page("Checkout", "<h1>Checkout</h1>");
+		if (path.endsWith("/thank-you")) return page("Thank you", '<p id="confirmation">Order placed</p>');
 		switch (path) {
 			case "/item":
 				return itemPage(request, state);

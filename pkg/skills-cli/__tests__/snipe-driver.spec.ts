@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
 	DEADLINE_MS,
 	DRIVER_VERBS,
+	DIRECT_VERBS,
 	type DriverVerb,
 	createDriver,
 	parseCount,
 	parseCurrent,
+	tabAddress,
 } from "../src/snipe/driver";
 import {
 	DENIED_TEXT,
@@ -37,6 +39,37 @@ afterEach(() => {
 
 const driver = (ext: Partial<FakeExt["deps"]> = {}) => createDriver({ ext: { ...fake.deps, ...ext }, sleep: clock.sleep });
 
+describe("snipe driver of a direct run", () => {
+	let own: FakeExt;
+	beforeEach(() => void (own = fakeExt(newShopState(), { clock })));
+	afterEach(() => own.dispose());
+	const direct = () => createDriver({ ext: own.deps, sleep: clock.sleep, verbs: DIRECT_VERBS });
+
+	test("has no verb that acts on an element", () => {
+		expect([...DIRECT_VERBS].sort()).toEqual(["count", "current", "fetch", "new", "open", "selection", "tabs"]);
+	});
+
+	test("a tab id and values go out as options, only with the verbs that take them", async () => {
+		const d = direct();
+		await d.send("new", [ITEM]);
+		await d.send("fetch", ["/cart.js"], 5000, { tab: "1", values: true });
+		expect(own.requests().at(-1)?.request).toMatchObject({ verb: "fetch", tabId: 1 });
+		expect((await d.send("count", ["#x"], 5000, { tab: "7" })).class).toBe("no-tab");
+		await expect(d.send("tabs", [], 5000, { tab: "1" })).rejects.toThrow("tab id");
+		await expect(d.send("count", ["#x"], 5000, { values: true })).rejects.toThrow("values");
+		for (const url of ["https://other.example.test/", "//other.example.test/"]) await expect(d.send("fetch", [url])).rejects.toThrow("path of the open shop");
+	});
+
+	test("reads its own tab from the list, whatever the titles say", () => {
+		const list = "### Tabs\n- [selected] 9: 1: Trick — https://a.example.test/\n- 1: Item — https://b.example.test/ — https://c.example.test/x\n- 2: (browser page)";
+		expect(tabAddress(list, "1")).toBe("https://c.example.test/x");
+		expect(tabAddress(list, "2")).toBeUndefined();
+		expect(tabAddress(list, "3")).toBeNull();
+		expect(() => tabAddress(`${list}\n- 1: Again — https://d.example.test/`, "1")).toThrow();
+		expect(() => tabAddress(`${list}\nbroken`, "3")).toThrow();
+	});
+});
+
 describe("snipe driver verb list", () => {
 	test("allows exactly the nine verbs of the plan", () => {
 		expect([...DRIVER_VERBS].sort()).toEqual(["check", "click", "count", "current", "fill", "open", "reload", "selection", "unmask"]);
@@ -45,7 +78,7 @@ describe("snipe driver verb list", () => {
 	test.each(["eval", "fetch", "press", "type", "upload", "call", "snapshot", "screenshot", "network", "storage", "close", "new", "mousemove", "localstorage-set"])(
 		"refuses %p before any request",
 		async (verb) => {
-			await expect(driver().send(verb as DriverVerb, [], 5000)).rejects.toThrow(`does not send ${verb}`);
+			await expect(driver().send(verb as "open", [], 5000)).rejects.toThrow(`does not send ${verb}`);
 			expect(fake.requests()).toHaveLength(0);
 		},
 	);
@@ -198,6 +231,9 @@ describe("snipe driver deadline", () => {
 			reload: 30_000,
 			open: 75_000,
 			unmask: 75_000,
+			new: 75_000,
+			fetch: 5000,
+			tabs: 5000,
 		});
 	});
 
