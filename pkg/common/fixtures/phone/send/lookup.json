@@ -441,6 +441,180 @@
 			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997}}"
 		},
 		{
+			"name": "timeout-keeps-last-known",
+			"relays": [
+				"wss://a.example"
+			],
+			"author": "peer",
+			"timeoutMs": 50,
+			"events": [],
+			"pooled": "hang",
+			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799913600}}",
+			"result": [
+				"wss://last.example"
+			],
+			"queries": [
+				{
+					"relays": [
+						"wss://a.example"
+					],
+					"filter": {
+						"kinds": [
+							10050
+						],
+						"authors": [
+							"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9"
+						],
+						"limit": 5
+					}
+				}
+			],
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799913600}}"
+		},
+		{
+			"name": "pool-throws-keeps-last-known",
+			"relays": [
+				"wss://a.example"
+			],
+			"author": "peer",
+			"timeoutMs": 50,
+			"events": [],
+			"pooled": "throw",
+			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799913600}}",
+			"result": [
+				"wss://last.example"
+			],
+			"queries": [
+				{
+					"relays": [
+						"wss://a.example"
+					],
+					"filter": {
+						"kinds": [
+							10050
+						],
+						"authors": [
+							"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9"
+						],
+						"limit": 5
+					}
+				}
+			],
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799913600}}"
+		},
+		{
+			"name": "partial-found",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"author": "peer",
+			"timeoutMs": 50,
+			"events": [
+				{
+					"kind": 10050,
+					"content": "",
+					"created_at": 1799999990,
+					"tags": [
+						[
+							"relay",
+							"wss://inbox.example"
+						]
+					],
+					"pubkey": "7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9",
+					"id": "8970e64abe3578f2af1b98e4c8533cb0fe847e6ff974aed1832651c6ca6ebf7a",
+					"sig": "e5ecc706425177e08429a651ef40ddc5328668e14589392d6803978ee33ce53c8711cdda2c0c20a40e8f49f6004f80dbe44b809cac27f91b2088791acbd7407e"
+				}
+			],
+			"pooled": "partial",
+			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997}}",
+			"result": [
+				"wss://inbox.example"
+			],
+			"queries": [
+				{
+					"relays": [
+						"wss://a.example",
+						"wss://b.example"
+					],
+					"filter": {
+						"kinds": [
+							10050
+						],
+						"authors": [
+							"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9"
+						],
+						"limit": 5
+					}
+				}
+			],
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://inbox.example\"],\"at\":1799999460}}"
+		},
+		{
+			"name": "partial-nothing",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"author": "peer",
+			"timeoutMs": 50,
+			"events": [],
+			"pooled": "partial",
+			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997}}",
+			"result": [],
+			"queries": [
+				{
+					"relays": [
+						"wss://a.example",
+						"wss://b.example"
+					],
+					"filter": {
+						"kinds": [
+							10050
+						],
+						"authors": [
+							"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9"
+						],
+						"limit": 5
+					}
+				}
+			],
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997}}"
+		},
+		{
+			"name": "partial-nothing-keeps-last-known",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"author": "peer",
+			"timeoutMs": 50,
+			"events": [],
+			"pooled": "partial",
+			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799999400}}",
+			"result": [
+				"wss://last.example"
+			],
+			"queries": [
+				{
+					"relays": [
+						"wss://a.example",
+						"wss://b.example"
+					],
+					"filter": {
+						"kinds": [
+							10050
+						],
+						"authors": [
+							"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9"
+						],
+						"limit": 5
+					}
+				}
+			],
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799999400}}"
+		},
+		{
 			"name": "no-relays",
 			"relays": [],
 			"author": "peer",

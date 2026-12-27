@@ -22,6 +22,7 @@ public interface IRelayPool
         CancellationToken cancellationToken
     );
 
+    /// <summary>Returns within <paramref name="maxWait"/>, the connections included, with the events that arrived.</summary>
     async ValueTask<RelayAnswer> QueryAnsweredAsync(
         IReadOnlyList<string> relays,
         RelayFilter filter,
@@ -42,4 +43,5 @@ public interface IRelayPool
     void Close(IReadOnlyList<string> relays);
 }
 
-public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Answered);
+/// <summary>Query events, and if every relay ended its answer.</summary>
+public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Complete);

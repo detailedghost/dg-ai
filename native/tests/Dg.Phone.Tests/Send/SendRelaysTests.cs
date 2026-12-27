@@ -1,5 +1,7 @@
 using Dg.Phone.Nostr;
+using Dg.Phone.Relay;
 using Dg.Phone.Send;
+using Dg.Phone.Store;
 using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
 
@@ -145,6 +147,83 @@ public sealed class SendRelaysTests
         Assert.Empty(actual);
         Assert.Null(db.GetJson("inbox_relays"));
     }
+
+    [Theory]
+    [InlineData(true, true, 600)]
+    [InlineData(false, true, 60)]
+    [InlineData(true, false, 60)]
+    public async Task LookupInboxAsync_ListFromOneRelay_IsUsedAndKeptForAsLongAsTheAnswerIsComplete(
+        bool otherAnswers,
+        bool ends,
+        long seconds
+    )
+    {
+        var recipient = TestKeys.New("lookup-partial");
+        await using var fast = new FakeRelay { StallEose = !ends };
+        fast.Store(SendFixtures.InboxList(recipient, 100, "wss://inbox.example"));
+        await using var other = new FakeRelay { StallEose = !otherAnswers };
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var now = PhoneFixtureNow();
+
+        var actual = await LookupAsync(pool, [fast.Url, other.Url], recipient.Pub, db, now);
+
+        Assert.Equal(["wss://inbox.example"], actual);
+        Assert.NotNull(db.ReadInboxRelayCache(recipient.Pub, now + seconds - 1, SendRelays.InboxCacheSeconds));
+        Assert.Null(db.ReadInboxRelayCache(recipient.Pub, now + seconds, SendRelays.InboxCacheSeconds));
+    }
+
+    [Fact]
+    public async Task LookupInboxAsync_OneRelayHasNoListAndAnotherIsDown_DoesNotCacheTheEmptyAnswer()
+    {
+        await using var empty = new FakeRelay();
+        var dead = new FakeRelay();
+        var deadUrl = dead.Url;
+        await dead.DisposeAsync();
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var pubkey = new string('a', 64);
+
+        Assert.Empty(await LookupAsync(pool, [empty.Url, deadUrl], pubkey, db, PhoneFixtureNow()));
+
+        Assert.Null(db.GetJson("inbox_relays"));
+    }
+
+    [Fact]
+    public async Task LookupInboxAsync_NoRelayAnswers_UsesTheLastKnownList()
+    {
+        await using var silent = new FakeRelay { StallEose = true };
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var pubkey = new string('a', 64);
+        var now = PhoneFixtureNow();
+        db.WriteInboxRelayCache(pubkey, ["wss://last.example"], now - 86_400);
+
+        Assert.Equal(["wss://last.example"], await LookupAsync(pool, [silent.Url], pubkey, db, now));
+
+        Assert.Null(db.ReadInboxRelayCache(pubkey, now, SendRelays.InboxCacheSeconds));
+    }
+
+    private static ValueTask<IReadOnlyList<string>> LookupAsync(
+        IRelayPool pool,
+        IReadOnlyList<string> relays,
+        string pubkey,
+        PhoneDb db,
+        long now
+    ) =>
+        SendRelays.LookupInboxAsync(
+            pool,
+            relays,
+            pubkey,
+            db,
+            now,
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
 
     private static long PhoneFixtureNow()
     {

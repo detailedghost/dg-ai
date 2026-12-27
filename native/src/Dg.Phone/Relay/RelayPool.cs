@@ -54,12 +54,20 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         RelayFilter filter,
         TimeSpan maxWait,
         CancellationToken cancellationToken
-    ) => (await QueryAnsweredAsync(relays, filter, maxWait, cancellationToken)).Events;
+    ) => (await CollectAsync(relays, filter, maxWait, dialCounts: false, cancellationToken)).Events;
 
-    public async ValueTask<RelayAnswer> QueryAnsweredAsync(
+    public ValueTask<RelayAnswer> QueryAnsweredAsync(
         IReadOnlyList<string> relays,
         RelayFilter filter,
         TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => CollectAsync(relays, filter, maxWait, dialCounts: true, cancellationToken);
+
+    private async ValueTask<RelayAnswer> CollectAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        bool dialCounts,
         CancellationToken cancellationToken
     )
     {
@@ -76,10 +84,10 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         );
         List<Task<bool>> queries = [];
         foreach (var key in UniqueKeys(relays))
-            queries.Add(QueryRelayAsync(key, filter, sink, maxWait, cancellationToken));
+            queries.Add(QueryRelayAsync(key, filter, sink, maxWait, dialCounts, cancellationToken));
         var ended = await Task.WhenAll(queries);
         lock (found)
-            return new RelayAnswer([.. found], ended.Contains(true));
+            return new RelayAnswer([.. found], Array.TrueForAll(ended, static answered => answered));
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
@@ -209,15 +217,21 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         RelayFilter filter,
         EventSink sink,
         TimeSpan maxWait,
+        bool dialCounts,
         CancellationToken cancellationToken
     )
     {
+        var started = time.GetTimestamp();
         var (connection, _) = await OpenAsync(
             key,
             RelayTimings.DialTimeoutFor(maxWait),
             cancellationToken
         );
         if (connection is null)
+            return false;
+        if (dialCounts)
+            maxWait -= time.GetElapsedTime(started);
+        if (maxWait <= TimeSpan.Zero)
             return false;
         var answered = false;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

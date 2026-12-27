@@ -6,10 +6,10 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { getPublicKey, nip17, nip19, type NostrEvent } from "nostr-tools";
 import { publish, type PhonePool } from "../pkg/dg-agent/src/phone/chat";
 import { phoneSay, phoneThreadNew, type PhoneDeps } from "../pkg/dg-agent/src/phone/commands";
-import { canonicalRelay, INBOX_RELAY_CACHE_SECONDS, lookupInboxRelays, publishRelaySet, relaysFromInboxEvent } from "../pkg/dg-agent/src/phone/delivery";
+import { canonicalRelay, INBOX_RELAY_CACHE_SECONDS, inboxLookupCache, lookupInboxRelays, publishRelaySet, relaysFromInboxEvent } from "../pkg/dg-agent/src/phone/delivery";
 import { PhoneDb } from "../pkg/dg-agent/src/phone/db";
 import type { KeyClient } from "../pkg/dg-agent/src/phone/keys";
-import { addContact, readInboxRelayCache, writeInboxRelayCache, writeRelays } from "../pkg/dg-agent/src/phone/store";
+import { addContact, writeInboxRelayCache, writeRelays } from "../pkg/dg-agent/src/phone/store";
 import { createFakePool, type FakePool } from "../pkg/dg-agent/__tests__/phone/fake-pool";
 import { hex, pubOf, rumorOf, type Seeds, seedsFor, sealOf, signed, wrapOf } from "./phone-fixtures";
 
@@ -203,7 +203,7 @@ type LookupCase = {
 	author: string;
 	cacheBefore?: { relays: string[]; at: number };
 	events?: { author: string; relays: string[]; createdAt: number; aux: string; extraTags?: Tags; tamper?: boolean }[];
-	pool?: "hang" | "throw";
+	pool?: "hang" | "throw" | "partial";
 };
 
 async function lookupVectors() {
@@ -239,6 +239,23 @@ async function lookupVectors() {
 		},
 		{ name: "timeout", relays: ["wss://a.example"], author: "peer", pool: "hang" },
 		{ name: "pool-throws", relays: ["wss://a.example"], author: "peer", pool: "throw" },
+		{ name: "timeout-keeps-last-known", relays: ["wss://a.example"], author: "peer", pool: "hang", cacheBefore: { relays: ["wss://last.example"], at: NOW - 86_400 } },
+		{ name: "pool-throws-keeps-last-known", relays: ["wss://a.example"], author: "peer", pool: "throw", cacheBefore: { relays: ["wss://last.example"], at: NOW - 86_400 } },
+		{
+			name: "partial-found",
+			relays: ["wss://a.example", "wss://b.example"],
+			author: "peer",
+			pool: "partial",
+			events: [{ author: "peer", relays: ["wss://inbox.example"], createdAt: NOW - 10, aux: "partial" }],
+		},
+		{ name: "partial-nothing", relays: ["wss://a.example", "wss://b.example"], author: "peer", pool: "partial" },
+		{
+			name: "partial-nothing-keeps-last-known",
+			relays: ["wss://a.example", "wss://b.example"],
+			author: "peer",
+			pool: "partial",
+			cacheBefore: { relays: ["wss://last.example"], at: NOW - INBOX_RELAY_CACHE_SECONDS },
+		},
 		{ name: "no-relays", relays: [], author: "peer" },
 	];
 	const rows = [];
@@ -261,16 +278,21 @@ async function lookupVectors() {
 					if (item.pool === "throw") throw new Error("relay exploded");
 					return stored;
 				},
+				...(item.pool === "partial"
+					? {
+							queryAnswered: async (relays: string[], filter: unknown) => {
+								queries.push({ relays, filter });
+								return { events: stored, complete: false };
+							},
+						}
+					: {}),
 			} as unknown as PhonePool;
 			const cacheBefore = cacheText(db);
 			const result = await lookupInboxRelays(
 				pool,
 				item.relays,
 				pubkey,
-				{
-					read: () => readInboxRelayCache(db, pubkey, NOW, INBOX_RELAY_CACHE_SECONDS),
-					write: (relays) => writeInboxRelayCache(db, pubkey, relays, NOW),
-				},
+				inboxLookupCache(db, pubkey, () => NOW),
 				LOOKUP_MS,
 			);
 			return {

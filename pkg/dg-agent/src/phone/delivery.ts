@@ -1,7 +1,10 @@
 import { SimplePool } from "nostr-tools/pool";
+import type { Filter } from "nostr-tools/filter";
 import { type NostrEvent, verifyEvent } from "nostr-tools/pure";
 import { isCardRelays } from "./card";
-import type { PhonePool } from "./chat";
+import type { PhonePool, RelayAnswer } from "./chat";
+import type { PhoneDb } from "./db";
+import { readInboxRelayCache, writeInboxRelayCache } from "./store";
 
 /** Floor for the configurable OK wait. Below this, nos.lol's OK still loses to the old 4.4s library timeout. */
 export const MIN_PUBLISH_CONFIRM_MS = 5_000;
@@ -16,6 +19,8 @@ export const PUBLISH_CONFIRM_ENV = "DG_PHONE_PUBLISH_CONFIRM_MS";
 export const INBOX_RELAY_KIND = 10050;
 /** How long a successful kind 10050 lookup is reused. `now` for this cache is unix seconds. */
 export const INBOX_RELAY_CACHE_SECONDS = 10 * 60;
+/** How long a list is reused when not every relay answered, so a newer list on a slow relay is found soon. */
+export const INBOX_RELAY_PARTIAL_CACHE_SECONDS = 60;
 /** Bound for one kind 10050 query. A miss still sends on the card relays and our relays. */
 export const INBOX_RELAY_LOOKUP_MS = 2_000;
 /** `text` and `accept` never publish to more relays than this. Inbox relays are kept first. */
@@ -105,13 +110,45 @@ export function relaysFromInboxEvent(event: NostrEvent): string[] {
 
 export type InboxLookupCache = {
 	read: () => string[] | undefined;
-	write: (relays: string[]) => void;
+	write: (relays: string[], complete: boolean) => void;
+	/** The last list of any age, for a lookup that no relay answered. */
+	last?: () => string[] | undefined;
 };
+
+/** The lookup cache of one recipient in `phone.db`. */
+export function inboxLookupCache(db: PhoneDb, pubkey: string, now: () => number): InboxLookupCache {
+	return {
+		read: () => readInboxRelayCache(db, pubkey, now(), INBOX_RELAY_CACHE_SECONDS),
+		write: (relays, complete) =>
+			writeInboxRelayCache(db, pubkey, relays, complete ? now() : now() - INBOX_RELAY_CACHE_SECONDS + INBOX_RELAY_PARTIAL_CACHE_SECONDS),
+		last: () => readInboxRelayCache(db, pubkey, now(), Number.POSITIVE_INFINITY),
+	};
+}
+
+/** Time a pool gets past the lookup bound to hand over what it has. */
+const LOOKUP_HANDOVER_MS = 250;
+
+async function queryInbox(pool: PhonePool, relays: string[], pubkey: string, timeoutMs: number): Promise<RelayAnswer> {
+	const filter = { kinds: [INBOX_RELAY_KIND], authors: [pubkey], limit: 5 };
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			pool.queryAnswered
+				? pool.queryAnswered(relays, filter, timeoutMs)
+				: pool.querySync(relays, filter, { maxWait: timeoutMs }).then((events) => ({ events, complete: true })),
+			new Promise<RelayAnswer>((resolve) => {
+				timer = setTimeout(() => resolve({ events: [], complete: false }), pool.queryAnswered ? timeoutMs + LOOKUP_HANDOVER_MS : timeoutMs);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /**
  * The recipient's published NIP-17 inbox relays. A cache hit skips the query.
- * A timeout or a relay error returns [] and does not cache, so the next send tries again.
- * An answer, including an empty list, is cached by the caller through `cache.write`.
+ * A list from some of the relays is used and cached for a short time. An empty list is cached only when every relay answered.
+ * With no list and a relay that did not answer, the last known list is used.
  */
 export async function lookupInboxRelays(
 	pool: PhonePool,
@@ -123,30 +160,55 @@ export async function lookupInboxRelays(
 	const cached = cache.read();
 	if (cached) return cached;
 	if (relays.length === 0 || pubkey.length === 0) return [];
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let finished = false;
 	try {
-		const events = await Promise.race([
-			pool
-				.querySync(relays, { kinds: [INBOX_RELAY_KIND], authors: [pubkey], limit: 5 }, { maxWait: timeoutMs })
-				.then((found) => {
-					finished = true;
-					return found;
-				}),
-			new Promise<NostrEvent[]>((resolve) => {
-				timer = setTimeout(() => resolve([]), timeoutMs);
-			}),
-		]);
-		if (!finished) return [];
+		const { events, complete } = await queryInbox(pool, relays, pubkey, timeoutMs);
 		const trusted = events.filter((event) => event.kind === INBOX_RELAY_KIND && event.pubkey === pubkey && verifyEvent(event));
 		const newest = [...trusted].sort((a, b) => b.created_at - a.created_at)[0];
+		if (!newest && !complete) return cache.last?.() ?? [];
 		const found = newest ? relaysFromInboxEvent(newest) : [];
-		cache.write(found);
+		cache.write(found, complete);
 		return found;
 	} catch {
-		return [];
+		return cache.last?.() ?? [];
+	}
+}
+
+type PoolRelay = Awaited<ReturnType<SimplePool["ensureRelay"]>>;
+
+/** Asks one relay within `maxWait`, the connection included; true when the relay ended its answer. */
+async function askRelay(
+	connect: () => Promise<PoolRelay>,
+	filter: Filter,
+	maxWait: number,
+	onevent: (event: NostrEvent) => void,
+): Promise<boolean> {
+	let subscription: ReturnType<PoolRelay["subscribe"]> | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await new Promise<boolean>((resolve) => {
+			let ended = false;
+			const end = (answered: boolean) => {
+				ended = true;
+				resolve(answered);
+			};
+			timer = setTimeout(() => end(false), maxWait);
+			connect().then(
+				(relay) => {
+					if (ended) return;
+					subscription = relay.subscribe([filter], {
+						onevent,
+						oneose: () => end(true),
+						onclose: () => end(false),
+						eoseTimeout: maxWait + LOOKUP_HANDOVER_MS,
+					});
+				},
+				() => end(false),
+			);
+		});
 	} finally {
 		clearTimeout(timer);
+		subscription?.receivedEose();
+		subscription?.close();
 	}
 }
 
@@ -154,6 +216,15 @@ export async function lookupInboxRelays(
 export function createPhonePool(): PhonePool & { close(relays: string[]): void; destroy(): void; enablePing: boolean | undefined; enableReconnect: boolean } {
 	const pool = new SimplePool({ ...PHONE_POOL_OPTIONS });
 	return Object.assign(pool, {
+		async queryAnswered(relays: string[], filter: Filter, maxWait: number): Promise<RelayAnswer> {
+			const events: NostrEvent[] = [];
+			const answers = await Promise.all(
+				[...new Set(relays)].map((url) =>
+					askRelay(() => pool.ensureRelay(url, { connectionTimeout: maxWait }), filter, maxWait, (event) => events.push(event)),
+				),
+			);
+			return { events, complete: answers.every(Boolean) };
+		},
 		async armPublishTimeout(relays: string[], confirmMs: number): Promise<void> {
 			await Promise.all(
 				relays.map(async (url) => {

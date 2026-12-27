@@ -15,9 +15,11 @@ internal static class SendRelays
     public const int MaxPublishRelays = 10;
     public const int InboxKind = 10050;
     public const long InboxCacheSeconds = 10 * 60;
+    public const long InboxPartialCacheSeconds = 60;
     public static readonly TimeSpan InboxLookup = TimeSpan.FromSeconds(2);
 
     private const int InboxLookupLimit = 5;
+    private static readonly TimeSpan LookupHandover = TimeSpan.FromMilliseconds(250);
 
     public static List<string> PublishRelaySet(
         IReadOnlyList<string> inbox,
@@ -101,7 +103,7 @@ internal static class SendRelays
                     query.Token
                 )
                 .AsTask()
-                .WaitAsync(timeout, time, query.Token)
+                .WaitAsync(timeout + LookupHandover, time, query.Token)
                 .ConfigureAwait(false);
             NostrEvent? newest = null;
             foreach (var found in answer.Events)
@@ -114,15 +116,18 @@ internal static class SendRelays
                 )
                     newest = found;
             }
+            if (newest is null && !answer.Complete)
+                return LastKnown(db, pubkey, now);
             var list = newest is null ? [] : RelaysFromInboxEvent(newest);
-            if (answer.Answered)
+            try
             {
-                try
-                {
-                    db.WriteInboxRelayCache(pubkey, list, now);
-                }
-                catch (Microsoft.Data.Sqlite.SqliteException) { }
+                db.WriteInboxRelayCache(
+                    pubkey,
+                    list,
+                    answer.Complete ? now : now - InboxCacheSeconds + InboxPartialCacheSeconds
+                );
             }
+            catch (Microsoft.Data.Sqlite.SqliteException) { }
             return list;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -131,13 +136,16 @@ internal static class SendRelays
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return [];
+            return LastKnown(db, pubkey, now);
         }
         finally
         {
             await query.CancelAsync().ConfigureAwait(false);
         }
     }
+
+    private static IReadOnlyList<string> LastKnown(PhoneDb db, string pubkey, long now) =>
+        db.ReadInboxRelayCache(pubkey, now, long.MaxValue) ?? [];
 
     public static async ValueTask<OutgoingRelays> OutgoingAsync(
         IRelayPool pool,

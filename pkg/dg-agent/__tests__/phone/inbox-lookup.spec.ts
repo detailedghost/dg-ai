@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resolveDgPaths } from "@dg/common/node";
+import { finalizeEvent, generateSecretKey, getPublicKey, type NostrEvent } from "nostr-tools/pure";
+import { PhoneDb } from "../../src/phone/db";
+import {
+	createPhonePool,
+	INBOX_RELAY_CACHE_SECONDS,
+	INBOX_RELAY_KIND,
+	INBOX_RELAY_PARTIAL_CACHE_SECONDS,
+	inboxLookupCache,
+	lookupInboxRelays,
+} from "../../src/phone/delivery";
+
+const LOOKUP_MS = 400;
+const INBOX = "wss://inbox.example";
+const LAST = "wss://last.example";
+
+let home: string;
+let db: PhoneDb;
+let now: number;
+let servers: Bun.Server<undefined>[];
+let pool: ReturnType<typeof createPhonePool>;
+let used: string[];
+
+beforeEach(() => {
+	home = mkdtempSync(join(tmpdir(), "phone-inbox-lookup-"));
+	now = Math.floor(Date.now() / 1000);
+	db = PhoneDb.open(resolveDgPaths({ env: { DG_HOME: home } }), () => now);
+	servers = [];
+	used = [];
+	pool = createPhonePool();
+});
+
+afterEach(() => {
+	pool.close(used);
+	pool.destroy();
+	for (const server of servers) server.stop(true);
+	db.close();
+	rmSync(home, { recursive: true, force: true });
+});
+
+const sk = generateSecretKey();
+const pubkey = getPublicKey(sk);
+
+function list(relay: string, createdAt: number): NostrEvent {
+	return finalizeEvent({ kind: INBOX_RELAY_KIND, created_at: createdAt, tags: [["relay", relay]], content: "" }, sk);
+}
+
+function relay(opts: { event?: NostrEvent; stalls?: boolean } = {}): string {
+	const server = Bun.serve({
+		hostname: "127.0.0.1",
+		port: 0,
+		fetch: (request, self) => (self.upgrade(request) ? undefined : new Response("", { status: 400 })),
+		websocket: {
+			message(socket, raw) {
+				const [verb, id] = JSON.parse(String(raw)) as [string, string];
+				if (verb !== "REQ") return;
+				if (opts.event) socket.send(JSON.stringify(["EVENT", id, opts.event]));
+				if (!opts.stalls) socket.send(JSON.stringify(["EOSE", id]));
+			},
+		},
+	});
+	servers.push(server);
+	return `ws://127.0.0.1:${server.port}`;
+}
+
+function closedRelay(): string {
+	const url = relay();
+	servers.pop()?.stop(true);
+	return url;
+}
+
+async function lookup(relays: string[]): Promise<string[]> {
+	used.push(...relays);
+	return lookupInboxRelays(pool, relays, pubkey, inboxLookupCache(db, pubkey, () => now), LOOKUP_MS);
+}
+
+const fresh = () => inboxLookupCache(db, pubkey, () => now).read();
+
+describe("inbox relay lookup over sockets", () => {
+	it("keeps a full answer for the whole cache time", async () => {
+		expect(await lookup([relay({ event: list(INBOX, 100) }), relay()])).toEqual([INBOX]);
+		now += INBOX_RELAY_CACHE_SECONDS - 1;
+		expect(fresh()).toEqual([INBOX]);
+	});
+
+	it("uses the list of a fast relay when another relay does not answer in time, and keeps it for a short time", async () => {
+		expect(await lookup([relay({ event: list(INBOX, 100) }), relay({ stalls: true })])).toEqual([INBOX]);
+		now += INBOX_RELAY_PARTIAL_CACHE_SECONDS - 1;
+		expect(fresh()).toEqual([INBOX]);
+		now += 1;
+		expect(fresh()).toBeUndefined();
+	});
+
+	it("uses a list that arrived from a relay that never ends its answer", async () => {
+		expect(await lookup([relay({ event: list(INBOX, 100), stalls: true })])).toEqual([INBOX]);
+	});
+
+	it("does not keep an empty answer when one relay is down", async () => {
+		expect(await lookup([relay(), closedRelay()])).toEqual([]);
+		expect(fresh()).toBeUndefined();
+	});
+
+	it("keeps an empty answer when every relay gave one", async () => {
+		expect(await lookup([relay(), relay()])).toEqual([]);
+		expect(fresh()).toEqual([]);
+	});
+
+	it("falls back to the last known list when no relay answers", async () => {
+		inboxLookupCache(db, pubkey, () => now - 10 * INBOX_RELAY_CACHE_SECONDS).write([LAST], true);
+
+		expect(await lookup([relay({ stalls: true }), closedRelay()])).toEqual([LAST]);
+		expect(fresh()).toBeUndefined();
+	});
+});

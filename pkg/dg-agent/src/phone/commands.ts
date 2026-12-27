@@ -26,7 +26,7 @@ import { type AcceptOpts, resolveAcceptHandle, signingKeyForAccept } from "./acc
 import { decodeCard, encodeCard, isCardRelays, MAX_CARD_RELAYS, NO_EXPIRY, SECRET_BYTES } from "./card";
 import { ACK_TAG, type ControlRumor, FIRST_OK_GRACE_MS, npubOf, PHI_TAG, type PhonePool, PRESENCE_KIND, type PublishReport, publish, RECEIPT_KIND, ring, shouldSaveOutgoing, subscribe, wrap, wrapTagged } from "./chat";
 import {
-	INBOX_RELAY_CACHE_SECONDS,
+	inboxLookupCache,
 	createPhonePool,
 	lookupInboxRelays,
 	INBOX_RELAY_LOOKUP_MS,
@@ -110,7 +110,6 @@ import {
 	readListener,
 	readNumber,
 	readRelays,
-	readInboxRelayCache,
 	readFilesOn,
 	readPresenceOn,
 	readRosterOn,
@@ -127,7 +126,6 @@ import {
 	selfExtension,
 	splitTarget,
 	writeFilesOn,
-	writeInboxRelayCache,
 	writeListener,
 	writeNumber,
 	writeRelays,
@@ -319,10 +317,7 @@ async function outgoingRelays(
 		pool,
 		queried,
 		pubkey,
-		{
-			read: () => readInboxRelayCache(deps.db, pubkey, deps.now(), INBOX_RELAY_CACHE_SECONDS),
-			write: (relays) => writeInboxRelayCache(deps.db, pubkey, relays, deps.now()),
-		},
+		inboxLookupCache(deps.db, pubkey, deps.now),
 		timeoutMs,
 	);
 	const relays = publishRelaySet({ inbox, card: cardRelays, own });

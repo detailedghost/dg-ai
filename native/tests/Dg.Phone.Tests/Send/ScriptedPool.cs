@@ -66,6 +66,13 @@ internal sealed class ScriptedPool(TimeProvider time) : IRelayPool
         return [.. Events.Where(filter.Matches)];
     }
 
+    public async ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), QueryMode != "partial");
+
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
         IReadOnlyList<string> relays,
         NostrEvent value,
