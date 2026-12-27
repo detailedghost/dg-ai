@@ -166,6 +166,13 @@ describe("leaveBlood", () => {
 		]);
 	});
 
+	test("a goto request loads no address first even when the reply holds one", async () => {
+		const h = harness();
+		await leaveBlood(TARGET, request("goto", "http://127.0.0.1:1/b"), BLOOD_REPLY("http://127.0.0.1:1/a"), h.env, h.seams);
+		expect(h.sent).toEqual([request("goto", "http://127.0.0.1:1/b")]);
+		expect(h.env.stderr[0]).not.toContain("again");
+	});
+
 	test("the spec for the daemon start carries the record members, the Chromium target and no fallback", async () => {
 		const h = harness();
 		await leaveBlood(TARGET, request("goto", "x"), BLOOD_REPLY(), h.env, h.seams);

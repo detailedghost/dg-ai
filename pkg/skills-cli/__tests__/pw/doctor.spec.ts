@@ -295,6 +295,15 @@ describe("pwChecks blood check", () => {
 		}
 	});
 
+	test("does not hide an error that is not a BloodMissingError", async () => {
+		const failing = check({
+			resolveBlood: () => {
+				throw new Error("disk error");
+			},
+		});
+		await expect(Promise.resolve().then(() => failing.run(context()))).rejects.toThrow("disk error");
+	});
+
 	test("starts no browser and offers no installer", async () => {
 		const launches: string[] = [];
 		const result = await check({ resolveBlood: () => (launches.push("resolve"), PROGRAM) }).run(context());

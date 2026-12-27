@@ -561,6 +561,16 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
 	});
 
+	test("a failed goto leaves out the address, and the last goto that passed stays the address", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood(state));
+		const failed = await run(failing("goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:1/b"), goto, argsFor(goto, "http://127.0.0.1:1/b"), ctx, blood(state));
+		expect(failed.fallback).toEqual({ reason: "the page did not load: net::ERR_CONNECTION_REFUSED" });
+		const later = await run(failing("ariaSnapshot: RangeError: Page memory limit exceeded"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state));
+		expect(later.fallback).toEqual({ reason: "the page script failed", address: "http://127.0.0.1:1/a" });
+	});
+
 	test("a goto whose automatic snapshot times out gives the page script reason and keeps text and exit code", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.ariaSnapshot = async () => {

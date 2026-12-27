@@ -1,3 +1,4 @@
+import { DgCliError } from "@dg/common";
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
 import { phiOrigin } from "../pw/core/phi";
 import { phiBlock } from "../utils/phi-block";
@@ -36,7 +37,8 @@ const STABLE_BROWSERS = ["google-chrome", "google-chrome-stable"];
 export function resolveVerifyBrowser(): string {
 	try {
 		return resolveBrowserBinary();
-	} catch {
+	} catch (error) {
+		if (error instanceof DgCliError) throw error;
 		for (const name of STABLE_BROWSERS) {
 			const found = Bun.which(name);
 			if (found) return found;

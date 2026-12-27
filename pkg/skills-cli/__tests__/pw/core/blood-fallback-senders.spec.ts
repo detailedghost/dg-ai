@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import type { Leave } from "../../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
-import { forward } from "../../../src/pw/core/client";
+import { forward, notOpenMessage } from "../../../src/pw/core/client";
 import { launch, runRemote } from "../../../src/pw/core/launch";
 import { socketPathFor } from "../../../src/pw/core/registry";
 import { restoreState } from "../../../src/pw/core/state-restore";
@@ -55,6 +55,26 @@ describe("senders of a marked reply", () => {
 		expect(code).toBe(1);
 		expect(env.stderr).toEqual(["chromium failed"]);
 		expect(env.stdout).toEqual([]);
+	});
+
+	test("forward for a session whose process ended prints the not-open text, calls no leave and starts no browser", async () => {
+		const daemon = await startFakeDaemon("main", {}, () => MARKED);
+		daemon.dispose();
+		const { leave, seen } = leaving({ text: "x", exitCode: 0 });
+		const env = clientEnv();
+		const code = await forward({ ...argsFor(snapshotSpec), session: "main" }, "run", ["snapshot"], env, leave);
+		expect(code).toBe(1);
+		expect(seen).toEqual([]);
+		expect(env.stderr).toEqual([notOpenMessage("main")]);
+	});
+
+	test("forward for a session with no record prints the not-open text and calls no leave", async () => {
+		const { leave, seen } = leaving({ text: "x", exitCode: 0 });
+		const env = clientEnv();
+		const code = await forward({ ...argsFor(snapshotSpec), session: "gone" }, "run", ["snapshot"], env, leave);
+		expect(code).toBe(1);
+		expect(seen).toEqual([]);
+		expect(env.stderr).toEqual([notOpenMessage("gone")]);
 	});
 
 	test("forward does not call leave for a reply with no fallback member", async () => {
