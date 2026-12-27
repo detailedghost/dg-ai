@@ -665,6 +665,21 @@ describe("a revoke while a request runs", () => {
 		expect(kinds).toEqual(["tools"]);
 	});
 
+	it("of the address of new while the tab joins the group does not select the tab", async () => {
+		const h = harness();
+		await h.control.allow(SESSION, "https://next.test");
+		const group = h.fake.api.tabs.group;
+		h.fake.api.tabs.group = (async (...at: Parameters<typeof group>) => {
+			void h.control.dropSite("https://next.test");
+			return group(...at);
+		}) as typeof group;
+
+		expect(textOf(await h.run({ verb: "new", url: "https://next.test/" }))).toBe(REVOKED);
+		const held = JSON.stringify(await h.fake.api.storage.session.get(null));
+		expect(held).toContain(`"selectedTabId":${TAB}`);
+		expect(held).not.toContain("pwExtDialogShims");
+	});
+
 	it.each(["select", "close", "tab-select"])("stops a %s that waits for its turn", async (verb) => {
 		const h: ReturnType<typeof harness> = harness({ afterCheck: (call) => void (call === 1 && h.control.dropSite(SITE)) });
 		h.fake.tabs.set(8, tabOf({ id: 8, windowId: WINDOW, groupId: GROUP, url: `${SITE}/second` }));

@@ -335,6 +335,24 @@ describe("session control stop expiry", () => {
 		expect(control.revokeMark()("https://a.test")).toBe(false);
 	});
 
+	it.each([
+		["one site", (control: ReturnType<typeof createSessionControl>, forget?: () => Promise<void>) => control.dropSite("https://a.test", undefined, forget)],
+		["all sites", (control: ReturnType<typeof createSessionControl>, forget?: () => Promise<void>) => control.dropAllSites(forget)],
+	])("says that a revoke of %s failed when the storage does not let the approvals go", async (_name, revoke) => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", "https://a.test");
+		const { set, remove } = storage.session;
+		const fail = async () => Promise.reject(new Error("session broke"));
+		Object.assign(storage.session, { set: fail, remove: fail });
+
+		await expect(revoke(control)).rejects.toThrow("session broke");
+		await expect(revoke(control, async () => undefined)).rejects.toThrow("session broke");
+		Object.assign(storage.session, { set, remove });
+		await revoke(control);
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+	});
+
 	it("still drops the sites when the removal of a grant fails, and says that it failed", async () => {
 		const control = createSessionControl({ storage: memoryStorage() });
 		await control.allow("s1", "https://a.test");

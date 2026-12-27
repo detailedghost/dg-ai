@@ -2085,14 +2085,16 @@ export function createPwExtHandler({
 		const { sessionId, agentIdentity, gate } = context;
 		const url = withoutTextDirective(address);
 		if (mailbox(url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
+		const canceled = () => signal.aborted || gate.revoked();
 		const { tabId, recoveredTabIds } = await agentTabs
-			.open({ sessionId, agentIdentity, url, canceled: () => signal.aborted || gate.revoked() })
+			.open({ sessionId, agentIdentity, url, canceled })
 			.catch((error: unknown) => {
 				if (error instanceof AgentGroupFullError) throw new Refusal(GROUP_FULL);
 				if (error instanceof AgentTabOpenCanceledError || error instanceof AgentSessionEndedError) throw new Refusal(error.message);
 				throw error;
 			});
-		await agentTabs.select({ sessionId, tabId });
+		await agentTabs.select({ sessionId, tabId, canceled });
+		if (canceled()) throw new AgentTabOpenCanceledError();
 		void syncShim(tabId, false);
 		for (const recovered of recoveredTabIds) void syncShim(recovered, true);
 		return ok(`### Result\nOpened ${url} in tab ${tabId}`);
