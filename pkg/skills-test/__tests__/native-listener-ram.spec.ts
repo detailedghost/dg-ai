@@ -332,7 +332,7 @@ describe("native listener ram gate", () => {
 		const root = makeTempDir("native-listener-ram-peer-");
 		const env = { PATH: process.env.PATH ?? "", HOME: root, DG_HOME: join(root, "home"), DG_PATH_FENCE: root };
 		const [bin, ready] = [join(root, "dg"), join(root, "ready")];
-		writeFileSync(bin, `#!/bin/sh\n${trap}\ntouch '${ready}'\nwhile :; do sleep 0.05; done\n`, { mode: 0o755 });
+		writeFileSync(bin, `#!/bin/sh\n${trap}\ntouch '${ready}'\ni=0\nwhile [ $i -lt 400 ]; do i=$((i + 1)); sleep 0.05; done\n`, { mode: 0o755 });
 		const script = join(import.meta.dir, "../../../scripts/native-listener-ram.ts");
 		const peer = Bun.spawn([process.execPath, script, "peer"], { cwd: root, env, stdin: "pipe", stdout: "ignore", stderr: "inherit" });
 
