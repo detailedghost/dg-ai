@@ -619,7 +619,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     (a sister site, and the parent domain itself) is closed in that browser, in
     a tab, a frame, a request and a WebSocket. A page there could otherwise read
     the parent-domain cookie before dg clears it. The block is the launch flag
-    and the request abort of a listed site. The browser tells the parent domain
+    and the request abort of a listed site. An agent `route` cannot answer for a
+    closed host, and each start with an allowed entry deletes the service
+    workers of the profile, for every site. The browser tells the parent domain
     itself, by its cookie rule, so a whole public suffix is never closed, and an
     unrelated site stays open. `goto` or `tab-new` to a sister host asks the
     shared login question for that host. Yes opens that one host, not its
