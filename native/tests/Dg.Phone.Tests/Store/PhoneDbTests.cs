@@ -72,6 +72,19 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Equal(Start, _db.GetMessage("out")!.ReadAt);
     }
 
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(601, false)]
+    public void AddMessage_HeldReceiptGetsOld_CountsForTenMinutesWithNoPruneBefore(long age, bool delivered)
+    {
+        _db.MarkDelivered("late", "npub1them", "npub1me", Start);
+        _harness.Time.Seconds = Start + age;
+
+        _db.AddMessage(new MessageWrite("late", "out", Start, "npub1me", "npub1them", "hi", 0));
+
+        Assert.Equal(delivered ? Start : null, _db.GetMessage("late")!.DeliveredAt);
+    }
+
     [Fact]
     public void AddMessage_IncomingRow_StoresFileJsonPhiAndTheLocalArrivalTime()
     {

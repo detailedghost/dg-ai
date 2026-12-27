@@ -219,8 +219,9 @@ public sealed partial class PhoneDb
         List<(string Signer, string Recipient, long At)> held = [];
         using (
             var command = Command(
-                "SELECT signer, recipient, at FROM early_receipts WHERE id = $id ORDER BY at",
-                ("$id", id)
+                "SELECT signer, recipient, at FROM early_receipts WHERE id = $id AND at >= $oldest ORDER BY at",
+                ("$id", id),
+                ("$oldest", Now - EarlyReceiptSeconds)
             )
         )
         using (var reader = command.ExecuteReader())

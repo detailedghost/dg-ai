@@ -862,7 +862,8 @@ export class PhoneDb {
 	}
 
 	private applyEarlyReceipts(id: string): void {
-		const held = this.db.query("SELECT signer, recipient, at FROM early_receipts WHERE id = $id ORDER BY at").all({ id }) as {
+		const oldest = this.now() - EARLY_RECEIPT_SECONDS;
+		const held = this.db.query("SELECT signer, recipient, at FROM early_receipts WHERE id = $id AND at >= $oldest ORDER BY at").all({ id, oldest }) as {
 			signer: string;
 			recipient: string;
 			at: number;

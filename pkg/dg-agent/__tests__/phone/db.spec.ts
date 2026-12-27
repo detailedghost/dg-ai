@@ -458,6 +458,18 @@ describe("PhoneDb", () => {
 			expect(deliveredAt("late")).toBeNull();
 		});
 
+		it.each([
+			[600, NOW],
+			[601, null],
+		])("counts a held receipt for ten minutes with no prune before the row lands (%i s)", (age, expected) => {
+			db.markDelivered("late", BOB, ME, NOW);
+			now = NOW + age;
+
+			sent("late");
+
+			expect(deliveredAt("late")).toBe(expected);
+		});
+
 		it("never marks an incoming row", () => {
 			db.addMessage(message("in1", NOW));
 
