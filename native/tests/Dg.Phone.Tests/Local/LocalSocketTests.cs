@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text;
 using Dg.Core.Plugins.Contract;
@@ -493,6 +494,125 @@ public sealed class LocalSocketTests
             await stream.WriteAsync(frame.Memory, Ct);
 
         Assert.Null(await raw.ReadAsync(Ct));
+    }
+
+    private static async Task<bool> ClosesAsync(Socket client)
+    {
+        for (var i = 0; i < PluginProtocol.HeaderBytes - 1; i++)
+        {
+            try
+            {
+                await client.SendAsync(new byte[] { PluginProtocol.Version }, Ct);
+            }
+            catch (SocketException)
+            {
+                return true;
+            }
+            await Task.Delay(100, Ct);
+        }
+        return false;
+    }
+
+    private static async Task<Socket> HelloSocketAsync(LocalRig rig)
+    {
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(rig.SocketPath), Ct);
+        await SendRequestAsync(socket, 1, new LocalRequest { Op = LocalProtocol.HelloOp, Protocol = LocalProtocol.Version });
+        await socket.ReceiveAsync(new byte[4096], Ct);
+        return socket;
+    }
+
+    private static async Task SendRequestAsync(Socket socket, uint id, LocalRequest request)
+    {
+        using var frame = Dg.Core.Transport.Framing.FrameWriter.Encode(FrameEncoding.Json, FrameFlags.None, id, LocalJson.Write(request));
+        await socket.SendAsync(frame.Memory, Ct);
+    }
+
+    [Fact]
+    public async Task Subscribe_PeerThatStopsReading_IsClosedAtTheNextRow()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "a receive shutdown fails the peer write on Linux");
+        await using var rig = LocalRig.With(new FakePool());
+        using var socket = await HelloSocketAsync(rig);
+        await SendRequestAsync(socket, 2, new LocalRequest { Op = LocalProtocol.SubscribeOp });
+        await socket.ReceiveAsync(new byte[4096], Ct);
+        socket.Shutdown(SocketShutdown.Receive);
+
+        rig.Db.AddMessage(Row("row-1", null, null));
+
+        Assert.True(await ClosesAsync(socket));
+    }
+
+    [Fact]
+    public async Task Publish_PeerThatStopsReading_IsClosedWhenTheReplyFails()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "a receive shutdown fails the peer write on Linux");
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(new FakePool(), ["wss://own.example"]);
+        using var socket = await HelloSocketAsync(rig);
+        socket.Shutdown(SocketShutdown.Receive);
+
+        await SendRequestAsync(socket, 2, new LocalRequest { Op = LocalProtocol.PublishOp, Event = wrap, To = to, Relays = [], Mode = LocalProtocol.Full });
+
+        Assert.True(await ClosesAsync(socket));
+    }
+
+    [Fact]
+    public async Task Subscribe_HeldGroupNotice_GivesAFrame()
+    {
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = await rig.ClientAsync();
+        var rows = await client.SubscribeAsync(Ct);
+
+        rig.Db.UpsertHeldNotice("1 held group");
+
+        await using var reader = rows!.GetAsyncEnumerator(Ct);
+        Assert.True(await reader.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        Assert.Equal("phone-held-threads", reader.Current.Id);
+    }
+
+    [Theory]
+    [InlineData(LocalProtocol.HelloOp)]
+    [InlineData(LocalProtocol.PublishOp)]
+    [InlineData(LocalProtocol.SubscribeOp)]
+    [InlineData(LocalProtocol.LinksOp)]
+    public async Task Client_ReplyForAnotherOperation_IsNoAnswer(string wrong)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgo").FullName;
+        try
+        {
+            await using var server = Dg.Core.Transport.Ipc.IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var serving = Task.Run(
+                async () =>
+                {
+                    await using var served = new LocalConnection(await server.AcceptAsync(Ct));
+                    while (await served.ReadAsync(Ct) is { } frame)
+                    {
+                        var op = LocalJson.ReadRequest(frame.Payload)!.Op;
+                        var reply = new LocalReply { Op = op == wrong ? "other" : op, Ok = true, Protocol = LocalProtocol.Version };
+                        await served.WriteAsync(FrameFlags.Response, frame.Header.RequestId, LocalJson.Write(reply), Ct);
+                    }
+                },
+                Ct
+            );
+            await using (var client = await LocalClient.ConnectAsync(root, Ct))
+            {
+                Assert.Equal(wrong == LocalProtocol.HelloOp, client is null);
+                if (client is not null)
+                {
+                    var (wrap, to) = Wrap();
+                    Assert.Equal(wrong == LocalProtocol.PublishOp, await PublishAsync(client, wrap, to) is null);
+                    Assert.Equal(wrong == LocalProtocol.LinksOp, await client.LinksAsync(Ct) is null);
+                    Assert.Equal(wrong == LocalProtocol.SubscribeOp, await client.SubscribeAsync(Ct) is null);
+                }
+            }
+            await serving;
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]

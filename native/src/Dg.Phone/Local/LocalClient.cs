@@ -87,7 +87,7 @@ internal sealed class LocalClient : IAsyncDisposable
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
             {
                 if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
-                    return LocalJson.ReadReply(frame.Payload) is { Ok: true } ? Rows(id, ct) : null;
+                    return LocalJson.ReadReply(frame.Payload) is { Op: LocalProtocol.SubscribeOp, Ok: true } ? Rows(id, ct) : null;
             }
             return null;
         }
@@ -147,7 +147,7 @@ internal sealed class LocalClient : IAsyncDisposable
             while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
             {
                 if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
-                    return LocalJson.ReadReply(frame.Payload);
+                    return LocalJson.ReadReply(frame.Payload) is { } reply && reply.Op == request.Op ? reply : null;
             }
             return null;
         }

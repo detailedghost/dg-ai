@@ -147,12 +147,12 @@ internal sealed class LocalServer : IAsyncDisposable
                             await ReplyAsync(connection, id, Failure(LocalProtocol.PublishOp, "busy"), client.Token).ConfigureAwait(false);
                             break;
                         }
-                        Remember(pending, PublishAsync(connection, id, request, () => Interlocked.Decrement(ref inFlight), client.Token));
+                        Remember(pending, CloseOnFaultAsync(PublishAsync(connection, id, request, () => Interlocked.Decrement(ref inFlight), client.Token), client));
                         break;
                     case LocalProtocol.SubscribeOp when subscriber is null:
                         subscriber = _hub.Add(client.Cancel);
                         await ReplyAsync(connection, id, SubscribeHandler.Ack(), client.Token).ConfigureAwait(false);
-                        Remember(pending, SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token));
+                        Remember(pending, CloseOnFaultAsync(SubscribeHandler.PumpAsync(subscriber, connection, id, client.Token), client));
                         break;
                     case LocalProtocol.LinksOp:
                         await ReplyAsync(connection, id, LinksHandler.Handle(), client.Token).ConfigureAwait(false);
@@ -241,10 +241,21 @@ internal sealed class LocalServer : IAsyncDisposable
             var reply = await _publish.HandleAsync(request, ct).ConfigureAwait(false);
             await ReplyAsync(connection, id, reply, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException) { }
         finally
         {
             done();
+        }
+    }
+
+    private static async Task CloseOnFaultAsync(Task work, CancellationTokenSource client)
+    {
+        try
+        {
+            await work.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            await client.CancelAsync().ConfigureAwait(false);
         }
     }
 

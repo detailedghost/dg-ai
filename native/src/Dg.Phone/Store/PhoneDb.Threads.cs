@@ -134,6 +134,7 @@ public sealed partial class PhoneDb
             ("$text", text)
         );
         Run("DELETE FROM ext_reads WHERE message_id = 'phone-held-threads'");
+        NoteInserted(new MessageInserted(HeldNoticeId, null, null));
     }
 
     private ThreadRow? QueryThread(string where, string value)

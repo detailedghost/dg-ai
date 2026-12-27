@@ -42,15 +42,18 @@ public sealed partial class PhoneDb
         if (changes > 0 && message.Direction == "out")
             ApplyEarlyReceipts(message.Id);
         if (changes > 0)
-        {
-            _inserted.Add(new MessageInserted(message.Id, message.Ext, message.PeerExt));
-            if (_depth == 0)
-                FlushInserted();
-        }
+            NoteInserted(new MessageInserted(message.Id, message.Ext, message.PeerExt));
         return changes > 0;
     }
 
     public event Action<MessageInserted>? MessageCommitted;
+
+    private void NoteInserted(MessageInserted row)
+    {
+        _inserted.Add(row);
+        if (_depth == 0)
+            FlushInserted();
+    }
 
     private void FlushInserted()
     {
