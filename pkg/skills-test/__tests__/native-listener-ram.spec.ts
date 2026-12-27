@@ -324,6 +324,28 @@ describe("native listener ram gate", () => {
 		expect(() => process.kill(pid, 0)).toThrow();
 	});
 
+	test.skipIf(process.platform === "win32").each([
+		["stops with exit 0", 'trap "exit 0" TERM', 0],
+		["stops with a failure", 'trap "exit 3" TERM', 1],
+		["ignores the stop signal", 'trap "" TERM', 1],
+	])("ends the second listener of the linked case when it %s", async (_, trap, code) => {
+		const root = makeTempDir("native-listener-ram-peer-");
+		const env = { PATH: process.env.PATH ?? "", HOME: root, DG_HOME: join(root, "home"), DG_PATH_FENCE: root };
+		const [bin, ready] = [join(root, "dg"), join(root, "ready")];
+		writeFileSync(bin, `#!/bin/sh\n${trap}\ntouch '${ready}'\nwhile :; do sleep 0.05; done\n`, { mode: 0o755 });
+		const script = join(import.meta.dir, "../../../scripts/native-listener-ram.ts");
+		const peer = Bun.spawn([process.execPath, script, "peer"], { cwd: root, env, stdin: "pipe", stdout: "ignore", stderr: "inherit" });
+
+		peer.stdin.write(`${JSON.stringify({ bin, root, env, nsec: "unused", stopMs: 300 })}\n`);
+		peer.stdin.flush();
+		const deadline = performance.now() + 10_000;
+		while (!existsSync(ready) && performance.now() < deadline) await Bun.sleep(20);
+		peer.stdin.end();
+
+		expect(existsSync(ready)).toBe(true);
+		expect(await peer.exited).toBe(code);
+	});
+
 	test.skipIf(process.platform === "win32")("passes when every opt-out and the missing library reach dg-core", async () => {
 		const dir = makeTempDir("native-listener-ram-fallback-");
 		const fake = join(dir, "dg");

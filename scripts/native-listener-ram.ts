@@ -168,6 +168,11 @@ async function stopsInTime(child: Exiting, force: () => void, timeoutMs = STOP_T
 	return false;
 }
 
+/** False also when the process ended with a failure. */
+async function stopsCleanly(child: Exiting & { exitCode: number | null }, force: () => void, timeoutMs?: number): Promise<boolean> {
+	return (await stopsInTime(child, force, timeoutMs)) && child.exitCode === 0;
+}
+
 async function once(options: ListenerOptions): Promise<ListenerSample | undefined> {
 	const secret = generateSecretKey();
 	const nsec = nip19.nsecEncode(secret);
@@ -489,9 +494,9 @@ function killPeers(): void {
 	if (pids.length > 0) asRoot([["kill", "-9", ...pids]]);
 }
 
-type PeerJob = { bin: string; root: string; env: Record<string, string>; nsec: string };
+type PeerJob = { bin: string; root: string; env: Record<string, string>; nsec: string; stopMs?: number };
 
-/** Runs the second listener until stdin ends. Its first stdin line is the job. */
+/** Runs the second listener of the job on stdin until stdin ends. Exit 1 means that it did not stop cleanly. */
 async function runPeer(): Promise<void> {
 	const lines = console[Symbol.asyncIterator]();
 	const job = JSON.parse((await lines.next()).value as string) as PeerJob;
@@ -506,7 +511,7 @@ async function runPeer(): Promise<void> {
 	});
 	while (!(await lines.next()).done);
 	child.kill("SIGTERM");
-	await stopsInTime(child, () => child.kill("SIGKILL"));
+	if (!(await stopsCleanly(child, () => child.kill("SIGKILL"), job.stopMs))) process.exitCode = 1;
 	daemon.stop();
 }
 
@@ -574,14 +579,21 @@ async function onceLinked(options: ListenerOptions, tls: { cert: string; key: st
 			console.error("the linked listener did not stop cleanly");
 			return undefined;
 		}
+		peer.stdin.end();
+		if (!(await stopsCleanly(peer, killPeers, 2 * STOP_TIMEOUT_MS))) {
+			console.error("the second linked listener did not stop cleanly");
+			return undefined;
+		}
 		return { peak: Number(line[2]) * options.rssUnitBytes, readyMs };
 	} finally {
 		if (child && child.exitCode === null && child.signalCode === null) {
 			stopListener(child, pidFile);
 			await hasExited(child, STOP_TIMEOUT_MS);
 		}
-		peer.stdin.end();
-		await stopsInTime(peer, killPeers, 2 * STOP_TIMEOUT_MS);
+		if (peer.exitCode === null && peer.signalCode === null) {
+			peer.stdin.end();
+			await stopsInTime(peer, killPeers, 2 * STOP_TIMEOUT_MS);
+		}
 		relay.stop();
 		daemon.stop();
 	}
