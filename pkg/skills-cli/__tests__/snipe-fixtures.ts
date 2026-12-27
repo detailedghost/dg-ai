@@ -434,6 +434,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${doc.title} — ${url}`])].join("\n"));
 			case "fetch": {
 				const target = new URL(request.url as string, url);
+				if (target.origin !== new URL(url).origin) return bad(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(url).origin}; nothing was sent.`);
 				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
 				const text = response.json ?? response.html ?? "";
 				const body = text.length > 8000 ? `${text.slice(0, 8000).replace(/\S+$/, "")}[redacted]…` : text;

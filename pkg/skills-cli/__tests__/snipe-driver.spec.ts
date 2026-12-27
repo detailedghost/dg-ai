@@ -18,7 +18,7 @@ import {
 	fakeClock,
 	fakeExt,
 } from "./snipe-fixtures";
-import { newShopState } from "./snipe-shop";
+import { SHOP_ORIGIN, newShopState } from "./snipe-shop";
 
 const ITEM = "http://127.0.0.1:4173/item";
 let clock: FakeClock;
@@ -43,7 +43,7 @@ describe("snipe driver of a direct run", () => {
 	let own: FakeExt;
 	beforeEach(() => void (own = fakeExt(newShopState(), { clock })));
 	afterEach(() => own.dispose());
-	const direct = () => createDriver({ ext: own.deps, sleep: clock.sleep, verbs: DIRECT_VERBS });
+	const direct = () => createDriver({ ext: own.deps, sleep: clock.sleep, verbs: DIRECT_VERBS, shop: SHOP_ORIGIN });
 
 	test("has no verb that acts on an element", () => {
 		expect([...DIRECT_VERBS].sort()).toEqual(["count", "current", "fetch", "new", "open", "selection", "tabs"]);
@@ -52,12 +52,12 @@ describe("snipe driver of a direct run", () => {
 	test("a tab id and values go out as options, only with the verbs that take them", async () => {
 		const d = direct();
 		await d.send("new", [ITEM]);
-		await d.send("fetch", ["/cart.js"], 5000, { tab: "1", values: true });
+		await d.send("fetch", [`${SHOP_ORIGIN}/cart.js`], 5000, { tab: "1", values: true });
 		expect(own.requests().at(-1)?.request).toMatchObject({ verb: "fetch", tabId: 1 });
 		expect((await d.send("count", ["#x"], 5000, { tab: "7" })).class).toBe("no-tab");
 		await expect(d.send("tabs", [], 5000, { tab: "1" })).rejects.toThrow("tab id");
 		await expect(d.send("count", ["#x"], 5000, { values: true })).rejects.toThrow("values");
-		for (const url of ["https://other.example.test/", "//other.example.test/"]) await expect(d.send("fetch", [url])).rejects.toThrow("path of the open shop");
+		for (const url of ["https://other.example.test/", "//other.example.test/", "/cart.js"]) await expect(d.send("fetch", [url])).rejects.toThrow("full address of the shop");
 	});
 
 	test("reads its own tab from the list, whatever the titles say", () => {

@@ -147,7 +147,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 				}),
 		};
 		const result = isDirect(recipe)
-			? await runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS }) })
+			? await runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS, shop: item.origin }) })
 			: await runRecipe(
 					recipe,
 					{ ...request, allowRepeat, ...(typeof options.find === "string" ? { find: options.find.trim() } : {}) },

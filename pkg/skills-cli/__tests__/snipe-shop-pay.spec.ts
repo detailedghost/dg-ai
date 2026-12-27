@@ -171,7 +171,7 @@ describe("no path to a pay button", () => {
 	test("the code of a direct run has no buy click and gets only that driver", async () => {
 		const source = (name: string) => Bun.file(new URL(`../src/snipe/${name}.ts`, import.meta.url)).text();
 		for (const name of ["shop-pay", "checks", "direct", "identity"]) expect([name, /"(click|fill|press|type|eval)"|sendBuyClick|from "\.\/buy"/.test(await source(name))]).toEqual([name, false]);
-		expect(await source("index")).toContain("runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS }) })");
+		expect(await source("index")).toContain("runShopPay(recipe, { ...request, variant }, { ...shared, driver: createDriver({ ...driverDeps, verbs: DIRECT_VERBS, shop: item.origin }) })");
 	});
 
 	test("the recipe cannot name a pay button", () => {
@@ -329,6 +329,17 @@ describe("the Shop Pay page", () => {
 		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
 	});
 
+	test("a page change after two equal reads needs two new ones", async () => {
+		let [confirmations, totals] = [0, 0];
+		const { result } = await run({}, (verb, target) => {
+			if (verb !== "count") return;
+			if (target === "#pay-total") totals += 1;
+			if (target === "#confirmation" && ++confirmations === 4) fake.failNext("count", MOVED);
+		});
+		expect(result.reason).toBe("pay-by-hand");
+		expect(totals).toBe(5);
+	});
+
 	test("two reads that show the same order at two addresses are not the same order", async () => {
 		let reads = 0;
 		await run({}, (verb, target) => {
@@ -462,6 +473,20 @@ describe("the way to Shop Pay", () => {
 		const { result } = await run({ item: DIRECT_ITEM.replace("/products/", "/en-us/products/") });
 		expect(result.reason).toBe("pay-by-hand");
 		expect(linkOpens().map(({ request }) => request.url)).toEqual([`${FAKE_ORIGIN}/en-us/cart/1004522:1?payment=shop_pay`]);
+	});
+
+	test("a fetch names the shop, so a page of another site that comes just before it gets no request", async () => {
+		let left = false;
+		const { result } = await run({}, (verb) => {
+			if (left || verb !== "fetch") return;
+			left = true;
+			fake.leave("https://notes.example.test/");
+		});
+		expect(left).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+		const sent = fake.requests().filter(({ verb }) => verb === "fetch");
+		expect(sent.length).toBeGreaterThan(0);
+		expect(sent.every(({ request }) => String(request.url).startsWith(`${FAKE_ORIGIN}/`))).toBe(true);
 	});
 
 	test("a product file that is cut before the variant does not stop the link", async () => {

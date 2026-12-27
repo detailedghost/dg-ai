@@ -41,7 +41,7 @@ export type ReplyClass =
 
 export type DriverReply = { class: ReplyClass; text: string };
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
-export type DriverDeps<V extends DriverVerb = RecipeVerb> = { ext?: Partial<ExtDeps>; sleep: Sleep; verbs?: readonly V[] };
+export type DriverDeps<V extends DriverVerb = RecipeVerb> = { ext?: Partial<ExtDeps>; sleep: Sleep; verbs?: readonly V[]; shop?: string };
 export type SendOptions = { credential?: string; minutes?: number; off?: boolean; tab?: string; values?: boolean };
 export type Driver<V extends DriverVerb = RecipeVerb> = { send(verb: V, args: readonly string[], timeoutMs?: number, options?: SendOptions): Promise<DriverReply> };
 
@@ -69,6 +69,7 @@ const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
 	[/^No element matches /, "not-found"],
 	[/ matches \d+ elements; use a ref/, "ambiguous"],
 	[/ is disabled\.$/m, "disabled"],
+	[/^pw --ext fetch sends requests only to the tab's own origin/, "page-changed"],
 	[/\bnothing (?:was done|ran|was filled|was read)\. Retry\.?$/im, "page-changed"],
 	[/^pw --ext failed in the browser: .*(?:no frame with id|cannot access contents|showing error page)/im, "page-changed"],
 	[/^pw --ext failed in the browser: .*(?:\bframe\b.*\bremoved|the page returned an unexpected result)/im, "reply-lost"],
@@ -103,7 +104,7 @@ export function createDriver<V extends DriverVerb = RecipeVerb>(deps: DriverDeps
 			if (!allowed.includes(verb)) throw new Error(`The snipe driver does not send ${verb}.`);
 			const flag = args.map((arg) => FORBIDDEN_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
 			if (flag) throw new Error(`The snipe driver does not pass the ${flag} flag.`);
-			if (verb === "fetch" && !/^\/(?!\/)/.test(args[0] ?? "")) throw new Error("The snipe driver reads only a path of the open shop with fetch.");
+			if (verb === "fetch" && !(URL.canParse(args[0] ?? "") && new URL(args[0] as string).origin === deps.shop)) throw new Error("The snipe driver fetches only a full address of the shop.");
 
 			const flags = optionFlags(verb, options);
 			const out: string[] = [];

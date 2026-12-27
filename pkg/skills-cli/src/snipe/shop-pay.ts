@@ -177,7 +177,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 
 	const fetchText = async (path: string, timeoutMs?: number): Promise<string | undefined> => {
-		const reply = await toPage("fetch", [`${shopRoot(options.item)}${path}?_=${time()}`], timeoutMs, { values: true });
+		const reply = await toPage("fetch", [`${originOf(options.item)}${shopRoot(options.item)}${path}?_=${time()}`], timeoutMs, { values: true });
 		if (reply.class === "ok") return reply.text;
 		if (reply.class === "timeout" && timeoutMs === undefined) return undefined;
 		throw stopFor(reply);
@@ -404,8 +404,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				await clearCheckout();
 				if (calm()) return steady;
 				steady = undefined;
-			}
-			before = shown;
+				before = undefined;
+			} else before = shown;
 			await deps.sleep(ORDER_POLL_MS);
 		}
 		return steady;
