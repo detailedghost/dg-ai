@@ -38,6 +38,8 @@ public sealed class KeyEnsurerTests : IDisposable
     {
         public bool Session { get; set; }
 
+        public Exception? SessionFailure { get; set; }
+
         public Dictionary<string, string> Values { get; } = [];
 
         public List<string> Calls { get; } = [];
@@ -59,7 +61,7 @@ public sealed class KeyEnsurerTests : IDisposable
         private bool _refuseRead;
 
         public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken) =>
-            ValueTask.FromResult(Session);
+            SessionFailure is { } failure ? throw failure : ValueTask.FromResult(Session);
 
         public ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken)
         {
@@ -115,6 +117,33 @@ public sealed class KeyEnsurerTests : IDisposable
         await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
 
         Assert.Equal(first, _db.GetKey(Id)!.Nsec);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_SessionLookupFails_KeepsTheFileKeyAsWithNoSession()
+    {
+        _vault.SessionFailure = new InvalidOperationException("cannot read the session record");
+
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+        var first = _db.GetKey(Id)!.Nsec;
+        await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, _db.GetKey(Id)!.Nsec);
+        Assert.Empty(_vault.Calls);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public async Task EnsureAsync_SessionLookupIsCanceled_Cancels()
+    {
+        _vault.SessionFailure = new OperationCanceledException();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Null(_db.GetKey(Id));
     }
 
     [Fact]

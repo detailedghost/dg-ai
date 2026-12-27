@@ -24,7 +24,7 @@ internal sealed class KeyEnsurer(
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
             return;
-        var session = await vault.HasSessionAsync(cancellationToken);
+        var session = await HasSessionAsync(cancellationToken);
         if (existing is not null && !session)
             return;
         await FileLock.WithAsync(
@@ -39,6 +39,18 @@ internal sealed class KeyEnsurer(
             cancellationToken,
             lockWait
         );
+    }
+
+    private async ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await vault.HasSessionAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return false;
+        }
     }
 
     private async ValueTask MakeOrMoveAsync(string id, bool session, CancellationToken cancellationToken)
