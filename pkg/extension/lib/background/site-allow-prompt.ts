@@ -13,8 +13,8 @@ export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopen
 /** reason is the person's typed note on a Deny. */
 export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string };
 
-/** One pass over several addresses; it holds the remembered grants, so they are verified once. A later pass needs a new one. */
-export type CapturePass = { remembered?: Promise<GrantLookup> };
+/** One pass over several addresses; it holds the grants, so they are read and verified once. A later pass needs a new one. */
+export type CapturePass = { remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
 
 export type SiteGrantLookup = {
 	shared: SharedGrants;
@@ -222,12 +222,19 @@ export function createSiteAllow({
 		return { answer };
 	}
 
-	async function grantedBefore(siteKey: string, groupKey: string | undefined, pass: CapturePass = {}): Promise<{ phi: boolean } | undefined> {
+	async function grantedBefore(siteKey: string, groupKey: string | undefined): Promise<{ phi: boolean } | undefined> {
 		if (!grants) return undefined;
-		pass.remembered ??= grants.remembered.read();
-		const [shared, remembered] = await Promise.all([grants.shared.find({ kind: "site", site: siteKey }), pass.remembered]);
-		const found = [shared, remembered({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) })].filter((grant) => grant !== undefined);
+		const query = { site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) };
+		const found = (await Promise.all([grants.shared.find({ kind: "site", site: siteKey }), grants.remembered.find(query)])).filter((grant) => grant !== undefined);
 		return found.length === 0 ? undefined : { phi: found.some((grant) => grant.phi === true) };
+	}
+
+	async function mayBePhi(siteKey: string, groupKey: string | undefined, pass: CapturePass): Promise<boolean> {
+		if (!grants) return false;
+		pass.remembered ??= grants.remembered.read();
+		pass.shared ??= grants.shared.read();
+		const [shared, remembered] = await Promise.all([pass.shared, pass.remembered]);
+		return shared({ kind: "site", site: siteKey })?.phi === true || remembered.mayBePhi({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) });
 	}
 
 	async function requestSiteAllow(request: SiteAllowRequest): Promise<SiteAllowAnswer> {
@@ -251,9 +258,9 @@ export function createSiteAllow({
 	return {
 		requestSiteAllow,
 
-		async assertCaptureAllowed(sessionId: string, url: string, pass?: CapturePass): Promise<void> {
+		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
 			const { key } = siteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await grantedBefore(key, await control.phiGroupKey(sessionId), pass))?.phi === true)
+			if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
 				throw new PhiCaptureRefusedError(key);
 		},
 

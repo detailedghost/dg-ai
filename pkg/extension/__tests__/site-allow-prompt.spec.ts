@@ -316,6 +316,11 @@ describe("site grants by scope and duration", () => {
 	const DAY_MS = 24 * 60 * 60 * 1000;
 
 	function grantSetup(options: Parameters<typeof setup>[0] & { onGroupKey?: (call: number) => void } = {}) {
+		const down = { nonces: false, signer: false };
+		const ifUp = <A extends unknown[], T>(part: keyof typeof down, run: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
+			if (down[part]) throw new Error("the database is unavailable");
+			return run(...args);
+		};
 		const base = setup(options);
 		const local: Record<string, unknown> = {};
 		const storage = {
@@ -326,14 +331,16 @@ describe("site grants by scope and duration", () => {
 			},
 		};
 		const clock = { now: Date.UTC(2026, 11, 7) };
+		const signer = createWebMcpSigner({
+			loadKey: async () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
+		});
+		const nonces = createIdbGrantNonces(new IDBFactory());
 		const remembered = createGrantStore({
 			storage,
 			storageKey: "siteRemembered",
 			kind: "site",
-			signer: createWebMcpSigner({
-				loadKey: async () => crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
-			}),
-			nonces: createIdbGrantNonces(new IDBFactory()),
+			signer: { ...signer, verify: ifUp("signer", signer.verify) },
+			nonces: { ...nonces, has: ifUp("nonces", nonces.has) },
 			now: () => clock.now,
 		});
 		const shared = createSharedGrants({ storage: base.storage });
@@ -375,7 +382,7 @@ describe("site grants by scope and duration", () => {
 			return pending;
 		};
 		const opened = () => ids;
-		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened };
+		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down };
 	}
 
 	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
@@ -425,6 +432,30 @@ describe("site grants by scope and duration", () => {
 		expect(s.opened()).toBe(1);
 	});
 
+	it.each(["nonces", "signer"] as const)("refuses page data on a site with a PHI grant that cannot be verified (%s)", async (part) => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		await s.remembered.add({ scope: "all", site: "https://other.test" });
+		s.down[part] = true;
+
+		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		await s.allow.assertCaptureAllowed("s1", "https://other.test/a");
+
+		void s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(1);
+	});
+
+	it("keeps a PHI grant that could not be verified when another grant is written", async () => {
+		const s = grantSetup();
+		await s.remembered.add({ scope: "all", site: SITE, phi: true });
+		s.down.nonces = true;
+		await s.remembered.add({ scope: "all", site: "https://other.test" });
+		s.down.nonces = false;
+
+		expect((await s.remembered.find({ site: SITE }))?.phi).toBe(true);
+	});
+
 	it("reports one failure and leaves none unhandled when both grant lookups fail", async () => {
 		const s = grantSetup();
 		const loose: unknown[] = [];
@@ -433,7 +464,7 @@ describe("site grants by scope and duration", () => {
 		s.remembered.read = async () => {
 			throw new Error("local storage is unavailable");
 		};
-		s.shared.find = async () => {
+		s.shared.read = async () => {
 			await settle();
 			throw new Error("session storage is unavailable");
 		};

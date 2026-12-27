@@ -29,7 +29,8 @@ export type GrantSubject = {
 export type GrantRecord = GrantSubject & { approvedAt: number; expiresAt: number };
 type StoredGrant = GrantRecord & { nonce: string; mac: string };
 export type GrantQuery = { site: string; tool?: string; groupKey?: string };
-export type GrantLookup = (query: GrantQuery) => GrantRecord | undefined;
+/** find gives verified grants only; mayBePhi also counts a PHI grant that could not be verified, because PHI only restricts. */
+export type GrantLookup = { find(query: GrantQuery): GrantRecord | undefined; mayBePhi(query: GrantQuery): boolean };
 
 export type GrantStorage = {
 	local: {
@@ -145,7 +146,10 @@ export function createGrantStore({
 						]),
 		);
 
-	async function live(): Promise<StoredGrant[]> {
+	const failed = (): "unknown" => "unknown";
+
+	/** The stored grants that are not known to be false, each with whether the check could be made. */
+	async function held(): Promise<{ entry: StoredGrant; verified: boolean }[]> {
 		const at = now();
 		const value = (await storage.local.get(storageKey))[storageKey];
 		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
@@ -153,17 +157,16 @@ export function createGrantStore({
 			raw.map(async (entry) => {
 				const legacy = entry.kind === undefined;
 				const full = normalize(entry);
-				return (
-					full.expiresAt - full.approvedAt === REMEMBER_MS &&
-					full.approvedAt <= at &&
-					full.expiresAt > at &&
-					(await signer.verify(payload(entry, legacy), entry.mac).catch(() => false)) &&
-					(await nonces.has(entry.nonce, bindingOf(full)).catch(() => false))
-				);
+				if (full.expiresAt - full.approvedAt !== REMEMBER_MS || full.approvedAt > at || full.expiresAt <= at) return false;
+				const signed = await signer.verify(payload(entry, legacy), entry.mac).catch(failed);
+				return signed === true ? nonces.has(entry.nonce, bindingOf(full)).catch(failed) : signed;
 			}),
 		);
-		return raw.filter((_, index) => checks[index]);
+		return raw.flatMap((entry, index) => (checks[index] === false ? [] : [{ entry, verified: checks[index] === true }]));
 	}
+
+	const live = async (): Promise<StoredGrant[]> => (await held()).filter(({ verified }) => verified).map(({ entry }) => entry);
+	const writable = async (): Promise<StoredGrant[]> => (await held()).map(({ entry }) => entry);
 
 	const view = ({ kind, scope, groupKey, site, tool, phi, approvedAt, expiresAt }: StoredGrant): GrantRecord => ({
 		kind,
@@ -178,15 +181,22 @@ export function createGrantStore({
 
 	/** Verifies the grants once and answers each query from that moment. */
 	async function read(): Promise<GrantLookup> {
-		const all = (await live()).map(normalize);
-		return ({ site, tool, groupKey }) => {
-			const held = all.filter((entry) => entry.site === site && entry.tool === tool);
-			const covering = held.filter(
-				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
+		const all = (await held()).map(({ entry, verified }) => ({ entry: normalize(entry), verified }));
+		const covering = ({ site, tool, groupKey }: GrantQuery) =>
+			all.filter(
+				({ entry }) =>
+					entry.site === site &&
+					entry.tool === tool &&
+					(entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey)),
 			);
-			const match = covering.find((entry) => entry.scope === "group") ?? covering[0];
-			if (match === undefined) return undefined;
-			return view(covering.some((entry) => entry.phi === true) ? { ...match, phi: true } : match);
+		return {
+			find(query) {
+				const grants = covering(query).flatMap(({ entry, verified }) => (verified ? [entry] : []));
+				const match = grants.find((entry) => entry.scope === "group") ?? grants[0];
+				if (match === undefined) return undefined;
+				return view(grants.some((entry) => entry.phi === true) ? { ...match, phi: true } : match);
+			},
+			mayBePhi: (query) => covering(query).some(({ entry }) => entry.phi === true),
 		};
 	}
 
@@ -195,7 +205,7 @@ export function createGrantStore({
 
 		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find(query: GrantQuery): Promise<GrantRecord | undefined> {
-			return (await read())(query);
+			return (await read()).find(query);
 		},
 
 		add(subject: Omit<GrantSubject, "kind">): Promise<void> {
@@ -212,7 +222,7 @@ export function createGrantStore({
 				const nonce = newNonce();
 				const record: StoredGrant = { ...full, approvedAt, expiresAt: approvedAt + REMEMBER_MS, nonce, mac: "" };
 				record.mac = await signer.sign(payload(record, false));
-				const held = await live();
+				const held = await writable();
 				const replaced = held.filter((entry) => same(normalize(entry), full));
 				for (const entry of replaced) await nonces.removeGrant(bindingOf(normalize(entry)));
 				await nonces.add(nonce, bindingOf(full));
@@ -228,7 +238,7 @@ export function createGrantStore({
 			return enqueue(async () => {
 				const full: GrantSubject = { ...identity, kind };
 				await nonces.removeGrant(bindingOf(full));
-				const held = await live();
+				const held = await writable();
 				await storage.local.set({ [storageKey]: held.filter((entry) => !same(normalize(entry), full)) });
 			});
 		},
@@ -244,6 +254,7 @@ export function createGrantStore({
 
 export type GrantStore = ReturnType<typeof createGrantStore>;
 
+type SharedQuery = { kind: GrantKind; site: string; tool?: string };
 export type SharedGrant = { kind: GrantKind; site: string; tool?: string; phi?: boolean };
 
 const isShared = (value: unknown): value is SharedGrant =>
@@ -257,7 +268,7 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createRejectingQueue();
 	const keyOf = (sessionId: string) => `${SHARED_PREFIX}${sessionId}`;
 
-	async function read(sessionId: string): Promise<SharedGrant[]> {
+	async function heldBy(sessionId: string): Promise<SharedGrant[]> {
 		const stored = (await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)];
 		return Array.isArray(stored) ? stored.filter(isShared) : [];
 	}
@@ -270,10 +281,23 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 		);
 	}
 
+	/** Reads the grants once and answers each query from that moment. */
+	async function read(): Promise<(query: SharedQuery) => SharedGrant | undefined> {
+		const all = await listAll();
+		return (query) => {
+			const matches = all.filter(({ grant }) => grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool);
+			const first = matches[0]?.grant;
+			if (first === undefined) return undefined;
+			return matches.some(({ grant }) => grant.phi === true) ? { ...first, phi: true } : first;
+		};
+	}
+
 	return {
+		read,
+
 		add(sessionId: string, grant: SharedGrant): Promise<void> {
 			return enqueue(async () => {
-				const held = await read(sessionId);
+				const held = await heldBy(sessionId);
 				const entry: SharedGrant = {
 					kind: grant.kind,
 					site: grant.site,
@@ -285,23 +309,18 @@ export function createSharedGrants({ storage }: { storage: AgentTabsStorage }) {
 			});
 		},
 
-		async find(query: { kind: GrantKind; site: string; tool?: string }): Promise<SharedGrant | undefined> {
-			const matches = (await listAll()).filter(
-				({ grant }) => grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool,
-			);
-			const first = matches[0]?.grant;
-			if (first === undefined) return undefined;
-			return matches.some(({ grant }) => grant.phi === true) ? { ...first, phi: true } : first;
+		async find(query: SharedQuery): Promise<SharedGrant | undefined> {
+			return (await read())(query);
 		},
 
 		/** Every shared grant with the session that made it. */
 		list: listAll,
 
 		/** Removes the matching grant from every session that holds it, or from one session when given. */
-		remove(query: { kind: GrantKind; site: string; tool?: string }, onlySessionId?: string): Promise<void> {
+		remove(query: SharedQuery, onlySessionId?: string): Promise<void> {
 			return enqueue(async () => {
 				for (const { sessionId } of (await listAll()).filter((entry) => onlySessionId === undefined || entry.sessionId === onlySessionId)) {
-					const held = await read(sessionId);
+					const held = await heldBy(sessionId);
 					const kept = held.filter(
 						(grant) => !(grant.kind === query.kind && grant.site === query.site && grant.tool === query.tool),
 					);
