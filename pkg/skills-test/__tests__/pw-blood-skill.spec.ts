@@ -5,7 +5,9 @@ import {
 	BLOOD_START_ERROR,
 	BLOOD_STATE_LOAD_ERROR,
 } from "../../skills-cli/src/pw/core/blood";
-import { readRepoFile } from "./test-support";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readRepoFile, REPO_ROOT } from "./test-support";
 
 const SKILL = readRepoFile("plugins", "dg", "skills", "pw", "SKILL.md");
 const REFERENCE = readRepoFile("plugins", "dg", "skills", "pw", "references", "blood-browser.md");
@@ -144,5 +146,26 @@ describe("the Blood Browser docs", () => {
 		for (const text of ["BLOOD_E2E=1", "DG_BLOOD_BROWSER", "6cd83be6e387386ed6bb9106ce8cf79604e10cb27baed76771a5b1b610de897b", "--unshare-net", "DG_PW_BLOOD=0"])
 			expect(DEVELOPER).toContain(text);
 		expect(DEVELOPER).toMatch(/skipped run is not a result/i);
+	});
+});
+
+describe("the Blood Browser decision record", () => {
+	const adrName = readdirSync(join(REPO_ROOT, "docs", "adr")).find((name) => name.startsWith("0079-pw-uses-blood-browser-first")) ?? "";
+	const adr = adrName ? readRepoFile("docs", "adr", adrName) : "";
+	const decision = adrName ? readRepoFile(".agents", "decisions", adrName) : "";
+
+	test("docs/adr and .agents/decisions hold one new file with the same name", () => {
+		expect(adrName).not.toBe("");
+		expect(readdirSync(join(REPO_ROOT, ".agents", "decisions"))).toContain(adrName);
+	});
+
+	test("the decision file covers the four core files and has at most 25 non-blank lines", () => {
+		for (const file of ["blood.ts", "blood-fallback.ts", "session.ts", "dispatch.ts"]) expect(decision).toContain(`pkg/skills-cli/src/pw/core/${file}`);
+		expect(decision.split("\n").filter((line) => line.trim() !== "").length).toBeLessThanOrEqual(25);
+	});
+
+	test("the record holds the version, the SHA-256, the base commit id and a link to ADR 0078", () => {
+		for (const text of ["0.1.1", "6cd83be6e387386ed6bb9106ce8cf79604e10cb27baed76771a5b1b610de897b", "9adfbd951b4f278914c1b3a7f0d278632e70c277", "0078-dg-own-browser", "Real program results"])
+			expect(adr).toContain(text);
 	});
 });
