@@ -22,6 +22,7 @@ const HOME_POLL_MS = 500;
 const EARLY_READS_MS = [1_500, 3_000, 5_000];
 const READ_GAP_MS = 5_000;
 const READ_JITTER_MS = 1_000;
+const NO_START_PAGE = "snipe: the start page of Shop Pay did not show, so its site question can come later";
 const PROMPTS = 'input[type="password"], input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i]';
 
 /** The order that the Shop Pay page showed. `variant` is the one that `--item` names. */
@@ -146,20 +147,23 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return reply.text;
 	};
 	const count = async (target: string) => read(parseCount, await pageText("count", [target]));
-	const botCheck = async (): Promise<boolean> => {
-		const [here, { matches }] = await all<[{ url: string; title: string }, { matches: number }]>([pageText("current").then((text) => read(parseCurrent, text)), count(CHALLENGE_SELECTORS)]);
-		return matches > 0 || CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url));
-	};
 	const phiChecked = new Set<Stage | "home">();
-	/** Stops the run on a bot check, on a `stopIf` target and on a PHI site. */
+	/** Stops the run on a bot check, on a `stopIf` target and on a PHI site. What one read found counts, also when another one failed. */
 	const clearPage = async (): Promise<void> => {
-		const [bot, ...shown] = await all<[boolean, ...{ matches: number }[]]>([botCheck(), ...(recipe.stopIf ?? []).map(({ target }) => count(target))]);
-		if (bot) throw new Stop("challenge");
-		const blocked = shown.findIndex(({ matches }) => matches > 0);
+		const found = (reply: PromiseSettledResult<{ matches: number }>) => reply.status === "fulfilled" && reply.value.matches > 0;
+		const [here, frame, shown] = await Promise.allSettled([
+			pageText("current").then((text) => read(parseCurrent, text)),
+			count(CHALLENGE_SELECTORS),
+			Promise.allSettled((recipe.stopIf ?? []).map(({ target }) => count(target))),
+		]);
+		const stops = shown.status === "fulfilled" ? shown.value : [];
+		if (found(frame) || (here.status === "fulfilled" && (CHALLENGE_TITLE.test(here.value.title) || CHALLENGE_PATH.test(pathOf(here.value.url))))) throw new Stop("challenge");
+		const blocked = stops.findIndex(found);
 		if (blocked >= 0) {
 			where = { ...where, step: recipe.stopIf?.[blocked]?.name ?? null };
 			throw new Stop("blocked");
 		}
+		for (const reply of [here, frame, ...stops]) if (reply.status === "rejected") throw reply.reason;
 		if (phiChecked.has(stage)) return;
 		await pageText("selection");
 		phiChecked.add(stage);
@@ -222,17 +226,19 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		}
 		await clearPage();
 	};
-	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. */
+	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. Another page of Shop Pay can be one that the person opened, so it is not read and not replaced. */
 	const visitShopPay = async (): Promise<void> => {
 		await openPage(`${identity.payOrigin}/`, "home");
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
 			const address = await look();
-			if (strange === undefined && address === before) {
+			if (address !== undefined && strange === undefined && address === before) {
+				if (CHALLENGE_PATH.test(pathOf(address))) throw new Stop("challenge");
+				if (pathOf(address) !== "/") return deps.log(NO_START_PAGE);
 				homePage = address;
 				return clearPage();
 			}
-			if (time() >= deadline) return deps.log("snipe: the start page of Shop Pay did not show, so its site question can come later");
+			if (time() >= deadline) return deps.log(NO_START_PAGE);
 			before = address;
 			await deps.sleep(HOME_POLL_MS);
 		}

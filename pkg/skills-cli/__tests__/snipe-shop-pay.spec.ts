@@ -557,6 +557,26 @@ describe("the way to Shop Pay", () => {
 		expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
 	});
 
+	test.each([['<div id="security-code"></div>', "blocked"], ['<div class="g-recaptcha"></div>', "challenge"]])("%s on a page that redirects while it is read still stops the run", async (extra, reason) => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step !== 1 || verb !== "current") return;
+			step = 2;
+			fake.failNext("current", MOVED);
+		}, (verb, target) => {
+			if (verb === "open" && target?.includes("/cart/")) {
+				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
+				fake.add(extra);
+				step = 1;
+			} else if (step === 2 && target === "#security-code") {
+				fake.leave(PAY_PAGE);
+				step = 3;
+			}
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason });
+	});
+
 	test("a stopIf target on a page of the shop before Shop Pay stops the run", async () => {
 		const { result } = await run({}, () => {}, (verb, url) => {
 			if (verb !== "open" || !url?.includes("/cart/")) return;
@@ -692,6 +712,28 @@ describe("a timed run", () => {
 		expect(used).toBe(true);
 		expect(result.reason).toBe("pay-by-hand");
 		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("a page of Shop Pay that the person opens before the start page is known stays, and is not read", async () => {
+		const orders = `${PAY_ORIGIN}/orders`;
+		let used = false;
+		const read: string[] = [];
+		const { result } = await run({}, (verb) => {
+			if (fake.url() === orders && !["tabs", "new"].includes(verb)) read.push(verb);
+			if (used || fake.url() !== `${PAY_ORIGIN}/` || verb !== "tabs") return;
+			used = true;
+			fake.movePath(orders);
+		});
+		expect(used).toBe(true);
+		expect(read).toEqual([]);
+		expect(result.reason).toBe("pay-by-hand");
+		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+	});
+
+	test("a challenge page in place of the start page of Shop Pay stops the run", async () => {
+		const { result } = await run({}, () => {}, (verb, url) => void (verb === "open" && url === `${PAY_ORIGIN}/` && fake.movePath(`${PAY_ORIGIN}/challenge`)));
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(linkOpens()).toEqual([]);
 	});
 
 	test("an item that comes into the cart during the wait stops the run", async () => {
