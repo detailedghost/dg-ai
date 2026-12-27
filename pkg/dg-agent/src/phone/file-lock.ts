@@ -1,6 +1,7 @@
+import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
@@ -100,33 +101,79 @@ function staleLock(path: string, readStart: StartTimeReader): LockSeen | undefin
 }
 
 /** Removes the lock only while it is still `stale`; a lock that was replaced or refreshed goes straight back. */
-function breakStaleLock(path: string, stale: LockSeen): void {
+function breakStaleLock(path: string, stale: LockSeen, seams: LockSeams): void {
 	const unchanged = (seen: LockSeen) => seen.content === stale.content && seen.mtimeMs === stale.mtimeMs;
 	const aside = `${path}.${process.pid}.${(lockBreaks += 1)}`;
 	try {
 		if (!unchanged(seeLock(path))) return;
+		seams.beforeMove?.();
 		renameSync(path, aside);
 	} catch {
 		return;
 	}
 	try {
+		seams.afterMove?.();
 		const seen = seeLock(aside);
 		if (!unchanged(seen)) writeFileSync(path, seen.content, { flag: "wx", mode: 0o600 });
 	} catch {}
 	rmSync(aside, { force: true });
 }
 
-/** Takes the lock file once; returns its release, or undefined while another process holds it. */
-export function tryFileLock(root: string, name: string, readStart: StartTimeReader = processStartTime): (() => void) | undefined {
+/** Holds an exclusive SQLite lock on `path`, which the system drops when this process ends; undefined while another holder has it. */
+function tryGuard(path: string): (() => void) | undefined {
+	const db = new Database(path, { create: true, readwrite: true });
+	try {
+		chmodSync(path, 0o600);
+		db.run("PRAGMA busy_timeout = 0");
+		db.run("BEGIN EXCLUSIVE");
+	} catch (err) {
+		db.close();
+		if ((err as { code?: unknown }).code === "SQLITE_BUSY") return undefined;
+		throw err;
+	}
+	return () => {
+		try {
+			db.run("ROLLBACK");
+		} finally {
+			db.close();
+		}
+	};
+}
+
+/** Test hooks around the move of a stale lock. */
+export type LockSeams = { beforeMove?: () => void; afterMove?: () => void };
+
+/** Takes the lock once; returns its release, or undefined while another process holds it. The guard decides the owner. The lock file also holds back a dg from before the guard. */
+export function tryFileLock(
+	root: string,
+	name: string,
+	readStart: StartTimeReader = processStartTime,
+	seams: LockSeams = {},
+): (() => void) | undefined {
 	ensurePrivateDir(root);
 	const path = join(root, name);
+	const releaseGuard = tryGuard(`${path}.guard`);
+	if (!releaseGuard) return undefined;
+	let release: (() => void) | undefined;
+	try {
+		release = takeLockFile(path, readStart, seams);
+	} finally {
+		if (!release) releaseGuard();
+	}
+	return release && (() => {
+		release();
+		releaseGuard();
+	});
+}
+
+function takeLockFile(path: string, readStart: StartTimeReader, seams: LockSeams): (() => void) | undefined {
 	const token = JSON.stringify({ pid: process.pid, host: hostname(), start: readStart(process.pid), id: randomBytes(8).toString("hex") });
 	try {
 		writeFileSync(path, token, { flag: "wx", mode: 0o600 });
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 		const stale = staleLock(path, readStart);
-		if (stale !== undefined) breakStaleLock(path, stale);
+		if (stale !== undefined) breakStaleLock(path, stale, seams);
 		return undefined;
 	}
 	return () => {

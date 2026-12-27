@@ -56,7 +56,7 @@ public sealed class FileLockTests : IDisposable
 
         Assert.Null(first);
         Assert.Equal(replacement, File.ReadAllText(path));
-        Assert.Equal([path], Directory.GetFiles(_root));
+        Assert.Equal([path, $"{path}.guard"], Directory.GetFiles(_root).Order(StringComparer.Ordinal));
     }
 
     [Fact]
