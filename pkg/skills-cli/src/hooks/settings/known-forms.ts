@@ -129,10 +129,15 @@ const hooksOf =
 		});
 	};
 
-export const CLAUDE_SHELL: ShellRuleDialect = { tools: ["Bash"], prefixStyle: false };
+export const CLAUDE_SHELL: ShellRuleDialect = {
+	tools: ["Bash"],
+	prefixStyle: false,
+	expandsVariables: false,
+};
 export const QWEN_SHELL: ShellRuleDialect = {
 	tools: ["run_shell_command", "ShellTool", "Shell", "Bash"],
 	prefixStyle: true,
+	expandsVariables: true,
 };
 export const CLAUDE_SWITCHES = ["CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_SIMPLE"] as const;
 export const QWEN_SWITCHES = ["QWEN_CODE_SAFE_MODE", "QWEN_CODE_SIMPLE"] as const;
@@ -168,7 +173,7 @@ export const claudeForm = (checkedId?: string): Form => table({
 	),
 });
 
-const isHookKey = (key: string): boolean => /^[^:]+$|^v1:(?!PreToolUse:)\w+:/.test(key);
+const isHookKey = (key: string): boolean => /^[^:$]+$|^v1:(?!PreToolUse:)\w+:/.test(key);
 
 export const qwenForm = (checkedId?: string): Form => table({
 	disableAllHooks: mustBeFalse,

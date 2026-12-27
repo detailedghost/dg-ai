@@ -75,6 +75,7 @@ describe("a known switch with any value but the harmless one gives missing", () 
 		["qwen", { tools: { disabled: [false] } }],
 		["qwen", { hooks: { disabled: "v1:PreToolUse:x" } }],
 		["qwen", { hooks: { disabled: ["v2:PreToolUse:run_shell_command:0123456789abcdef"] } }],
+		["qwen", { hooks: { disabled: ["$HOOK"] } }],
 		["qwen", { env: { QWEN_CODE_SAFE_MODE: "1" } }],
 	];
 	test.each(CASES)("%s with %j", async (app, doc) => {
@@ -113,6 +114,9 @@ describe("a setting that dg does not know is unverified and named", () => {
 		["claude", { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: OWNED, args: ["x"] }] }] } }, "hooks.PreToolUse"],
 		["qwen", { hooks: { PreToolUse: group("run_shell_command", "dg hooks run pw-remote-approve-qwen") } }, "hooks.PreToolUse"],
 		["qwen", { someNewSwitch: true }, "someNewSwitch"],
+		["qwen", { permissions: { deny: ["$RULE"] } }, "permissions.deny"],
+		["qwen", { tools: { exclude: ["${TOOL}"] } }, "permissions.deny"],
+		["qwen", { tools: { disabled: ["read_$KIND"] } }, "permissions.deny"],
 		["qwen", { tools: { mode: "code_mode" } }, "tools.mode"],
 		["qwen", { tools: { approvalMode: "someNewMode" } }, "tools.approvalMode"],
 		["qwen", { security: { folderTrust: { enabled: true } } }, "security.folderTrust"],
@@ -152,6 +156,7 @@ describe("settings of a known harmless form stay ready", () => {
 		["claude", { hooks: { PermissionRequest: group("Edit, Write|mcp__docs__read", "answer") } }],
 		["claude", { hooks: { PreToolUse: group("Bash", OWNED) } }],
 		["claude", { statusLine: { type: "command", command: "x", padding: 0 } }],
+		["claude", { permissions: { deny: ["Bash(echo $HOME)"] } }],
 		["qwen", { $version: 3, tools: { approvalMode: "yolo" }, model: { name: "m" } }],
 		["qwen", { hooks: { disabled: ["my-hook", "v1:Stop:*:0123456789abcdef"] } }],
 		["qwen", { security: { auth: { selectedType: "x" } }, ui: { theme: "x" } }],
@@ -251,6 +256,68 @@ describe.skipIf(process.platform === "win32")("a named pipe in place of a file",
 		rmSync(join(project, ".git"), { recursive: true });
 		writeFileSync(join(project, ".git"), `gitdir: ${gitDir}\n`);
 		expect(adapter("claude").state().kind).toBe("missing");
+	});
+});
+
+describe.skipIf(process.platform === "win32")("a symlink in the path of a layer", () => {
+	const managed = join("sysroot", "etc", "claude-code");
+	const LINKS: [string, string][] = [
+		["claude", join("project", ".claude", "settings.json")],
+		["claude", join("project", ".claude", "settings.local.json")],
+		["claude", join("project", ".claude")],
+		["claude", join(managed, "managed-settings.json")],
+		["claude", join(managed, "managed-settings.d")],
+		["claude", managed],
+		["codex", join("project", ".codex", "config.toml")],
+		["codex", join("sysroot", "etc", "codex", "requirements.toml")],
+		["qwen", join("project", ".qwen", "settings.json")],
+		["qwen", join("sysroot", "etc", "qwen-code", "system-defaults.json")],
+	];
+
+	test.each(LINKS)("%s with %s linked to a missing path is missing", async (app, rel) => {
+		await adapter(app).add(world.launcher);
+		const link = join(world.home, rel);
+		mkdirSync(dirname(link), { recursive: true });
+		symlinkSync(join(world.home, "gone"), link);
+		expect(adapter(app).state().kind).toBe("missing");
+	});
+
+	test.each([
+		["claude", "CLAUDE_PROJECT_DIR"],
+		["qwen", "QWEN_PROJECT_DIR"],
+	])("%s reads the repository root when %s goes through a symlink", async (app, name) => {
+		await adapter(app).add(world.launcher);
+		const repo = join(world.home, "repo");
+		mkdirSync(join(repo, ".git"), { recursive: true });
+		mkdirSync(join(repo, "part"));
+		const link = join(world.home, "link");
+		symlinkSync(join(repo, "part"), link);
+		expect(adapter(app, { [name]: link }).state().kind).toBe("ready");
+		world.seed(join(repo, `.${app}`, "settings.json"), { disableAllHooks: true });
+		expect(adapter(app, { [name]: link }).state().kind).toBe("missing");
+	});
+
+	test.each(["claude", "qwen"])("%s in a home folder that is a symlink reads its own file one time", async (app) => {
+		await adapter(app).add(world.launcher);
+		const home = join(project, "home");
+		symlinkSync(world.home, home);
+		const state = appPromptAdapters({
+			env: { HOME: home },
+			home,
+			cwd: world.home,
+			systemRoot: join(world.home, "sysroot"),
+			platform: "linux",
+		})
+			.find((a) => a.app === app)
+			?.state();
+		expect(state).toEqual({ kind: "ready" });
+	});
+
+	test("claude with a project folder linked to a folder with no settings stays ready", async () => {
+		await adapter("claude").add(world.launcher);
+		mkdirSync(join(world.home, "shared"));
+		symlinkSync(join(world.home, "shared"), join(project, ".claude"));
+		expect(adapter("claude").state().kind).toBe("ready");
 	});
 });
 

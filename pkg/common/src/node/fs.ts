@@ -97,6 +97,15 @@ export function writeTarget(path: string): string {
 	return path;
 }
 
+/** The path with all symlinks resolved, or the path itself when it cannot be resolved. */
+export function realpathOrSelf(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
 /** Atomically replaces a file through its symlink, keeping the existing mode or using newMode for a new file. */
 export function writeFilePreserving(
 	path: string,

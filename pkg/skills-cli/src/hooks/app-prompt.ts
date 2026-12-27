@@ -2,6 +2,7 @@ import {
 	accessSync,
 	constants,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -12,7 +13,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { writeTarget } from "@dg/common/node";
+import { realpathOrSelf, writeTarget } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
@@ -247,9 +248,17 @@ function withoutAskRule(file: string, doc: JsonObject): JsonObject {
 
 type Layer = JsonObject | "absent" | "unreadable";
 
-function failedLayer(error: unknown): "absent" | "unreadable" {
+/** A symlink to nothing, at the path or at a folder above it, is a layer that dg cannot read. */
+function endsInDeadLink(path: string): boolean {
+	const found = lstatSync(path, { throwIfNoEntry: false });
+	if (found) return found.isSymbolicLink() && !existsSync(path);
+	return dirname(path) !== path && endsInDeadLink(dirname(path));
+}
+
+function failedLayer(error: unknown, path: string): "absent" | "unreadable" {
 	const code = (error as NodeJS.ErrnoException).code;
-	return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unreadable";
+	if (code === "ENOTDIR") return "absent";
+	return code === "ENOENT" && !endsInDeadLink(path) ? "absent" : "unreadable";
 }
 
 function readLayer(file: string, parse: (text: string) => unknown): Layer {
@@ -257,7 +266,7 @@ function readLayer(file: string, parse: (text: string) => unknown): Layer {
 	try {
 		text = readRegularFile(file);
 	} catch (error) {
-		return failedLayer(error);
+		return failedLayer(error, file);
 	}
 	try {
 		const parsed = parse(text.replace(/^\uFEFF/, ""));
@@ -279,7 +288,7 @@ function layersIn(dir: string, suffix: string, read: (file: string) => Layer): L
 			.sort()
 			.map((name) => read(join(dir, name)));
 	} catch (error) {
-		return [failedLayer(error)];
+		return [failedLayer(error, dir)];
 	}
 }
 
@@ -295,12 +304,11 @@ function requireAbsolute(io: AppPromptIo, name: string): void {
 	if (relativeFolder(io.env[name])) throw new Error(`${name} must be an absolute path`);
 }
 
-/** Each folder from the starting folders up to its git root. */
+/** Each folder from the starting folders, as given and with symlinks resolved, up to its git root. */
 function projectDirs(...starts: (string | undefined)[]): string[] {
 	const dirs = new Set<string>();
-	for (const start of starts) {
-		if (!start) continue;
-		for (let at = resolve(start); ; at = dirname(at)) {
+	for (const start of starts.flatMap((at) => (at ? [resolve(at), realpathOrSelf(resolve(at))] : []))) {
+		for (let at = start; ; at = dirname(at)) {
 			dirs.add(at);
 			if (existsSync(join(at, ".git")) || dirname(at) === at) break;
 		}
@@ -326,7 +334,7 @@ function claudeLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 	return [
 		...project
 			.map((at) => join(at, ".claude", "settings.json"))
-			.filter((file) => file !== own)
+			.filter((file) => realpathOrSelf(file) !== realpathOrSelf(own))
 			.map(jsonLayer),
 		...[...project, ...project.flatMap(mainCheckout)].map((at) =>
 			jsonLayer(join(at, ".claude", "settings.local.json")),
@@ -477,7 +485,7 @@ function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 	return [
 		tomlLayer(own),
 		...layersIn(dir, ".config.toml", tomlLayer),
-		...project.filter((file) => file !== own).map(tomlLayer),
+		...project.filter((file) => realpathOrSelf(file) !== realpathOrSelf(own)).map(tomlLayer),
 		tomlLayer(join(codexSystemDir(io), "config.toml")),
 		tomlLayer(managedDefaults),
 	];
@@ -583,7 +591,7 @@ function qwenLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 	return [
 		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"])
 			.map((at) => join(at, ".qwen", "settings.json"))
-			.filter((file) => file !== own)
+			.filter((file) => realpathOrSelf(file) !== realpathOrSelf(own))
 			.map(jsonLayer),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] || join(system, "settings.json")),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] || join(system, "system-defaults.json")),
@@ -682,7 +690,9 @@ function takeMarker(file: string): Marker | undefined {
 		return undefined;
 	}
 	try {
-		const age = Date.now() - Math.floor(statSync(claimed).mtimeMs);
+		const claim = lstatSync(claimed);
+		if (!claim.isFile()) return undefined;
+		const age = Date.now() - Math.floor(claim.mtimeMs);
 		if (age < 0 || age > APP_PROMPT_MARKER_MAX_AGE_MS) return undefined;
 		const parsed: unknown = JSON.parse(readFileSync(claimed, "utf8"));
 		if (typeof parsed !== "object" || parsed === null) return undefined;

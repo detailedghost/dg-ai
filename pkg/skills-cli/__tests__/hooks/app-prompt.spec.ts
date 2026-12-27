@@ -4,6 +4,9 @@ import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -125,6 +128,21 @@ describe("appPromptReady", () => {
 				code: CODE,
 			}),
 		).toEqual({ ok: true, app: "fake", warning: WARNING });
+	});
+
+	test.skipIf(process.platform === "win32")("a pipe as the marker is refused and does not wait", async () => {
+		const file = await plant("fake");
+		rmSync(file);
+		expect(Bun.spawnSync(["mkfifo", file]).exitCode).toBe(0);
+		expect(appPromptReady(io([fake("fake")]), { site: SITE, code: CODE })).toEqual({ ok: false, text: NO_PROMPT });
+	});
+
+	test.skipIf(process.platform === "win32")("a symlink as the marker is refused", async () => {
+		const file = await plant("fake");
+		const target = join(home, "marker");
+		renameSync(file, target);
+		symlinkSync(target, file);
+		expect(appPromptReady(io([fake("fake")]), { site: SITE, code: CODE })).toEqual({ ok: false, text: NO_PROMPT });
 	});
 
 	test("a refused adapter gives its text", async () => {

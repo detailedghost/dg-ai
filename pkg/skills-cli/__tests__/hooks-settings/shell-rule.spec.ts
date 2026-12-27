@@ -6,8 +6,8 @@ import {
 	shellRuleIsUnclear,
 } from "../../src/hooks/settings/shell-rule";
 
-const CLAUDE = { tools: ["Bash"], prefixStyle: false };
-const QWEN = { tools: ["run_shell_command", "Bash"], prefixStyle: true };
+const CLAUDE = { tools: ["Bash"], prefixStyle: false, expandsVariables: false };
+const QWEN = { tools: ["run_shell_command", "Bash"], prefixStyle: true, expandsVariables: true };
 
 describe("shellRuleCovers", () => {
 	test.each([

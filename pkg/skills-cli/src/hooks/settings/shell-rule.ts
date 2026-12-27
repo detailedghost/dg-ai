@@ -4,6 +4,8 @@ export interface ShellRuleDialect {
 	tools: readonly string[];
 	/** Qwen Code reading: a bare pattern is a prefix, `:*` works anywhere, and each ` *` can match nothing. */
 	prefixStyle: boolean;
+	/** The app replaces `$NAME` in its settings, so the rule can become another one. */
+	expandsVariables: boolean;
 }
 
 /** One character of a command, or a run of one or more characters. */
@@ -84,10 +86,11 @@ export const shellRuleCovers = (
 	dialect: ShellRuleDialect,
 ): boolean => shellRuleCanCover(rule, literalSteps(command), dialect);
 
-/** True when dg cannot tell what a rule matches: a broken rule, an escape, or a `param:value` pattern. */
+/** True when dg cannot tell what a rule matches: a broken rule, an escape, a `param:value` pattern, or a variable. */
 export function shellRuleIsUnclear(rule: unknown, dialect: ShellRuleDialect): boolean {
 	const tool = toolOf(rule);
 	if (typeof rule !== "string" || tool === undefined) return true;
+	if (dialect.expandsVariables && rule.includes("$")) return true;
 	const pattern = RULE.exec(rule.trim())?.[2] ?? "";
 	if (namesShellTool(rule, dialect)) return UNCLEAR.test(pattern);
 	return dialect.tools.some((name) => name.toLowerCase() === tool.toLowerCase());
