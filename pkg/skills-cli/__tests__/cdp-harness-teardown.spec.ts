@@ -9,6 +9,7 @@ import {
 import {
 	chmodSync,
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -228,7 +229,15 @@ describe(
 		async () => {
 			const tmp = mkdtempSync(join(root, "real-"));
 			const browser = process.env.DG_TEARDOWN_BROWSER as string;
-			const env = { DG_BROWSER: browser, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+			const home = mkdtempSync(join(root, "home-"));
+			mkdirSync(join(home, "AppData", "Local"), { recursive: true });
+			const env = {
+				DG_BROWSER: browser,
+				USERPROFILE: home,
+				TMPDIR: tmp,
+				TEMP: tmp,
+				TMP: tmp,
+			};
 			await withEnv(env, async () => {
 				const harness = await DemoVerifyHarness.launch();
 				expect(readdirSync(tmp)).not.toEqual([]);
