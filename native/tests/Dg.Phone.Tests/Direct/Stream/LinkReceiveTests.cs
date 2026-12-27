@@ -92,7 +92,27 @@ public sealed class LinkReceiveTests : IDisposable
         var expired = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
 
         Assert.Equal([true, true, false], new[] { first, kept, expired }.Select(static ack => ack.Accepted));
+        _direct.Db.PruneMessages();
         Assert.Empty(_direct.Texts());
+    }
+
+    [Fact]
+    public async Task Receive_KeptMessageSentAgain_IsAcceptedWithNoPruneOfOtherRows()
+    {
+        string[] phi = [NostrTags.Phi, "1"];
+        var (client, server) = await LinkRig.OpenAsync(_client, _server);
+        await using var _ = client;
+        await using var __ = server;
+        await client.SendAsync(Wraps.Chat(_alice, _me.Pub, "old", ReceiveRig.Start, phi), TimeSpan.FromSeconds(10), Token);
+        _direct.Time.Seconds = ReceiveRig.Start + 10;
+        var kept = Wraps.Chat(_alice, _me.Pub, "new", ReceiveRig.Start + 10, phi);
+        await client.SendAsync(kept, TimeSpan.FromSeconds(10), Token);
+        _direct.Time.Seconds = ReceiveRig.Start + PhoneDb.PhiTtlSeconds + 1;
+
+        var again = await client.SendAsync(kept, TimeSpan.FromSeconds(10), Token);
+
+        Assert.True(again.Accepted);
+        Assert.Equal(2, _direct.Rows("messages").Count);
     }
 
     [Fact]

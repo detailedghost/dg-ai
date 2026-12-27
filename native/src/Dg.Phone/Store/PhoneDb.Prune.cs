@@ -7,6 +7,27 @@ public sealed partial class PhoneDb
     private const long TmpGraceSeconds = 60;
     private const long VaultViewGraceSeconds = 60 * 60;
     private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+    private const string ExpiredPending = "received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+
+    /// <summary>False also for an expired row that no prune has removed yet.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KeepsMessage(string id) =>
+        Exists(
+            $"SELECT 1 FROM messages WHERE id = $id AND ({ExpiredMessages}) IS NOT TRUE",
+            ("$id", id),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
+        );
+
+    /// <summary>False also for an expired row that no prune has removed yet.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KeepsPending(string rumorId) =>
+        Exists(
+            $"SELECT 1 FROM pending_threads WHERE rumor_id = $id AND ({ExpiredPending}) IS NOT TRUE",
+            ("$id", rumorId),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
+        );
 
     public void PruneMessages(TimeSpan lockWait) =>
         Transaction(
@@ -53,7 +74,7 @@ public sealed partial class PhoneDb
             Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
             Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
             Run(
-                "DELETE FROM pending_threads WHERE received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)",
+                $"DELETE FROM pending_threads WHERE {ExpiredPending}",
                 ("$cutoff", cutoff),
                 ("$phiCutoff", phiCutoff)
             );

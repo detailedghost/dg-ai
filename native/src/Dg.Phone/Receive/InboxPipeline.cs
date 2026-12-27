@@ -76,13 +76,12 @@ public sealed partial class InboxPipeline : IInboxPipeline
         ArgumentNullException.ThrowIfNull(keys);
         lock (_state)
         {
-            _db.PruneMessages();
-            if (_db.GetMessage(wrap.Id!) is not null)
+            if (_db.KeepsMessage(wrap.Id!))
                 return true;
             if (Nip59.Unwrap(wrap, keys).Rumor is not { } rumor)
                 return false;
             var id = ThreadRules.RowId(rumor);
-            return _db.GetMessage(id) is not null || _db.PendingByRumor(id) is not null;
+            return _db.KeepsMessage(id) || _db.KeepsPending(id);
         }
     }
 
