@@ -127,7 +127,7 @@ describe("phiPageAddress", () => {
 		},
 	);
 
-	it.each(["about:blank", "about:srcdoc", ""])("takes the opener's address for %p when it is known", (url) => {
+	it.each(["about:blank", "about:blank#section", "about:blank?a=1#b", "about:srcdoc", "about:srcdoc#top", ""])("takes the opener's address for %p when it is known", (url) => {
 		expect(isPhiPage(url, sites, "https://ehr.example.org/chart/1")).toBe(true);
 		expect(isPhiPage(url, sites, "https://other.example.org/")).toBe(false);
 		expect(isPhiPage(url, sites)).toBe(false);
@@ -135,6 +135,10 @@ describe("phiPageAddress", () => {
 
 	it("takes an opener that is itself a blob of a listed site", () => {
 		expect(isPhiPage("about:blank", sites, "blob:https://ehr.example.org/6d2f")).toBe(true);
+	});
+
+	it("does not take a blank page with a fragment for an opener that has an address", () => {
+		expect(phiPageAddress("about:blank", "about:blank#section")).toBe("about:blank");
 	});
 
 	it("does not use the opener for a page that has an address of its own", () => {
