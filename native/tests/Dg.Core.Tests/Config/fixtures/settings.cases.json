@@ -328,5 +328,19 @@
     "env": {
       "DG_DB_MIGRATE": ""
     }
+  },
+  {
+    "name": "default-tray-style",
+    "type": "string",
+    "key": "tray.style",
+    "toml": "",
+    "env": {}
+  },
+  {
+    "name": "toml-tray-motion",
+    "type": "string",
+    "key": "tray.motion",
+    "toml": "[tray]\nmotion = \"still\"\n",
+    "env": {}
   }
 ]

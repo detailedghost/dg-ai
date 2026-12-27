@@ -87,6 +87,28 @@ describe("dg config get", () => {
 		expect(stdout()).toBe("en-US\n");
 	});
 
+	test("prints the tray defaults with no config file", async () => {
+		expect(await main(["config", "get", "tray.style"])).toBe(0);
+		expect(await main(["config", "get", "tray.motion"])).toBe(0);
+
+		expect(stdout()).toBe("dg\nfull\n");
+	});
+
+	test("prints the tray values of the file and still reads pw.mode", async () => {
+		seed('[tray]\nstyle = "system"\nmotion = "still"\n');
+
+		expect(await main(["config", "get", "tray.style"])).toBe(0);
+		expect(await main(["config", "get", "tray.motion"])).toBe(0);
+		expect(await main(["config", "get", "pw.mode"])).toBe(0);
+
+		expect(stdout()).toBe("system\nstill\nauto\n");
+	});
+
+	test("exits 1 for an unknown tray key and names it", async () => {
+		expect(await main(["config", "get", "tray.color"])).toBe(1);
+		expect(stderr()).toContain("tray.color");
+	});
+
 	test("exits 1 for an unknown key", async () => {
 		expect(await main(["config", "get", "nope.key"])).toBe(1);
 		expect(stderr()).toContain("nope.key is not a dg config key");
@@ -141,6 +163,62 @@ describe("dg config set", () => {
 		expect(await main(["config", "set", "ssms", "{ allow_send = true }"])).toBe(1);
 
 		expect(existsSync(file)).toBe(false);
+	});
+
+	test.each([
+		["tray.style", "system"],
+		["tray.motion", "still"],
+	])("refuses to set %s in this release and writes nothing", async (key, value) => {
+		expect(await main(["config", "set", key, value])).toBe(1);
+
+		expect(stderr()).toContain(`dg config: ${key} cannot be set in this release. Next: update dg.`);
+		expect(stderr().trimEnd().split("\n")).toHaveLength(1);
+		expect(stdout()).toBe("");
+		expect(existsSync(file)).toBe(false);
+	});
+
+	test("refuses a tray key with no value the same way and keeps the file bytes", async () => {
+		seed('[tray]\nstyle = "system"\n');
+
+		expect(await main(["config", "set", "tray.style"])).toBe(1);
+
+		expect(stderr()).toContain("tray.style cannot be set in this release");
+		expect(stderr()).not.toContain("set needs a value");
+		expect(readFileSync(file, "utf8")).toBe('[tray]\nstyle = "system"\n');
+	});
+
+	test("refuses a tray key before it reads a config file that does not parse", async () => {
+		seed("[tray\n");
+
+		expect(await main(["config", "set", "tray.motion", "still"])).toBe(1);
+
+		expect(stderr()).toContain("tray.motion cannot be set in this release. Next: update dg.");
+		expect(readFileSync(file, "utf8")).toBe("[tray\n");
+	});
+
+	test("refuses an unknown tray key and the bare section", async () => {
+		expect(await main(["config", "set", "tray.color", "red"])).toBe(1);
+		expect(stderr()).toContain("tray.color is not a dg config key");
+		err.length = 0;
+		expect(await main(["config", "set", "tray", "x"])).toBe(1);
+		expect(stderr()).toContain("tray is not a dg config key");
+		expect(existsSync(file)).toBe(false);
+	});
+
+	test("refuses a tray key against a read-only config folder with no write error", async () => {
+		seed('[tray]\nstyle = "system"\n');
+		const before = readFileSync(file, "utf8");
+		chmodSync(join(root, "dg", "config"), 0o555);
+		try {
+			expect(await main(["config", "set", "tray.style", "dg"])).toBe(1);
+			expect(await main(["config", "set", "tray.motion", "still"])).toBe(1);
+			expect(await main(["config", "get", "tray.style"])).toBe(0);
+		} finally {
+			chmodSync(join(root, "dg", "config"), 0o755);
+		}
+
+		expect(stderr()).not.toMatch(/EACCES|EPERM|permission/i);
+		expect(readFileSync(file, "utf8")).toBe(before);
 	});
 
 	test("refuses an inherited object name as a key", async () => {

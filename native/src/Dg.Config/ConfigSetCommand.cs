@@ -30,6 +30,8 @@ public sealed class ConfigSetCommand(
                     $"dg config: {key} is not a dg config key. Next: see docs/config.md for the keys, or run dg config edit."
                 );
         }
+        if (ConfigKeys.IsHeld(key))
+            return Fail($"dg config: {key} cannot be set in this release. Next: update dg.");
         if (ConfigKeys.TurnsSendingOn(key))
             return Fail($"dg config: {key} turns sending on, so dg config set does not change it. Next: run dg config edit.");
         if (args.Length == 1)
