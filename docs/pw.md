@@ -567,10 +567,13 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   - Allow relaunches Chromium on the same profile with the entry left out of
     `--host-resolver-rules`, the proxy skips and the probe. The flag, the guard,
     the route, the stale-list check and the page hides all follow the list
-    without that entry. Two entries that cover one address are asked one by one,
+    without that entry. The pages of the browser itself follow the whole list:
+    they stay closed, and the new tab page stays hidden, while an entry is
+    allowed. Two entries that cover one address are asked one by one,
     and one No allows none. The cookie verbs, state files, `network`, traces and
     `run-code` still follow the whole list, so an allowance shows pages to
-    agents and never shows a login value. `tracing-start` stays refused while
+    agents, and no verb returns a login value from the cookie store. A script on
+    the page can still read a cookie without HttpOnly (see the limits below). `tracing-start` stays refused while
     the list is not empty.
   - The allowance is in the memory of the pw daemon. It is not in the session
     record and it ends when the browser closes, or when its entry leaves
@@ -647,7 +650,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     Revoke all, a list or file change, the asking session ending) and when the
     browser closes or opens again, because a Yes ends with the launch that it
     was given for: after an Allow opens the browser again, dg asks again. No
-    verb shows its value: cookie, state and network reads leave it out. No, a
+    verb shows its value: cookie, state and network reads leave it out. A script
+    on an allowed or approved page can still read a login cookie without
+    HttpOnly (see the limits below). No, a
     timeout or no extension keeps the cookie cleared and drops the copy. Each Yes
     belongs to one agent session, one entry and one host. When two agents share
     one browser and the person stops one of them, the cookie stays only while
@@ -681,9 +686,17 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     `cache-control`, `pragma`, `upgrade-insecure-requests`). Each other header
     shows as hidden. It refuses `--request-body`, also for an allowed entry. It
     prints no response headers or bodies. An address in its output can still
-    hold a value that the site put in the address. `tracing-start` and `run-code` stay refused.
+    hold a value that the site put in the address, such as a token. The page
+    address in a reply, `tab-list` and a link address in a snapshot can hold one
+    too. `tracing-start` and `run-code` stay refused.
   - Limit: while no entry is allowed, an unlisted site can set a parent-domain
-    cookie, and an open page of its sister site can read it for up to a second.
+    cookie, and an open page of its sister site can read it for up to 1 second.
+    The window starts again each time the site sets the cookie, so a site that
+    sets it all the time keeps it readable almost all the time.
+  - Limit: agents do not get a login value from dg, but a script on an allowed
+    or approved page, `eval` included, can read a cookie without HttpOnly. For a
+    parent-domain cookie this lasts for up to 1 second each time the site sets
+    it, until dg clears it. dg never puts such a cookie back.
   - Limit: a page that echoes its own request headers or its cookie into its
     body shows the login value to any agent that reads that page. dg cannot see
     that. This holds for the site that was asked about too. It is the reason
