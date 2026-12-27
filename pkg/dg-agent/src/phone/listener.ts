@@ -1156,6 +1156,7 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		if (stopped) return;
 		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
 	};
+	let keyReleased = true;
 	const watchKeys = () => {
 		if (stopped || watching) return;
 		watching = true;
@@ -1163,7 +1164,11 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 			try {
 				await flushRosterPush(deps).catch(() => undefined);
 				if (stopped) return;
-				retryPendingCheckpoint(deps.db);
+				const released = retryPendingCheckpoint(deps.db);
+				if (!released && keyReleased) {
+					process.stderr.write("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n");
+				}
+				keyReleased = released;
 				const loaded = await loadAllKeys(deps);
 				if (stopped) return;
 				const merged = mergeHeldKeys(loaded, keys);

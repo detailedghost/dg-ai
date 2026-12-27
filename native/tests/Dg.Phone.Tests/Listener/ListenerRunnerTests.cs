@@ -149,6 +149,30 @@ public sealed class ListenerRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_OldKeyCopyCannotLeaveTheWal_ReportsItOnce()
+    {
+        await StartedAsync();
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={PhoneDb.PathIn(_rig.Paths)};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+        _rig.Db.SetJson("key_checkpoint_pending", "\"first\"");
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            var before = _rig.Keys.LoadAllCalls;
+            _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            await _rig.WaitUntilAsync(() => _rig.Keys.LoadAllCalls > before);
+        }
+
+        Assert.Equal(1, _rig.CountLogs(static line => line == "phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check"));
+    }
+
+    [Fact]
     public async Task RunAsync_KeyBecomesUnreadable_KeepsTheHeldKeyAndDoesNotResubscribe()
     {
         await StartedAsync();

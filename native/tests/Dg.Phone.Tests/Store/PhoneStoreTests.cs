@@ -405,6 +405,28 @@ public sealed class PhoneStoreTests : IDisposable
     }
 
     [Fact]
+    public void RetryPendingCheckpoint_AnotherProcessWritesBeforeTheEnd_ReturnsAtOnceAndKeepsTheMark()
+    {
+        _db.SetJson("key_checkpoint_pending", "\"first\"");
+        using var writer = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        writer.Open();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        var done = PhoneStore.RetryPendingCheckpoint(
+            _db,
+            wait: false,
+            afterCheckpoint: () => PhoneDbHarness.Execute(writer, "BEGIN IMMEDIATE")
+        );
+
+        Assert.False(done);
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, 0, 1_000);
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(writer, "ROLLBACK");
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+    }
+
+    [Fact]
     public void DeleteJson_ValueDiffers_KeepsTheRow()
     {
         _db.SetJson("key_checkpoint_pending", "\"b\"");

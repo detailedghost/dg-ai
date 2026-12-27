@@ -108,12 +108,15 @@ export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean
 
 /** Retries the WAL truncate that a blocked key move left pending, so the old plaintext key leaves the WAL file. */
 export function retryPendingCheckpoint(db: PhoneDb, wait = false): boolean {
-	try {
+	const release = () => {
 		const generation = db.get<string>(KEY_CHECKPOINT_PENDING);
 		if (generation === undefined) return true;
-		if (!db.checkpointTruncate(wait)) return false;
+		if (!db.checkpointTruncate()) return false;
 		db.unset(KEY_CHECKPOINT_PENDING, generation);
 		return true;
+	};
+	try {
+		return wait ? release() : db.withoutWaiting(release);
 	} catch {
 		return false;
 	}

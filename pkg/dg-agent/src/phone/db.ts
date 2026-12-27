@@ -980,19 +980,23 @@ export class PhoneDb {
 	}
 
 	/** True when the WAL was emptied; false when a reader still holds a snapshot past the busy timeout. */
-	checkpointTruncate(wait = true): boolean {
-		let saved: number | undefined;
+	checkpointTruncate(): boolean {
 		try {
-			if (!wait) {
-				saved = (this.db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout;
-				this.db.run("PRAGMA busy_timeout = 0");
-			}
 			const row = this.db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | null;
 			return row?.busy === 0;
 		} catch {
 			return false;
+		}
+	}
+
+	/** Runs `work` so that a lock of another process fails at once and does not wait for the busy timeout. */
+	withoutWaiting<T>(work: () => T): T {
+		const { timeout } = this.db.query("PRAGMA busy_timeout").get() as { timeout: number };
+		this.db.run("PRAGMA busy_timeout = 0");
+		try {
+			return work();
 		} finally {
-			if (saved !== undefined) this.db.run(`PRAGMA busy_timeout = ${saved}`);
+			this.db.run(`PRAGMA busy_timeout = ${timeout}`);
 		}
 	}
 

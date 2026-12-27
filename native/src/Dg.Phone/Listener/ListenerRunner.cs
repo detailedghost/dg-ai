@@ -56,6 +56,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private RosterService? _rosters;
         private DirectLinks? _links;
         private string? _lastPushFailure;
+        private bool _keyReleased = true;
 
         public Session(ListenerOptions options, CancellationToken stop)
         {
@@ -379,7 +380,10 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             try
             {
-                PhoneStore.RetryPendingCheckpoint(_o.Db);
+                var keyReleased = PhoneStore.RetryPendingCheckpoint(_o.Db);
+                if (!keyReleased && _keyReleased)
+                    _log("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check");
+                _keyReleased = keyReleased;
                 if (_rosters is { } rosters)
                 {
                     try

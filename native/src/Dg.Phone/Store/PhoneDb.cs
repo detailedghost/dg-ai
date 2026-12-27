@@ -72,15 +72,12 @@ public sealed partial class PhoneDb : IDisposable
     [MethodImpl(MethodImplOptions.Synchronized)]
     public bool CheckpointTruncate(bool wait = true)
     {
-        long? saved = null;
+        if (!wait)
+            return WithoutWaiting(static handle =>
+                raw.sqlite3_wal_checkpoint_v2(handle, "main", raw.SQLITE_CHECKPOINT_TRUNCATE, out _, out _) == raw.SQLITE_OK
+            );
         try
         {
-            if (!wait)
-            {
-                using var read = Command("PRAGMA busy_timeout");
-                saved = Convert.ToInt64(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
-                Run("PRAGMA busy_timeout = 0");
-            }
             using var command = Command("PRAGMA wal_checkpoint(TRUNCATE)");
             using var reader = command.ExecuteReader();
             return reader.Read() && reader.GetInt64(0) == 0;
@@ -89,10 +86,20 @@ public sealed partial class PhoneDb : IDisposable
         {
             return false;
         }
+    }
+
+    private bool WithoutWaiting(Func<sqlite3, bool> work)
+    {
+        using var read = Command("PRAGMA busy_timeout");
+        var timeout = Convert.ToInt32(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        raw.sqlite3_busy_timeout(_connection.Handle, 0);
+        try
+        {
+            return work(_connection.Handle!);
+        }
         finally
         {
-            if (saved is { } timeout)
-                Run($"PRAGMA busy_timeout = {timeout}");
+            raw.sqlite3_busy_timeout(_connection.Handle, timeout);
         }
     }
 

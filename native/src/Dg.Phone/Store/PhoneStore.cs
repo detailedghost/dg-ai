@@ -152,7 +152,9 @@ public static class PhoneStore
         }
     }
 
-    public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false)
+    public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false) => RetryPendingCheckpoint(db, wait, null);
+
+    internal static bool RetryPendingCheckpoint(PhoneDb db, bool wait, Action? afterCheckpoint)
     {
         ArgumentNullException.ThrowIfNull(db);
         try
@@ -161,6 +163,9 @@ public static class PhoneStore
                 return true;
             if (!db.CheckpointTruncate(wait))
                 return false;
+            afterCheckpoint?.Invoke();
+            if (!wait)
+                return db.TryDeleteJson(KeyCheckpointPendingSetting, generation);
             db.DeleteJson(KeyCheckpointPendingSetting, generation);
             return true;
         }

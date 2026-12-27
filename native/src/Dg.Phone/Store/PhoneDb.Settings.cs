@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using SQLitePCL;
 
 namespace Dg.Phone.Store;
 
@@ -32,6 +33,21 @@ public sealed partial class PhoneDb
                 ("$value", onlyIfValue)
             );
     }
+
+    /// <summary>False when another process holds the write lock. The command of the SQLite provider would wait for it.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    internal bool TryDeleteJson(string key, string onlyIfValue) =>
+        WithoutWaiting(handle =>
+        {
+            if (raw.sqlite3_prepare_v2(handle, "DELETE FROM settings WHERE key = ? AND value = ?", out var statement) != raw.SQLITE_OK)
+                return false;
+            using (statement)
+            {
+                raw.sqlite3_bind_text(statement, 1, key);
+                raw.sqlite3_bind_text(statement, 2, onlyIfValue);
+                return raw.sqlite3_step(statement) == raw.SQLITE_DONE;
+            }
+        });
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public string SetOnce(string key, string json)

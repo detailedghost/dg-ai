@@ -323,6 +323,28 @@ describe("ensureKey", () => {
 		expect(db.get("key_checkpoint_pending")).toBeUndefined();
 	});
 
+	it("returns at once when another process writes between the checkpoint and the end of the retry", () => {
+		db.set("key_checkpoint_pending", "first");
+		const writer = new Database(join(paths.phoneRoot, "phone.db"));
+		const checkpoint = db.checkpointTruncate.bind(db);
+		const blocked = spyOn(db, "checkpointTruncate").mockImplementation(() => {
+			const done = checkpoint();
+			writer.run("BEGIN IMMEDIATE");
+			return done;
+		});
+		const started = performance.now();
+		try {
+			expect(retryPendingCheckpoint(db)).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1_000);
+			expect(db.get<string>("key_checkpoint_pending")).toBe("first");
+		} finally {
+			writer.close();
+			blocked.mockRestore();
+		}
+		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect((db as unknown as { db: Database }).db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5_000 });
+	});
+
 	it("keeps a newer pending generation when an older retry finishes", () => {
 		db.set("key_checkpoint_pending", "first");
 		db.unset("key_checkpoint_pending", "other");
