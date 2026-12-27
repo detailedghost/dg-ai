@@ -256,8 +256,12 @@ describe("screenshot with a PHI frame", () => {
 		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
 	});
 
-	it("is refused when the browser gives no address for a frame", async () => {
-		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, { frameId: 4, parentFrameId: 0 }] });
+	it.each([
+		["a frame", [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, { frameId: 4, parentFrameId: 0 }]],
+		["the page", [{ frameId: 0, parentFrameId: -1 }]],
+		["the page of a blank frame", [{ frameId: 0, parentFrameId: -1 }, { frameId: 4, parentFrameId: 0, url: "about:blank" }]],
+	])("is refused when the browser gives no address for %s", async (_name, frames) => {
+		const h = harness({ frames });
 		await h.control.allow(SESSION, SITE);
 
 		const result = await h.run({ verb: "screenshot" }, [PHI]);

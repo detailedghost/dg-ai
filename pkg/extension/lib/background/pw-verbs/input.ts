@@ -263,7 +263,8 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		const field = active as HTMLInputElement | HTMLTextAreaElement;
 		if (secretField(field))
 			return { error: "pw --ext type never types into a secret field. Use fill with --value-env or --value-stdin." };
-		if (field.disabled || field.readOnly) return { error: `${describe(field)} is read-only or disabled.` };
+		const label = hide === undefined ? describe(field) : "the focused element";
+		if (field.disabled || field.readOnly) return { error: `${label} is read-only or disabled.` };
 		const chars = Array.from(text);
 		let typed = 0;
 		for (const char of chars) {
@@ -274,10 +275,10 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 			typed++;
 		}
 		if (typed < chars.length)
-			return { error: `Typed only ${typed} of ${chars.length} characters into ${describe(field)}; the page blocked the rest.` };
+			return { error: `Typed only ${typed} of ${chars.length} characters into ${label}; the page blocked the rest.` };
 		const form = (field as HTMLInputElement).form;
 		const suffix = submit && form ? (form.requestSubmit(), "; submitted the form") : "";
-		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${hide === undefined ? describe(field) : "the focused element"}${suffix}` };
+		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${label}${suffix}` };
 	};
 
 	const pressKey = (key: string, down: boolean): InputPageResult => {

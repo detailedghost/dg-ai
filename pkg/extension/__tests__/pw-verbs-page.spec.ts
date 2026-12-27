@@ -18,7 +18,11 @@ function setup({
 	resizeError,
 	onGet,
 	phi,
+	phiPrefix,
+	onFail,
 }: {
+	phiPrefix?: string;
+	onFail?: () => void;
 	tabs?: Tab[];
 	owned?: number[];
 	selected?: number | null;
@@ -41,14 +45,17 @@ function setup({
 					onGet?.(++gets);
 					const found = tabs.find((tab) => tab.id === id);
 					if (!found) throw new Error("No tab");
-					return found;
+					return { ...found };
 				},
 				query: async ({ windowId }: { windowId: number }) => tabs.filter((tab) => tab.windowId === windowId),
 			},
 			windows: {
 				get: async () => ({ incognito: incognitoWindow }),
 				update: async (windowId: number, props: unknown) => {
-					if (resizeError) throw new Error(resizeError);
+					if (resizeError) {
+						onFail?.();
+						throw new Error(resizeError);
+					}
 					resized.push({ windowId, props });
 				},
 			},
@@ -59,7 +66,8 @@ function setup({
 				},
 			},
 		} as never,
-		phiRefusal: async () => {
+		phiRefusal: async ({ url }) => {
+			if (phiPrefix !== undefined && url.startsWith(phiPrefix)) return "flagged";
 			if (phi === "unknown") throw new Error("storage is unavailable");
 			return phi === "hidden" ? "flagged" : undefined;
 		},
@@ -67,7 +75,10 @@ function setup({
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),
 			selected: async () => (selected === null ? undefined : { tabId: selected }),
 			select: async (args: { sessionId: string; tabId: number }) => {
-				if (selectError) throw new Error(selectError);
+				if (selectError) {
+					onFail?.();
+					throw new Error(selectError);
+				}
 				picked.push(args);
 			},
 		} as never,
@@ -216,6 +227,22 @@ describe("page verb handler: browser errors on a PHI page", () => {
 		const { handler } = setup({ phi, resizeError: 'Cannot access url "https://app.example.test/records/12345"' });
 
 		expect(await handler(size, CONTEXT)).toEqual({ ok: false, error: FIXED });
+	});
+
+	it.each<[string, PageRequest]>([
+		["tab-select", { verb: "tab-select", tabId: 7 }],
+		["resize", size],
+	])("%s answers with the fixed text when the tab moves to or from a PHI page meanwhile", async (_name, request) => {
+		const quoted = 'Cannot access url "https://phi.example.test/records/12345"';
+		for (const [before, after] of [
+			["https://phi.example.test/", "https://app.example.test/"],
+			["https://app.example.test/", "https://phi.example.test/"],
+		] as const) {
+			const tab = { id: 7, windowId: 3, url: before as string };
+			const { handler } = setup({ tabs: [tab], phiPrefix: "https://phi.", onFail: () => void (tab.url = after), selectError: quoted, resizeError: quoted });
+
+			expect(await handler(request, CONTEXT)).toEqual({ ok: false, error: FIXED });
+		}
 	});
 });
 

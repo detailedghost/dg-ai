@@ -338,6 +338,19 @@ describe("a revoke while the values approval is open", () => {
 		expect(kinds).toEqual([]);
 	});
 
+	it.each([
+		["another group", "group-b", true],
+		["the group of the session", "group-a", false],
+	])("in %s", async (_name, groupKey, kept) => {
+		const h: ReturnType<typeof harness> = harness({ onAsk: () => void h.control.dropSite(SITE, groupKey) });
+		await h.control.adoptSites(SESSION, "group-a");
+		await h.control.allow(SESSION, SITE);
+
+		await h.run({ verb: "network", values: true });
+
+		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(kept);
+	});
+
 	it("of another site keeps the approval", async () => {
 		const h: ReturnType<typeof harness> = harness({ onAsk: () => void h.control.dropSite("https://other.test") });
 		await h.control.allow(SESSION, SITE);

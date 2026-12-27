@@ -281,7 +281,7 @@ export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, 
 		if (!BLANK.has(at.url)) return false;
 		at = byId.get(at.parentFrameId);
 	}
-	return at?.parentFrameId !== -1;
+	return at?.parentFrameId !== -1 || at.url === undefined;
 }
 
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */

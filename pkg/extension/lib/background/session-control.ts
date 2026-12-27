@@ -60,6 +60,7 @@ const queueOf = (storage: object | undefined) => {
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = queueOf(storage);
 	const revokes = new Map<string, number>();
+	const revokeKey = (site: string, groupKey?: string) => JSON.stringify(groupKey === undefined ? [site] : [site, groupKey]);
 	let allRevokes = 0;
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
@@ -165,8 +166,9 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		/** The group key whose PHI flags bind the session. It outlives an extension reload and only restricts, so it gives no site or grant back. */
 		phiGroupKey,
 
-		/** Changes when the person revokes the site or all sites, so an approval that was open meanwhile can be told apart. */
-		revokesOf: (site: string): number => allRevokes + (revokes.get(site) ?? 0),
+		/** Changes when the person revokes the site for all groups or for this group key, or all sites, so an approval that was open meanwhile can be told apart. */
+		revokesOf: (site: string, groupKey?: string): number =>
+			allRevokes + (revokes.get(revokeKey(site)) ?? 0) + (groupKey === undefined ? 0 : (revokes.get(revokeKey(site, groupKey)) ?? 0)),
 
 		/** True when a live session, other than the one that ended, is bound to the group key. */
 		async groupHeld(groupKey: string, ended?: string): Promise<boolean> {
@@ -252,7 +254,8 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 
 		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. */
 		dropSite(site: string, groupKey?: string): Promise<void> {
-			revokes.set(site, (revokes.get(site) ?? 0) + 1);
+			const revoked = revokeKey(site, groupKey);
+			revokes.set(revoked, (revokes.get(revoked) ?? 0) + 1);
 			return enqueue(async () => {
 				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
 				const keptKeys =

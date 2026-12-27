@@ -122,6 +122,17 @@ describe("a keypress on a PHI page does not name the focused element", () => {
 		]);
 	});
 
+	it.each([
+		["a read-only field", "readonly", "the focused element is read-only or disabled."],
+		["a field that the page removes", "", "Typed only 0 of 2 characters into the focused element; the page blocked the rest."],
+	])("type names no role when it fails on %s", (_name, attribute, error) => {
+		page(`<input id="a" aria-label="Alice" ${attribute}>`);
+		el<HTMLElement>("#a").focus();
+		el<HTMLElement>("#a").addEventListener("keydown", (event) => event.preventDefault());
+
+		expect(pwExtInputAction({ kind: "type", text: "ab" }, null, HIDDEN)).toEqual({ error });
+	});
+
 	it("names the role as before on a page that is not PHI", () => {
 		page('<input id="a" aria-label="Alice">');
 		el<HTMLElement>("#a").focus();

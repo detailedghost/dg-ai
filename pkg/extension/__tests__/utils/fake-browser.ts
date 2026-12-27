@@ -375,7 +375,7 @@ export function createFakeBrowser(
 				addListener: (fn: FrameCommitted) => listeners.frameCommitted.add(fn),
 				removeListener: (fn: FrameCommitted) => listeners.frameCommitted.delete(fn),
 			},
-			getAllFrames: mock(async (_details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1 }]),
+			getAllFrames: mock(async (details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1, url: tabs.get(details.tabId)?.url }]),
 		},
 		scripting: {
 			executeScript: mock(async (details: unknown) => {

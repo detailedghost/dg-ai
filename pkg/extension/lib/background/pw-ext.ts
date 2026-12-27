@@ -912,10 +912,11 @@ export function createPwExtHandler({
 		if (await control.valuesAllowed(context.sessionId, site)) return undefined;
 		const ownsLive = async () =>
 			(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })) && !(await isStopped(context.sessionId));
+		const groupKey = await control.groupKey(context.sessionId);
 		const key = `values\n${context.sessionId}\n${site}`;
 		let pending = asking.get(key);
 		if (!pending) {
-			const revokes = control.revokesOf(site);
+			const revokes = control.revokesOf(site, groupKey);
 			pending = (async () => {
 				const choice = await (approvals ?? browserApprovals()).ask({
 					title: "Let the agent see values and use your sign-in on this site?",
@@ -932,7 +933,7 @@ export function createPwExtHandler({
 					],
 				});
 				const owned = choice.answer === "allow" && (await ownsLive());
-				if (control.revokesOf(site) !== revokes) return { ...choice, revoked: true };
+				if (control.revokesOf(site, groupKey) !== revokes) return { ...choice, revoked: true };
 				if (owned) await control.allowValues(context.sessionId, site);
 				return choice;
 			})();

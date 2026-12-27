@@ -1,6 +1,6 @@
 import { type NavigationRequest, type NavigationResult, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import type { AgentTabs } from "../agent-tabs";
-import { PHI_BROWSER_FAILED } from "../phi-hidden";
+import { hiddenAround, PHI_BROWSER_FAILED } from "../phi-hidden";
 import type { SessionControl } from "../session-control";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
@@ -44,7 +44,7 @@ export function createNavigationHandler({
 			else if (request.verb === "go-forward") await api.tabs.goForward(tabId);
 			else await api.tabs.reload(tabId);
 		} catch (error) {
-			if (await hides({ sessionId, url: tab.url, ...(phiSites ? { phiSites } : {}) }).catch(() => true)) return refused(PHI_BROWSER_FAILED);
+			if (await hiddenAround(tab.url, () => api.tabs.get(tabId), (url) => hides({ sessionId, url, ...(phiSites ? { phiSites } : {}) }))) return refused(PHI_BROWSER_FAILED);
 			return refused(`pw --ext ${request.verb} failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\n${PAST_TENSE[request.verb]} tab ${tabId}` } };
