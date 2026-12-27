@@ -612,6 +612,51 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_OldAnswerWhileEachLinkSlotIsTaken_KeepsTheOpenOffer()
+    {
+        List<Person> peers = [.. Enumerable.Range(0, 9).Select(static _ => Person.New())];
+        foreach (var (index, peer) in peers.Index())
+            _a.Befriend(peer, $"raw-{index}");
+        _a.OptIn([.. peers]);
+        await _a.StartAsync();
+        var waiting = await LinkWire.OfferAsync(_pool, _a.Me, peers[8]);
+        foreach (var peer in peers[..8])
+        {
+            var offer = await LinkWire.OfferAsync(_pool, _a.Me, peer);
+            LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, offer.Sid, Certificate().Fingerprint), ListenerRig.Start);
+            await _a.UntilStateAsync(peer, "connecting");
+        }
+
+        LinkWire.Send(_pool, peers[8], _a.Me, Body(DirectOp.Answer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+        await Task.Delay(200, Token);
+        _a.Rig.Time.Advance(LinkAttempt.ConnectWindow);
+        await _a.UntilStateAsync(peers[7], "unreachable");
+        _a.Tick();
+        await Task.Delay(200, Token);
+
+        Assert.Equal([waiting.Sid], LinkWire.Bodies(_pool, _a.Me, peers[8]).Select(static body => body.Sid));
+        Assert.Equal("offered", _a.StateOf(peers[8]));
+    }
+
+    [Fact]
+    public async Task Run_PeerClosesAfterManyAnswers_TheCloseStillCounts()
+    {
+        var (peer, offer, certificate) = await AnsweredAsync();
+        for (var i = 0; i < RateWindow.MinuteCap; i++)
+            LinkWire.Send(_pool, peer, _a.Me, Body(DirectOp.Answer, NewSid(), certificate.Fingerprint), ListenerRig.Start);
+
+        LinkWire.Send(
+            _pool,
+            peer,
+            _a.Me,
+            Body(DirectOp.Close, offer.Sid, certificate.Fingerprint) with { Candidates = [] },
+            ListenerRig.Start
+        );
+
+        await _a.UntilStateAsync(peer, "closed");
+    }
+
+    [Fact]
     public async Task Offer_AnOfferIsOpen_KeepsItsSid()
     {
         _a.OptIn(_b.Me);

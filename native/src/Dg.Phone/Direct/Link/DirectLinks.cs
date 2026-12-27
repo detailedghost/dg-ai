@@ -43,7 +43,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private readonly HandshakeGate _handshakes = new(HandshakeGate.Total);
     private readonly LinkSeen _seen = new();
     private readonly InboundOfferRate _inbound = new();
-    private readonly InboundOfferRate _inboundReplies = new();
+    private readonly InboundOfferRate _inboundAnswers = new();
+    private readonly InboundOfferRate _inboundCloses = new();
     private readonly BackgroundWork _work = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
@@ -129,7 +130,12 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         var npub = NpubCodec.FromHex(offer.From);
         if (!IsOptedIn(npub))
             return;
-        var window = offer.Body.Op == DirectOp.Offer ? _inbound : _inboundReplies;
+        var window = offer.Body.Op switch
+        {
+            DirectOp.Offer => _inbound,
+            DirectOp.Answer => _inboundAnswers,
+            _ => _inboundCloses,
+        };
         if (!window.TryTake(npub, Now()))
             return;
         Post(() => Receive(npub, offer));
@@ -349,8 +355,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
         var entry = EntryOf(npub);
         var body = offer.Body;
         var terms = new PeerTerms(body.Fp, body.Candidates);
-        if (!HasRoom(entry))
-            _offered.Remove(npub);
+        var hadRoom = HasRoom(entry);
         switch (body.Op)
         {
             case DirectOp.Offer:
@@ -381,6 +386,8 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                     entry.RetryAt = long.MaxValue;
                 break;
         }
+        if (!hadRoom && entry.State.Phase != LinkPhase.Offered)
+            _offered.Remove(npub);
     }
 
     private void Step(Entry entry, ALinkInput input, LinkPeer? peer = null)
