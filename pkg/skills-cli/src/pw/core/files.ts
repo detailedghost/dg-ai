@@ -2,13 +2,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	chmodSync,
 	copyFileSync,
-	existsSync,
 	linkSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readlinkSync,
 	renameSync,
 	rmSync,
 	statSync,
+	symlinkSync,
 } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "@dg/common/node";
@@ -29,7 +31,7 @@ export async function readInput(cwd: string, file: string): Promise<string> {
 
 export const DROPPED_WRITE_ERROR = "The reply of this verb was dropped, so it writes no file.";
 
-type Journal = { open: boolean; valid(): boolean; made: Set<string>; replaced: Map<string, string> };
+type Journal = { open: boolean; kept: boolean; valid(): boolean; made: Set<string>; replaced: Map<string, string> };
 const journals = new AsyncLocalStorage<Journal>();
 
 /** Notes a file that the running verb is about to write, and keeps the old content of one that exists. */
@@ -37,13 +39,15 @@ function claim(file: string): void {
 	const journal = journals.getStore();
 	if (!journal) return;
 	if (!journal.open || !journal.valid()) throw new Error(DROPPED_WRITE_ERROR);
-	if (journal.made.has(file) || journal.replaced.has(file)) return;
-	if (!existsSync(file)) return void journal.made.add(file);
+	if (journal.kept || journal.made.has(file) || journal.replaced.has(file)) return;
+	const existing = lstatSync(file, { throwIfNoEntry: false });
+	if (!existing) return void journal.made.add(file);
 	const backup = stagingPathFor(file);
 	try {
 		linkSync(file, backup);
 	} catch {
-		copyFileSync(file, backup);
+		if (existing.isSymbolicLink()) symlinkSync(readlinkSync(file), backup);
+		else copyFileSync(file, backup);
 	}
 	journal.replaced.set(file, backup);
 }
@@ -56,11 +60,12 @@ export type WriteJournal = {
 };
 
 export function trackWrites(valid: () => boolean = () => true): WriteJournal {
-	const journal: Journal = { open: true, valid, made: new Set(), replaced: new Map() };
+	const journal: Journal = { open: true, kept: false, valid, made: new Set(), replaced: new Map() };
 	const forgetBackup = (backup: string): void => rmSync(path.dirname(backup), { recursive: true, force: true });
 	return {
 		run: (work) => journals.run(journal, work),
 		keep() {
+			journal.kept = true;
 			for (const backup of journal.replaced.values()) forgetBackup(backup);
 			journal.replaced.clear();
 		},

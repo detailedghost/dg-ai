@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
@@ -38,6 +38,27 @@ describe("a dropped verb leaves none of its files", () => {
 		writeFileSync(file, "MY-NOTES");
 		await verb(async () => (writePrivate(file, "PAGE-TEXT"), writePrivate(file, "PAGE-TEXT-2"), {}), true);
 		expect(readFileSync(file, "utf8")).toBe("MY-NOTES");
+		expect(readdirSync(dir)).toEqual(["mine.yml"]);
+	});
+
+	test("a link to a missing file is put back", async () => {
+		const file = path.join(dir, "link.yml");
+		symlinkSync("missing.yml", file);
+		await verb(async () => (writePrivate(file, "PAGE-TEXT"), {}), true);
+		expect(readdirSync(dir)).toEqual(["link.yml"]);
+		expect(readlinkSync(file)).toBe("missing.yml");
+	});
+
+	test("a write that comes after a kept reply leaves no copy of the old content", async () => {
+		const file = path.join(dir, "mine.yml");
+		writeFileSync(file, "MY-NOTES");
+		let release = (): void => undefined;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		let late: Promise<unknown> = Promise.resolve();
+		await verb(async () => ((late = gate.then(() => writePrivate(file, "PAGE-TEXT"))), {}), false);
+		release();
+		await late;
+		expect(readFileSync(file, "utf8")).toBe("PAGE-TEXT");
 		expect(readdirSync(dir)).toEqual(["mine.yml"]);
 	});
 
