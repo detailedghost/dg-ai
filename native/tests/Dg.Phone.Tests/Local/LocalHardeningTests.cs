@@ -376,6 +376,36 @@ public sealed class LocalHardeningTests
         };
     }
 
+    [Fact]
+    public async Task WriteAsync_AfterAWriteThatWasInterrupted_IsRefusedAndSendsNothing()
+    {
+        var stream = new StallingStream();
+        await using var connection = new LocalConnection(stream);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var first = connection.WriteAsync(FrameFlags.None, 1, "{}"u8.ToArray(), stop.Token).AsTask();
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        stream.Stalls = false;
+
+        await Assert.ThrowsAsync<LocalFrameException>(async () => await connection.WriteAsync(FrameFlags.None, 2, "{}"u8.ToArray(), Ct));
+
+        Assert.Equal(1, stream.Writes);
+    }
+
+    private sealed class StallingStream : MemoryStream
+    {
+        public bool Stalls { get; set; } = true;
+
+        public int Writes { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Writes++;
+            if (Stalls)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+    }
+
     private sealed class FlakyAcceptor(IpcUnixServer inner) : ILocalAcceptor
     {
         private int _calls;

@@ -11,6 +11,7 @@ internal sealed class LocalConnection : IAsyncDisposable
     private readonly PipeReader _reader;
     private readonly byte[] _head = new byte[PluginProtocol.HeaderBytes];
     private readonly SemaphoreSlim _write = new(1, 1);
+    private bool _torn;
 
     public LocalConnection(Stream stream)
     {
@@ -51,7 +52,11 @@ internal sealed class LocalConnection : IAsyncDisposable
         await _write.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_torn)
+                throw new LocalFrameException("an earlier frame was cut off");
+            _torn = true;
             await _stream.WriteAsync(frame.Memory, ct).ConfigureAwait(false);
+            _torn = false;
         }
         finally
         {
