@@ -321,6 +321,20 @@ describe("ensureKey", () => {
 		expect(db.get("key_store_pending:default")).toBeUndefined();
 	});
 
+	it("keeps a stored key readable when its unfinished mark cannot be cleared", async () => {
+		(db as unknown as { db: Database }).db.run(
+			"CREATE TRIGGER keep_mark BEFORE DELETE ON settings WHEN OLD.key LIKE 'key_store_pending:%' BEGIN SELECT RAISE(ABORT, 'busy'); END",
+		);
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const made = await ensureKey(deps({ session: true }), "default");
+
+			expect((await loadKey(deps(), "default"))?.sk).toEqual(made.sk);
+		} finally {
+			stderr.mockRestore();
+		}
+	});
+
 	it("prints the key conflict line once for each home across two calls", async () => {
 		createFileKey(db, "default");
 		store.set(KEY_NAME, nip19.nsecEncode(generateSecretKey()));

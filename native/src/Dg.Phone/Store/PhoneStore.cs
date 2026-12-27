@@ -132,6 +132,7 @@ public static class PhoneStore
                 return false;
             cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
+            db.DeleteJson(KeyStorePendingPrefix + id);
             if (cleared)
                 db.SetJson(KeyCheckpointPendingSetting, SettingsJson.Quote(Guid.NewGuid().ToString("N")));
             return true;
@@ -186,13 +187,6 @@ public static class PhoneStore
     {
         ArgumentNullException.ThrowIfNull(db);
         db.SetJson(KeyStorePendingPrefix + id, SettingsJson.Quote(pubkey));
-    }
-
-    public static void ClearUnfinishedKey(PhoneDb db, string id)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        if (db.GetJson(KeyStorePendingPrefix + id) is { } saved)
-            db.DeleteJson(KeyStorePendingPrefix + id, saved);
     }
 
     public static bool TakeKeyConflictWarning(PhoneDb db, string id)

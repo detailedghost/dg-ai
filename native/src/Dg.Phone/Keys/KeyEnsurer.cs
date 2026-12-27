@@ -130,10 +130,7 @@ internal sealed class KeyEnsurer(
             if (!CryptographicOperations.FixedTimeEquals(stored, secret))
                 return false;
             if (PhoneStore.MarkKeyInStore(db, id, secret))
-            {
-                PhoneStore.ClearUnfinishedKey(db, id);
                 return true;
-            }
             if (wrote && created)
                 await CleanUpOrphanAsync(name, nsec, cancellationToken);
             return false;

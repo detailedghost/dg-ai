@@ -100,6 +100,7 @@ export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean
 		if (existing && existing.nsec !== null && !holdsSameKey(existing.nsec, sk)) return false;
 		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
+		db.unset(keyStorePending(id));
 		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());
 		return true;
 	});
@@ -209,10 +210,7 @@ async function putInStore(
 		}
 		await client.grant(GRANT_PREFIX);
 		if (!Buffer.from(await readStore(deps, id)).equals(Buffer.from(sk))) return false;
-		if (markKeyInStore(deps.db, id, sk)) {
-			deps.db.unset(keyStorePending(id));
-			return true;
-		}
+		if (markKeyInStore(deps.db, id, sk)) return true;
 		if (wrote && created) await cleanUpOrphan(client, name, nsec);
 		return false;
 	} catch (err) {

@@ -466,6 +466,20 @@ public sealed class KeyEnsurerTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureAsync_UnfinishedMarkCannotBeCleared_KeepsTheKeyReadable()
+    {
+        _vault.Session = true;
+        PhoneDbHarness.Execute(
+            _db.Connection,
+            "CREATE TRIGGER keep_mark BEFORE DELETE ON settings WHEN OLD.key LIKE 'key_store_pending:%' BEGIN SELECT RAISE(ABORT, 'busy'); END"
+        );
+
+        var made = await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(made.Secret, (await _keys.LoadAsync(Id, TestContext.Current.CancellationToken))!.Secret);
+    }
+
+    [Fact]
     public async Task EnsureAsync_TwoEnsurersOnOneHome_MakeOneKey()
     {
         _vault.Session = true;
