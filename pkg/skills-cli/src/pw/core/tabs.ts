@@ -19,12 +19,7 @@ export async function listTabs(ctx: Ctx): Promise<string> {
 	}
 	const lines: string[] = [];
 	for (const [index, page] of pages.entries()) {
-		const shown = await shownPage(
-			ctx.events.hasDialog(page)
-				? { url: () => page.url(), title: async () => "" }
-				: page,
-			ctx.phiSites,
-		);
+		const shown = await shownPage(page, ctx.phiSites, { readTitle: !ctx.events.hasDialog(page) });
 		const title = shown.listed ? `(${PHI_HIDDEN})` : shown.title;
 		lines.push(
 			`- ${index}:${page === current ? " (current)" : ""} [${title}](${shown.url})`,

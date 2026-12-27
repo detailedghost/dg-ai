@@ -450,6 +450,20 @@ describe("the tab list on a listed site", () => {
 		expect(await listTabs(ctx)).toBe("- 0: (current) [](https://other.org/after)");
 	});
 
+	test("drops a title that was read while the tab went to a listed site and came back", async () => {
+		const ctx = tabsOf(["https://other.org/home", "Home"], ["https://other.org/home", "Home"]);
+		ctx.phiSites = phiSites;
+		for (const page of ctx.context.pages() as unknown as FakePage[])
+			page.title = async () => {
+				page.navigated("https://example.test/patients/jane-doe");
+				page.navigated("https://other.org/home");
+				return "Jane Doe chart";
+			};
+
+		expect(await listTabs(ctx)).toBe("- 0: (current) [](https://other.org/home)\n- 1: [](https://other.org/home)");
+		for (const page of ctx.context.pages() as unknown as FakePage[]) expect(page.listeners.size).toBe(0);
+	});
+
 	test.each([
 		["tab-list", tabList, tabListSpec, []],
 		["tab-select", tabSelect, tabSelectSpec, ["0"]],
@@ -526,7 +540,7 @@ describe("check and uncheck on a listed site", () => {
 	const FAILURES: [string, (page: FakePage) => void, string][] = [
 		["no element matches", (page) => page.missing("#box"), "Timeout 5000ms exceeded"],
 		["the target is no box", () => undefined, "locator.check: Error: Not a checkbox or radio button"],
-		["the page is gone", (page) => void Object.assign(page.locator("#box"), { count: async () => Promise.reject(new Error("closed")) }), "Target page, context or browser has been closed"],
+		["the page is gone", (page) => void (page.isClosed = () => true), "Target page, context or browser has been closed"],
 	];
 
 	test.each(VERBS.flatMap((verb) => FAILURES.map((failure) => [verb[0], failure[0], verb, failure] as const)))("%s fails when %s", async (name, _why, [, handler, spec], [, arrange, message]) => {
@@ -538,6 +552,19 @@ describe("check and uncheck on a listed site", () => {
 
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
+	});
+
+	test.each(VERBS)("%s answers the same when the page removes a box that it does not let change", async (name, handler, spec) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const box = page.locator("#box");
+		Object.assign(box, {
+			[name]: async () => {
+				Object.assign(box, { count: async () => 0 });
+				throw new Error("Element is not attached to the DOM");
+			},
+		});
+
+		expect(await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }))).toEqual(await ask(handler, spec, phiSites, false));
 	});
 
 	test.each(VERBS)("%s still fails on a page that is not listed", async (_name, handler, spec) => {

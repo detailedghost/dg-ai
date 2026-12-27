@@ -57,13 +57,17 @@ export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | und
 	return phiLookupRefusal(targets);
 }
 
-/** The address and title a reply may show; the title is dropped when the page moved while it was read. */
+/** The address and title a reply may show; the title is dropped when the page moved, or was on a listed site, while it was read. */
 export async function shownPage(
-	page: Pick<Page, "url" | "title">,
+	page: Page,
 	sites: readonly string[] | undefined,
+	{ readTitle = true }: { readTitle?: boolean } = {},
 ): Promise<{ url: string; title: string; listed: boolean }> {
 	const before = page.url();
-	const title = phiOrigin(before, sites) ? "" : await page.title().catch(() => "");
+	const watch = watchListed(page, sites);
+	const read = readTitle && !phiOrigin(before, sites) ? await page.title().catch(() => "") : "";
+	watch.stop();
+	const title = watch.origin() ? "" : read;
 	const after = page.url();
 	const origin = phiOrigin(after, sites);
 	if (origin) return { url: origin, title: "", listed: true };
