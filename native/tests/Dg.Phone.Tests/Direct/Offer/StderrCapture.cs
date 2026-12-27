@@ -46,3 +46,9 @@ internal sealed class StderrCapture : IDisposable
     [DllImport("libc", EntryPoint = "close")]
     private static extern int Close(int fd);
 }
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class StderrCaptureCollection
+{
+    public const string Name = "stderr capture";
+}

@@ -8,6 +8,7 @@ using Dg.Phone.Tests.Receive;
 
 namespace Dg.Phone.Tests.Direct.Offer;
 
+[Collection(StderrCaptureCollection.Name)]
 public sealed class DirectOfferPipelineTests : IDisposable
 {
     private const string DropLine = "phone: dropped unknown: not a chat message";
