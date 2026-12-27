@@ -22,12 +22,15 @@ export const CLEAN_VERBS = [
 ] as const;
 
 const READ_VERBS = ["snapshot", "screenshot", "pdf"];
-const TIMEOUT = /Timeout \d+ms exceeded/;
+const ENGINE_ERROR = /^(?:[\w.]+: )?(?:Protocol error \([\w.]+\): )?(?:\w*Error: )?(?:(?<timeout>Timeout \d+ms exceeded)|(?<memory>Page memory limit exceeded)|(?<crash>(?:Target|Page) crashed))/;
 const NET_ERROR = /^(?:page\.)?goto: (net::ERR_[A-Z0-9_]+)/;
 
 export const STATE_LOAD_REASON = "state-load does not run in Blood Browser";
 
 const firstLine = (text: string | undefined): string | undefined => text?.split("\n", 1)[0];
+
+/** The kind of an engine error. The match starts at the start of the text, because an error can quote what the caller typed. */
+const engineError = (text: string | undefined) => ENGINE_ERROR.exec(text ?? "")?.groups;
 
 /** Why a verb failed in a way that a switch to Chromium can fix, read from the first line of the two errors and the status only. */
 export function failureOf(
@@ -45,12 +48,12 @@ export function failureOf(
 	if (verb === "goto" && error !== undefined) {
 		const code = NET_ERROR.exec(error)?.[1];
 		if (code) return `the page did not load: ${code}`;
-		if (TIMEOUT.test(error)) return "the page did not load: timeout";
+		if (engineError(error)?.["timeout"]) return "the page did not load: timeout";
 	}
-	if (errors.some((text) => text?.includes("Page memory limit exceeded"))) return "the page script failed";
-	if (!namesElement && snapshotError !== undefined && TIMEOUT.test(snapshotError)) return "the page script failed";
-	if (!namesElement && error !== undefined && READ_VERBS.includes(verb) && TIMEOUT.test(error)) return "the page script failed";
-	if (errors.some((text) => text?.includes("Target crashed") || text?.includes("Page crashed"))) return "the page crashed";
+	const kinds = errors.map(engineError);
+	if (kinds.some((kind) => kind?.["memory"])) return "the page script failed";
+	if (!namesElement && (kinds[1]?.["timeout"] || (READ_VERBS.includes(verb) && kinds[0]?.["timeout"]))) return "the page script failed";
+	if (kinds.some((kind) => kind?.["crash"])) return "the page crashed";
 	if (verb === "goto" && error === undefined && status === 403) return "the site answered 403";
 	return undefined;
 }
@@ -71,7 +74,7 @@ export type SwitchSteps = {
 	pickLaunch(): LaunchPick;
 	/** Closes Blood Browser and opens Chromium in its place. False when the session is closing. */
 	swap(pick: LaunchPick): Promise<boolean>;
-	/** True when a site joined the list after Chromium started, so that no reply names the address. */
+	/** True when a site joined the list after Chromium started, so that no reply names the address or what it loaded. */
 	listChanged(): boolean;
 	run(request: RunRequest, secondRun: boolean): Promise<VerbResult>;
 };
@@ -133,8 +136,10 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.text, exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
-	const shown = steps.listChanged() ? undefined : again;
-	if (result.dialog) return { text: [loaded?.text, dialogLine(reason, verb, shown)].filter(Boolean).join("\n"), exitCode: 1 };
-	if (result.staleRef) return { text: [loaded?.text, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
+	const changed = steps.listChanged();
+	const shown = changed ? undefined : again;
+	const loadedText = changed ? undefined : loaded?.text;
+	if (result.dialog) return { text: [loadedText, dialogLine(reason, verb, shown)].filter(Boolean).join("\n"), exitCode: 1 };
+	if (result.staleRef) return { text: [loadedText, result.text].filter(Boolean).join("\n"), exitCode: result.exitCode };
 	return { text: result.text, exitCode: result.exitCode, notice: switchNotice(reason, verb, shown) };
 }

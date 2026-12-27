@@ -36,7 +36,7 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - A `goto` fails with a `net::ERR_` error or a timeout.
 - The page script fails with `Page memory limit exceeded` or a timeout, as on a very large page. A timeout of `snapshot <element>` or `screenshot <element>` starts nothing, because the element can be missing.
 - A page crashes inside a verb.
-- A `goto` gets status 403.
+- A `goto` gets status 403, and that document is still the last one of the page.
 
 Status 429 and each other status start nothing by themselves. A 429 answer is final for the session: after one main document of the session answered 429, in any tab and also through a redirect or a page that goes there by itself, dg never switches that session, whatever address, load or failure comes later. A verb that then fails for one of these reasons ends with the 429 line below, and a new `pw open` starts fresh. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
 

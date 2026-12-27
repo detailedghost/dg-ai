@@ -93,6 +93,15 @@ describe("failureOf", () => {
 		expect(failureOf("goto", 'goto: interrupted by another navigation to "http://a.test/net::ERR_FOO"', undefined, undefined)).toBeUndefined();
 	});
 
+	test("gives nothing for a text of the caller that an error quotes, and reads each form of an engine error", () => {
+		for (const text of ["Page crashed", "Target crashed", "Page memory limit exceeded", "Timeout 5ms exceeded"]) {
+			expect(failureOf("snapshot", `Invalid --depth '${text}': use a non-negative integer`, undefined, undefined)).toBeUndefined();
+			expect(failureOf("screenshot", `"${text}" does not match any elements`, undefined, undefined)).toBeUndefined();
+			for (const prefix of ["", "ariaSnapshot: ", "page.ariaSnapshot: ", "page.pdf: Protocol error (Page.printToPDF): ", "snapshot: RangeError: "])
+				expect(failureOf("snapshot", `${prefix}${text}`, undefined, undefined)).toMatch(/^the page (crashed|script failed)$/);
+		}
+	});
+
 	test("gives nothing when the snapshot error says the browser process ended", () => {
 		expect(failureOf("goto", undefined, "Target page, context or browser has been closed", 403)).toBeUndefined();
 	});
@@ -184,6 +193,15 @@ describe("switchToChromium", () => {
 			text: `loaded page\ndg left Blood Browser (the page script failed) and loaded ${ADDRESS} again in Chromium, but a dialog is open there, so dg did not run pw screenshot. Next: run pw dialog-accept or pw dialog-dismiss, then run pw screenshot again.`,
 			exitCode: 1,
 		});
+	});
+
+	test("drops the text of the address load when a site joined the list since then", async () => {
+		for (const last of [{ staleRef: true }, { dialog: true }] as const) {
+			const h = harness([{ text: `loaded ${ADDRESS}`, exitCode: 0 }, { text: "refused", exitCode: 1, ...last }], { listChanged: () => true });
+			const out = await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), h.steps);
+			expect(out.text).not.toContain(ADDRESS);
+			expect(out.exitCode).toBe(1);
+		}
 	});
 
 	test("puts the text of the address load before a refused ref, and gives no notice of a second run", async () => {

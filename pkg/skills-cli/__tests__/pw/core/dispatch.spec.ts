@@ -539,7 +539,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	};
 	const answering = (status: number | undefined, result: HandlerResult = {}): DaemonHandler => async (ctx) => {
 		answer(ctx, status);
-		return result;
+		return { ...result, status };
 	};
 	const failing = (message: string, ...status: [(number | undefined)?]): DaemonHandler => async (ctx) => {
 		if (status.length > 0) answer(ctx, status[0]);
@@ -557,6 +557,14 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const out = await run(answering(403), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
 		expect(out.exitCode).toBe(0);
 		expect(out.fallback).toEqual({ reason: "the site answered 403" });
+	});
+
+	test("a 403 of another document than the one that the goto loaded starts no switch, in both directions", async () => {
+		for (const [own, last] of [[200, 403], [403, 200], [undefined, 403]] as const) {
+			const { ctx } = fakeCtx(scratch.dir, undefined, { documentStatus: () => last });
+			const out = await run(returning({ status: own }), goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+			expect([out.exitCode, out.fallback]).toEqual([0, undefined]);
+		}
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

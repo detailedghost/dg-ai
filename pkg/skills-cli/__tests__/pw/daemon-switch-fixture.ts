@@ -49,6 +49,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 		}
 		page.urlOverride = url;
 		status = blood && url.includes("/refused") ? 403 : 200;
+		return { status: () => status };
 	}) as unknown as typeof page.goto;
 	page.ariaSnapshot = async () => {
 		check();

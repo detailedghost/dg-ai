@@ -64,14 +64,15 @@ function bloodVerdict(
 	args: ParsedArgs,
 	ctx: Ctx,
 	options: DispatchOptions,
-	handlerError: string | undefined,
+	outcome: HandlerResult,
 	snapshotError: string | undefined,
 ): Verdict {
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
 	const verb = spec.name;
 	const page = currentPage(ctx);
-	const status = page && ctx.events.documentStatus(page);
+	const status = page && ctx.events.documentStatus(page) === outcome.status ? outcome.status : undefined;
+	const handlerError = outcome.error;
 	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
 	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
 	if (reason === undefined) return {};
@@ -262,7 +263,7 @@ async function dispatchVerb(
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	if (options.blood && spec.name === "state-load") {
-		const verdict = bloodVerdict(spec, args, ctx, options, undefined, undefined);
+		const verdict = bloodVerdict(spec, args, ctx, options, {}, undefined);
 		return {
 			text: render({ error: withLine(BLOOD_STATE_LOAD_ERROR, verdict) }, options),
 			exitCode: 1,
@@ -307,7 +308,7 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			const verdict = bloodVerdict(spec, args, ctx, options, outcome.error, undefined);
+			const verdict = bloodVerdict(spec, args, ctx, options, outcome, undefined);
 			parts.error = withLine(parts.error, verdict);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0, ...(verdict.fallback ? { fallback: verdict.fallback } : {}) };
 		}
@@ -338,7 +339,7 @@ async function dispatchVerb(
 		parts.modal = modalOf(listed);
 	}
 
-	const verdict = bloodVerdict(spec, args, ctx, options, outcome.error, snapshotError);
+	const verdict = bloodVerdict(spec, args, ctx, options, outcome, snapshotError);
 	parts.error = withLine(parts.error, verdict);
 	return {
 		text: render(parts, options),
