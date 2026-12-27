@@ -12,11 +12,13 @@ internal enum LinkPhase
     NoAnswer,
 }
 
+/// <param name="StaleUntil">The peer sent each offer with this expiry or an earlier one before its last close.</param>
 internal sealed record DirectLinkState(
     LinkPhase Phase,
     string Sid = "",
     long Exp = 0,
-    bool OwnOffer = false
+    bool OwnOffer = false,
+    long StaleUntil = 0
 )
 {
     public static DirectLinkState Idle { get; } = new(LinkPhase.Idle);

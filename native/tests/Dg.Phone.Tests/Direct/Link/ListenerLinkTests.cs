@@ -940,6 +940,31 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Run_OlderOfferArrivesAfterThePeerClosed_GetsNoAnswerAndNoRetry()
+    {
+        await LinkedAsync();
+        _b.OptIn();
+        _b.Tick();
+        await _a.UntilStateAsync(_b.Me, "closed");
+        var sent = LinkWire.Bodies(_pool, _a.Me, _b.Me).Count;
+        var bodies = LinkWire.Bodies(_pool, _b.Me, _a.Me);
+        var close = Assert.Single(bodies, static body => body.Op == DirectOp.Close);
+        Assert.All(
+            bodies.Where(static body => body.Op == DirectOp.Offer),
+            offer => Assert.InRange(offer.Exp, 0, close.Exp - DirectOfferGuard.SkewSeconds)
+        );
+
+        LinkWire.Send(_pool, _b.Me, _a.Me, Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint), ListenerRig.Start);
+        await Task.Delay(300, Token);
+        _a.Rig.Time.Advance(DirectLinks.RetryCap);
+        _a.Tick();
+        await Task.Delay(300, Token);
+
+        Assert.Equal(sent, LinkWire.Bodies(_pool, _a.Me, _b.Me).Count);
+        Assert.Equal("closed", _a.StateOf(_b.Me));
+    }
+
+    [Fact]
     public async Task Run_ManyOffersFromOneContact_AnswersTenInOneMinute()
     {
         var peer = Low(wantLower: true, _a.Me);

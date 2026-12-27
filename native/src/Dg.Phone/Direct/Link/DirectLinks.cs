@@ -37,7 +37,6 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
     private static readonly long StableSeconds = 60;
 
     private static readonly long OfferSeconds = (long)LinkAttempt.OfferLife.TotalSeconds;
-    private static readonly long CloseSeconds = OfferSeconds + DirectOfferGuard.SkewSeconds;
 
     private readonly DirectLinksOptions _o;
     private readonly GiftWrapper _wrapper;
@@ -348,7 +347,7 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 break;
             case DirectOp.Close:
                 var wasClosed = entry.State.Phase == LinkPhase.Closed;
-                Step(entry, new PeerClosed(body.Sid));
+                Step(entry, new PeerClosed(body.Sid, body.Exp - DirectOfferGuard.SkewSeconds));
                 if (!wasClosed && entry.State.Phase == LinkPhase.Closed)
                     entry.RetryAt = long.MaxValue;
                 break;
@@ -391,7 +390,12 @@ internal sealed class DirectLinks : IDirectOffers, IAsyncDisposable
                 entry.Attempt!.Connect(answer.Peer);
                 break;
             case SendClose close:
-                Send(entry, DirectOp.Close, new OfferTerms(close.Sid, Now() + CloseSeconds));
+                entry.LastExp = Math.Max(Now() + OfferSeconds, entry.LastExp);
+                Send(
+                    entry,
+                    DirectOp.Close,
+                    new OfferTerms(close.Sid, entry.LastExp + DirectOfferGuard.SkewSeconds)
+                );
                 break;
             case ConnectPeer connect:
                 entry.Attempt!.Connect(connect.Peer);

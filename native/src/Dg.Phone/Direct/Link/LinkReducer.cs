@@ -12,7 +12,7 @@ internal static class LinkReducer
                 state,
                 answer
             ),
-            PeerClosed close when state.Sid == close.Sid => OnPeerClosed(state),
+            PeerClosed close => OnPeerClosed(state, close),
             LinkOpened opened when IsOpen(state, LinkPhase.Connecting, opened.Sid) => new(
                 state with
                 {
@@ -52,12 +52,19 @@ internal static class LinkReducer
     {
         if (!offer.HasRoom || state.Phase == LinkPhase.Live)
             return Stay(state);
+        if (offer.Terms.Exp <= state.StaleUntil)
+            return Stay(state);
         if (state.Phase == LinkPhase.Connecting && offer.Terms.Exp <= state.Exp)
             return Stay(state);
         if (IsCrossing(state) && offer.IsLower)
             return offer.Replacement is { } again ? Offer(state, again) : Stay(state);
         return new(
-            new DirectLinkState(LinkPhase.Connecting, offer.Terms.Sid, offer.Terms.Exp),
+            new DirectLinkState(
+                LinkPhase.Connecting,
+                offer.Terms.Sid,
+                offer.Terms.Exp,
+                StaleUntil: state.StaleUntil
+            ),
             [.. Release(state), new SendAnswer(offer.Terms, offer.Peer)]
         );
     }
@@ -66,6 +73,7 @@ internal static class LinkReducer
     public static bool Replaces(DirectLinkState state, OfferTerms peerTerms, bool isLower, bool hasRoom) =>
         hasRoom
         && isLower
+        && peerTerms.Exp > state.StaleUntil
         && state.Phase != LinkPhase.Live
         && !(state.Phase == LinkPhase.Connecting && peerTerms.Exp <= state.Exp)
         && IsCrossing(state);
@@ -84,14 +92,13 @@ internal static class LinkReducer
             )
             : Close(state);
 
-    private static LinkStep OnPeerClosed(DirectLinkState state) =>
-        state.Phase
-            is LinkPhase.Offered
-                or LinkPhase.Connecting
-                or LinkPhase.Live
-                or LinkPhase.Reset
-                or LinkPhase.Unreachable
-                or LinkPhase.NoAnswer
+    /// <summary>A close of another sid ends no link, but it still makes each earlier offer stale.</summary>
+    private static LinkStep OnPeerClosed(DirectLinkState state, PeerClosed close)
+    {
+        state = state with { StaleUntil = Math.Max(state.StaleUntil, close.OffersUntil) };
+        var isOwnSid =
+            state.Sid == close.Sid && state.Phase is not (LinkPhase.Idle or LinkPhase.Closed);
+        return isOwnSid
             ? new(
                 state with
                 {
@@ -100,6 +107,7 @@ internal static class LinkReducer
                 [.. Release(state), new RaiseChange(LinkPhase.Closed)]
             )
             : Stay(state);
+    }
 
     private static LinkStep OnOptedOut(DirectLinkState state) =>
         state.Phase switch
@@ -117,7 +125,7 @@ internal static class LinkReducer
 
     private static LinkStep Offer(DirectLinkState state, OfferTerms terms) =>
         new(
-            new DirectLinkState(LinkPhase.Offered, terms.Sid, terms.Exp, OwnOffer: true),
+            new DirectLinkState(LinkPhase.Offered, terms.Sid, terms.Exp, OwnOffer: true, state.StaleUntil),
             [.. Release(state), new SendOffer(terms)]
         );
 
