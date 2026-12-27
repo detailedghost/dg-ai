@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright-core";
-import { listedNow } from "./phi";
+import { listedNow, mayLookAgain } from "./phi";
 import type { DaemonHandler } from "./spec";
 import { locatorCode, resolveTarget } from "./targets";
 
@@ -21,14 +21,15 @@ export const setChecked =
 	async (ctx, args) => {
 		const page = ctx.page();
 		const before = listedNow(ctx) !== undefined;
-		const locator = await resolveTarget(page, args.positionals[0] as string);
+		const target = args.positionals[0] as string;
+		const locator = await resolveTarget(page, target);
 		if (before) await locator.click({ trial: true });
 		await locator[verb]().catch(async (error: unknown) => {
 			const noBox = error instanceof Error && error.message.includes("Not a checkbox or radio button");
-			if (noBox || pageGone(page, error) || (!before && !(listedNow(ctx) && (await isOne(locator))))) throw error;
+			if (noBox || pageGone(page, error) || (!before && !(listedNow(ctx) && mayLookAgain(ctx, target) && (await isOne(locator))))) throw error;
 		});
 		const listed = before || listedNow(ctx) !== undefined;
-		if (listed) await locator.evaluateAll(settleFocus).catch(() => undefined);
+		if (listed && mayLookAgain(ctx, target)) await locator.evaluateAll(settleFocus).catch(() => undefined);
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,

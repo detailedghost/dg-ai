@@ -10,6 +10,7 @@ import checkSpec from "../../../src/pw/commands/check/spec";
 import uncheck from "../../../src/pw/commands/uncheck/run";
 import uncheckSpec from "../../../src/pw/commands/uncheck/spec";
 import drag from "../../../src/pw/commands/drag/spec";
+import runFill from "../../../src/pw/commands/fill/run";
 import fill from "../../../src/pw/commands/fill/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import evaluate from "../../../src/pw/commands/eval/run";
@@ -749,6 +750,41 @@ describe("check and uncheck on a listed site", () => {
 		expect(out.exitCode).toBe(0);
 		expect(window.document.activeElement?.id).toBe("box");
 		await window.happyDOM.close();
+	});
+
+	test.each(VERBS.flatMap((verb) => [false, true].flatMap((fails) => ["input[value='A12']", "#box"].map((target) => [verb[0], target, fails, verb] as const))))(
+		"%s of %s looks for the target again on the listed page that it moved to only when the target is safe (the click fails: %s)",
+		async (name, target, fails, [, handler, spec]) => {
+			const { ctx, page } = fakeCtx(scratch.dir);
+			page.url = () => "https://other.org/home";
+			const again: string[] = [];
+			Object.assign(page.locator(target), {
+				[name]: async () => {
+					page.navigated("https://example.test/patients/jane-doe");
+					if (fails) throw new Error("Element is not attached to the DOM");
+				},
+				count: async () => (again.push("count"), 1),
+				evaluateAll: async () => void again.push("evaluateAll"),
+			});
+
+			await dispatch(handler, spec, argsFor(spec, target), ctx, options({ phiSites }));
+
+			expect(again).toEqual(target === "#box" ? [...(fails ? ["count"] : []), "evaluateAll"] : []);
+		},
+	);
+
+	test.each([["input[value='A12']", 0], ["#box", 1]])("fill --submit of %s presses Enter %d times on the listed page that it moved to", async (target, presses) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/home";
+		let pressed = 0;
+		Object.assign(page.locator(target), {
+			fill: async () => page.navigated("https://example.test/patients/jane-doe"),
+			press: async () => void pressed++,
+		});
+
+		await dispatch(runFill, fill, argsFor(fill, target, "x", "--submit"), ctx, options({ phiSites }));
+
+		expect(pressed).toBe(presses);
 	});
 
 	test.each(VERBS)("%s waits for a box that cannot be clicked before it looks at the state", async (name, handler, spec) => {

@@ -1,4 +1,4 @@
-import { isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal, phiPageAddress } from "@dg/common";
+import { isPhiSafeTarget, isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal, phiPageAddress } from "@dg/common";
 import type { Frame, Page } from "playwright-core";
 import { type PageHeader, render } from "./response";
 import type { CommandSpec, Ctx, ParsedArgs } from "./spec";
@@ -83,6 +83,11 @@ export class PageTurnedListedError extends Error {
 /** Throws when the page is or was on a listed site, so what was read from it is not written to a file. */
 export function assertUnlisted(ctx: Ctx, page?: Page): void {
 	if (listedNow(ctx, page)) throw new PageTurnedListedError();
+}
+
+/** False when a second look for the target would search a listed page, that the command moved to, by text or value. */
+export function mayLookAgain(ctx: Ctx, target: string): boolean {
+	return listedNow(ctx) === undefined || isPhiSafeTarget(target);
 }
 
 /** The refusal for a verb whose targets could search a listed page by text or value, or undefined. */
