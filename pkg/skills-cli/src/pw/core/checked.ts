@@ -28,18 +28,21 @@ export const setChecked =
 		const locator = await resolveTarget(page, target);
 		if (before) await locator.click({ trial: true });
 		const found = locator.elementHandle().catch(() => undefined);
-		await locator[verb]().catch(async (error: unknown) => {
-			const noBox = error instanceof Error && error.message.includes("Not a checkbox or radio button");
-			if (noBox || pageGone(page, error) || (!before && !(listedNow(ctx) && mayLookAgain(ctx, target) && (await isOne(locator))))) throw error;
-		});
+		try {
+			await locator[verb]().catch(async (error: unknown) => {
+				const noBox = error instanceof Error && error.message.includes("Not a checkbox or radio button");
+				if (noBox || pageGone(page, error) || (!before && !(listedNow(ctx) && mayLookAgain(ctx, target) && (await isOne(locator))))) throw error;
+			});
+			const box = await found;
+			if (box && (before || listedNow(ctx)) && mayLookAgain(ctx, target))
+				await box
+					.evaluate(nextTask)
+					.then(() => locator.evaluateAll(settleFocus, box))
+					.catch(() => undefined);
+		} finally {
+			void found.then((box) => box?.dispose()).catch(() => undefined);
+		}
 		const listed = before || listedNow(ctx) !== undefined;
-		const box = await found;
-		if (box && listed && mayLookAgain(ctx, target))
-			await box
-				.evaluate(nextTask)
-				.then(() => locator.evaluateAll(settleFocus, box))
-				.catch(() => undefined);
-		await box?.dispose().catch(() => undefined);
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,

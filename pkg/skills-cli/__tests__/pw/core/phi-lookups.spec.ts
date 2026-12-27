@@ -547,6 +547,15 @@ describe("the tab list on a listed site", () => {
 		expect(text).toBe(`- 0: (current) [(${HIDDEN})](https://example.test)\n- 1: [Home](https://other.org/home)`);
 	});
 
+	test.each([["https://example.test/patients/jane-doe", `[(${HIDDEN})](https://example.test)`], ["https://other.org/home", "[Jane Doe chart](about:blank)"]])("shows a blank popup by the page that opened it (%s)", async (opener, row) => {
+		const ctx = tabsOf([opener, "Home"], ["about:blank", "Jane Doe chart"]);
+		ctx.phiSites = phiSites;
+		const [first, popup] = ctx.context.pages();
+		Object.assign(popup as object, { opener: async () => first });
+
+		expect((await listTabs(ctx)).split("\n")[1]).toBe(`- 1: ${row}`);
+	});
+
 	test("lists every tab as before when the list is empty or does not match", async () => {
 		const ctx = tabsOf(["https://example.test/patients/jane-doe", "Jane Doe chart"]);
 
@@ -772,6 +781,22 @@ describe("check and uncheck on a listed site", () => {
 			expect(again).toEqual(target === "#box" ? [...(fails ? ["count"] : []), "evaluateAll"] : []);
 		},
 	);
+
+	test.each(VERBS.flatMap((verb) => [false, true].map((fails) => [verb[0], fails, verb] as const)))("%s gives the handle of the box back (the click fails: %s)", async (name, fails, [, handler, spec]) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		let given = 0;
+		Object.assign(page.locator("#box"), {
+			[name]: async () => {
+				if (fails) throw new Error("Not a checkbox or radio button");
+			},
+			elementHandle: async () => ({ evaluate: async () => undefined, dispose: async () => void given++ }),
+		});
+
+		await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({}));
+		await Promise.resolve();
+
+		expect(given).toBe(1);
+	});
 
 	test.each(VERBS)("%s moves the focus only in the document that held the box", async (name, handler, spec) => {
 		const focused = async (moves: boolean) => {

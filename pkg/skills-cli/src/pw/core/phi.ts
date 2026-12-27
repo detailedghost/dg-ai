@@ -10,10 +10,10 @@ const PHI_SELECT_REFUSED = `pw select finds an option by its text, so a PHI site
 /** The one reply of a text or value target when the page turned listed during the wait, so it does not say if the target was found. */
 export const PHI_MOVED_LOOKUP = `The page moved to a PHI site while the command ran (details ${PHI_HIDDEN}). The target searches by text or value, so this reply does not say if it was found.`;
 
-/** The origin of a page on a listed site, or undefined. */
-export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
+/** The origin of a page on a listed site, or undefined. A blank page counts by the page that opened it. */
+export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined, opener?: string): string | undefined {
 	if (!url || !sites?.length) return undefined;
-	const address = phiPageAddress(url);
+	const address = phiPageAddress(url, opener);
 	return isPhiSite(address, sites) ? phiAddress(address) : undefined;
 }
 
@@ -104,12 +104,13 @@ export async function shownPage(
 	{ readTitle = true }: { readTitle?: boolean } = {},
 ): Promise<{ url: string; title: string; listed: boolean }> {
 	const before = page.url();
+	const opener = sites?.length ? (await page.opener())?.url() : undefined;
 	const watch = watchListed(page, sites);
-	const read = readTitle && !phiOrigin(before, sites) ? await page.title().catch(() => "") : "";
+	const read = readTitle && !phiOrigin(before, sites, opener) ? await page.title().catch(() => "") : "";
 	watch.stop();
 	const title = watch.origin() ? "" : read;
 	const after = page.url();
-	const origin = phiOrigin(after, sites);
+	const origin = phiOrigin(after, sites, opener);
 	if (origin) return { url: origin, title: "", listed: true };
 	return { url: after, title: before === after || !sites?.length ? title : "", listed: false };
 }

@@ -205,6 +205,10 @@ export class FakePage {
 		return "https://example.test/";
 	}
 
+	async opener(): Promise<FakePage | null> {
+		return null;
+	}
+
 	async title(): Promise<string> {
 		return "Example";
 	}
