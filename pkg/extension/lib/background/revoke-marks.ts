@@ -20,7 +20,7 @@ export function createRevokeMarks() {
 		},
 
 		/** Marks before and after the task, so a request that read a grant while it was being removed counts as older too. */
-		async during(subject: readonly string[] | undefined, task: () => Promise<void>): Promise<void> {
+		async during(subject: readonly string[] | undefined, task: () => Promise<unknown>): Promise<void> {
 			note(subject);
 			try {
 				await task();

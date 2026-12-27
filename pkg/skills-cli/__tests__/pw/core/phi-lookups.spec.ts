@@ -663,8 +663,18 @@ describe("check and uncheck on a listed site", () => {
 		const blocked = await ask(handler, spec, phiSites, true);
 
 		expect(blocked).toEqual(done);
-		expect(done.text).toContain(`Sent ${name}. A PHI site does not say if the box changed.`);
+		expect(done.text).toContain(`Tried to ${name}. A PHI site does not say if the box was clicked or changed.`);
 	});
+
+	test.each(VERBS.flatMap((verb) => ["Timeout 5000ms exceeded", "strict mode violation: 2 elements", "Element is not attached to the DOM"].map((message) => [verb[0], message, verb] as const)))(
+		"%s answers the same when the click makes the page redraw the box (%s)",
+		async (name, message, [, handler, spec]) => {
+			const { ctx, page } = fakeCtx(scratch.dir);
+			Object.assign(page.locator("#box"), { [name]: async () => Promise.reject(new Error(message)) });
+
+			expect(await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }))).toEqual(await ask(handler, spec, phiSites, false));
+		},
+	);
 
 	const FAILURES: [string, (page: FakePage) => void, string][] = [
 		["no element matches", (page) => (page.missing("#box"), void Object.assign(page.locator("#box"), { click: async () => Promise.reject(new Error("Timeout 5000ms exceeded")) })), "Timeout 5000ms exceeded"],

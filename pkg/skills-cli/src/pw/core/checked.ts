@@ -7,7 +7,7 @@ const isOne = async (locator: Locator): Promise<boolean> => (await locator.count
 
 const pageGone = (page: Page, error: unknown): boolean => page.isClosed() || (error instanceof Error && error.message.includes("Target crashed"));
 
-/** The handler of check and uncheck. On a listed site it gives one reply, so a box that cannot change does not tell its state. */
+/** The handler of check and uncheck. On a listed site it gives one reply, so a box that cannot change does not tell its state. Playwright acts only on a box in the other state, so a failure after the wait would tell it too. */
 export const setChecked =
 	(verb: "check" | "uncheck"): DaemonHandler =>
 	async (ctx, args) => {
@@ -23,6 +23,6 @@ export const setChecked =
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,
-			...(listed ? { result: `Sent ${verb}. A PHI site does not say if the box changed.` } : {}),
+			...(listed ? { result: `Tried to ${verb}. A PHI site does not say if the box was clicked or changed.` } : {}),
 		};
 	};

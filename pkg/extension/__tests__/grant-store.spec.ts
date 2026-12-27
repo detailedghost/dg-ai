@@ -197,6 +197,17 @@ describe("grant store", () => {
 });
 
 describe("shared grants", () => {
+	it("removes a grant whose write is still open, and says so", async () => {
+		const shared = createSharedGrants({ storage: memoryStorage() });
+		const grant = { kind: "tool", site: SITE, tool: "send" } as const;
+		const adding = shared.add("A", grant);
+
+		expect(await shared.remove(grant, "A")).toBe(true);
+		await adding;
+		expect(await shared.list()).toEqual([]);
+		expect(await shared.remove(grant, "A")).toBe(false);
+	});
+
 	it("keeps PHI when any session shared the same site with it", async () => {
 		const shared = createSharedGrants({ storage: memoryStorage() });
 		await shared.add("A", { kind: "site", site: SITE });

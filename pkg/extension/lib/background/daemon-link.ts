@@ -581,12 +581,6 @@ export function registerDaemonLink(
 		);
 	}
 
-	/** Ends the calls of every session only when the session really shared the tool. */
-	async function revokeSharedTool(grant: { site: string; tool: string }, sessionId: string): Promise<void> {
-		const shares = (await sharedGrants.list()).some((held) => held.sessionId === sessionId && held.grant.kind === "tool" && held.grant.site === grant.site && held.grant.tool === grant.tool);
-		if (shares) await webmcpGrants.revoking(grant, () => sharedGrants.remove({ kind: "tool", ...grant }, sessionId));
-	}
-
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
@@ -617,8 +611,10 @@ export function registerDaemonLink(
 			}
 			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
 			if (kind === "remembered") await webmcpGrants.revoking({ site, tool }, () => rememberedWebMcpGrants.revoke({ site, tool }));
-			else if (kind === "session" && typeof sessionId === "string")
-				await Promise.all([webmcpGrants.revoke(sessionId, { site, tool }), revokeSharedTool({ site, tool }, sessionId)]);
+			else if (kind === "session" && typeof sessionId === "string") {
+				await webmcpGrants.revoke(sessionId, { site, tool });
+				if (await sharedGrants.remove({ kind: "tool", site, tool }, sessionId)) webmcpGrants.noteRevoke({ site, tool });
+			}
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}

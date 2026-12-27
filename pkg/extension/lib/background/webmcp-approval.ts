@@ -76,8 +76,11 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 			return (grant, sessionId) => revoked(subjectOf(grant), subjectOf(grant, sessionId));
 		},
 
+		/** Marks one tool as revoked for every session. */
+		noteRevoke: (grant: WebMcpGrant): void => marks.note(subjectOf(grant)),
+
 		/** Runs the removal of one tool's grants, or of every grant when none is given, as one revoke for every session. */
-		revoking(grant: WebMcpGrant | undefined, forget: () => Promise<void>): Promise<void> {
+		revoking(grant: WebMcpGrant | undefined, forget: () => Promise<unknown>): Promise<void> {
 			return marks.during(grant && subjectOf(grant), forget);
 		},
 
