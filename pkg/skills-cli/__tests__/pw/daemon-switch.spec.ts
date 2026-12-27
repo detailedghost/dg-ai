@@ -349,6 +349,36 @@ describe("the switch inside the session daemon", () => {
 		expect(log()).toContain("chromium close");
 	});
 
+	test("a Chromium program that is still starting ends when the process of the daemon ends", async () => {
+		const [program, pidFile, script] = ["slow-chrome", "pid", "run.ts"].map((name) => path.join(dir, name)) as [string, string, string];
+		writeFileSync(program, `#!/bin/sh\ntrap "" TERM\necho $$ > ${pidFile}\nwhile :; do sleep 1; done\n`, { mode: 0o755 });
+		const spec = { mode: "local", browser: "chromium", executablePath: program, headless: true, scratch: true, profileDir: null };
+		const source = (file: string) => JSON.stringify(path.resolve(import.meta.dir, file));
+		writeFileSync(
+			script,
+			`import { existsSync } from "node:fs";
+import { start } from ${source("../../src/pw/core/browser.ts")};
+import { exitAfterDrain } from ${source("../../../common/src/exit.ts")};
+void start(${JSON.stringify(spec)} as never, []).catch(() => undefined);
+while (!existsSync(${JSON.stringify(pidFile)})) await Bun.sleep(10);
+await Bun.sleep(50);
+await exitAfterDrain(1);
+`,
+		);
+		child = Bun.spawn([process.execPath, script], { stdout: "ignore", stderr: "ignore" });
+		expect(await child.exited).toBe(1);
+		const pid = Number(readFileSync(pidFile, "utf8"));
+		const alive = (): boolean => {
+			try {
+				return process.kill(pid, 0);
+			} catch {
+				return false;
+			}
+		};
+		await until(() => !alive());
+		expect(alive()).toBe(false);
+	});
+
 	test("a session of --browser=blood never switches", async () => {
 		await open({}, {});
 		const stayed = await pw("goto", REFUSED);

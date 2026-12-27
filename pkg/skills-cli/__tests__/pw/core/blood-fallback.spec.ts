@@ -177,15 +177,9 @@ describe("switchToChromium", () => {
 		expect(out.notice).toContain("ran pw goto one time in Chromium. Element");
 	});
 
-	test("a failed address load gives one line with the cause and no part of the address, because the address can hold a secret", async () => {
-		const long = `data:text/html,s3cret ${"x".repeat(400)}`;
-		const line = (cause: string) => `The last address did not load in Chromium${cause}, so dg did not run pw snapshot. Next: run pw goto with the address again.`;
-		for (const [text, cause] of [
-			[`goto: net::ERR_FAILED at ${long.slice(0, 250)}...`, ": net::ERR_FAILED"],
-			['goto: Timeout 30000ms exceeded.\n  - navigating to "https://a.test/?token=s3cret"', ": Timeout 30000ms exceeded"],
-			["goto: s3cret", ""],
-		] as const)
-			expect((await switchToChromium("main", request("snapshot"), REPLY, FAILED(long), harness([{ text, exitCode: 1 }]).steps)).text).toBe(line(cause));
+	test("a failed address load gives one fixed line, because its text can hold a secret of the address", async () => {
+		const out = await switchToChromium("main", request("snapshot"), REPLY, FAILED(ADDRESS), harness([{ text: "goto: failed\n- Page URL: https://a.test/net::ERR_PRIVATE_TOKEN", exitCode: 1 }]).steps);
+		expect(out.text).toBe("The last address did not load in Chromium, so dg did not run pw snapshot. Next: run pw goto with the address again.");
 	});
 
 	test("a session that ends during the address load keeps its text", async () => {

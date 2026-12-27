@@ -80,9 +80,9 @@ No Chromium installed:
 
     dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
 
-The address did not load again. The cause is `: net::ERR_<CODE>`, `: Timeout <n>ms exceeded` or empty:
+The address did not load again. Run `pw goto` to see the cause:
 
-    The last address did not load in Chromium<cause>, so dg did not run pw <verb>. Next: run pw goto with the address again.
+    The last address did not load in Chromium, so dg did not run pw <verb>. Next: run pw goto with the address again.
 
 Chromium did not start after the switch:
 

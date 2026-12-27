@@ -115,13 +115,9 @@ export const staleRefLine = (reason: string, verb: string, ref: string): string 
 const dialogLine = (reason: string, verb: string, address: string | undefined): string =>
 	`dg left Blood Browser (${reason}) and ${address === undefined ? "opened" : "loaded the last address again in"} Chromium, but a dialog is open there, so dg did not run pw ${verb}. Next: run pw dialog-accept or pw dialog-dismiss, then run pw ${verb} again.`;
 
-const LOAD_CAUSE = /net::ERR_[A-Z0-9_]+|Timeout \d+ms exceeded/;
-
-/** The caller gave the address in an earlier verb. It can hold a secret, so only the cause of the error is kept. */
-function loadFailedLine(text: string, verb: string): string {
-	const cause = LOAD_CAUSE.exec(text)?.[0];
-	return `The last address did not load in Chromium${cause ? `: ${cause}` : ""}, so dg did not run pw ${verb}. Next: run pw goto with the address again.`;
-}
+/** It holds no part of the error, because the address can hold a secret and the error can quote it. */
+const loadFailedLine = (verb: string): string =>
+	`The last address did not load in Chromium, so dg did not run pw ${verb}. Next: run pw goto with the address again.`;
 
 /** Moves the session to Chromium and runs the failed request there one time. The caller holds the verb queue. */
 export async function switchToChromium(name: string, request: RunRequest, reply: DaemonResult, { reason, address }: Fallback, steps: SwitchSteps): Promise<DaemonResult> {
@@ -142,7 +138,7 @@ export async function switchToChromium(name: string, request: RunRequest, reply:
 	let loaded: VerbResult | undefined;
 	if (again !== undefined) {
 		loaded = await steps.run({ ...request, params: { ...request.params, argv: ["goto", again] } }, false);
-		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.ended ? loaded.text : loadFailedLine(loaded.text, verb), exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
+		if (loaded.exitCode !== 0 && !loaded.snapshotFailed) return { text: loaded.ended ? loaded.text : loadFailedLine(verb), exitCode: loaded.exitCode, notice: switchNotice(reason, "goto", undefined) };
 	}
 	const result = await steps.run(request, true);
 	if (result.dialog || result.staleRef)
