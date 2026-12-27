@@ -245,13 +245,15 @@ await harness.close().then(() => console.log("closed"), (error) => console.log(e
 				expect(survivors(await readRecord("zombie"))).toEqual([]);
 			});
 
-			test("a live member makes close report a failure", async () => {
-				const tag = "undead";
+			test.each([
+				["a live member", "undead", 'echo "$main D"'],
+				["a failed process listing", "no-ps", "exit 1"],
+			])("%s makes close report a failure", async (_label, tag, answer) => {
 				const env = fakeEnv(tag, "zombie");
 				const bin = linkTools(["sleep", "rm", "setsid"]);
 				writeFileSync(
 					join(bin, "ps"),
-					`#!/bin/sh\nread -r main < '${recordPath(tag)}'\necho "$main D"\n`,
+					`#!/bin/sh\nread -r main < '${recordPath(tag)}'\n${answer}\n`,
 					{ mode: 0o755 },
 				);
 				expect(await closeMessage({ ...env, PATH: bin })).toContain(

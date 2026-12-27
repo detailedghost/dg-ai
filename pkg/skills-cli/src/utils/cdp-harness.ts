@@ -130,20 +130,23 @@ await_group_exit() {
 		sleep 0.05
 	done
 }
-live_members() {
-	ps -A -o pgid= -o stat= | while read -r group stat; do
+only_zombies_left() {
+	rows=$(ps -A -o pgid= -o stat=) || return 1
+	while read -r group stat; do
 		case "$group $stat" in
 			"$pid Z"*) ;;
-			"$pid "*) echo "$stat" ;;
+			"$pid "*) return 1 ;;
 		esac
-	done
+	done <<ROWS
+$rows
+ROWS
 }
 failed=0
 if [ -n "$pid" ]; then
 	kill -TERM "-$pid"
 	if ! await_group_exit; then
 		kill -KILL "-$pid"
-		await_group_exit || [ -z "$(live_members)" ] || failed=1
+		await_group_exit || only_zombies_left || failed=1
 	fi
 fi
 rm -rf -- "$1" || failed=1
