@@ -29,7 +29,7 @@ internal static class CompositionRoot
             .. ConfigCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, new CoreLauncher(CoreLauncher.DefaultPath()), version),
-            .. PhoneCommands.Create(ProcessEnvironment.Capture(), OutputWriter.StrictOut, OutputWriter.Err, version),
+            .. PhoneCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, version),
         ];
     }
 }

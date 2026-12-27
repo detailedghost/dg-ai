@@ -34,6 +34,27 @@ public sealed class PhoneTextEndToEndTests
     }
 
     [Fact]
+    public async Task Run_TextWhoseStdoutReaderLeft_ExitsZeroSoThatNoCallerSendsItAgain()
+    {
+        await using var home = await Home.OpenAsync();
+        using var listener = home.StartListener(Version);
+        try
+        {
+            await home.WaitForSocketAsync(listener);
+
+            var run = await home.TextWithClosedStdoutAsync(Version, "+alice", "hi");
+
+            Assert.Equal("", run.Stderr);
+            Assert.Equal(0, run.Exit);
+            Assert.False(File.Exists(home.Sandbox.CoreLog), "the front door ran dg-core");
+        }
+        finally
+        {
+            Home.Stop(listener);
+        }
+    }
+
+    [Fact]
     public async Task Run_TextWithAListenerOfAnotherVersion_ReachesDgCore()
     {
         await using var home = await Home.OpenAsync();
@@ -144,6 +165,12 @@ public sealed class PhoneTextEndToEndTests
         {
             var env = new Dictionary<string, string>(_env) { ["DG_BUILD_VERSION"] = version };
             return Proc.RunAsync(_host.WithCore, ["phone", "text", .. args], env, Sandbox.WorkingDirectory(_entry), "", true, TimeSpan.FromSeconds(60));
+        }
+
+        public Task<RunResult> TextWithClosedStdoutAsync(string version, params string[] args)
+        {
+            var env = new Dictionary<string, string>(_env) { ["DG_BUILD_VERSION"] = version };
+            return Proc.RunWithClosedStdoutAsync(_host.WithCore, ["phone", "text", .. args], env, Sandbox.WorkingDirectory(_entry));
         }
 
         public static void Stop(Process listener)

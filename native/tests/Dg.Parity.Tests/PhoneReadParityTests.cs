@@ -15,6 +15,9 @@ public sealed class PhoneReadParityTests
         public Task<RunResult> NativeAsync(params string[] argv) =>
             Proc.RunAsync(Host.WithCore, argv, Sandbox.Env(Entry, Host, "echo"), Sandbox.WorkingDirectory(Entry), "");
 
+        public Task<RunResult> NativeWithClosedStdoutAsync(params string[] argv) =>
+            Proc.RunWithClosedStdoutAsync(Host.WithCore, argv, Sandbox.Env(Entry, Host, "echo"), Sandbox.WorkingDirectory(Entry));
+
         public Task<RunResult> BunAsync(params string[] argv) =>
             Proc.RunAsync(Host.Bun, [Host.BunEntry, .. argv], Sandbox.Env(Entry, Host, "bun"), Sandbox.WorkingDirectory(Entry), "");
 
@@ -130,6 +133,22 @@ public sealed class PhoneReadParityTests
         AssertNative(native, nativeRun);
         Assert.Equal(bunRun.Stdout, nativeRun.Stdout);
         Assert.Equal(await bun.DumpAsync(), await native.DumpAsync());
+    }
+
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("watch")]
+    public async Task Run_NativeWhoseStdoutReaderLeft_ExitsOneAndMarksNothing(string verb)
+    {
+        using var native = await NewHomeAsync();
+        var before = await native.DumpAsync();
+
+        var run = await native.NativeWithClosedStdoutAsync("phone", verb);
+
+        Assert.False(native.ReachedCore, "the front door ran dg-core");
+        Assert.Equal(1, run.Exit);
+        Assert.Equal("dg agent: cannot write to stdout; messages not printed stay unread", run.Stderr);
+        Assert.Equal(before, await native.DumpAsync());
     }
 
     [Theory]

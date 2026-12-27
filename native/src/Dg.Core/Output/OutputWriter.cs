@@ -12,7 +12,8 @@ public sealed class OutputWriter(Stream stream)
 
     private static readonly Lazy<OutputWriter> s_strictOut = new(static () => new OutputWriter(OpenStrictStdout()));
 
-    public static OutputWriter StrictOut => s_strictOut.Value;
+    /// <summary>For stdout, a writer that throws when the reader of the pipe is gone. Any other writer is returned as it is.</summary>
+    public OutputWriter Strict => ReferenceEquals(this, Out) ? s_strictOut.Value : this;
 
     public static OutputWriter Err { get; } = new(Console.OpenStandardError());
 

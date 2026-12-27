@@ -55,8 +55,8 @@ internal static class ReadHost
 
     public static void Write(PhoneRun run, string text)
     {
-        run.Output.Write(text);
-        run.Output.Flush();
+        run.Output.Strict.Write(text);
+        run.Output.Strict.Flush();
     }
 
     public static void Print(PhoneRun run, string text)
