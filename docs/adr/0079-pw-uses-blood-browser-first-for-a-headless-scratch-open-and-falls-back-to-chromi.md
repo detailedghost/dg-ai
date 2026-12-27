@@ -22,7 +22,9 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
 - It does not run while the PHI list holds a site, and no approval changes that. A Blood session that runs when a site joins refuses each verb but `close`.
 - A start check runs at each Blood start: one `ariaSnapshot` on the blank page builds the font cache, and a second one on a new blank page must pass.
 - These failures start a switch for a session that dg picked: a start failure, `state-load`, a `goto` with a `net::ERR_` error or a timeout, `Page memory limit exceeded` or a page script timeout, a page crash, and a `goto` whose main document has status 403.
-- A switch runs only for a clean session (`CLEAN_VERBS`), carries the address only, and runs one time. dg starts a new Chromium session with the same key through the open path and runs the failed verb one time. A verb outside the list is never run again by dg.
+- A switch runs only for a clean session (`CLEAN_VERBS`), carries the address only, and runs one time. The daemon that owns the session does it inside its queue of verbs: it closes Blood Browser, opens Chromium through `openSession` (so with the block proof, the guard and the list watch), writes the browser into its record, loads the address, runs the failed verb one time and answers the caller. The process, the key and the socket stay. A verb outside the list is never run again by dg.
+- A verb that waited during the switch runs in Chromium, and dg refuses it when it names an element ref of Blood Browser. A close during the switch closes both browsers. When Chromium does not start, the session ends.
+- A `goto` that a dialog interrupts has no known status, so dg treats it as a 429 answer.
 - dg changes no identity and does not retry: no user agent, no automation mark, no wait. A 429 answer never starts a switch.
 - A session opened with `--browser=blood` never switches. The reply is the error of the engine.
 - `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at Blood Browser are refused by name after symbolic links are resolved, with no program run.
@@ -59,6 +61,7 @@ Related: [ADR 0078](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.m
   - Not run: a real-program check of a start failure with a real Blood Browser (a fake daemon start proves it in the unit tests); an HTTPS page; a system without /etc/ssl/certs/ca-certificates.crt.
 
 - Reruns before the last commit: blood-session.spec.ts 3 pass, 0 fail, 0 skipped (its state-load refusal check now runs in a --browser=blood session, because a picked session switches to Chromium on state-load); blood-fallback.spec.ts 6 pass, 0 fail, 0 skipped, with the large page again failing in Blood Browser and switching.
+- Reruns with the switch inside the daemon, 2026-12-26, same program and sandbox: blood-session.spec.ts 3 pass, blood-fallback.spec.ts 7 pass, 0 fail, 0 skipped. The new test sends three more commands during a switch; each one ends in the same session.
 - Five tests that ran outside the build on 2026-12-25 and 2026-12-26:
   - TLS on loopback: a good certificate loaded, and a wrong host name, an expired certificate, a self-signed certificate and an unknown authority were refused, for a page, a fetch and a frame. Chains, revoked certificates, a DNS name and a real site were not tested.
   - Cold start: 5 of 5 first snapshots failed with no font cache.
@@ -87,7 +90,7 @@ flowchart TD
   B -- yes --> D[Blood Browser plus start check]
   D -- start fails --> E[start notice, Chromium opens the address]
   D -- ok --> F[verb]
-  F -- failure of the table, clean session --> G[leaveBlood: new Chromium session, address, verb one time]
+  F -- failure of the table, clean session --> G[same daemon: Chromium in place of Blood Browser, address, verb one time]
   F -- failure, session not clean --> H[stay, dirty line, no second run]
   F -- ok --> F
 ```
@@ -95,6 +98,6 @@ flowchart TD
 ## Other options
 
 - Blood Browser as the first entry of `pickLaunch`. Each internal caller would get it, with a profile and a PHI flag that it was not shown to honor.
-- A swap of the browser inside the daemon. The guard, the list watch and the close handlers hold the first browser, and each would need a second path.
+- A switch by the client, which closes the Blood session, frees the key and starts a new Chromium daemon. It was built first. Five review rounds found races in it: other commands, another `pw open` and a saved session with the same name could act while the key was free, and a lease between the client and two daemons did not close each gap.
 - A carry of cookies and storage so that a session that is not clean can switch. The current address can be the result of a click, and a cookie that the caller set would move between engines with no word to the caller.
 - A retry with another user agent after a 403. It changes the identity of the browser to pass a refusal.

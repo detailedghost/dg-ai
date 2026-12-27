@@ -38,9 +38,9 @@ dg opens the same address one time in the regular headless Chromium, and only wh
 - A page crashes inside a verb.
 - A `goto` gets status 403.
 
-Status 429 and each other status start nothing by themselves. After a 429 answer, a page script failure of that `goto` or of a later read verb also starts nothing. So does a `goto` that fails after its main document answered 429, such as a timeout. A later `goto` that fails with an unknown error, or that only changes the fragment of the document that answered 429, keeps that limit. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
+Status 429 and each other status start nothing by themselves. After a 429 answer, a page script failure of that `goto` or of a later read verb also starts nothing. So does a `goto` that fails after its main document answered 429, such as a timeout. A later `goto` that fails with an unknown error, or that only changes the fragment of the document that answered 429, keeps that limit. A `goto` that a page dialog interrupts counts as a 429 answer, because dg does not know its status. When a `goto` fails before the main document answers (a network error, or a timeout with no answer), dg cannot know the status, and a switch loads that address again. dg never retries a 429 answer. dg sets no user agent, hides no automation mark and waits before no retry.
 
-A session is clean while it ran only `goto` and these read verbs: `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. Only a clean session switches. dg then starts a new Chromium session with the same key, loads the last address that you gave, and runs the failed verb one time. A failed verb that takes an element ref (`snapshot e12`, `screenshot aria-ref=e12`) is not run again: the ref can name another element in Chromium, so dg loads the address and you take a new ref. While a switch runs, the session refuses each other command with an error that says dg did not run it; run it again. The refusal ends by itself after 30 seconds when no switch follows. The new Chromium session refuses other commands until the address load and the failed verb have run. It carries the address only: no cookie, no storage, no tab and no history. dg does not switch while a saved session with the same name is open: run `pw close`, then open with `--scratch --headless --browser=chromium`. A session switches at most one time. A session opened with `--browser=blood` never switches: the reply is the error of the engine.
+A session is clean while it ran only `goto` and these read verbs: `goto`, `snapshot`, `screenshot`, `pdf`, `console`, `network`, `tab-list`, `cookie-list`, `cookie-get`, `localstorage-list`, `localstorage-get`, `sessionstorage-list`, `sessionstorage-get`. Only a clean session switches. The session then closes Blood Browser, opens Chromium in its place, loads the last address that you gave, and runs the failed verb one time. The session name does not change. A failed verb that takes an element ref (`snapshot e12`, `screenshot aria-ref=e12`) is not run again: the ref can name another element in Chromium, so dg loads the address and you take a new ref. A command that you send during a switch waits and then runs in Chromium; with an element ref from before, it is refused with the ref line below. A switch carries the address only: no cookie, no storage, no tab and no history. A session switches at most one time. A session opened with `--browser=blood` never switches: the reply is the error of the engine.
 
 A switch loads the address again with GET, so an address whose GET changes data on the server gets two requests.
 
@@ -64,6 +64,10 @@ Dirty line, the last line of the error:
 
     dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran in this session, and a switch to Chromium would lose its effect or repeat an action. dg did not run pw <verb> again. Next: run pw close, open with --scratch --headless --browser=chromium, and check what the earlier steps changed before you do one again.
 
+Ref line, when a verb names an element ref from Blood Browser:
+
+    dg left Blood Browser (<reason>) and did not run pw <verb> <ref>: a ref from Blood Browser can name another element in Chromium. Next: take a new ref from the snapshot of this page and run pw <verb> again.
+
 No Chromium installed:
 
     dg stayed in Blood Browser (<reason>): it found no Chromium-family browser. Next: ask the person before you run dg pw install-browser.
@@ -71,6 +75,8 @@ No Chromium installed:
 Chromium did not start after the switch:
 
     dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
+
+A `pw close` during the switch ends the session, and the verb that asked for the switch gets the `is not open` text.
 
 When the Blood Browser process ends, its daemon closes the session. The next verb gets the error of the engine or `is not open`, and dg starts no browser by itself.
 

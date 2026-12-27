@@ -60,8 +60,9 @@ Nothing to deploy. A machine with no `blood-browser` program runs as before.
 | `- Browser: chromium. Blood Browser did not start (<detail>), so dg opened this session in Chromium.` | Blood Browser did not start or failed its start check. The open ran in Chromium. | Nothing. If it repeats, run `dg doctor pw` and check the program. |
 | `- Browser: chromium. dg left Blood Browser (<reason>) and ran pw <verb> one time in Chromium...` | A clean session failed and dg ran the verb one time in Chromium. | Run `pw snapshot` again: element refs from before are stale. |
 | `dg stayed in Blood Browser (<reason>): pw <dirty verb> already ran...` | A verb that can change state ran, so dg did not run anything again. | Run `pw close`, open with `--scratch --headless --browser=chromium`, check what the earlier steps changed, then do the step again. |
+| `dg left Blood Browser (<reason>) and did not run pw <verb> <ref>...` | The verb names an element ref of Blood Browser, which can name another element in Chromium. | Run `pw snapshot`, take a new ref, and run the verb again. |
 | `dg stayed in Blood Browser (<reason>): it found no Chromium-family browser.` | There is no Chromium to switch to. | Ask the person before you run `dg pw install-browser`. |
-| `dg left Blood Browser (<reason>), but Chromium did not start. No session is open.` | The switch started no Chromium. | Run `dg doctor pw`, then open again. |
+| `dg left Blood Browser (<reason>), but Chromium did not start. No session is open.` | Blood Browser did not close, or Chromium did not start. The next line of the error gives the cause. | Run `dg doctor pw`, then open again. |
 | `dg: DG_BROWSER points at Blood Browser.` | A browser variable names Blood Browser. | Unset the variable. |
 
 When the Blood Browser process ends between two verbs, its daemon closes the session. The next verb gives `Browser '<name>' is not open. Run: pw open`. Open again. dg starts no browser by itself.

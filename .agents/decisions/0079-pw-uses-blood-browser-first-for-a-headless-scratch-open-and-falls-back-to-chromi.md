@@ -8,5 +8,6 @@ covers: ["pkg/skills-cli/src/pw/core/blood.ts","pkg/skills-cli/src/pw/core/blood
 - A Blood session is always `scratch: true` with `profileDir: null` and no `storageState`. The daemon check of the launch spec enforces it, and `state-load` never runs in it.
 - Blood Browser is found only by `resolveBlood`. Keep it out of `pickLaunch`, `chromiumExecutable` and `findInstalledChromium`, and refuse `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at it.
 - dg picks Blood Browser by itself only in `pickBlood`, for a local, headless, scratch open with no `--browser`, `--from` or `--profile`, an empty PHI list and `pw.blood` on.
+- The daemon that owns the session does the switch inside its queue of verbs, through `openSession`. Do not free the key, stop the daemon or start a second one for a switch.
 - A switch to Chromium runs at most one time for a session and only for a clean session. A verb outside `CLEAN_VERBS` is never run again by dg, and a new verb is not clean until a person adds it to the list with a reason.
 - No code changes the identity of a browser to pass a refusal (no user agent, no automation mark, no wait and retry), and a 429 answer never starts a switch.
