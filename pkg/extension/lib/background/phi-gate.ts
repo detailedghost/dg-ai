@@ -9,7 +9,7 @@ export type PhiGate = {
 	enter(url: string | undefined, question: PhiQuestion): Promise<boolean>;
 	/** Adds an address whose page the request acts in or shows. */
 	use(url: string | undefined, question?: PhiQuestion): void;
-	/** True while each address that was open to the agent still is; false stays false. */
+	/** True while each address that was open to the agent still is; false stays false. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
 	/** One answer for an address that the request does not use; a check that fails is a yes. */
 	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
@@ -35,6 +35,14 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	const use = (url: string | undefined, question: PhiQuestion = "read") => {
 		if (!hidden.has(url) && used.get(url) !== "read") used.set(url, question);
 	};
+	let running: Promise<boolean> | undefined;
+	let waiting: Promise<boolean> | undefined;
+	const check = async () => {
+		const pass: CapturePass = {};
+		const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
+		if (answers.includes(true)) shut = true;
+		return !shut;
+	};
 	return {
 		use,
 		async enter(url, question) {
@@ -47,11 +55,13 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 			else use(url, question);
 			return hidden.has(url);
 		},
-		async open() {
-			const pass: CapturePass = {};
-			const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
-			if (answers.includes(true)) shut = true;
-			return !shut;
+		open() {
+			waiting ??= (running ?? Promise.resolve()).then(() => {
+				waiting = undefined;
+				running = check();
+				return running;
+			});
+			return waiting;
 		},
 		hides: (url, question = "hide") => ask(url, question),
 		get entersHidden() {

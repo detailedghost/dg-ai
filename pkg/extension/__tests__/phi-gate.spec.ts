@@ -295,4 +295,42 @@ describe("createPhiGate", () => {
 
 		expect(await gate.open()).toBe(false);
 	});
+
+	it("shares one pass between checks that wait at the same time", async () => {
+		let asked = 0;
+		const gate = createPhiGate(async () => {
+			asked++;
+			await Promise.resolve();
+			return false;
+		});
+		const frames = Array.from({ length: 16 }, (_, n) => `https://frame-${n}.test/`);
+
+		const answers = await Promise.all(
+			frames.map((url) => {
+				gate.use(url);
+				return gate.open();
+			}),
+		);
+
+		expect(answers.every(Boolean)).toBe(true);
+		expect(asked).toBeLessThanOrEqual(1 + frames.length);
+	});
+
+	it("does not answer from a pass that began before the check was asked", async () => {
+		let flagged = false;
+		const gate = createPhiGate(async () => {
+			const answer = flagged;
+			await Promise.resolve();
+			return answer;
+		});
+		gate.use(PAGE);
+
+		const first = gate.open();
+		await Promise.resolve();
+		flagged = true;
+		const second = gate.open();
+
+		expect(await first).toBe(true);
+		expect(await second).toBe(false);
+	});
 });
