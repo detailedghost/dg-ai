@@ -17,25 +17,21 @@ internal sealed class KeyEnsurer(
     private const string LockFile = "number-key.lock";
     private const string LockBusy = "another dg process is making or moving the phone key; try again";
 
-    public async ValueTask EnsureAsync(string id, CancellationToken cancellationToken)
+    public async ValueTask<LoadedKey> EnsureAsync(string id, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
         PhoneStore.RetryPendingCheckpoint(db);
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
-            return;
+            return existing;
         var session = await HasSessionAsync(cancellationToken);
         if (existing is not null && !session)
-            return;
-        await FileLock.WithAsync(
+            return existing;
+        return await FileLock.WithAsync(
             phoneRoot,
             LockFile,
             LockBusy,
-            async () =>
-            {
-                await MakeOrMoveAsync(id, session, cancellationToken);
-                return 0;
-            },
+            () => MakeOrMoveAsync(id, session, cancellationToken),
             cancellationToken,
             lockWait
         );
@@ -53,28 +49,26 @@ internal sealed class KeyEnsurer(
         }
     }
 
-    private async ValueTask MakeOrMoveAsync(string id, bool session, CancellationToken cancellationToken)
+    private async ValueTask<LoadedKey> MakeOrMoveAsync(string id, bool session, CancellationToken cancellationToken)
     {
         var existing = await keys.LoadAsync(id, cancellationToken);
         if (existing is { Mode: KeyStoreMode.Store })
-            return;
+            return existing;
         if (existing is not null)
-        {
-            if (session)
-                await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken);
-            return;
-        }
+            return session && await PutInStoreAsync(id, existing.Secret, created: false, cancellationToken)
+                ? existing with { Mode = KeyStoreMode.Store }
+                : existing;
         var secret = NewSecret();
-        if (!session || !await PutInStoreAsync(id, secret, created: true, cancellationToken))
-            await MakeFileKeyAsync(id, secret, cancellationToken);
+        return session && await PutInStoreAsync(id, secret, created: true, cancellationToken)
+            ? new LoadedKey(secret, KeyStoreMode.Store)
+            : await MakeFileKeyAsync(id, secret, cancellationToken);
     }
 
-    private async ValueTask MakeFileKeyAsync(string id, byte[] secret, CancellationToken cancellationToken)
+    private async ValueTask<LoadedKey> MakeFileKeyAsync(string id, byte[] secret, CancellationToken cancellationToken)
     {
-        var row = db.EnsureKeyRow(id, () => (Nip19.EncodeNsec(secret), 0));
-        if (row.InStore == 0)
-            return;
-        await keys.ReadStoreAsync(id, cancellationToken);
+        db.EnsureKeyRow(id, () => (Nip19.EncodeNsec(secret), 0));
+        return await keys.LoadAsync(id, cancellationToken)
+            ?? new LoadedKey(await keys.ReadStoreAsync(id, cancellationToken), KeyStoreMode.Store);
     }
 
     private async ValueTask<bool> PutInStoreAsync(

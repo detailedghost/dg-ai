@@ -222,6 +222,22 @@ public sealed class FileKeyListenerTests : IDisposable
     }
 
     [Fact]
+    public async Task Listener_StoreFailsRightAfterTheKeyMoved_StartsOnTheKeyThatMoved()
+    {
+        var rig = NewRig();
+        ToFile(rig, "default", rig.Me.Secret);
+        var vault = new SessionVault { Session = true, IsDown = () => rig.Db.GetKey("default") is { InStore: 1 } };
+
+        StartWith(rig, vault);
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2 || _run!.IsCompleted);
+
+        Assert.False(_run!.IsCompleted, _run.Exception?.Message);
+        Assert.Equal(1, rig.Db.GetKey("default")!.InStore);
+        var pid = await File.ReadAllTextAsync(PidFile.PathIn(rig.Paths), TestContext.Current.CancellationToken);
+        Assert.Contains(rig.Me.Pub, pid, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Listener_FileKeyAndNoSession_LeavesTheKeyInTheFile()
     {
         var rig = NewRig();
@@ -286,7 +302,7 @@ public sealed class FileKeyListenerTests : IDisposable
                 EnsureNumberKey = (_, _) =>
                 {
                     calls++;
-                    return ValueTask.CompletedTask;
+                    return ValueTask.FromResult(new LoadedKey(rig.Me.Secret, KeyStoreMode.Store));
                 },
             }
         ).RunAsync(_stop.Token);
@@ -345,12 +361,16 @@ public sealed class FileKeyListenerTests : IDisposable
     {
         public bool Session { get; init; }
 
+        public Func<bool>? IsDown { get; init; }
+
         public Dictionary<string, string> Values { get; } = [];
 
         public ValueTask<bool> HasSessionAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Session);
 
         public ValueTask<string?> GetAsync(string name, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(Values.TryGetValue(name, out var value) ? value : null);
+            IsDown?.Invoke() == true
+                ? throw new IOException("the dg daemon is not running")
+                : ValueTask.FromResult(Values.TryGetValue(name, out var value) ? value : null);
 
         public ValueTask SetAsync(string name, string value, CancellationToken cancellationToken)
         {

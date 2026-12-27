@@ -159,10 +159,11 @@ public sealed class ListenerRunner(ListenerOptions options)
         {
             PhoneStore.RetryPendingCheckpoint(_o.Db);
             var id = PhoneStore.NumberKeyId(_o.Db);
-            if (_o.EnsureNumberKey is { } ensure && id is not null && _o.Db.GetKey(id) is { Nsec: not null })
-                await ensure(id, _stopToken);
-            var number = await _o.Keys.LoadNumberKeyAsync(_stopToken)
-                ?? throw new KeyException("the phone number key is missing");
+            var number =
+                _o.EnsureNumberKey is { } ensure && id is not null && _o.Db.GetKey(id) is { Nsec: not null }
+                    ? await ensure(id, _stopToken)
+                    : await _o.Keys.LoadNumberKeyAsync(_stopToken)
+                        ?? throw new KeyException("the phone number key is missing");
             var loaded = await _o.Keys.LoadAllAsync(_stopToken);
             return id is null
                 ? loaded

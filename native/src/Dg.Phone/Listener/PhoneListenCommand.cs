@@ -81,7 +81,7 @@ public sealed class PhoneListenCommand : IPhoneVerb
                     Log = debug,
                 }
             ),
-            EnsureKey = ensurer.EnsureAsync,
+            EnsureKey = async (id, token) => await ensurer.EnsureAsync(id, token),
             EnsureNumberKey = ensurer.EnsureAsync,
             Debug = debug,
         };
