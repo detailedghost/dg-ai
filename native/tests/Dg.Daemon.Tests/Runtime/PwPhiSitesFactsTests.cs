@@ -72,6 +72,19 @@ public sealed class PwPhiSitesFactsTests : IDisposable
     }
 
     [Fact]
+    public void Read_WhenTheConfigFolderIsAFile_IsUnreadable()
+    {
+        Read(null);
+        var folder = Path.GetDirectoryName(_home.Paths.ConfigTomlPath)!;
+        Directory.Delete(folder, true);
+        File.WriteAllText(folder, "");
+
+        var facts = MessageFactsTable.For(new SocketFrameReceived(1, new byte[] { (byte)'{', (byte)'}' }), Now, _probe.Logger, new FactSources(_home.Paths));
+
+        Assert.True(facts.PwPhiSites!().Unreadable);
+    }
+
+    [Fact]
     public void Read_WithNoConfigFileInALinkedFolder_GivesNoSites()
     {
         if (OperatingSystem.IsWindows())

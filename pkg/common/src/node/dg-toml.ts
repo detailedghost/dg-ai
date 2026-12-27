@@ -499,16 +499,19 @@ function isLink(path: string): boolean {
 	}
 }
 
-function assertConfigLookup(file: string, instead = ""): void {
+const lookupFailed = (file: string, code: string | undefined, instead = ""): DgCliError =>
+	new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions${instead}.`);
+
+function assertConfigLookup(file: string, { instead, foldersOnly = false }: { instead?: string; foldersOnly?: boolean } = {}): void {
 	for (let probe = file; ; probe = dirname(probe)) {
 		try {
-			statSync(probe);
+			const isFolder = statSync(probe).isDirectory();
+			if (foldersOnly && probe !== file && !isFolder) throw lookupFailed(file, "ENOTDIR", instead);
 			return;
 		} catch (error) {
+			if (error instanceof DgCliError) throw error;
 			const code = (error as NodeJS.ErrnoException).code;
-			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) {
-				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions${instead}.`);
-			}
+			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) throw lookupFailed(file, code, instead);
 			if (dirname(probe) === probe) return;
 		}
 	}
@@ -516,7 +519,7 @@ function assertConfigLookup(file: string, instead = ""): void {
 
 /** `[pw] phi_sites` of the config.toml of `paths`; it throws when the file cannot be looked up, so a caller never takes that for an empty list. */
 export function readPhiSitesFor(paths: DgPaths, seams: LegacySeams = {}): string[] {
-	assertConfigLookup(paths.configTomlPath);
+	assertConfigLookup(paths.configTomlPath, { foldersOnly: true });
 	return readDgTomlFor(paths, seams).pw.phi_sites;
 }
 
@@ -528,7 +531,7 @@ export function readPhiSites(env: Env = process.env): string[] {
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
 	if (raw !== undefined) return envValue(DB_MIGRATE_ENV, raw, true) as boolean;
-	assertConfigLookup(paths.configTomlPath, `, or set ${DB_MIGRATE_ENV}`);
+	assertConfigLookup(paths.configTomlPath, { instead: `, or set ${DB_MIGRATE_ENV}` });
 	return readDgTomlFor(paths, { env }).db.migrate;
 }
 

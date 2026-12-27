@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
 import { resolveDgPaths } from "../src/node/dg-paths";
-import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, mergeDgToml, readDgToml, setting, writeDgToml, writeDgTomlDoc } from "../src/node/dg-toml";
+import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, mergeDgToml, readDgToml, readPhiSitesFor, setting, writeDgToml, writeDgTomlDoc } from "../src/node/dg-toml";
 
 const FAKE_TOKEN = `ghp_${"Fake0".repeat(7)}x`;
 
@@ -646,6 +646,22 @@ describe("db.migrate key", () => {
 
 		writeFileSync(join(home, "config"), "");
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
+	});
+
+	test.each(["config", join("config", "deeper")])("readPhiSites refuses a config folder that is a file or lies below one: %s", (folder) => {
+		rmSync(join(home, "config"), { recursive: true });
+		writeFileSync(join(home, "config"), "");
+		const paths = { ...resolveDgPaths({ env }), configTomlPath: join(home, folder, "config.toml") };
+
+		expect(caught(() => readPhiSitesFor(paths, { env })).message).toBe(
+			`dg config: ${paths.configTomlPath} cannot be read (ENOTDIR). Next: fix the link or the folder permissions.`,
+		);
+	});
+
+	test("readPhiSites gives no sites when the config folder does not exist", () => {
+		rmSync(join(home, "config"), { recursive: true });
+
+		expect(readPhiSitesFor(resolveDgPaths({ env }), { env })).toEqual([]);
 	});
 
 	test("rejects a db.migrate that is not a boolean with the text the C# parser also prints", () => {

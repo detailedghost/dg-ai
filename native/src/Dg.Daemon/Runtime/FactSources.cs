@@ -45,7 +45,7 @@ public sealed class FactSources(DgPaths paths)
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new PhiSitesRead([], ThroughDeadLink(paths.ConfigTomlPath));
+            return new PhiSitesRead([], !FolderCanHold(paths.ConfigTomlPath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -55,23 +55,21 @@ public sealed class FactSources(DgPaths paths)
         return loaded.IsOk ? new PhiSitesRead(loaded.Value!.PwPhiSites, false) : new PhiSitesRead([], true);
     }
 
-    private static bool ThroughDeadLink(string file)
+    /// <summary>True when the nearest existing part of the path is a folder, so a missing file means that there is none.</summary>
+    private static bool FolderCanHold(string file)
     {
         try
         {
             for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
             {
-                var info = new FileInfo(probe);
-                if (info.LinkTarget is not null)
-                    return !Path.Exists(info.ResolveLinkTarget(returnFinalTarget: true)?.FullName);
-                if (Path.Exists(probe))
-                    return false;
+                if (new FileInfo(probe).LinkTarget is not null || Path.Exists(probe))
+                    return Directory.Exists(probe);
             }
-            return false;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return true;
+            return false;
         }
     }
 
