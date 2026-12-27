@@ -9,13 +9,13 @@ internal static class LocalProtocol
     public const int MaxClients = 32;
     public const int MaxPublishPerClient = 4;
     public const int MaxRelays = 16;
+    public const int MaxPublishRelays = 10;
     public const int SubscriberQueue = 256;
     public const string HelloOp = "hello";
     public const string PublishOp = "publish";
     public const string SubscribeOp = "subscribe";
     public const string LinksOp = "links";
     public const string RowOp = "row";
-    public const string FirstOk = "first-ok";
     public const string Full = "full";
     public const string ViaRelay = "relay";
     public static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(5);

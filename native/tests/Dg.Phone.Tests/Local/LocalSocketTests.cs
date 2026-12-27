@@ -163,6 +163,38 @@ public sealed class LocalSocketTests
     }
 
     [Fact]
+    public async Task PublishAsync_FirstOkMode_IsRefusedBecauseOnlyTheFullWaitIsServed()
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        await using var rig = LocalRig.With(pool, ["wss://own.example"]);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await client.PublishAsync(wrap, to, ["wss://card.example"], "first-ok", Ct);
+
+        Assert.Equal("bad-mode", reply!.Error);
+        Assert.Empty(pool.Published);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(16)]
+    public async Task PublishAsync_CardAndOwnRelaysOverTen_SendsToTenAndKeepsOneOfEach(int cards)
+    {
+        var pool = new FakePool();
+        var (wrap, to) = Wrap();
+        string[] card = [.. Enumerable.Range(0, cards).Select(i => $"wss://card{i}.example")];
+        await using var rig = LocalRig.With(pool, [card[0], "wss://own0.example", "wss://own1.example"]);
+        await using var client = await rig.ClientAsync();
+
+        var reply = await PublishAsync(client, wrap, to, card);
+
+        string[] expected = [card[0], "wss://own0.example", .. card[1..9]];
+        Assert.Equal(expected, pool.Published.Single());
+        Assert.Equal(expected, reply!.Results!.Select(r => r.Relay));
+    }
+
+    [Fact]
     public async Task PublishAsync_MoreThanSixteenRelays_IsRefused()
     {
         var pool = new FakePool();

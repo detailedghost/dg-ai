@@ -43,24 +43,34 @@ internal sealed class PublishHandler(IRelayPool pool, Func<IReadOnlyList<string>
             return "bad-recipient";
         if (AddressedTo(value.Tags) != NpubCodec.ToHex(to))
             return "bad-recipient";
-        if (request.Mode is not (LocalProtocol.FirstOk or LocalProtocol.Full))
+        if (request.Mode is not LocalProtocol.Full)
             return "bad-mode";
         if (request.Relays is not { Count: <= LocalProtocol.MaxRelays } card)
             return "bad-relays";
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        List<string> cardRelays = [];
         foreach (var url in card)
         {
             if (url is null || RelayUrl.Normalize(url) is not { } normalized)
                 return "bad-relays";
-            if (seen.Add(normalized))
-                relays.Add(normalized);
+            cardRelays.Add(normalized);
         }
-        foreach (var own in ownRelays())
+        List<string> own = [];
+        foreach (var url in ownRelays())
         {
-            if (own is not null && RelayUrl.Normalize(own) is { } normalized && seen.Add(normalized))
-                relays.Add(normalized);
+            if (url is not null && RelayUrl.Normalize(url) is { } normalized)
+                own.Add(normalized);
         }
+        relays = RelaySet(cardRelays, own);
         return relays.Count == 0 ? "bad-relays" : null;
+    }
+
+    /// <summary>At most ten relays. One card relay and one own relay always stay, as in <c>publishRelaySet</c> of the Bun phone.</summary>
+    private static List<string> RelaySet(List<string> card, List<string> own)
+    {
+        var keptCard = card is [var first, ..] ? first : null;
+        var keptOwn = own.Find(url => url != keptCard);
+        IEnumerable<string?> ordered = [keptCard, keptOwn, .. card, .. own];
+        return [.. ordered.OfType<string>().Distinct(StringComparer.Ordinal).Take(LocalProtocol.MaxPublishRelays)];
     }
 
     private static string? AddressedTo(IReadOnlyList<IReadOnlyList<string>> tags)
