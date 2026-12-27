@@ -136,16 +136,7 @@ internal static class PhoneSchema
         var real = new FileInfo(dbPath).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
         var sidecars = File.Exists(real + "-wal") || File.Exists(real + "-shm");
         var source = sidecars ? real : ImmutableUri(Path.GetFullPath(real), OperatingSystem.IsWindows());
-        using var probe = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = source,
-                Mode = SqliteOpenMode.ReadOnly,
-                Pooling = false,
-                DefaultTimeout = BusyTimeoutMs / 1000,
-            }.ToString()
-        );
-        probe.Open();
+        using var probe = ProbeConnection.Open(real, source, BusyTimeoutMs / 1000);
         return Scalar(probe, "PRAGMA user_version");
     }
 

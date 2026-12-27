@@ -72,6 +72,19 @@ public sealed class PhoneSchemaProbeTests : IDisposable
         Assert.Equal(PhoneSchema.Latest, PhoneSchema.ProbeVersion(path));
     }
 
+    [Fact]
+    public void Migrate_NewerDatabaseWithAWalFileFromAStoppedProcess_ChangesNoFile()
+    {
+        ((Migrated)PhoneSchema.Migrate(_rig.DbPath, _rig.Dir)).Connection.Dispose();
+        Cli.PhoneEligibilityTests.LeaveWal(_rig.DbPath, PhoneSchema.Latest + 1);
+        var before = Cli.PhoneEligibilityTests.AllFiles(_rig.Dir);
+
+        var outcome = PhoneSchema.Migrate(_rig.DbPath, _rig.Dir);
+
+        Assert.IsType<NewerSchema>(outcome);
+        Assert.Equal(before, Cli.PhoneEligibilityTests.AllFiles(_rig.Dir));
+    }
+
     [Theory]
     [InlineData("/home/u/a%41/phone.db", false, "file:/home/u/a%2541/phone.db?immutable=1")]
     [InlineData("/home/u/a#b?c/phone.db", false, "file:/home/u/a%23b%3fc/phone.db?immutable=1")]

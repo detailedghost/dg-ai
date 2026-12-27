@@ -49,10 +49,7 @@ public static class PhoneEligibility
     {
         if (!File.Exists(dbPath))
             return null;
-        using var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = ProbeSource(dbPath), Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1 }.ToString()
-        );
-        connection.Open();
+        using var connection = ProbeConnection.Open(dbPath, ProbeSource(dbPath), 1);
         using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version";
         var found = version.ExecuteScalar() is long value ? value : 0;
