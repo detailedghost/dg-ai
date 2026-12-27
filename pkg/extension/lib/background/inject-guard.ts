@@ -1,5 +1,5 @@
 import type { PhiGate } from "./phi-gate";
-import { PHI_FLAGGED_DURING } from "./phi-hidden";
+import { PHI_FLAGGED_DURING, REVOKED_DURING } from "./phi-hidden";
 
 export const TAB_CHANGED =
 	"The tab left the agent's group or changed while the request ran; nothing was done. Retry.";
@@ -52,5 +52,6 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
 	if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 	if (check.signal?.aborted) return canceled;
+	if (check.phi.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 	return { ok: true, value: await inject() };
 }

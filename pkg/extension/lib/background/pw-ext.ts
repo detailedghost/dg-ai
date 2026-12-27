@@ -136,7 +136,7 @@ import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { siteOf } from "./site-key";
 import { createPhiGate, type PhiGate, type PhiQuestion } from "./phi-gate";
-import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound } from "./phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
 import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -956,7 +956,7 @@ export function createPwExtHandler({
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
-		if (choice.revoked || revoked()) return { ok: false, error: "The site was revoked while the approval was open; nothing was read. Retry." };
+		if (choice.revoked || revoked()) return { ok: false, error: REVOKED_DURING };
 		await inMain(context.gate, tab, pwExtNetwork as never, [{ kind: "seal" }, tab.url, tab.groupId ?? -1]).catch(() => undefined);
 		return undefined;
 	}
@@ -2157,9 +2157,11 @@ export function createPwExtHandler({
 			await release();
 			return CANCELED;
 		}
-		const flaggedMeanwhile = async (): Promise<PwExtResult | undefined> =>
-			(await context.gate.open()) ? undefined : { ok: false, error: PHI_FLAGGED_DURING };
-		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await flaggedMeanwhile());
+		const closedMeanwhile = async (): Promise<PwExtResult | undefined> => {
+			if (!(await context.gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
+			return context.gate.revoked() ? { ok: false, error: REVOKED_DURING } : undefined;
+		};
+		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await closedMeanwhile());
 		const page = () => pageLines(tab, unmasked, secrets, phi);
 		const pageError = (error: string): PwExtResult =>
 			mailbox(tab.url)
@@ -2545,8 +2547,8 @@ export function createPwExtHandler({
 					return failed(`This session already holds ${MAX_FILLED_SECRETS} secret values; start a new dg session to save more. ${NOT_SAVED}`);
 				if (signal?.aborted) return CANCELED;
 				if (await isStopped(context.sessionId)) return await endedResult(context.sessionId);
-				const flagged = await flaggedMeanwhile();
-				if (flagged) return flagged;
+				const closed = await closedMeanwhile();
+				if (closed) return closed;
 				let stored: string;
 				try {
 					stored = await context.storeCredential({ site, name: request.name as string, value, meta });
@@ -3044,8 +3046,16 @@ export function createPwExtHandler({
 		return (await phiRefusal(sessionId, url as string, phiSites, pass)) !== undefined;
 	}
 
-	const gateFor = (sessionId: string, phiSites: readonly string[]): PhiGate =>
-		createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass));
+	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate =>
+		createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass), revoked);
+
+	const siteKeyOf = (url: string): string | undefined => {
+		try {
+			return siteOf(phiPageAddress(url)).key;
+		} catch {
+			return undefined;
+		}
+	};
 
 	async function assertPageDataAllowed(sessionId: string, url: string, phiSites: readonly string[]): Promise<void> {
 		const refusal = await phiRefusal(sessionId, url, phiSites);
@@ -3250,7 +3260,12 @@ export function createPwExtHandler({
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];
 		const verb = ++verbs;
 		const acted: { tab?: LiveTab } = {};
-		const gate = gateFor(sessionId, phiSites);
+		const revokedSince = control.revokeMark();
+		let groupKey: string | undefined;
+		const gate = gateFor(sessionId, phiSites, (url) => {
+			const site = siteKeyOf(url);
+			return site !== undefined && revokedSince(site, groupKey);
+		});
 		void agentTabs.touch({ sessionId }).catch(() => undefined);
 		const activeStep: ActiveStep | undefined = step === undefined ? undefined : { id: verb, step, tabs: new Set() };
 		const controller = new AbortController();
@@ -3268,11 +3283,13 @@ export function createPwExtHandler({
 		const outcome = await (async (): Promise<PwExtResult> => {
 			try {
 				if (await isStopped(sessionId)) return await endedResult(sessionId);
+				groupKey = await control.groupKey(sessionId);
 				if (activeStep) beginStep(sessionId, activeStep, request.tabId);
 				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				const reply = scrub(result, await held());
-				return (await gate.open()) ? reply : { ok: false, error: PHI_FLAGGED_DURING };
+				if (!(await gate.open())) return { ok: false, error: PHI_FLAGGED_DURING };
+				return gate.revoked() ? { ok: false, error: REVOKED_DURING } : reply;
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };

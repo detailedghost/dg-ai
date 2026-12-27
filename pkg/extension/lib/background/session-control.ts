@@ -173,6 +173,13 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		revokesOf: (site: string, groupKey?: string): number =>
 			allRevokes + (revokes.get(revokeKey(site)) ?? 0) + (groupKey === undefined ? 0 : (revokes.get(revokeKey(site, groupKey)) ?? 0)),
 
+		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
+		revokeMark(): (site: string, groupKey?: string) => boolean {
+			const [all, before] = [allRevokes, new Map(revokes)];
+			const since = (key: string) => revokes.get(key) !== before.get(key);
+			return (site, groupKey) => allRevokes !== all || since(revokeKey(site)) || (groupKey !== undefined && since(revokeKey(site, groupKey)));
+		},
+
 		/** True when a live session, other than the one that ended, is bound to the group key. */
 		async groupHeld(groupKey: string, ended?: string): Promise<boolean> {
 			const bound = [

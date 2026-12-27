@@ -3,7 +3,7 @@ import type { CapturePass } from "./site-allow-prompt";
 /** read covers page data; hide covers titles, addresses and element names. */
 export type PhiQuestion = "read" | "hide";
 
-/** The PHI state of each page and frame that one request uses. Every injection, input and reply passes it. */
+/** The PHI state and the site approval of each page and frame that one request uses. Every injection, input and reply passes it. */
 export type PhiGate = {
 	/** True when the page is hidden from the agent. The first answer for an address stands for the whole request. */
 	enter(url: string | undefined, question: PhiQuestion): Promise<boolean>;
@@ -11,6 +11,8 @@ export type PhiGate = {
 	use(url: string | undefined, question?: PhiQuestion): void;
 	/** True while each address that was open to the agent still is; false stays false. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
+	/** True when the person revoked the site of an address that the request uses; it needs no wait, so it can be the last check. */
+	revoked(): boolean;
 	/** One answer for an address that the request does not use; a check that fails is a yes. */
 	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
 	/** True when the request entered a hidden page. */
@@ -26,13 +28,15 @@ export async function hiddenAround(gate: PhiGate, before: string | undefined, li
 	return false;
 }
 
-export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>): PhiGate {
+export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>, revoked: (url: string) => boolean = () => false): PhiGate {
 	const hidden = new Set<string | undefined>();
 	const used = new Map<string | undefined, PhiQuestion>();
+	const touched = new Set<string>();
 	let shut = false;
 	let unsure = false;
 	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => (unsure = true));
 	const use = (url: string | undefined, question: PhiQuestion = "read") => {
+		if (url !== undefined) touched.add(url);
 		if (!hidden.has(url) && used.get(url) !== "read") used.set(url, question);
 	};
 	let running: Promise<boolean> | undefined;
@@ -45,7 +49,9 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	};
 	return {
 		use,
+		revoked: () => [...touched].some(revoked),
 		async enter(url, question) {
+			if (url !== undefined) touched.add(url);
 			if (hidden.has(url)) return true;
 			if (used.has(url)) {
 				use(url, question);

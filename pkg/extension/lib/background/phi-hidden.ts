@@ -10,4 +10,6 @@ export const PHI_TARGET_LOST = `The target did not match exactly one element (de
 /** The refusal for a ref that no longer leads to an element. */
 export const refNotFound = (ref: string | undefined, hidden: boolean): string => (hidden ? PHI_TARGET_LOST : `Ref ${ref} not found. Run dg pw --ext snapshot again.`);
 
+export const REVOKED_DURING = "The person revoked this site while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
+
 export const PHI_FLAGGED_DURING = "The person flagged this site as PHI while the request ran, so the reply was dropped.";

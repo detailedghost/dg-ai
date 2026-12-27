@@ -11,6 +11,7 @@ const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
 const FLAGGED = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
+const REVOKED = "The person revoked this site while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
 
 type Call = { func: string; args: unknown[] };
 
@@ -428,6 +429,86 @@ describe("a PHI flag that arrives while the values approval is open", () => {
 	});
 });
 
+describe("a revoke while a request runs", () => {
+	const VALUES = [
+		["network", { verb: "network", values: true }],
+		["storage", { verb: "storage", values: true }],
+		["fetch", { verb: "fetch", url: "/x", values: true }],
+	] as const;
+	const allowed = async (options: Parameters<typeof harness>[0]) => {
+		const h = harness(options);
+		await h.control.allow(SESSION, SITE);
+		await h.control.allowValues(SESSION, SITE);
+		return h;
+	};
+	const readKind = ({ args }: Call) => (args[0] as { kind?: string } | undefined)?.kind;
+
+	it.each(VALUES)("drops the values that %s read", async (verb, request) => {
+		let revoke = () => undefined as void;
+		const h = await allowed({
+			onScript: (call) => {
+				if (readKind(call) !== (verb === "network" ? "read" : verb)) return undefined;
+				revoke();
+				return verb === "storage"
+					? { items: [{ key: "name", length: 5, type: "text", value: "Alpha" }], total: 1 }
+					: { entries: [{ at: 1, via: "fetch", method: "GET", url: `${SITE}/x`, status: 200, requestHeaders: [], responseHeaders: [], response: { type: "text/plain", size: 5, text: "Alpha" } }] };
+			},
+		});
+		expect(textOf(await h.run(request))).toContain("Alpha");
+		revoke = () => void h.control.dropSite(SITE);
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+	});
+
+	it.each(VALUES)("reads nothing for %s when it comes after the approval check", async (verb, request) => {
+		const kinds: unknown[] = [];
+		const h = await allowed({ onScript: (call) => void (call.func === "pwExtNetwork" && kinds.push(readKind(call))) });
+		const held = h.control.valuesAllowed;
+		h.control.valuesAllowed = async (sessionId, site) => {
+			const answer = await held(sessionId, site);
+			void h.control.dropSite(SITE);
+			return answer;
+		};
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect(kinds).not.toContain(verb === "network" ? "read" : verb);
+	});
+
+	it.each([
+		["click", { verb: "click", target: "#go" }],
+		["snapshot", { verb: "snapshot" }],
+		["check", { verb: "check", target: "#a" }],
+		["eval", { verb: "eval", expression: "1" }],
+	])("drops the reply of %s", async (_name, request) => {
+		let revoke = () => undefined as void;
+		const h = await allowed({
+			onScript: ({ func }) => {
+				if (!["pwExtPageAction", "pwExtInputAction", "evaluate"].includes(func)) return undefined;
+				revoke();
+				return func === "evaluate" ? { ok: true, text: "Alpha" } : request.verb === "snapshot" ? { tree: "- text: Alpha", text: "Alpha" } : { detail: "Alpha" };
+			},
+		});
+		revoke = () => void h.control.dropAllSites();
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+	});
+
+	it("of another site or another group keeps the reply", async () => {
+		const h: ReturnType<typeof harness> = harness({
+			onScript: ({ func }) => {
+				if (func !== "pwExtPageAction") return undefined;
+				void h.control.dropSite("https://other.test");
+				void h.control.dropSite(SITE, "group-b");
+				return { detail: "Alpha" };
+			},
+		});
+		await h.control.adoptSites(SESSION, "group-a");
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toContain("Alpha");
+	});
+});
+
 describe("a revoke while the values approval is open", () => {
 	it.each([
 		["the site", (control: ReturnType<typeof createSessionControl>) => control.dropSite(SITE)],
@@ -446,7 +527,7 @@ describe("a revoke while the values approval is open", () => {
 		const result = await h.run({ verb: "network", values: true });
 		await revoked;
 
-		expect(textOf(result)).toBe("The site was revoked while the approval was open; nothing was read. Retry.");
+		expect(textOf(result)).toBe(REVOKED);
 		expect(await h.control.valuesAllowed(SESSION, SITE)).toBe(false);
 		expect(kinds).toEqual([]);
 	});
@@ -465,7 +546,7 @@ describe("a revoke while the values approval is open", () => {
 
 		const result = await h.run({ verb: "network", values: true });
 
-		expect(textOf(result)).toBe("The site was revoked while the approval was open; nothing was read. Retry.");
+		expect(textOf(result)).toBe(REVOKED);
 		expect(kinds).not.toContain("read");
 	});
 
