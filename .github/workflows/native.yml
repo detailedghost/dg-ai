@@ -83,7 +83,7 @@ jobs:
 
       - name: Check that no verify browser outlives its run on Windows and macOS
         if: runner.os != 'Linux'
-        timeout-minutes: 8
+        timeout-minutes: 12
         working-directory: pkg/skills-cli
         env:
           DG_TEARDOWN_BROWSER: ${{ runner.os == 'Windows' && 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }}

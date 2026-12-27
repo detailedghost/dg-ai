@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { DemoVerifyHarness } from "../src/utils/cdp-harness";
+import { DEVTOOLS_URL_TIMEOUT_MS, DemoVerifyHarness } from "../src/utils/cdp-harness";
 import { isLive, killQuietly } from "./bg-fixtures";
 
 const HARNESS = join(import.meta.dir, "..", "src", "utils", "cdp-harness.ts");
@@ -27,7 +27,9 @@ const HARNESS = join(import.meta.dir, "..", "src", "utils", "cdp-harness.ts");
 const WINDOWS = process.platform === "win32";
 const posixTest = test.skipIf(WINDOWS);
 
-setDefaultTimeout(WINDOWS ? 60_000 : 20_000);
+const START_BUDGET_MS = DEVTOOLS_URL_TIMEOUT_MS + 60_000;
+
+setDefaultTimeout(WINDOWS ? START_BUDGET_MS : 20_000);
 
 let root = "";
 const spawned: Array<{ kill(signal?: NodeJS.Signals): void }> = [];
@@ -104,7 +106,7 @@ setInterval(() => {}, 1000);
 
 async function readRecord(tag: string): Promise<FakeRecord> {
 	const path = recordPath(tag);
-	const deadline = Date.now() + (WINDOWS ? 30_000 : 10_000);
+	const deadline = Date.now() + (WINDOWS ? DEVTOOLS_URL_TIMEOUT_MS : 10_000);
 	while (Date.now() < deadline) {
 		if (existsSync(path)) {
 			const [main, child, profile] = readFileSync(path, "utf8")
@@ -157,7 +159,7 @@ function survivors(record: FakeRecord): string[] {
 }
 
 async function expectTornDown(record: FakeRecord): Promise<void> {
-	const deadline = Date.now() + (WINDOWS ? 30_000 : 10_000);
+	const deadline = Date.now() + (WINDOWS ? DEVTOOLS_URL_TIMEOUT_MS : 10_000);
 	while (Date.now() < deadline && survivors(record).length > 0) {
 		await Bun.sleep(50);
 	}
@@ -245,7 +247,7 @@ describe(
 			});
 			expect([...readdirSync(tmp), ...argsMentioning(basename(tmp))]).toEqual([]);
 		},
-		60_000,
+		START_BUDGET_MS,
 	);
 
 	test("after a close while a second browser stays open", async () => {
@@ -365,7 +367,7 @@ await DemoVerifyHarness.launch();`,
 		);
 		await proc.exited;
 		const profile = readFileSync(marker, "utf8");
-		const deadline = Date.now() + (WINDOWS ? 30_000 : 5_000);
+		const deadline = Date.now() + (WINDOWS ? DEVTOOLS_URL_TIMEOUT_MS : 5_000);
 		const left = () => [
 			...readdirSync(tmp),
 			...argsMentioning(profile),
@@ -392,7 +394,7 @@ process.exit(0);`,
 		);
 		expect(await proc.exited).toBe(0);
 		await expectTornDown(await readRecord(tag));
-	}, 60_000);
+	}, START_BUDGET_MS);
 
 	const signals = [
 		["SIGINT", "process"],
@@ -434,6 +436,6 @@ console.log("ready");`,
 			const code = await proc.exited;
 			expect(code).not.toBe(0);
 			await expectTornDown(record);
-		}, 60_000);
+		}, START_BUDGET_MS);
 	});
 });

@@ -81,7 +81,8 @@ export function resolveBrowserBinary(): string {
  * logging dbus failures the whole way, so this is sized for the slowest machine
  * that still works rather than the fastest.
  */
-export const DEVTOOLS_URL_TIMEOUT_MS = 45000;
+export const DEVTOOLS_URL_TIMEOUT_MS =
+	process.platform === "win32" ? 120_000 : 45_000;
 
 const EXIT_GRACE_MS = 2000;
 const CDP_CONNECT_TIMEOUT_MS = 10000;
