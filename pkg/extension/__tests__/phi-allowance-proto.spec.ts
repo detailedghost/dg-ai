@@ -34,7 +34,8 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 	const session = area();
 	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
 	const allowances = createPhiAllowances({ storage: { session } });
-	const state: { url: string; afterCapture: () => Promise<void>; frames?: { frameId: number; parentFrameId: number; url: string }[] } = { url: tabUrl, afterCapture: async () => {} };
+	const activated: ((info: { tabId: number; windowId: number }) => void)[] = [];
+	const state: { shown?: number; url: string; afterCapture: () => Promise<void>; frames?: { frameId: number; parentFrameId: number; url: string }[] } = { url: tabUrl, afterCapture: async () => {} };
 	const frames = { webNavigation: { getAllFrames: async () => state.frames ?? [{ frameId: 0, parentFrameId: -1, url: state.url }] } };
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
 	let listener!: Listener;
@@ -51,9 +52,10 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 				await state.afterCapture();
 				return PREVIEW;
 			}),
-			query: mock(async () => [{ id: TAB, windowId: WINDOW, url: state.url }]),
+			query: mock(async () => [{ id: state.shown ?? TAB, windowId: WINDOW, url: state.url }]),
 			remove: mock(async () => {}),
 			onRemoved: { addListener: () => {} },
+			onActivated: { addListener: (fn: (typeof activated)[number]) => void activated.push(fn), removeListener: (fn: (typeof activated)[number]) => void activated.splice(activated.indexOf(fn), 1) },
 		},
 		webNavigation: { onCommitted: { addListener: (fn: (details: { tabId: number; frameId?: number; url?: string }) => void) => void committed.push(fn) } },
 		runtime: { onMessage: { addListener: (fn: Listener) => (listener = fn) } },
@@ -68,7 +70,11 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 		await flush();
 		return reply;
 	};
-	return { allowances, gate, api, created, state, start, report, committed, TAB };
+	const activate = (tabId: number, windowId = WINDOW) => {
+		if (windowId === WINDOW) state.shown = tabId;
+		for (const fn of [...activated]) fn({ tabId, windowId });
+	};
+	return { activate, activated, allowances, gate, api, created, state, start, report, committed, TAB };
 }
 
 const refused = (result: unknown) => (result as { ok: boolean; error?: string });
@@ -156,6 +162,38 @@ describe("dg proto --ext on a PHI site", () => {
 
 		expect(reply).toMatchObject({ saved: false });
 		expect(h.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	const planted = async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		void h.start("plant", `${OTHER}/page`);
+		await flush();
+		return h;
+	};
+
+	it("takes no picture when another tab comes to the front during the check", async () => {
+		const h = await planted();
+		const list = h.gate.tabRefusal;
+		h.gate.tabRefusal = async (...args) => (h.activate(999), list(...args));
+
+		const reply = await h.report({ type: PROTO_CAPTURE_PREVIEW });
+
+		expect(reply).toMatchObject({ saved: false });
+		expect(h.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+		expect(h.activated).toHaveLength(0);
+	});
+
+	it.each([
+		["keeps no picture when another tab was in front for a moment", WINDOW, false],
+		["keeps the picture when a tab of another window comes to the front", WINDOW + 1, true],
+	])("%s", async (_, windowId, saved) => {
+		const h = await planted();
+		h.state.afterCapture = async () => {
+			h.activate(999, windowId);
+			h.activate(h.TAB, windowId);
+		};
+
+		expect(await h.report({ type: PROTO_CAPTURE_PREVIEW })).toMatchObject({ saved });
 	});
 
 	it("keeps no picture when a PHI frame appears in the page during the capture", async () => {

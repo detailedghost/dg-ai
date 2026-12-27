@@ -189,7 +189,7 @@ export function createPhiGate({
 	const enqueue = createRejectingQueue();
 
 	const gate = {
-		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
+		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. The old one is removed first, so a failed write leaves no list and a new worker refuses. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
 			const given = joined(arrived, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
 			const news = JSON.stringify(given) !== JSON.stringify(arrived);
@@ -198,7 +198,10 @@ export function createPhiGate({
 			return enqueue(async () => {
 				const held = await storedList();
 				const next = joined(held, given);
-				if (JSON.stringify(held) !== JSON.stringify(next)) await storage.session.set({ [CONFIG_LIST_KEY]: next });
+				if (JSON.stringify(held) === JSON.stringify(next)) return;
+				arrived = joined(held, arrived ?? given);
+				await storage.session.remove(CONFIG_LIST_KEY);
+				await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			});
 		},
 

@@ -43,6 +43,8 @@ type MaybeCallbackMethod<TArgs extends unknown[], TResult> = (
 /** Browser API surface required to open a tab, track its preview, and read its content-script reports. */
 export type ProtoGate = Pick<PhiGate, "captureRefusal" | "tabRefusal" | "onChange">;
 
+type TabActivated = (info: { tabId: number; windowId: number }) => void;
+
 export type ProtoBrowserApi = {
 	tabs: {
 		get?: MaybeCallbackMethod<[number], Browser.tabs.Tab>;
@@ -56,6 +58,7 @@ export type ProtoBrowserApi = {
 		>;
 		query: MaybeCallbackMethod<[Browser.tabs.QueryInfo], Browser.tabs.Tab[]>;
 		remove: MaybeCallbackMethod<[number | number[]], void>;
+		onActivated?: { addListener(callback: TabActivated): void; removeListener(callback: TabActivated): void };
 		onRemoved: {
 			addListener(callback: (tabId: number) => void): void;
 		};
@@ -291,17 +294,27 @@ async function capturePreview(
 	if (tabId === undefined || windowId === undefined) {
 		return { saved: false, reason: "prototype tab identity is unavailable" };
 	}
+	let switched = false;
+	const onActivated: TabActivated = (info) => {
+		if (info.windowId === windowId && info.tabId !== tabId) switched = true;
+	};
+	const inFront = async () => {
+		const tab = (await activeTabsOf(api, windowId)).find((active) => active.id === tabId);
+		return switched ? undefined : tab;
+	};
+	api.tabs.onActivated?.addListener(onActivated);
 	try {
-		const shown = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		const shown = await inFront();
 		if (!shown) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
 		const before = await gate.tabRefusal(shown, pending.seen);
 		if (before) return { saved: false, reason: before };
+		if (!(await inFront())) return { saved: false, reason: "prototype tab is no longer active" };
 		const captured = await captureVisibleTab(api, windowId);
 		// A tab switch during capture would export the newly active page. Keep
 		// the image only when the prototype tab is still the one that was captured.
-		const after = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		const after = await inFront();
 		if (!after) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
@@ -324,6 +337,8 @@ async function capturePreview(
 			saved: false,
 			reason: error instanceof Error ? error.message : String(error),
 		};
+	} finally {
+		api.tabs.onActivated?.removeListener(onActivated);
 	}
 }
 

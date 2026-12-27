@@ -379,6 +379,17 @@ describe("a host with a final dot", () => {
 		expect(await world.gate.captureRefusal("https://chart.phi.test../x")).toContain("PHI site");
 	});
 
+	it.each(["agentWindowPhi:s1:", `agentGroupPhi:${GROUP}:`])("counts a flag that an older version kept with the dot (%s)", async (prefix) => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		await world.local.set({ [`${prefix}https://chart.phi.test.`]: { at: Date.now() } });
+
+		expect(await world.gate.captureRefusal(`${PHI}/x`)).toContain("PHI site");
+		expect(await world.gate.captureRefusal("https://chart.phi.test./x")).toContain("PHI site");
+		await expect(world.siteAllow.assertCaptureAllowed("s1", "https://chart.phi.test./x")).rejects.toThrow("PHI");
+		expect(await world.siteAllow.phiSites("s1")).toEqual([SITE_KEY]);
+	});
+
 	it("is the same site for the daemon list", async () => {
 		const world = browser();
 		await world.gate.noteConfigList({ sites: [SITE_KEY], readable: true });

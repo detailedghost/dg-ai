@@ -72,7 +72,9 @@ const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}$
 const GROUP_PHI_PREFIX = "agentGroupPhi:";
 const groupPhiPrefix = (groupKey: string) => `${GROUP_PHI_PREFIX}${groupKey}:`;
 const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${phiSiteKey(siteKey)}`;
-const groupKeyOf = (flag: string) => flag.slice(GROUP_PHI_PREFIX.length).replace(/:https?:\/\/[^/]*$/, "");
+const FLAGGED_SITE = /:(https?:\/\/[^/]*)$/;
+const flaggedSite = (flag: string) => FLAGGED_SITE.exec(flag)?.[1] ?? "";
+const groupKeyOf = (flag: string) => flag.slice(GROUP_PHI_PREFIX.length).replace(FLAGGED_SITE, "");
 const stampedAt = (held: unknown): number | undefined => {
 	const at = (held as { at?: unknown } | null | undefined)?.at;
 	return typeof at === "number" && Number.isFinite(at) ? at : undefined;
@@ -150,15 +152,24 @@ export function createSiteAllow({
 		});
 	}
 
+	/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
+	async function phiSites(sessionId: string): Promise<string[]> {
+		const prefix = phiPrefix(sessionId);
+		const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
+		const held = [
+			...Object.entries(await storage.session.get(null)),
+			...Object.entries((await storage.local?.get(null)) ?? {}),
+		];
+		const sites = held.flatMap(([key, flagged]) => {
+			if (flagged === undefined || flagged === false) return [];
+			if (key.startsWith(prefix)) return [phiSiteKey(key.slice(prefix.length))];
+			return groupKey !== undefined && key.startsWith(groupPhiPrefix(groupKey)) ? [phiSiteKey(key.slice(groupPhiPrefix(groupKey).length))] : [];
+		});
+		return [...new Set(sites)];
+	}
+
 	async function isFlagged(sessionId: string, siteKey: string): Promise<boolean> {
-		const flag = phiKey(sessionId, siteKey);
-		if ((await storage.session.get(flag))[flag] === true) return true;
-		if (!storage.local) return false;
-		if ((await storage.local.get(flag))[flag] !== undefined) return true;
-		const groupKey = await control.phiGroupKey(sessionId);
-		if (groupKey === undefined) return false;
-		const shared = groupPhiKey(groupKey, siteKey);
-		return (await storage.local.get(shared))[shared] !== undefined;
+		return (await phiSites(sessionId)).includes(phiSiteKey(siteKey));
 	}
 
 	const markListeners = new Set<() => void>();
@@ -240,7 +251,7 @@ export function createSiteAllow({
 		if (await captureMarked(siteKey)) return true;
 		const marked = phiSiteKey(siteKey);
 		pass.flags ??= flagKeys();
-		if ((await pass.flags).some((key) => key.endsWith(`:${marked}`))) return true;
+		if ((await pass.flags).some((key) => phiSiteKey(flaggedSite(key)) === marked)) return true;
 		if (!grants) return false;
 		pass.remembered ??= grants.remembered.read();
 		pass.shared ??= grants.shared.read();
@@ -300,21 +311,7 @@ export function createSiteAllow({
 			markListeners.add(listener);
 		},
 
-		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
-		async phiSites(sessionId: string): Promise<string[]> {
-			const prefix = phiPrefix(sessionId);
-			const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
-			const held = [
-				...Object.entries(await storage.session.get(null)),
-				...Object.entries((await storage.local?.get(null)) ?? {}),
-			];
-			const sites = held.flatMap(([key, flagged]) => {
-				if (flagged === undefined || flagged === false) return [];
-				if (key.startsWith(prefix)) return [key.slice(prefix.length)];
-				return groupKey !== undefined && key.startsWith(groupPhiPrefix(groupKey)) ? [key.slice(groupPhiPrefix(groupKey).length)] : [];
-			});
-			return [...new Set(sites)];
-		},
+		phiSites,
 
 		/** Removes the flags of sessions the daemon no longer lists, and the flags of group keys that cannot come back; a flag with no readable time gets one now. groupKeys is every key held by a parked group or a live session, or undefined when that cannot be told. */
 		async releaseGone(listed: ReadonlySet<string>, groupKeys?: ReadonlySet<string>): Promise<void> {

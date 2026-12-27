@@ -493,19 +493,17 @@ describe("requestPrototypeBrowserWork / createProtoHandler", () => {
 		});
 
 		expect(captureResponse).toEqual({ saved: true });
-		expect(query).toHaveBeenCalledTimes(4);
+		expect(query).toHaveBeenCalledTimes(6);
 		expect(captureVisibleTab).toHaveBeenCalledTimes(2);
 	});
 
 	it("drops the preview when the tab changes during capture", async () => {
-		let queries = 0;
-		const query = mock(async () => {
-			queries += 1;
-			return queries === 1 ? [{ id: 9 }] : [{ id: 99 }];
+		let front = 9;
+		const query = mock(async () => [{ id: front }]);
+		const captureVisibleTab = mock(async () => {
+			front = 99;
+			return "data:image/jpeg;base64,cHJldmlldw==";
 		});
-		const captureVisibleTab = mock(
-			async () => "data:image/jpeg;base64,cHJldmlldw==",
-		);
 		const { api, listener } = buildApi({
 			create: mock(async () => ({ id: 9 })),
 			captureVisibleTab,
