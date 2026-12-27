@@ -88,7 +88,7 @@ function windowsFakeEnv(tag: string, url: string): Record<string, string> {
 const flag = "--user-data-dir=";
 const profile = process.argv.find((arg) => arg.startsWith(flag)).slice(flag.length);
 openSync(profile + "/locked", "w");
-const child = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], {
+const child = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)", import.meta.path, profile], {
 	detached: true,
 	stdio: ["ignore", "ignore", "ignore"],
 });
