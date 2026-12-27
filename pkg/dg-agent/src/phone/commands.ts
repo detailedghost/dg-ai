@@ -774,7 +774,10 @@ function saveOutgoing(
 			? { text: IMAGE_TEXT, file: JSON.stringify(sent.image.file) }
 			: { text: sent.phi ? PHI_NOT_STORED_TEXT : row.text, file: null };
 	try {
-		return deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi }) || deps.db.getMessage(row.id) !== undefined;
+		deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
+	} catch {}
+	try {
+		return deps.db.getMessage(row.id) !== undefined;
 	} catch {
 		return false;
 	}

@@ -423,6 +423,28 @@ public sealed class TextListenerTests
     }
 
     [Fact]
+    public async Task Run_AHeldReceiptFailsAfterTheRowIsSaved_ExitsZero()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        Dg.Phone.Tests.Store.PhoneDbHarness.Execute(
+            rig.Db.Connection,
+            """
+            CREATE TRIGGER early AFTER INSERT ON messages BEGIN
+                INSERT INTO early_receipts (id, signer, recipient, at) VALUES (NEW.id, 'npub1other', NEW.sender, NEW.received_at);
+            END;
+            CREATE TRIGGER keep_early BEFORE DELETE ON early_receipts BEGIN SELECT RAISE(ABORT, 'busy'); END;
+            """
+        );
+
+        var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), "+velora", "hi");
+
+        Assert.Equal((0, ""), (run.Exit, run.Stderr));
+        Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
+    }
+
+    [Fact]
     public async Task Run_SavingFailsAndAMemberIsBehind_ReportsBothOnStderr()
     {
         using var rig = new TextRig();

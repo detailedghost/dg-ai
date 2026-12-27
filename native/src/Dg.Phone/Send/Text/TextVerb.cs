@@ -268,7 +268,12 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
     {
         try
         {
-            return db.AddMessage(row) || db.GetMessage(row.Id) is not null;
+            db.AddMessage(row);
+        }
+        catch (SqliteException) { }
+        try
+        {
+            return db.GetMessage(row.Id) is not null;
         }
         catch (SqliteException)
         {

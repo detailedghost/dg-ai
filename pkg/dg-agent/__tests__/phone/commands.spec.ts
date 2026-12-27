@@ -766,6 +766,24 @@ describe("text", () => {
 		expect(lines()).toHaveLength(1);
 	});
 
+	it("counts a sent message as saved when a held receipt fails after the row is saved", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		(d.db as unknown as { db: Database }).db.run(
+			`CREATE TRIGGER early AFTER INSERT ON messages BEGIN
+				INSERT INTO early_receipts (id, signer, recipient, at) VALUES (NEW.id, 'npub1other', NEW.sender, NEW.received_at);
+			END;
+			CREATE TRIGGER keep_early BEFORE DELETE ON early_receipts BEGIN SELECT RAISE(ABORT, 'busy'); END;`,
+		);
+		out = [];
+
+		await phoneSay("+velora", "hello", d);
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
 	it.each(["ABORT, 'no'", "IGNORE"])("prints the result and exits 1 when a sent message cannot be saved (%s)", async (raise) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
