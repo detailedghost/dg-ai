@@ -1318,7 +1318,7 @@ export function createPwExtHandler({
 		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 		const addresses = [...passed, ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
-		const shown: string[] = [];
+		const shown = new Map<string, string>();
 		for (const url of addresses) {
 			if (url === undefined) return FRAMES_UNKNOWN;
 			let site: string;
@@ -1327,11 +1327,13 @@ export function createPwExtHandler({
 			} catch {
 				return FRAMES_UNKNOWN;
 			}
+			const origin = phiAddress(phiPageAddress(url));
+			if (shown.has(origin)) continue;
 			const refusal = await phiRefusal(context.sessionId, url, context.phiSites);
 			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
-			shown.push(url);
+			shown.set(origin, url);
 		}
-		context.acted.frames = [...(context.acted.frames ?? []), ...shown];
+		context.acted.frames = [...new Set([...(context.acted.frames ?? []), ...shown.values()])];
 		return undefined;
 	}
 

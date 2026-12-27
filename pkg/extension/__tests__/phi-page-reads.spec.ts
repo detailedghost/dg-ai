@@ -42,10 +42,12 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
 			assertCaptureAllowed: async (_session, url) => {
+				checked++;
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
 			},
 		},
 	});
+	let checked = 0;
 	const run = (request: Record<string, unknown>, phiSites: string[] = []) =>
 		handler({
 			request: phiSites.length ? { ...request, phiSites } : request,
@@ -54,7 +56,7 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 			progress: () => undefined,
 			context: { sessionId: SESSION, agentIdentity: "claude" },
 		} as never);
-	return { fake, control, run, kinds };
+	return { fake, control, run, kinds, checks: () => checked };
 }
 
 const errorOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? "" : result.error);
@@ -210,6 +212,18 @@ describe("screenshot with a PHI frame", () => {
 
 		expect(errorOf(await h.run({ verb: "screenshot" }, [PHI]))).toContain("cannot be listed");
 		expect(h.fake.raw.tabs.captureVisibleTab).not.toHaveBeenCalled();
+	});
+
+	it("checks an origin that many frames share once in each pass", async () => {
+		const frames = (count: number) => [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }, ...Array.from({ length: count }, (_, n) => ({ frameId: n + 1, parentFrameId: 0, url: n % 2 ? "about:blank" : `${SITE}/f${n}` }))];
+		const checksWith = async (count: number) => {
+			const h = harness({ frames: frames(count) });
+			await h.control.allow(SESSION, SITE);
+			await h.run({ verb: "screenshot" });
+			return h.checks();
+		};
+
+		expect(await checksWith(60)).toBe(await checksWith(1));
 	});
 
 	it("is refused when a PHI frame is the 17th frame of the tab", async () => {
