@@ -1,5 +1,16 @@
 # Changelog
 
+## v10.1.0 (2026-12-27)
+
+### Features
+
+- feat(bar): add a polybar and waybar module for the dg daemon ([#350](https://github.com/detailedghost/dg-ai/pull/350))
+
+### Fixes
+
+- fix(daemon): finish a stop that arrives while the native daemon starts ([#348](https://github.com/detailedghost/dg-ai/pull/348))
+- fix(daemon): require the owner token on the job routes ([#347](https://github.com/detailedghost/dg-ai/pull/347))
+
 ## v10.0.1 (2026-12-24)
 
 ### Fixes
