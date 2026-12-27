@@ -79,6 +79,29 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: true, sites: [OTHER_SITE, PHI_SITE] });
 	});
 
+	it("applies a list from the moment it arrives, before the storage keeps it", async () => {
+		const { gate, session } = gateOf();
+		await gate.noteConfigList({ sites: [], readable: true });
+		let write: () => void = () => undefined;
+		const set = session.set;
+		session.set = async (items) => {
+			await new Promise<void>((resolve) => (write = resolve));
+			await set(items);
+		};
+
+		const first = gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		const second = gate.noteConfigList({ sites: [], readable: false });
+
+		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
+		write();
+		await first;
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
+		write();
+		await second;
+		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: false, sites: [PHI_SITE] });
+	});
+
 	it("refuses every page when a list that could not be read was not kept", async () => {
 		const { gate, session } = gateOf();
 		await gate.noteConfigList({ sites: [], readable: true });

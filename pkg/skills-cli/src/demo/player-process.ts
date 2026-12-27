@@ -360,7 +360,7 @@ function finishVideo(
 	return { video: kept, encoded: false, audio };
 }
 
-/** Keeps the first listed address that a frame of any page of the context loads, so a visit between two checks still drops the recording. */
+/** Keeps the first listed address that a frame of any page of the context loads, so a visit between two checks still drops the run. */
 function watchForListed(context: BrowserContext, sites: readonly string[]): () => string | undefined {
 	let first: string | undefined;
 	const note = (frame: Frame) => {
@@ -458,6 +458,7 @@ export async function runPlayer(
 		let tab: TabStorage | undefined;
 		if (setup && !setup.includeInTour && setup.steps.length > 0) {
 			const context = await open(false);
+			const reached = watchForListed(context, sites);
 			const { page } = await freshPage(context);
 			await recordTour(
 				page,
@@ -472,6 +473,8 @@ export async function runPlayer(
 						console.log(`demo ${job.slug}: skipped setup step ${index + 1} after the sign-in`),
 				},
 			);
+			const listed = reached();
+			if (listed) throw new DemoPhiRefusedError(listed);
 			state = await context.storageState({ indexedDB: true });
 			tab = await page.evaluate(readTabStorage).catch(() => undefined);
 			await close(context);

@@ -3097,4 +3097,20 @@ describe("the PHI allowance ends when control ends", () => {
 
 		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
 	});
+
+	test("the end of a session ends it while the close of its tab group still waits", async () => {
+		const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+		Object.defineProperty(navigator, "locks", { value: { request: () => new Promise(() => undefined) }, configurable: true });
+		try {
+			const boot = await withAllowance([FIRST]);
+
+			await sendFrom(boot, { type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+			await settle();
+
+			expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+		} finally {
+			if (original) Object.defineProperty(navigator, "locks", original);
+			else Reflect.deleteProperty(navigator, "locks");
+		}
+	});
 });

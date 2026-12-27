@@ -146,7 +146,7 @@ export function createPhiGate({
 	allowances.onChange(changed);
 	siteAllow.onMark?.(changed);
 
-	/** The lists that the storage did not keep; they count at once and go into the next write. */
+	/** The lists that the storage does not hold yet; they count from the moment they arrive and go into the next write. */
 	let unsaved: ConfigList | undefined;
 	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
 
@@ -167,20 +167,20 @@ export function createPhiGate({
 	const gate = {
 		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
+			const failedBefore = unsaved !== undefined;
+			const given = joined(unsaved, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
+			unsaved = given;
 			return enqueue(async () => {
-				const given = joined(unsaved, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
+				let known = false;
 				try {
 					const held = await storedList();
 					const next = joined(held, given);
-					if (JSON.stringify(held) === JSON.stringify(next) && !unsaved) return;
-					await storage.session.set({ [CONFIG_LIST_KEY]: next });
-				} catch (error) {
-					unsaved = given;
-					changed();
-					throw error;
+					known = !failedBefore && JSON.stringify(held) === JSON.stringify(next);
+					if (!known) await storage.session.set({ [CONFIG_LIST_KEY]: next });
+					if (unsaved === given) unsaved = undefined;
+				} finally {
+					if (!known) changed();
 				}
-				unsaved = undefined;
-				changed();
 			});
 		},
 

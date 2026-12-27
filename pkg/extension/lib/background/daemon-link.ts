@@ -766,9 +766,10 @@ export function registerDaemonLink(
 	}
 
 	function forgetAgentTabs(sessionId: string): void {
+		const cleared = allowances.clearAll().catch(logCleanupError);
 		const pending: Promise<unknown> = closeSessionGroup(sessionId)
 			.catch(logCleanupError)
-			.then(() => runAgentTabCleanups(sessionId))
+			.then(() => Promise.all([cleared, runAgentTabCleanups(sessionId)]))
 			.finally(() => pendingForgets.delete(pending));
 		pendingForgets.add(pending);
 	}
@@ -788,7 +789,6 @@ export function registerDaemonLink(
 			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
-			() => allowances.clearAll(),
 			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));

@@ -152,6 +152,18 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(existsSync(join(dir, "rec"))).toBe(false);
 	});
 
+	test("records nothing when a setup step that is not recorded passes through a listed page", async () => {
+		const browser = fakeBrowser({ dir, clickPasses: { "#login": [`${LISTED}/login`, START] } });
+		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };
+
+		const code = await runPlayer(job({ script: script({ setup }) }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+
+		expect(code).toBe(1);
+		expect(browser.opens.map(({ record }) => record)).toEqual([false]);
+		expect(browser.snapshots).toHaveLength(0);
+		expect(result().error).toContain("phi_sites");
+	});
+
 	test("reads the listed sites itself, whatever the job says", async () => {
 		const config = resolveDgPaths().configTomlPath;
 		mkdirSync(dirname(config), { recursive: true });
