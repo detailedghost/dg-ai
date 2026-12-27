@@ -64,7 +64,7 @@ done
 ${mode === "stubborn" ? "trap '' TERM" : ""}
 sleep 300 &
 child=$!
-${mode === "zombie" ? `/bin/sh -c '"$0" 300 & exec setsid "$0" 300' '${linkTools(["sleep"])}/sleep' >/dev/null 2>&1 &
+${mode === "zombie" ? `/bin/sh -c '"$0" 300 & exec setsid "$0" 30' '${linkTools(["sleep"])}/sleep' >/dev/null 2>&1 &
 sleep 0.3` : ""}
 printf '%s\\n%s\\n%s\\n' "$$" "$child" "$profile" > '${recordPath(tag)}'
 ${mode === "silent" ? "" : `echo "DevTools listening on ${url}" >&2`}
@@ -331,11 +331,11 @@ process.exit(0);`,
 					process.execPath,
 					"-e",
 					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
-setInterval(() => {}, 1000);
+process.stdin.resume().on("end", () => process.exit(1));
 await DemoVerifyHarness.launch();
 console.log("ready");`,
 				],
-				{ env: { ...process.env, ...fakeEnv(tag, mode) }, stdout: "pipe", stderr: "pipe", detached: true },
+				{ env: { ...process.env, ...fakeEnv(tag, mode) }, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true },
 				),
 			);
 			const record = await readRecord(tag);
