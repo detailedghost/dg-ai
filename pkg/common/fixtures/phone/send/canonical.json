@@ -221,6 +221,194 @@
 			{
 				"input": "",
 				"output": null
+			},
+			{
+				"input": "wss://%72elay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay%2Eexample",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://b%C3%BCcher.example",
+				"output": "wss://xn--bcher-kva.example"
+			},
+			{
+				"input": "wss://relay%2Fexample",
+				"output": null
+			},
+			{
+				"input": "wss://relay%zz.example",
+				"output": null
+			},
+			{
+				"input": "wss://relay%.example",
+				"output": null
+			},
+			{
+				"input": "wss://relay%25.example",
+				"output": null
+			},
+			{
+				"input": "wss://%31.2.3.4",
+				"output": "wss://1.2.3.4"
+			},
+			{
+				"input": "wss://relay%00.example",
+				"output": null
+			},
+			{
+				"input": "wss://%ff.example",
+				"output": null
+			},
+			{
+				"input": "wss://xn--bcher-kva.example",
+				"output": "wss://xn--bcher-kva.example"
+			},
+			{
+				"input": "wss://XN--BCHER-KVA.example",
+				"output": "wss://xn--bcher-kva.example"
+			},
+			{
+				"input": "wss://xn--zzzzzzz.example",
+				"output": "wss://xn--zzzzzzz.example"
+			},
+			{
+				"input": "wss://xn--relay.example",
+				"output": "wss://xn--relay.example"
+			},
+			{
+				"input": "wss://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+				"output": "wss://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+			},
+			{
+				"input": "wss://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+				"output": "wss://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+			},
+			{
+				"input": "wss://ｒｅlay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay。example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://re­lay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://straße.example",
+				"output": "wss://xn--strae-oqa.example"
+			},
+			{
+				"input": "wss://ς.example",
+				"output": "wss://xn--3xa.example"
+			},
+			{
+				"input": "wss://a..example",
+				"output": "wss://a..example"
+			},
+			{
+				"input": "wss://.example",
+				"output": "wss://.example"
+			},
+			{
+				"input": "wss://bücher.example.",
+				"output": "wss://xn--bcher-kva.example."
+			},
+			{
+				"input": "wss://-relay.example",
+				"output": "wss://-relay.example"
+			},
+			{
+				"input": "wss://ab--c.example",
+				"output": "wss://ab--c.example"
+			},
+			{
+				"input": "wss://bü--c.example",
+				"output": "wss://xn--b--c-0ra.example"
+			},
+			{
+				"input": "wss://İ.example",
+				"output": "wss://xn--i-9bb.example"
+			},
+			{
+				"input": "wss://é.example",
+				"output": "wss://xn--9ca.example"
+			},
+			{
+				"input": "wss://😀.example",
+				"output": "wss://xn--e28h.example"
+			},
+			{
+				"input": "wss://‍.example",
+				"output": null
+			},
+			{
+				"input": "wss://relay․example",
+				"output": null
+			},
+			{
+				"input": "wss://①.example",
+				"output": "wss://1.example"
+			},
+			{
+				"input": "wss://re%6Cay.example:%34",
+				"output": null
+			},
+			{
+				"input": "wss://relay%3A8443.example",
+				"output": null
+			},
+			{
+				"input": "wss://us%65r@relay.example",
+				"output": "wss://relay.example"
+			},
+			{
+				"input": "wss://relay%20.example",
+				"output": null
+			},
+			{
+				"input": "wss://%6Clocalhost",
+				"output": "wss://llocalhost"
+			},
+			{
+				"input": "wss://relay.example%2F",
+				"output": null
+			},
+			{
+				"input": "wss://K.example",
+				"output": "wss://k.example"
+			},
+			{
+				"input": "wss://1.2.3.%34",
+				"output": "wss://1.2.3.4"
+			},
+			{
+				"input": "wss://１.2.3.4",
+				"output": "wss://1.2.3.4"
+			},
+			{
+				"input": "wss://xn--fa-hia.example",
+				"output": "wss://xn--fa-hia.example"
+			},
+			{
+				"input": "wss://xn--strae-oqa.example",
+				"output": "wss://xn--strae-oqa.example"
+			},
+			{
+				"input": "wss://xn--Bcher-kva.example",
+				"output": "wss://xn--bcher-kva.example"
+			},
+			{
+				"input": "wss://a%5fb.example",
+				"output": null
+			},
+			{
+				"input": "wss://a_b.example",
+				"output": null
 			}
 		]
 	},

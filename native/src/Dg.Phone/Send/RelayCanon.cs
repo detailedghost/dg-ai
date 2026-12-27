@@ -10,6 +10,7 @@ internal static class RelayCanon
     private const string Scheme = "wss";
 
     private static readonly SearchValues<char> Delimiters = SearchValues.Create("/\\?#");
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static string? Canonical(string url)
     {
@@ -80,10 +81,10 @@ internal static class RelayCanon
         var colon = hostPort.LastIndexOf(':');
         var name = colon < 0 ? hostPort : hostPort[..colon];
         var digits = colon < 0 ? default : hostPort[(colon + 1)..];
-        if (name.Length == 0)
+        if (!Unescape(name, out var decoded) || decoded.Length == 0)
             return false;
-        var ascii = name.ToString();
-        if (!Ascii.IsValid(name) && !ToAscii(name, out ascii))
+        var ascii = decoded;
+        if (!Ascii.IsValid(decoded) && !ToAscii(decoded, out ascii))
             return false;
         foreach (var c in ascii)
         {
@@ -167,11 +168,39 @@ internal static class RelayCanon
         return ulong.TryParse(digits, style, CultureInfo.InvariantCulture, out value) && value <= uint.MaxValue;
     }
 
-    private static bool ToAscii(ReadOnlySpan<char> name, out string ascii)
+    private static bool Unescape(ReadOnlySpan<char> name, out string decoded)
+    {
+        decoded = name.ToString();
+        if (!name.Contains('%'))
+            return true;
+        try
+        {
+            var bytes = StrictUtf8.GetBytes(decoded);
+            var length = 0;
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (bytes[i] == '%' && i + 2 < bytes.Length && char.IsAsciiHexDigit((char)bytes[i + 1]) && char.IsAsciiHexDigit((char)bytes[i + 2]))
+                {
+                    bytes[length++] = byte.Parse(bytes.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+                    i += 2;
+                }
+                else
+                    bytes[length++] = bytes[i];
+            }
+            decoded = StrictUtf8.GetString(bytes, 0, length);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool ToAscii(string name, out string ascii)
     {
         try
         {
-            ascii = new IdnMapping().GetAscii(name.ToString());
+            ascii = new IdnMapping().GetAscii(name);
             return true;
         }
         catch (ArgumentException)
