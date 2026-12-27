@@ -2,7 +2,6 @@ using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
 using Dg.Phone.Receive;
 using Dg.Phone.Store;
-using System.Text;
 
 namespace Dg.Phone.Read;
 
@@ -23,13 +22,12 @@ internal sealed class MessagesCommand(ReadSeams seams) : IPhoneVerb
         var line = new StoredLine(db, self, run.Home.Paths.PhoneRoot);
         var fields = new LineFields(true, true, ReadArgs.Flag(parsed, "meta"));
         var handle = parsed.Arguments.Count > 0 ? parsed.Arguments[0] : null;
-        var output = new StringBuilder();
         if (handle is not null && handle.StartsWith('#'))
         {
             var group = ParseGroup(handle);
             var thread = db.GetThreadByHandle(group) ?? throw new ReadFailure($"no group {group}");
-            Append(output, line, db.RecentMessages(limit, null, thread.Id, ext), fields);
-            return Write(run, output);
+            Print(run, line, db.RecentMessages(limit, null, thread.Id, ext), fields);
+            return 0;
         }
         string? npub = null;
         if (handle is not null)
@@ -37,22 +35,16 @@ internal sealed class MessagesCommand(ReadSeams seams) : IPhoneVerb
             var name = Contact(handle);
             npub = (PhoneStore.FindContactByHandle(db, name) ?? throw new ReadFailure($"no contact +{name}")).Npub;
         }
-        Append(output, line, db.RecentMessages(limit, npub, null, ext), fields);
+        Print(run, line, db.RecentMessages(limit, npub, null, ext), fields);
         if (ext is null && WaitingLine.Build(db.WaitingByExtension()) is { } waiting)
-            output.Append(waiting).Append('\n');
-        return Write(run, output);
+            ReadHost.Print(run, waiting + "\n");
+        return 0;
     }
 
-    private static void Append(StringBuilder output, StoredLine line, List<MessageRow> rows, LineFields fields)
+    private static void Print(PhoneRun run, StoredLine line, List<MessageRow> rows, LineFields fields)
     {
         foreach (var row in rows)
-            output.Append(line.Build(row, fields)).Append('\n');
-    }
-
-    private static int Write(PhoneRun run, StringBuilder output)
-    {
-        ReadHost.Print(run, output.ToString());
-        return 0;
+            ReadHost.Print(run, line.Build(row, fields) + "\n");
     }
 
     private static string ParseGroup(string value)

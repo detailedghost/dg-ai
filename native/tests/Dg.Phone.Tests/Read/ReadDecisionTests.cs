@@ -469,6 +469,19 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Messages_StdoutClosedAfterOneRow_HasWrittenOnlyThatRow()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 20);
+        AddIn("m2", PhoneDbHarness.Start - 10);
+
+        var broken = await _rig.RunAsync(_rig.Seams(), ["messages"], null, static s => new BrokenPipe(s, 1));
+
+        Assert.Equal(1, broken.Exit);
+        Assert.Equal(["m1"], Ids(broken));
+    }
+
+    [Fact]
     public async Task Messages_StdoutClosed_ExitsOneWithoutAStackTrace()
     {
         SeedRoom();
