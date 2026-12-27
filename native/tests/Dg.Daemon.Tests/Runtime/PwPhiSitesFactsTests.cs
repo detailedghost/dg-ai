@@ -52,6 +52,25 @@ public sealed class PwPhiSitesFactsTests : IDisposable
         Assert.True(Read("[pw\nphi_sites = ").Unreadable);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_ThroughALinkToNothing_IsUnreadable(bool folder)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        Read(null);
+        var file = _home.Paths.ConfigTomlPath;
+        var link = folder ? Path.GetDirectoryName(file)! : file;
+        if (folder)
+            Directory.Delete(link, true);
+        File.CreateSymbolicLink(link, link + ".gone");
+
+        var facts = MessageFactsTable.For(new SocketFrameReceived(1, new byte[] { (byte)'{', (byte)'}' }), Now, _probe.Logger, new FactSources(_home.Paths));
+
+        Assert.True(facts.PwPhiSites!().Unreadable);
+    }
+
     [Fact]
     public void Read_OfAConfigWithABadSiteKey_IsUnreadable()
     {

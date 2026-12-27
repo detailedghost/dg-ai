@@ -498,7 +498,7 @@ function isLink(path: string): boolean {
 	}
 }
 
-function assertConfigLookup(file: string): void {
+function assertConfigLookup(file: string, instead = ""): void {
 	for (let probe = file; ; probe = dirname(probe)) {
 		try {
 			statSync(probe);
@@ -506,18 +506,28 @@ function assertConfigLookup(file: string): void {
 		} catch (error) {
 			const code = (error as NodeJS.ErrnoException).code;
 			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) {
-				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions${instead}.`);
 			}
 			if (dirname(probe) === probe) return;
 		}
 	}
 }
 
+/** `[pw] phi_sites` of the config.toml of `paths`; it throws when the file cannot be looked up, so a caller never takes that for an empty list. */
+export function readPhiSitesFor(paths: DgPaths, seams: LegacySeams = {}): string[] {
+	assertConfigLookup(paths.configTomlPath);
+	return readDgTomlFor(paths, seams).pw.phi_sites;
+}
+
+export function readPhiSites(env: Env = process.env): string[] {
+	return readPhiSitesFor(resolveDgPaths({ env }), { env });
+}
+
 /** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then true. */
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
 	if (raw !== undefined) return envValue(DB_MIGRATE_ENV, raw, true) as boolean;
-	assertConfigLookup(paths.configTomlPath);
+	assertConfigLookup(paths.configTomlPath, `, or set ${DB_MIGRATE_ENV}`);
 	return readDgTomlFor(paths, { env }).db.migrate;
 }
 

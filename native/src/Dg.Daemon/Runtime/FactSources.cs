@@ -45,7 +45,7 @@ public sealed class FactSources(DgPaths paths)
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new PhiSitesRead([], false);
+            return new PhiSitesRead([], ThroughDeadLink(paths.ConfigTomlPath));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -53,6 +53,14 @@ public sealed class FactSources(DgPaths paths)
         }
         var loaded = Dg.Core.Config.DgConfig.Parse(text, paths.ConfigTomlPath);
         return loaded.IsOk ? new PhiSitesRead(loaded.Value!.PwPhiSites, false) : new PhiSitesRead([], true);
+    }
+
+    private static bool ThroughDeadLink(string file)
+    {
+        for (var probe = file; probe is not null && !File.Exists(probe) && !Directory.Exists(probe); probe = Path.GetDirectoryName(probe))
+            if (new FileInfo(probe).LinkTarget is not null)
+                return true;
+        return false;
     }
 
     public RandomBlock NewRandomBlock()

@@ -118,6 +118,17 @@ public sealed class PwExtPhiSitesTests
     }
 
     [Fact]
+    public void Request_WhenTheConfiguredListRepeatsASite_CountsItOnce()
+    {
+        using var rig = new RelayRig();
+        var configured = Enumerable.Range(0, 255).Select(n => $"https://s{n}.phi.test").Append("https://s0.phi.test").ToArray();
+
+        var request = Sent(rig, new JsonObject { ["verb"] = "tabs", ["phiSites"] = Sites(Other) }, new PhiSitesRead(configured, false));
+
+        Assert.Equal([.. configured[..255], Other], request!["phiSites"]!.AsArray().Select(site => site!.GetValue<string>()));
+    }
+
+    [Fact]
     public void Request_WhenTheMergedListIsTooLong_IsRefused()
     {
         using var rig = new RelayRig();

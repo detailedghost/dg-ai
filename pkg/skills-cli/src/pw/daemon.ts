@@ -37,7 +37,7 @@ import {
 	WINDOWS_BROWSERS,
 } from "./core/windows";
 import { exitAfterDrain } from "@dg/common/exit";
-import { readDgToml } from "@dg/common/node";
+import { readPhiSites } from "@dg/common/node";
 
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const handle = await start(spec);
@@ -121,7 +121,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				phiSites: readDgToml(process.env).pw.phi_sites,
+				phiSites: readPhiSites(process.env),
 			});
 			return { id: request.id, result };
 		} catch (error) {
@@ -141,7 +141,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (request.method === "ping") {
 			const text = await enqueue(async () => {
 				const tab = page();
-				return pingText(tab, events.totals(tab), readDgToml(process.env).pw.phi_sites);
+				return pingText(tab, events.totals(tab), readPhiSites(process.env));
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}
