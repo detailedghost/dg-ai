@@ -79,6 +79,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		const hides = () => hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
 		const hide = context.hidden ?? (await hides().catch(() => true));
+		const frameHidden = async () => gated !== undefined && (await hidesNames({ sessionId, url: gated.address }).catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
@@ -92,6 +93,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 					...openGuard({
 						hidden: hide,
 						hides,
+						frameHidden,
 						allowed: () => control.allowed(sessionId, site.key),
 						notAllowed: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 					}),
@@ -108,7 +110,7 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
-		if (frameId !== undefined && gated && (await hidesNames({ sessionId, url: gated.url || tab.url }).catch(() => true))) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (await frameHidden()) return { ok: false, error: PHI_FLAGGED_DURING };
 		const [frame] = injected.value;
 		const result = frame?.result;
 		if (!isPageResult(result)) return { ok: false, error: "The page returned an unexpected result." };

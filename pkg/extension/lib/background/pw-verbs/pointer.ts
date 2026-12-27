@@ -239,6 +239,7 @@ export function createPointerHandler({
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		const hides = async () => (hidesNames ? hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }) : false);
 		const hide = context.hidden ?? (await hides().catch(() => true));
+		const frameHidden = async () => gated !== undefined && hidesNames !== undefined && (await hidesNames({ sessionId, url: gated.address }).catch(() => true));
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
@@ -252,6 +253,7 @@ export function createPointerHandler({
 					...openGuard({
 						hidden: hide,
 						hides,
+						frameHidden,
 						allowed: () => control.allowed(sessionId, site.key),
 						notAllowed: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 					}),
@@ -268,7 +270,7 @@ export function createPointerHandler({
 			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
-		if (frameId !== undefined && gated && hidesNames && (await hidesNames({ sessionId, url: gated.url || tab.url }).catch(() => true))) return { ok: false, error: PHI_FLAGGED_DURING };
+		if (await frameHidden()) return { ok: false, error: PHI_FLAGGED_DURING };
 		const [frame] = injected.value;
 		const result = frame?.result as PointerResult | undefined;
 		if (!result) return { ok: false, error: "The page returned an unexpected result." };

@@ -270,8 +270,11 @@ export function matchIframes(
 	return { paired, tied, redirectable };
 }
 
+/** A validated frame and the address whose site governs it, which a blank frame takes from its parent. */
+export type GatedFrame = FrameBinding & { address: string };
+
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */
-export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | FrameBinding>;
+export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | GatedFrame>;
 
 /** True when the browser gave no address for the frame, or for the frame that a blank frame takes its address from. */
 export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>): boolean {

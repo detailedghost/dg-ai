@@ -13,12 +13,12 @@ export async function hiddenAround(before: string | undefined, live: () => Promi
 
 export const PHI_FLAGGED_DURING = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
 
-/** The last check before an injection: the site is allowed, and a page that was open to the agent when the request began still is. */
-export function openGuard({ hidden, hides, allowed, notAllowed }: { hidden: boolean; hides(): Promise<boolean>; allowed(): Promise<boolean>; notAllowed: string }): { holds(): Promise<boolean>; heldError(): string } {
+/** The last check before an injection: the site is allowed, a page that was open to the agent when the request began still is, and the frame it acts in is not hidden. */
+export function openGuard({ hidden, hides, frameHidden, allowed, notAllowed }: { hidden: boolean; hides(): Promise<boolean>; frameHidden?(): Promise<boolean>; allowed(): Promise<boolean>; notAllowed: string }): { holds(): Promise<boolean>; heldError(): string } {
 	let error = notAllowed;
 	return {
 		holds: async () => {
-			if (!hidden && (await hides().catch(() => true))) {
+			if ((!hidden && (await hides().catch(() => true))) || (await frameHidden?.())) {
 				error = PHI_FLAGGED_DURING;
 				return false;
 			}

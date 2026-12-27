@@ -1199,6 +1199,7 @@ export function createPwExtHandler({
 		guard: InjectGuard,
 	): Promise<PwExtPageResult> {
 		let heldError = UNMASK_ENDED;
+		const frameHidden = async () => guard.frameAddress !== undefined && (await hidesPage(guard.frameAddress, guard.sessionId, []));
 		const injected = await guardedInject(
 			{ tabs: api.tabs, agentTabs },
 			{
@@ -1208,7 +1209,7 @@ export function createPwExtHandler({
 				...(tab.url === undefined ? {} : { url: tab.url }),
 				...(tab.signal ? { signal: tab.signal } : {}),
 				holds: async () => {
-					if (tab.stillOpen && !(await tab.stillOpen())) {
+					if ((tab.stillOpen && !(await tab.stillOpen())) || (await frameHidden())) {
 						heldError = PHI_FLAGGED_DURING;
 						return false;
 					}
@@ -1249,7 +1250,7 @@ export function createPwExtHandler({
 			if (injected.canceled) throw new Refusal(STOPPED_WORK);
 			return { error: injected.error };
 		}
-		if (guard.frameAddress !== undefined && (await hidesPage(guard.frameAddress, guard.sessionId, []))) return { error: PHI_FLAGGED_DURING };
+		if (await frameHidden()) return { error: PHI_FLAGGED_DURING };
 		return pageResult(injected.value[0]?.result);
 	}
 
@@ -1342,7 +1343,8 @@ export function createPwExtHandler({
 		const frames = await listFrames(api, tabId);
 		const frame = frames.find((entry) => entry.frameId === frameId);
 		if (!tab || !frame) return "frame is gone";
-		return (await frameBlock(sessionId, tab, frame, new Map(frames.map((entry) => [entry.frameId, entry])), phiSites ?? [])) ?? bindFrame(frame);
+		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
+		return (await frameBlock(sessionId, tab, frame, byId, phiSites ?? [])) ?? { ...bindFrame(frame), address: effectiveFrameUrl(frame, byId, tab.url) };
 	};
 
 	/** Builds the frame numbering and ambiguity flags off to the side and publishes them only when the snapshot succeeds; frame writes wait out the refresh. */

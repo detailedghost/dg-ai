@@ -14,7 +14,7 @@ const FLAGGED = "The person flagged this site as PHI while the request ran, so t
 
 type Call = { func: string; args: unknown[] };
 
-function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk }: { onAsk?: () => void; flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
+function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk }: { onAsk?: () => void; flagged?: string[]; onScript?: (call: Call) => unknown; afterCheck?: (call: number, url: string) => void; frames?: { frameId: number; parentFrameId: number; url: string; documentId: string }[] } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -48,7 +48,7 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 			requestSiteAllow: async () => ({ answer: "allow" }),
 			assertCaptureAllowed: async (_session, url) => {
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
-				afterCheck?.(++checks);
+				afterCheck?.(++checks, url);
 			},
 		},
 	});
@@ -257,12 +257,16 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 	const frames = [
 		{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "D0" },
 		{ frameId: 5, parentFrameId: 0, url: `${CHILD}/records`, documentId: "D5" },
+		{ frameId: 6, parentFrameId: 5, url: "about:blank", documentId: "D6" },
 	];
 
-	const framed = async (flagOn: (func: string, kind: string, prefix?: string) => boolean) => {
+	const framed = async (flagOn: (func: string, kind: string, prefix?: string) => boolean, armed = { check: false }) => {
+		const ran: string[] = [];
 		const h: ReturnType<typeof harness> = harness({
 			frames,
+			afterCheck: (_call, url) => void (armed.check && url.startsWith(CHILD) && h.flagged.push(CHILD)),
 			onScript: ({ func, args }) => {
+				ran.push(func);
 				const action = (args[0] ?? {}) as { kind?: string; refPrefix?: string };
 				if (flagOn(func, action.kind ?? "", action.refPrefix)) h.flagged.push(CHILD);
 				if (func === "pwExtInputAction" || func === "pwExtPointerAction") return { detail: `did "${NAMED}"` };
@@ -274,7 +278,7 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 		});
 		await h.control.allow(SESSION, SITE);
 		await h.control.allow(SESSION, CHILD);
-		return h;
+		return { ...h, ran };
 	};
 
 	it("leaves the frame out of a snapshot", async () => {
@@ -292,11 +296,22 @@ describe("a PHI flag that arrives for a frame while a request runs in it", () =>
 		expect(textOf(await h.run({ verb: "snapshot" }))).toBe(FLAGGED);
 	});
 
-	it.each([
-		["click", { verb: "click", target: "f1e1" }],
-		["check", { verb: "check", target: "f1e1" }],
-		["hover", { verb: "hover", target: "f1e1" }],
-	])("drops the reply of %s", async (_name, request) => {
+	const ACTIONS = ["f1e1", "f2e1"].flatMap((target) =>
+		["click", "check", "hover"].map((verb) => [`${verb} on ${target}`, { verb, target }] as const),
+	);
+
+	it.each(ACTIONS)("runs nothing for %s when the flag arrives after the frame check", async (_name, request) => {
+		const armed = { check: false };
+		const h = await framed(() => false, armed);
+		expect(textOf(await h.run({ verb: "snapshot" }))).toContain(NAMED);
+		h.ran.length = 0;
+		armed.check = true;
+
+		expect(textOf(await h.run(request))).toBe(FLAGGED);
+		expect(h.ran.filter((func) => func.endsWith("Action"))).toEqual([]);
+	});
+
+	it.each(ACTIONS)("drops the reply of %s", async (_name, request) => {
 		const h = await framed((func, kind) => kind === "click" || func === "pwExtInputAction" || func === "pwExtPointerAction");
 		expect(textOf(await h.run({ verb: "snapshot" }))).toContain(NAMED);
 
