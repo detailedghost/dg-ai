@@ -16,7 +16,7 @@ export const CONFIG_LIST_KEY = "phiConfigList";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
-const DAEMON_FIRST = "Start the dg daemon, wait until the extension connects to it, then try again.";
+const DAEMON_FIRST = "The list comes with a dg session. Start the dg daemon and a dg session, for example with dg chat start, wait until the popup shows the session as connected, then try again.";
 
 type ConfigList = { readable: boolean; sites: string[] };
 
@@ -146,13 +146,13 @@ export function createPhiGate({
 	allowances.onChange(changed);
 	siteAllow.onMark?.(changed);
 
-	/** The lists that the storage does not hold yet; they count from the moment they arrive and go into the next write. */
-	let unsaved: ConfigList | undefined;
+	/** Every list that this worker got. It counts from the moment it arrives, whatever the storage holds. */
+	let arrived: ConfigList | undefined;
 	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
 
 	async function configList(): Promise<ConfigList | undefined> {
 		const held = await storedList();
-		return unsaved ? joined(held, unsaved) : held;
+		return arrived ? joined(held, arrived) : held;
 	}
 
 	async function storedList(): Promise<ConfigList | undefined> {
@@ -167,20 +167,14 @@ export function createPhiGate({
 	const gate = {
 		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
-			const failedBefore = unsaved !== undefined;
-			const given = joined(unsaved, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
-			unsaved = given;
+			const given = joined(arrived, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
+			const news = JSON.stringify(given) !== JSON.stringify(arrived);
+			arrived = given;
+			if (news) changed();
 			return enqueue(async () => {
-				let known = false;
-				try {
-					const held = await storedList();
-					const next = joined(held, given);
-					known = !failedBefore && JSON.stringify(held) === JSON.stringify(next);
-					if (!known) await storage.session.set({ [CONFIG_LIST_KEY]: next });
-					if (unsaved === given) unsaved = undefined;
-				} finally {
-					if (!known) changed();
-				}
+				const held = await storedList();
+				const next = joined(held, given);
+				if (JSON.stringify(held) !== JSON.stringify(next)) await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			});
 		},
 

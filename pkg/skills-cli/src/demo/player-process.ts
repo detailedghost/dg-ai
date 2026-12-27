@@ -473,11 +473,15 @@ export async function runPlayer(
 						console.log(`demo ${job.slug}: skipped setup step ${index + 1} after the sign-in`),
 				},
 			);
-			const listed = reached();
-			if (listed) throw new DemoPhiRefusedError(listed);
+			const refuseListed = (): void => {
+				const listed = reached();
+				if (listed) throw new DemoPhiRefusedError(listed);
+			};
+			refuseListed();
 			state = await context.storageState({ indexedDB: true });
 			tab = await page.evaluate(readTabStorage).catch(() => undefined);
 			await close(context);
+			refuseListed();
 		}
 
 		const context = await open(true, state);

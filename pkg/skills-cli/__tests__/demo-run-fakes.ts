@@ -28,6 +28,8 @@ export type FakeOptions = {
 	clickOpens?: Record<string, string>;
 	/** Like clickOpens, but the browser reports the page after its first load. */
 	clickOpensLoaded?: Record<string, string>;
+	/** An address that a frame of the setup loads while its context closes. */
+	setupClosePasses?: string;
 	tabStorage?: { origin: string; items: [string, string][] };
 };
 
@@ -75,10 +77,11 @@ export function fakeBrowser(options: FakeOptions) {
 		return { first: () => handle };
 	};
 
-	const newPage = (record: boolean, opened: (page: unknown) => void) => {
+	const newPage = (record: boolean, opened: (page: unknown) => void, passes: Array<(url: string) => void>) => {
 		let current = "https://example.test/";
 		const listeners: FrameListener[] = [];
 		const pass = (url: string) => listeners.forEach((listener) => listener({ url: () => url }));
+		passes.push(pass);
 		const open = (url: string, loaded: boolean) => {
 			const waiting: FrameListener[] = [];
 			opened({ on: (_event: string, listener: FrameListener) => void waiting.push(listener), frames: () => [{ url: () => (loaded ? url : "about:blank") }] });
@@ -126,6 +129,7 @@ export function fakeBrowser(options: FakeOptions) {
 	const newContext = (record: boolean, state: unknown) => {
 		opens.push({ record, state });
 		const handlers: Array<() => void> = [];
+		const passes: Array<(url: string) => void> = [];
 		const pageListeners: Array<(page: unknown) => void> = [];
 		const opened = (page: unknown) => pageListeners.forEach((listener) => listener(page));
 		const context = {
@@ -135,7 +139,7 @@ export function fakeBrowser(options: FakeOptions) {
 					? [{ on: () => undefined, frames: () => [], close: () => new Promise((r) => setTimeout(r, options.initialCloseMs)) }]
 					: [],
 			newPage: async () => {
-				const page = newPage(record, opened);
+				const page = newPage(record, opened, passes);
 				opened(page);
 				return page;
 			},
@@ -146,6 +150,8 @@ export function fakeBrowser(options: FakeOptions) {
 			},
 			once: (_event: string, handler: () => void) => void handlers.push(handler),
 			close: async () => {
+				const late = record ? undefined : options.setupClosePasses;
+				if (late) passes.forEach((pass) => pass(late));
 				log.push(`close ${record ? "recording" : "setup"}`);
 				for (const handler of handlers) handler();
 			},

@@ -225,6 +225,7 @@ describe("the capture gate", () => {
 		const text = await h.gate.captureRefusal("https://other.example/");
 
 		expect(text).toContain("has not sent its PHI site list");
+		expect(text).toContain("dg session");
 		expect(text).toContain("Start the dg daemon");
 		expect(text).not.toContain("is a PHI site");
 	});

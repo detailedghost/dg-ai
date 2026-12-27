@@ -102,6 +102,37 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: false, sites: [PHI_SITE] });
 	});
 
+	it("tells its listeners the moment a list arrives, before the storage holds it", async () => {
+		const { gate, session } = gateOf();
+		session.set = () => new Promise(() => undefined);
+		const refusals: Promise<string | undefined>[] = [];
+		gate.onChange(() => void refusals.push(gate.captureRefusal(PAGE)));
+
+		void gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+
+		expect(refusals).toHaveLength(1);
+		expect(await refusals[0]).toContain("PHI site");
+	});
+
+	it("counts a list for a check that read the storage before the write", async () => {
+		const { gate, session } = gateOf();
+		await gate.noteConfigList({ sites: [], readable: true });
+		const get = session.get;
+		let answer: () => void = () => undefined;
+		session.get = async (keys) => {
+			const old = await get(keys);
+			if (keys === CONFIG_LIST_KEY) await new Promise<void>((resolve) => (answer = resolve));
+			return old;
+		};
+		const refusal = gate.captureRefusal(PAGE);
+		await new Promise((resolve) => setTimeout(resolve, 1));
+		session.get = get;
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		answer();
+
+		expect(await refusal).toContain("PHI site");
+	});
+
 	it("refuses every page when a list that could not be read was not kept", async () => {
 		const { gate, session } = gateOf();
 		await gate.noteConfigList({ sites: [], readable: true });

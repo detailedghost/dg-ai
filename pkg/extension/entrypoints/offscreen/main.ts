@@ -260,7 +260,7 @@ async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Pr
 	let error = (await keepRefusal(take)) ?? abortReason();
 	try {
 		if (!error) {
-			await saveRecording({ ...target, blob, createdAt: Date.now() });
+			await saveRecording({ ...target, ...(takeId === undefined ? {} : { takeId }), blob, createdAt: Date.now() });
 			error = abortReason();
 			if (error) await removeRecording(target.tabId);
 		}

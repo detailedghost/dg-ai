@@ -18,6 +18,7 @@ const STALE_MS = 8 * 60 * 60 * 1000; // 8 hours
 
 export type RecordingEntry = {
 	tabId: number;
+	takeId?: string;
 	blob: Blob;
 	slug: string;
 	planMarkdown: string;
@@ -105,6 +106,20 @@ export async function removeRecording(tabId: number): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readwrite");
 		tx.objectStore(STORE).delete(tabId);
+		bindTxLifecycle(db, tx, reject, resolve);
+	});
+}
+
+/** Deletes the stored recording of the tab only when it belongs to this take. */
+export async function removeTake(tabId: number, takeId: string): Promise<void> {
+	const db = await openDb();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(STORE, "readwrite");
+		const store = tx.objectStore(STORE);
+		const req = store.get(tabId);
+		req.onsuccess = () => {
+			if ((req.result as RecordingEntry | undefined)?.takeId === takeId) store.delete(tabId);
+		};
 		bindTxLifecycle(db, tx, reject, resolve);
 	});
 }

@@ -425,8 +425,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     change reaches the extension within 20 seconds. The extension keeps the last
     list in `storage.session`. Until it has a list, or when the daemon could
     not read `config.toml`, it refuses every capture and says why; it does not
-    call the page a PHI site. After a browser restart it needs the daemon
-    again before it can record or prototype. The extension only adds to the
+    call the page a PHI site. The list comes with a dg session, so after a
+    browser restart it needs the daemon and one connected dg session before it
+    can record or prototype. The extension only adds to the
     list: a site that the person removes from `config.toml` stays PHI in the
     extension until the browser restarts or the extension reloads, and its
     refusal text still names `config.toml`, an empty or unreadable list removes

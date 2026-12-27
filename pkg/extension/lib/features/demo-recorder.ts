@@ -30,6 +30,7 @@ import {
 	hasRecording,
 	pruneStaleRecordings,
 	removeRecording,
+	removeTake,
 } from "@/utils/recording-db";
 
 const OFFSCREEN_URL = "offscreen.html";
@@ -89,9 +90,17 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 
 const checks = new Set<Promise<void>>();
 
+/** True when a check of the running take failed, so nobody knows what the take showed. */
+let checkFailed = false;
+
+async function dropUnchecked(): Promise<void> {
+	checkFailed = true;
+	await sendToOffscreen({ type: MSG.abortRecording, reason: GATE_UNREADABLE, takeId: shown?.takeId }).catch(() => {});
+}
+
 /** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
 function track(check: Promise<void>): void {
-	const tracked: Promise<void> = check.catch(() => {}).finally(() => checks.delete(tracked));
+	const tracked: Promise<void> = check.catch(dropUnchecked).finally(() => checks.delete(tracked));
 	checks.add(tracked);
 }
 
@@ -100,6 +109,7 @@ async function finalRefusal(gate: RecorderGate, active: ActiveRecording): Promis
 	await Promise.all(checks);
 	const now = await takeRefusal(gate, active);
 	while (checks.size > 0) await Promise.all(checks);
+	if (checkFailed) return GATE_UNREADABLE;
 	return now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
 }
 
@@ -258,6 +268,7 @@ export async function startVideoRecording(
 	const tour = script.title || "demo";
 	const { voice, narration, videoQuality } = await readConfig();
 	const takeId = crypto.randomUUID();
+	checkFailed = false;
 	shown = { takeId, origins: Promise.resolve(new Set(seen)) };
 	await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId, origins: [...seen] } });
 	await chrome.storage.local.set({
@@ -424,8 +435,8 @@ export async function handleRecordingSaved(
 	take?: { tabId?: number; takeId?: string },
 ): Promise<void> {
 	const active = await getActive();
-	if (take?.takeId !== undefined && active && active.takeId !== take.takeId) {
-		if (saved && take.tabId !== undefined) await removeRecording(take.tabId).catch(() => {});
+	if (take?.takeId !== undefined && active?.takeId !== take.takeId) {
+		if (saved && take.tabId !== undefined) await removeTake(take.tabId, take.takeId).catch(() => {});
 		return;
 	}
 	const tabId = active?.tabId ?? null;
@@ -688,6 +699,7 @@ async function getActive(): Promise<ActiveRecording | undefined> {
  */
 async function releaseSlot(ended: ActiveRecording | undefined): Promise<void> {
 	if ((await getActive())?.takeId !== ended?.takeId) return;
+	checkFailed = false;
 	await chrome.storage.local.remove(ACTIVE_KEY);
 }
 

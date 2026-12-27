@@ -5,6 +5,7 @@ import { createRecordingRouter, maybeStartRecording } from "@/lib/background/rec
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { handleClearForCapture, handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { hasRecording, saveRecording } from "@/utils/recording-db";
 
 const TAB = 42;
 const PHI = "https://chart.phi.test";
@@ -228,6 +229,22 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
+	it("is dropped when that check cannot read which take runs", async () => {
+		const { gate } = harness();
+		watchRecordingForPhi(gate);
+		const local = (globalThis as any).chrome.storage.local;
+		const get = local.get;
+		local.get = mock(async () => Promise.reject(new Error("storage is gone")));
+		visit();
+		await flush();
+		local.get = get;
+
+		expect(aborted()).toHaveLength(1);
+		expect(await keepRefusal(TAB, "short", gate)).toContain("could not be checked");
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
 	it("may not be written to disk", async () => {
 		const h = slow(harness().gate);
 		watchRecordingForPhi(h.gate);
@@ -265,6 +282,24 @@ describe("two takes in one tab", () => {
 		await flush();
 
 		expect(storageData.demo_active_recording).toMatchObject({ takeId: "second" });
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
+	const stored = async (takeId: string) => {
+		await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+	};
+
+	it.each([
+		["keeps the stored take of the next one when a late report names the first", "second", "second", true],
+		["removes the stored take that a late report names", "second", "first", false],
+		["removes a stored take whose slot is gone", undefined, "first", false],
+	])("%s", async (_, active, held, kept) => {
+		if (active) storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: active };
+		await stored(held);
+
+		await handleRecordingSaved(true, undefined, harness().gate, { tabId: TAB, takeId: "first" });
+
+		expect(await hasRecording(TAB)).toBe(kept);
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
