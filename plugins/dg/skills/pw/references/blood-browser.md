@@ -88,6 +88,11 @@ A site joined `[pw] phi_sites`, or the list could not be read, during the switch
 
     The list in [pw] phi_sites changed or could not be read while dg moved this session from Blood Browser to Chromium, so dg ended the session. Next: open a new session with pw open.
 
+A page answered 429 while Blood Browser closed. The session is closed, and Chromium loads nothing:
+
+    dg left Blood Browser (<reason>), but Chromium did not start. No session is open.
+    a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.
+
 A `pw close` during the switch ends the session, and the verb that asked for the switch gets the `is not open` text.
 
 When the Blood Browser process ends, its daemon closes the session. The next verb gets the error of the engine or `is not open`, and dg starts no browser by itself.

@@ -64,7 +64,7 @@ Nothing to deploy. A machine with no `blood-browser` program runs as before.
 | `dg left Blood Browser (<reason>) and did not run pw <verb> <ref>...` | The verb names an element ref of Blood Browser, which can name another element in Chromium. | Run `pw snapshot`, take a new ref, and run the verb again. |
 | `dg left Blood Browser (<reason>) and loaded <address> again in Chromium, but a dialog is open there...` | The page opened a dialog before the verb could run. | Run `pw dialog-accept` or `pw dialog-dismiss`, then run the verb again. |
 | `dg stayed in Blood Browser (<reason>): it found no Chromium-family browser.` | There is no Chromium to switch to. | Ask the person before you run `dg pw install-browser`. |
-| `dg left Blood Browser (<reason>), but Chromium did not start. No session is open.` | Blood Browser did not close, or Chromium did not start. The next line of the error gives the cause. | Run `dg doctor pw`, then open again. |
+| `dg left Blood Browser (<reason>), but Chromium did not start. No session is open.` | Blood Browser did not close, Chromium did not start, or a page answered 429 while Blood Browser closed. The next line of the error gives the cause. | For a 429 answer, give the site time. For another cause, run `dg doctor pw`. Then open again. |
 | `The list in [pw] phi_sites changed or could not be read while dg moved this session...` | A site joined the list, or `config.toml` could not be read, during a switch. dg ended the session and shows nothing from it. | Delete the files that the line names, then run `pw open` again. If the list cannot be read, ask the person to fix `config.toml`. |
 | `dg: DG_BROWSER points at Blood Browser.` | A browser variable names Blood Browser. | Unset the variable. |
 

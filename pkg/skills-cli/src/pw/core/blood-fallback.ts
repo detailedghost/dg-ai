@@ -69,7 +69,10 @@ export const LIST_CHANGED_LINE =
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true };
+/** Files by full path with the time of their last change before a verb ran. */
+export type SavedBefore = ReadonlyMap<string, number | undefined>;
+
+export type VerbResult = DaemonResult & { fallback?: Fallback; before?: SavedBefore; staleRef?: true; snapshotFailed?: true; dialog?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 

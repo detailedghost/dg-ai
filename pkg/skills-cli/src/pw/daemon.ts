@@ -12,7 +12,7 @@ import { resolveBlood } from "./core/blood";
 import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch, outputFiles, savedNote } from "./core/dispatch";
+import { describeError, dispatch, savedNote } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
 import { openSession, prepareVerb, type Session } from "./core/session";
 import {
@@ -105,6 +105,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		try {
 			await withTimeout(leaving.close(), SWAP_CLOSE_MS, () => late(`Blood Browser did not close in ${SWAP_CLOSE_MS / 1000} s`));
 			if (closing || listChanged()) return false;
+			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
 			opening = deps.openSession(next, list);
 			session = await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
@@ -177,10 +178,9 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
-		const before = session.blood?.fallback ? outputFiles(spec.outputDir) : undefined;
 		const response = await run(request, from);
 		if ("error" in response) return response;
-		const { text, exitCode, fallback } = response.result;
+		const { text, exitCode, fallback, before } = response.result;
 		if (fallback === undefined || before === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,

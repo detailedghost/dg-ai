@@ -303,8 +303,27 @@ describe("the switch inside the session daemon", () => {
 		release("close-blood");
 		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml"));
 		expect(saved).toHaveLength(1);
-		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} This verb saved ${saved[0]} in ${out()}; the file can hold a listed page, so delete it.`] });
+		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} This verb saved ${path.join(out(), saved[0] ?? "")}; the file can hold a listed page, so delete it.`] });
 		expect((await waiting).err).toEqual([GONE]);
+	});
+
+	test.each(["nested/page.yml", "absolute"])("the fixed reply names the file of --filename=%s", async (name) => {
+		const file = name === "absolute" ? path.join(dir, "elsewhere.yml") : path.join(out(), name);
+		await open({ config: { at: "chromium snapshot", count: 2, text: LISTED } });
+		await pw("goto", LATER);
+		const moved = await pw("snapshot", `--filename=${name === "absolute" ? file : name}`);
+		expect(existsSync(file)).toBe(true);
+		expect(moved.err.join("\n")).toContain(file);
+	});
+
+	test("a 429 answer that arrives while Blood Browser closes ends the session and starts no Chromium", async () => {
+		await open({ limitAtClose: true });
+		expect((await pw("goto", REFUSED)).err).toEqual([
+			"dg left Blood Browser (the site answered 403), but Chromium did not start. No session is open.\na page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.",
+		]);
+		expect(await child?.exited).toBe(1);
+		expect(log()).not.toContain("open chromium");
+		expect(read(KEY)).toBeNull();
 	});
 
 	test("a browser that never closes after a failed switch keeps the session record", async () => {

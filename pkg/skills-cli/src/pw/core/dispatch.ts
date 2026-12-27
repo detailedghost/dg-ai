@@ -1,10 +1,10 @@
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
-import { UsageError } from "./args";
+import { stringFlag, UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
-import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type VerbResult } from "./blood-fallback";
+import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type SavedBefore, type VerbResult } from "./blood-fallback";
 import { installHint } from "./install-hint";
 import { hiddenPage, isNewTab, listedHeader, lookupRefusal, PHI_BROWSER_FAILED, phiOrigin, refusedAddress } from "./phi";
 import { phiHostsMissing } from "@dg/common";
@@ -215,16 +215,15 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
-export function outputFiles(dir: string): Map<string, number> {
-	try {
-		return new Map(readdirSync(dir).map((name) => [name, statSync(path.join(dir, name)).mtimeMs]));
-	} catch {
-		return new Map();
-	}
+function modified(file: string): number | undefined {
+	const stat = statSync(file, { throwIfNoEntry: false });
+	return stat?.isFile() ? stat.mtimeMs : undefined;
 }
 
-function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] {
-	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
+/** The time of each file in the output folder and of each file in `named`, which can be in another folder. */
+function outputFiles(dir: string, named: Iterable<string>): SavedBefore {
+	const names = existsSync(dir) ? readdirSync(dir) : [];
+	return new Map([...named, ...names].map((name) => path.resolve(dir, name)).map((file) => [file, modified(file)]));
 }
 
 function staleAfterVerb(options: DispatchOptions): string | undefined {
@@ -236,9 +235,9 @@ function staleAfterVerb(options: DispatchOptions): string | undefined {
 }
 
 /** Names each file that was saved after `before`, or nothing. */
-export function savedNote(outputDir: string, before: ReadonlyMap<string, number>): string {
-	const saved = savedSince(outputDir, before);
-	return saved.length > 0 ? `This verb saved ${saved.join(", ")} in ${outputDir}; the file can hold a listed page, so delete it.` : "";
+export function savedNote(outputDir: string, before: SavedBefore): string {
+	const saved = [...outputFiles(outputDir, before.keys())].filter(([file, time]) => time !== undefined && time !== before.get(file)).map(([file]) => file);
+	return saved.length > 0 ? `This verb saved ${saved.join(", ")}; the file can hold a listed page, so delete it.` : "";
 }
 
 /** Runs a verb. When a host joined the list while it ran and this browser has no block for it, the reply is dropped, because the verb may have read that host. */
@@ -249,10 +248,10 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const before = outputFiles(ctx.outputDir);
+	const before = outputFiles(ctx.outputDir, [stringFlag(args, "filename") ?? "."]);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
 	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
-	if (!stale) return result;
+	if (!stale) return result.fallback ? { ...result, before } : result;
 	return { text: render({ error: `${stale} ${savedNote(ctx.outputDir, before)}`.trimEnd() }, options), exitCode: 1 };
 }
 

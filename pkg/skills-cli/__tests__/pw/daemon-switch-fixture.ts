@@ -6,7 +6,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; config?: { at: string; count?: number; text: string; undo?: true }; openMs?: number };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: true }; openMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -66,9 +66,11 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 		return "- generic [ref=e1]";
 	};
 	let dialog = false;
+	let limited = false;
 	const { ctx } = fakeCtx(current.outputDir, page, {
 		documentStatus: () => status,
 		hasDialog: () => dialog,
+		rateLimited: () => limited,
 		modal: () => {
 			dialog = plan.lateDialog === true && !blood;
 			return [];
@@ -81,6 +83,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			close: async () => {
 				log(`${browser} close`);
 				await gate(`close-${browser}`);
+				limited = plan.limitAtClose === true;
 				if (blood && (plan.eachClose || (plan.firstClose && ++closes === 1))) throw new Error("close failed");
 				open = false;
 				end();
