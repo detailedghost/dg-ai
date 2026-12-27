@@ -56,6 +56,7 @@ function inject(
 	tabId: number,
 	args: [PwExtDialogAction & { seal?: boolean }, string?, number?],
 	agent?: { name: string; color: string; step: string },
+	epoch?: string,
 ) {
 	void api.scripting
 		.executeScript({
@@ -80,14 +81,20 @@ function inject(
 			world: "MAIN",
 			injectImmediately: true,
 			func: pwExtNetwork as never,
-			args,
+			args: epoch === undefined ? args : [...args, epoch],
 		}),
 	]);
 }
 
-function unseal(api: DialogShimApi, tabId: number): Promise<unknown> {
+function unseal(api: DialogShimApi, tab: BrowserTab, tabId: number, epoch: string | undefined): Promise<unknown> {
 	return api.scripting
-		.executeScript({ target: { tabId }, world: "MAIN", injectImmediately: true, func: pwExtNetwork as never, args: [{ kind: "unseal" }] })
+		.executeScript({
+			target: { tabId },
+			world: "MAIN",
+			injectImmediately: true,
+			func: pwExtNetwork as never,
+			args: [{ kind: "unseal" }, ...(epoch === undefined ? [] : [tab.url, tab.groupId, epoch])],
+		})
 		.catch(() => undefined);
 }
 
@@ -101,12 +108,21 @@ function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {
 	]).finally(() => clearTimeout(timer));
 }
 
-/** Makes each open agent tab whose site is no longer approved forget its sign-in headers; a page that does not answer runs it later. */
-export async function unsealTabs({ browserApi: api, storage, seal }: { browserApi: DialogShimApi; storage: AgentTabsStorage; seal: (tab: BrowserTab) => Promise<boolean> }): Promise<void> {
+/** What the network hook of a tab may keep: sign-in headers when the tab's session approved the values of this site, and nothing from another epoch. */
+export type CaptureRule = { seal: boolean; epoch?: string };
+type CaptureRuleOf = (tab: BrowserTab) => Promise<CaptureRule>;
+
+const ruleFor = (capture: CaptureRuleOf | undefined, tab: BrowserTab): Promise<CaptureRule> =>
+	capture ? capture(tab).catch(() => ({ seal: false })) : Promise.resolve({ seal: false });
+
+/** Makes each open agent tab whose site is no longer approved forget its sign-in headers at once; a page that it does not reach forgets them at its next use, by the epoch. */
+export async function unsealTabs({ browserApi: api, storage, capture }: { browserApi: DialogShimApi; storage: AgentTabsStorage; capture: CaptureRuleOf }): Promise<void> {
 	await Promise.all(
 		(await shimmedTabs(storage)).map(async (tabId) => {
 			const tab = await api.tabs.get(tabId).catch(() => undefined);
-			if (tab && allowedPage(tab.url) && !mailbox(tab.url) && !(await seal(tab).catch(() => false))) await atMost(RELEASE_DEADLINE_MS, unseal(api, tabId));
+			if (!tab || !allowedPage(tab.url) || mailbox(tab.url)) return;
+			const { seal, epoch } = await ruleFor(capture, tab);
+			if (!seal) await atMost(RELEASE_DEADLINE_MS, unseal(api, tab, tabId, epoch));
 		}),
 	);
 }
@@ -118,7 +134,7 @@ export async function syncDialogShim({
 	tabId,
 	regrouped,
 	lock,
-	seal,
+	capture,
 	step,
 }: {
 	browserApi: DialogShimApi;
@@ -126,8 +142,7 @@ export async function syncDialogShim({
 	tabId: number;
 	regrouped: boolean;
 	lock?: AgentTabsLock;
-	/** True when the tab's session approved this site, so the network hook may keep sign-in headers. */
-	seal?: (tab: BrowserTab) => Promise<boolean>;
+	capture?: CaptureRuleOf;
 	/** The step shown for the session's request in flight. */
 	step?: (sessionId: string) => string | undefined;
 }): Promise<void> {
@@ -141,14 +156,17 @@ export async function syncDialogShim({
 	if (tab.incognito || !allowedPage(tab.url) || mailbox(tab.url)) return;
 	if (record) {
 		await noteDialogShim(storage, tabId);
-		const sealed = seal ? await seal(tab).catch(() => false) : false;
+		const { seal: sealed, epoch } = await ruleFor(capture, tab);
 		const live = (await api.tabGroups.get(record.groupId).catch(() => undefined))?.color;
 		await inject(api, tabId, [{ kind: "install", ...(sealed ? { seal: true } : {}) }, tab.url, tab.groupId], {
 			name: ghostName(record),
 			color: live ?? record.color,
 			step: ghostStep(step?.(record.sessionId)),
-		});
-		if (sealed && seal && !(await seal(tab).catch(() => false))) await unseal(api, tabId);
+		}, epoch);
+		if (sealed) {
+			const now = await ruleFor(capture, tab);
+			if (!now.seal) await unseal(api, tab, tabId, now.epoch);
+		}
 		if ((await owned()).record) return;
 	} else if (!regrouped && !(await shimmedTabs(storage)).includes(tabId)) return;
 	await inject(api, tabId, [{ kind: "remove" }]);

@@ -38,6 +38,7 @@ const allowAllSites: SessionControl = {
 	dropAllSites: async () => undefined,
 	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 };
 
 type Call = { frameId: number | undefined; action: { kind: string; target?: string; refPrefix?: string }; expectUrl: unknown };

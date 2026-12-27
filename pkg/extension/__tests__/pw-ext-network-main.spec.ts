@@ -354,17 +354,30 @@ describe("sealed sign-in headers, agent fetch and storage", () => {
 		expect(JSON.stringify(read(true))).not.toContain(MARKER);
 	});
 
-	it("keeps no sign-in header in a page that goes to the back-forward cache", async () => {
-		pwExtNetwork({ kind: "install", seal: true });
+	it.each([
+		["a page with the approval", true],
+		["a page that never had it", false],
+	])("shows nothing from before a revoke that did not reach %s", async (_name, sealed) => {
+		pwExtNetwork({ kind: "install", ...(sealed ? { seal: true } : {}) }, undefined, 1, "before");
 		await signIn();
 		await page().fetch(`/echo?code=${MARKER}`);
 		await settle();
 
-		window.dispatchEvent(new window.Event("pagehide"));
-		pwExtNetwork({ kind: "install", seal: true });
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "after");
 
 		expect(sealedGet("authorization")).toEqual({ missing: true });
-		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+		expect(read(true)).toEqual([]);
+	});
+
+	it("keeps the capture while no revoke changes the epoch", async () => {
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "same");
+		await signIn();
+		await settle();
+
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "same");
+
+		expect(sealedGet("authorization")).toEqual({ value: `Bearer ${MARKER}` });
+		expect(slotEntries()).toHaveLength(1);
 	});
 
 	it.each(["install", "unseal", "sealed-get"] as const)("ends the capture of a slot from the build before unseal on %s", async (kind) => {

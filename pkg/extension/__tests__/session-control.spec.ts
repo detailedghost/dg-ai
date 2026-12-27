@@ -34,6 +34,36 @@ describe("session control", () => {
 		expect(await control.groupKey("s1")).toBeUndefined();
 	});
 
+	it("changes the capture epoch of each session that a revoke covers, and of no other", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.adoptSites("s1", "g1");
+		await control.adoptSites("s2", "g2");
+		const epochs = () => Promise.all([["s1", "https://a.test"], ["s2", "https://a.test"], ["s1", "https://b.test"]].map(([id, site]) => control.captureEpoch(id as string, site as string)));
+		const changed = async (revoke: () => Promise<void>) => {
+			const before = await epochs();
+			await revoke();
+			const after = await epochs();
+			return after.map((epoch, index) => epoch !== before[index]);
+		};
+
+		expect(await changed(async () => undefined)).toEqual([false, false, false]);
+		expect(await changed(() => control.dropSite("https://a.test", "g1"))).toEqual([true, false, false]);
+		expect(await changed(() => control.dropSite("https://a.test"))).toEqual([true, true, false]);
+		expect(await changed(() => control.dropAllSites())).toEqual([true, true, true]);
+	});
+
+	it("gives a capture epoch that no earlier extension run used", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		const first = await control.captureEpoch("s1", "https://a.test");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+
+		const [second, again] = await Promise.all([1, 2].map(() => control.captureEpoch("s1", "https://a.test")));
+
+		expect(second).not.toBe(first);
+		expect(again).toBe(second);
+	});
+
 	it("reports a site that could not be taken back", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
@@ -425,7 +455,7 @@ describe("session control stop expiry", () => {
 		await control.allow("s1", "https://a.test");
 		await control.parkSites("s1", "g1", []);
 		await control.dropAllSites();
-		expect(storage.data).toEqual(survivors);
+		expect(storage.data).toEqual({ ...survivors, pwExtCaptureEpochs: expect.anything() });
 		expect(storage.kept).toEqual(remembered);
 	});
 

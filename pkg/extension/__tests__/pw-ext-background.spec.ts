@@ -38,6 +38,7 @@ const allowAllSites: SessionControl = {
 	dropAllSites: async () => undefined,
 	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 };
 import {
 	createFakeBrowser,
@@ -4078,7 +4079,7 @@ describe("pw --ext network", () => {
 	it("installs the hook with the dialog shim and removes it with the shim", async () => {
 		const h = harness({ mainResult: page([]) });
 		await h.run({ verb: "network" });
-		expect(networkCalls(h)[0]?.args).toEqual([{ kind: "install" }, WEB_TAB.url, GROUP]);
+		expect(networkCalls(h)[0]?.args).toEqual([{ kind: "install" }, WEB_TAB.url, GROUP, "epoch"]);
 		await forgetAgentTabsAndShims({ browserApi: h.fake.api, storage: h.fake.api.storage, lock: h.agentTabsLock, agentTabs: h.agentTabs, sessionId: SESSION });
 		expect(networkCalls(h).at(-1)?.args).toEqual([{ kind: "remove" }]);
 	});
@@ -4104,10 +4105,9 @@ describe("pw --ext storage, fetch and credential save", () => {
 	const MAIL_TAB = { ...WEB_TAB, url: "https://outlook.live.com/mail/0/", title: "Mail" };
 	const asks = (h: ReturnType<typeof harness>) =>
 		h.approvalRequests.filter((request) => (request as { title: string }).title.startsWith("Let the agent see values"));
-	const mainCalls = (h: ReturnType<typeof harness>) =>
-		h.executed()
-			.filter((call) => call.world === "MAIN" && (call as { func?: { name?: string } }).func?.name === "pwExtNetwork")
-			.map((call) => call.args[0] as Record<string, unknown>);
+	const networkCalls = (h: ReturnType<typeof harness>) =>
+		h.executed().filter((call) => call.world === "MAIN" && (call as { func?: { name?: string } }).func?.name === "pwExtNetwork");
+	const mainCalls = (h: ReturnType<typeof harness>) => networkCalls(h).map((call) => call.args[0] as Record<string, unknown>);
 	const hook =
 		(answer: (action: { kind: string; values?: boolean }) => unknown) => (action: unknown, func?: string) =>
 			func === "pwExtNetwork" ? answer(action as { kind: string }) : { dialogs: [] };
@@ -4340,6 +4340,33 @@ describe("pw --ext storage, fetch and credential save", () => {
 		await (site === undefined ? h.control.dropAllSites() : h.control.dropSite(site));
 
 		expect(mainCalls(h).filter(({ kind }) => kind === "unseal")).toHaveLength(off ? 1 : 0);
+	});
+
+	it.each<[string, PwExtRequest]>([
+		["network", { verb: "network", values: true }],
+		["storage", { verb: "storage", values: true }],
+		["fetch", { verb: "fetch", url: "/x", auth: "page" }],
+		["credential", { verb: "credential", name: "n", source: "header", key: "Authorization" }],
+	])("gives each page call of %s a new capture epoch after a revoke that the page refused", async (_name, request) => {
+		const h = harness({
+			sites: "ask",
+			approval: "allow",
+			tabs: [MAIL_TAB],
+			mainResult: hook((action) => (action.kind === "unseal" ? Promise.reject(new Error("fake refusal")) : { entries: [] })),
+		});
+		const epochsOf = (calls: { args: unknown[] }[]) => new Set(calls.map(({ args }) => args[3]));
+		await h.run(request);
+		const before = networkCalls(h);
+
+		await h.control.dropSite("https://live.com");
+		const seen = networkCalls(h).length;
+		await h.run(request);
+
+		const old = epochsOf(before);
+		const fresh = epochsOf(networkCalls(h).slice(seen));
+		expect([old.size, fresh.size]).toEqual([1, 1]);
+		expect([...old, ...fresh].every((epoch) => typeof epoch === "string")).toBe(true);
+		expect([...fresh]).not.toEqual([...old]);
 	});
 
 	it("ends a revoke when the page does not answer the unseal", async () => {

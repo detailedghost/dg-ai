@@ -48,7 +48,7 @@ import {
 	type PwExtDialogState,
 	pwExtDialogs,
 } from "@/lib/features/pw-ext-dialog-main";
-import { pwExtNetwork } from "@/lib/features/pw-ext-network-main";
+import { type PwExtNetworkAction, pwExtNetwork } from "@/lib/features/pw-ext-network-main";
 import {
 	type PwExtWebMcpResult,
 	pwExtConsoleHook,
@@ -78,7 +78,7 @@ import {
 import { defaultIsChromium } from "@/lib/browser-call";
 import { type ApprovalAnswer, type ApprovalChoice, type Approvals, browserApprovals } from "./approval";
 import { readCloseGroupOnStop } from "@/lib/config";
-import { forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim, unsealTabs } from "./dialog-shim";
+import { type CaptureRule, forgetAgentTabsAndShims, forgetDialogShim, syncDialogShim, unsealTabs } from "./dialog-shim";
 import { createSessionControl, ENDED_MESSAGE, stopExpired, type EndedBy, type SessionControl } from "./session-control";
 import { fitPreviewDataUrl } from "./proto";
 import type { RelayHandler } from "./relay-dispatch";
@@ -959,18 +959,26 @@ export function createPwExtHandler({
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
 		if (revoked()) return { ok: false, error: REVOKED_DURING };
-		await inMain(context.gate, tab, pwExtNetwork as never, [{ kind: "seal" }, tab.url, tab.groupId ?? -1]).catch(() => undefined);
+		await inNetworkHook(context, tab, { kind: "seal" }).catch(() => undefined);
 		return undefined;
 	}
 
-	/** True when the session that owns the tab's group approved the tab's site. */
-	async function sealFor(tab: BrowserTab): Promise<boolean> {
-		if (tab.groupId === undefined || tab.groupId < 0 || !tab.url) return false;
+	async function captureRule(tab: BrowserTab): Promise<CaptureRule> {
+		if (tab.groupId === undefined || tab.groupId < 0 || !tab.url) return { seal: false };
 		const sessionId = await agentSessionOfGroup({ storage: api.storage, groupId: tab.groupId });
-		return sessionId ? control.valuesAllowed(sessionId, valuesSiteOf(tab.url)) : false;
+		if (!sessionId) return { seal: false };
+		const site = valuesSiteOf(tab.url);
+		const epoch = await control.captureEpoch(sessionId, site);
+		return { seal: await control.valuesAllowed(sessionId, site), epoch };
 	}
 
-	control.onRevoked(() => unsealTabs({ browserApi: api, storage: api.storage, seal: sealFor }));
+	/** The only way that a verb calls the network hook of a page, so each call carries the capture epoch. */
+	async function inNetworkHook({ gate, sessionId }: { gate: PhiGate; sessionId: string }, tab: LiveTab, action: PwExtNetworkAction): Promise<unknown> {
+		const epoch = await control.captureEpoch(sessionId, valuesSiteOf(tab.url as string));
+		return inMain(gate, tab, pwExtNetwork as never, [action, tab.url, tab.groupId ?? -1, epoch]);
+	}
+
+	control.onRevoked(() => unsealTabs({ browserApi: api, storage: api.storage, capture: captureRule }));
 
 	/** Drops what pw --ext remembers about a session that has ended. */
 	function forget(sessionId: string): void {
@@ -1087,7 +1095,7 @@ export function createPwExtHandler({
 			storage: api.storage,
 			tabId,
 			regrouped,
-			seal: sealFor,
+			capture: captureRule,
 			step: (sessionId) => {
 				const running = activeSteps.get(sessionId) ?? [];
 				for (const entry of running) entry.tabs.add(tabId);
@@ -2397,7 +2405,7 @@ export function createPwExtHandler({
 						? { kind: "clear" as const }
 						: { kind: "read" as const, values, ...(request.since === undefined ? {} : { since: request.since }) };
 				const raw = (await beforeDeadline(
-					inMain(context.gate, tab, pwExtNetwork as never, [action, tab.url, tab.groupId ?? -1]),
+					inNetworkHook(context, tab, action),
 				)) as { error?: unknown; cleared?: unknown } | null;
 				if (typeof raw?.error === "string") return failed(maskRaw(raw.error, RAW_ERROR_MAX, options));
 				if (request.since === "clear") {
@@ -2428,17 +2436,13 @@ export function createPwExtHandler({
 				const area = request.area ?? "local";
 				await beforeDeadline(syncShim(tab.id, false));
 				const raw = (await beforeDeadline(
-					inMain(context.gate, tab, pwExtNetwork as never, [
-						{
-							kind: "storage",
-							area,
-							...(request.key === undefined ? {} : { key: request.key }),
-							...(request.keysOnly ? { keysOnly: true } : {}),
-							values,
-						},
-						tab.url,
-						tab.groupId ?? -1,
-					]),
+					inNetworkHook(context, tab, {
+						kind: "storage",
+						area,
+						...(request.key === undefined ? {} : { key: request.key }),
+						...(request.keysOnly ? { keysOnly: true } : {}),
+						values,
+					}),
 				)) as { error?: unknown } | null;
 				if (typeof raw?.error === "string") return failed(maskRaw(raw.error, RAW_ERROR_MAX, options));
 				let result: ReturnType<typeof validateStorageResult>;
@@ -2470,20 +2474,16 @@ export function createPwExtHandler({
 					if (refused) return refused;
 				}
 				await beforeDeadline(syncShim(tab.id, false));
-				const raw = (await withDeadline(FETCH_DEADLINE_MS, inMain(context.gate, tab, pwExtNetwork as never, [
-					{
-						kind: "fetch",
-						url: target.href,
-						method,
-						...(request.body === undefined ? {} : { body: request.body }),
-						...(request.contentType === undefined ? {} : { contentType: request.contentType }),
-						headers: request.headers ?? [],
-						auth: request.auth === "page",
-						values,
-					},
-					tab.url,
-					tab.groupId ?? -1,
-				]))) as { error?: unknown } | null;
+				const raw = (await withDeadline(FETCH_DEADLINE_MS, inNetworkHook(context, tab, {
+					kind: "fetch",
+					url: target.href,
+					method,
+					...(request.body === undefined ? {} : { body: request.body }),
+					...(request.contentType === undefined ? {} : { contentType: request.contentType }),
+					headers: request.headers ?? [],
+					auth: request.auth === "page",
+					values,
+				}))) as { error?: unknown } | null;
 				if (typeof raw?.error === "string") return failed(maskRaw(raw.error, RAW_ERROR_MAX, options));
 				let entries: ReturnType<typeof validateNetworkEntries>;
 				try {
@@ -2519,13 +2519,13 @@ export function createPwExtHandler({
 					} else {
 						await beforeDeadline(syncShim(tab.id, false));
 						const raw = (await beforeDeadline(
-							inMain(context.gate, tab, pwExtNetwork as never, [
+							inNetworkHook(
+								context,
+								tab,
 								source === "header"
 									? { kind: "sealed-get", name: key.toLowerCase() }
 									: { kind: "storage-get", area: source, key },
-								tab.url,
-								tab.groupId ?? -1,
-							]),
+							),
 						)) as { value?: unknown } | null;
 						value = typeof raw?.value === "string" && raw.value !== "" ? raw.value : undefined;
 					}

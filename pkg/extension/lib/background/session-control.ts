@@ -22,6 +22,7 @@ const GROUP_SITES_PREFIX = "pwExtGroupSites:";
 const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
 const SESSION_KEY_PREFIX = "pwExtSessionKey:";
 const PHI_GROUP_PREFIX = "pwExtPhiGroup:";
+const CAPTURE_EPOCHS = "pwExtCaptureEpochs";
 const phiGroupKeyKey = (sessionId: string) => `${PHI_GROUP_PREFIX}${sessionId}`;
 const sessionKeyKey = (sessionId: string) => `${SESSION_KEY_PREFIX}${sessionId}`;
 
@@ -29,6 +30,8 @@ const sessionKeyKey = (sessionId: string) => `${SESSION_KEY_PREFIX}${sessionId}`
 export const MAX_GROUP_SITE_LISTS = 50;
 
 type KeptSites = { sites: string[]; at: number };
+
+type CaptureEpochs = { all: string; revoked: Record<string, string> };
 
 export type EndedBy = "stop" | "last-tab";
 
@@ -141,6 +144,18 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		});
 	}
 
+	async function captureEpochs(): Promise<CaptureEpochs | undefined> {
+		return (await storage.session.get(CAPTURE_EPOCHS))[CAPTURE_EPOCHS] as CaptureEpochs | undefined;
+	}
+
+	/** Starts a new capture epoch for the subject of a revoke, or for every page when none is given. */
+	async function newEpoch(subject?: readonly string[]): Promise<CaptureEpochs> {
+		const held = subject && (await captureEpochs());
+		const next = { all: held?.all ?? crypto.randomUUID(), revoked: { ...held?.revoked, ...(subject ? { [subject.join("\n")]: crypto.randomUUID() } : {}) } };
+		await storage.session.set({ [CAPTURE_EPOCHS]: next });
+		return next;
+	}
+
 	async function phiGroupKey(sessionId: string): Promise<string | undefined> {
 		const live = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 		if (typeof live === "string") return live;
@@ -192,6 +207,14 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		/** Sets what runs at the end of each revoke, after the approvals are gone. */
 		onRevoked(run: () => Promise<void>): void {
 			afterRevoke = run;
+		},
+
+		/** Names the time since the last revoke that covers the site in this session. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
+		async captureEpoch(sessionId: string, site: string): Promise<string> {
+			const { all, revoked } = (await captureEpochs()) ?? (await exclusive(async () => (await captureEpochs()) ?? newEpoch()));
+			const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
+			const subjects = [subjectOf(site), ...(typeof groupKey === "string" ? [subjectOf(site, groupKey)] : [])];
+			return [all, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")].join(":");
 		},
 
 		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
@@ -302,6 +325,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					if (prefix === undefined || !covers(key.slice(prefix.length))) continue;
 					await storage.session.set({ [key]: without(listed) });
 				}
+				await newEpoch(subjectOf(site, groupKey));
 				await unmaskGrants.dropSite(site, covers);
 			};
 			return revoke(subjectOf(site, groupKey), drop, forgetGrants);
@@ -314,6 +338,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
 					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
+				await newEpoch();
 				await unmaskGrants.dropSite(undefined);
 			};
 			return revoke(undefined, drop, forgetGrants);

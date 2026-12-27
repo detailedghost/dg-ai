@@ -37,6 +37,7 @@ export function pwExtNetwork(
 	action: PwExtNetworkAction,
 	expectUrl?: string,
 	owner?: number,
+	epoch?: string,
 ): PwExtNetworkResult | Promise<PwExtNetworkResult> {
 	try {
 		if (expectUrl !== undefined && (document.location?.href ?? document.URL) !== expectUrl)
@@ -65,6 +66,8 @@ export function pwExtNetwork(
 			active: boolean;
 			removed: boolean;
 			owner?: number;
+			/** Changes with each revoke that covers the page, so what the page kept before it is never shown. */
+			epoch?: string;
 			wrap(): void;
 			unwrap(): void;
 			seal(on: boolean): void;
@@ -591,7 +594,6 @@ export function pwExtNetwork(
 					return { value: raw };
 				},
 			};
-			win.addEventListener("pagehide", () => fresh.unseal(), true);
 			Object.defineProperty(win, KEY, { value: fresh, configurable: false });
 			slot = fresh;
 		}
@@ -603,10 +605,11 @@ export function pwExtNetwork(
 							"This page lost its network capture when it left an agent tab group. Capture starts again when the page loads in an agent tab.",
 					}
 				: { entries: [] };
-		if (owner !== undefined && slot.owner !== owner) {
+		if ((owner !== undefined && slot.owner !== owner) || (epoch !== undefined && slot.epoch !== epoch)) {
 			slot.entries.length = 0;
 			slot.seal(false);
-			slot.owner = owner;
+			slot.owner = owner ?? slot.owner;
+			slot.epoch = epoch ?? slot.epoch;
 		}
 		if (!slot.active) slot.wrap();
 		if ((action.kind === "install" && action.seal) || action.kind === "seal") slot.seal(true);
