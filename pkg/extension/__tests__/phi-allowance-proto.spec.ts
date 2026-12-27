@@ -425,4 +425,21 @@ describe("dg proto --ext judges the address of the navigation event", () => {
 
 		expect(result.error).toContain(PHI);
 	});
+
+	it("returns no result when the allowance ends while the report is checked", async () => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		const view = h.gate.viewOf;
+		h.gate.viewOf = async (url) => {
+			const answer = await view(url);
+			await h.allowances.set(PHI, "off");
+			return answer;
+		};
+		const pending = h.start("scrape");
+		await flush();
+
+		await h.report({ type: PROTO_NOT_READY, error: { code: "login-page", message: "m", landedUrl: `${PHI}/login` } });
+
+		expect(refused(await pending).error).toContain("PHI site");
+	});
 });

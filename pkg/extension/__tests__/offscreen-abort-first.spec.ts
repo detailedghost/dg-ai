@@ -101,7 +101,7 @@ describe("an abort that arrives before its start message", () => {
 		expect(recorders).toEqual([]);
 		expect(streams).toEqual([]);
 		expect(saveRecording).not.toHaveBeenCalled();
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, takeId: "take-1", error: "The page became PHI." }]);
 	});
 
 	it("keeps the take from starting when the start is sent again after a delay", async () => {
@@ -252,7 +252,7 @@ describe("an abort that arrives just after a normal stop", () => {
 		await settle();
 
 		expect(removeRecording).toHaveBeenCalledWith(5);
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, tabId: 5, takeId: "take-13", error: "The page became PHI." }]);
 	});
 
 	it("writes nothing when the abort comes before the write begins", async () => {

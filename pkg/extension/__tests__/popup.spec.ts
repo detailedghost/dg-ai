@@ -1784,6 +1784,28 @@ describe("PHI allowance in the popup", () => {
 		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab changed. Open the popup again.");
 	});
 
+	test.each([
+		["cannot save it", { ok: false }],
+		["gives no clear answer", {}],
+	])("says that the choice was not saved when the background %s, and keeps saying so", async (_, reply) => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view("all"), [SET]: reply } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		const off = byText<HTMLElement>(harness.root, "label", "Off") as HTMLElement;
+
+		(off.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await flush();
+		for (let polls = 0; polls < 2; polls++) {
+			const box = harness.root.querySelector(".phi") as HTMLElement;
+			expect(box.querySelector("[role=status]")?.textContent).toContain("The choice was not saved");
+			expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Everything");
+			jest.advanceTimersByTime(2000);
+			await flush();
+		}
+		harness.handle.destroy();
+	});
+
 	test("takes the choices away when the tab moves to another site while the popup is open", async () => {
 		jest.useFakeTimers();
 		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });

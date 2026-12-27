@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
 import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
-import { createRecordingRouter } from "@/lib/background/recording";
+import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
-import { handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { handleClearForCapture, handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
 
 const TAB = 42;
 const PHI = "https://chart.phi.test";
@@ -47,6 +47,7 @@ function harness() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
 const aborted = () => runtimeMessages.filter((msg) => msg.type === MSG.abortRecording);
+const readConfig = async () => ({ color: "random" as const, voice: "af_heart", narration: "both" as const, videoQuality: "1440p" as const, theme: "dark" as const, closeGroupOnStop: true });
 const cues = () => tabMessages.filter((msg) => msg.type === MSG.videoStart);
 
 beforeEach(() => {
@@ -211,7 +212,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 	};
 
 	beforeEach(() => {
-		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: crypto.randomUUID() };
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "short" };
 	});
 
 	it("is not opened for review", async () => {
@@ -234,13 +235,94 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		const router = createRecordingRouter({ gate: h.gate, keepRefusal } as never);
 		let reply: unknown;
 
-		expect(router({ type: MSG.keepRecording, target: "background", tabId: TAB }, { id: "ext" } as never, (value) => (reply = value))).toBe(true);
+		expect(router({ type: MSG.keepRecording, target: "background", tabId: TAB, takeId: "short" }, { id: "ext" } as never, (value) => (reply = value))).toBe(true);
 		await flush();
 		expect(reply).toBeUndefined();
 		h.release();
 		await flush();
 
 		expect(reply).toMatchObject({ ok: false, error: expect.stringContaining(PHI) });
+	});
+});
+
+describe("two takes in one tab", () => {
+	const router = (gate = harness().gate) => createRecordingRouter({ gate, keepRefusal, handleRecordingSaved } as never);
+
+	it("lets a finished take not go to disk under the id of the next one", async () => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "second" };
+		let reply: unknown;
+
+		router()({ type: MSG.keepRecording, target: "background", tabId: TAB, takeId: "first" }, { id: "ext" } as never, (value) => (reply = value));
+		await flush();
+
+		expect(reply).toMatchObject({ ok: false });
+	});
+
+	it.each([true, false])("keeps the slot of the next take when the first reports saved: %s", async (saved) => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "second" };
+
+		router()({ type: MSG.recordingSaved, target: "background", saved, tabId: TAB, takeId: "first" }, { id: "ext" } as never, () => undefined);
+		await flush();
+
+		expect(storageData.demo_active_recording).toMatchObject({ takeId: "second" });
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
+	const begin = async (start: () => Promise<void>) => {
+		storageData[`demo_tour:${TAB}`] = { script, phase: "tutorial" };
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, start, harness().gate);
+	};
+
+	it("refuses a second start while the recorder is busy with the first", async () => {
+		(globalThis as any).chrome.runtime.sendMessage = async (msg: { type?: string }) => (msg.type === MSG.recorderBusy ? { busy: true } : undefined);
+		const start = mock(async () => undefined);
+
+		await begin(start);
+
+		expect(start).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("already");
+	});
+
+	it("refuses a second start while the first is being prepared", async () => {
+		const start = mock(async () => undefined);
+
+		await Promise.all([begin(start), begin(start)]);
+
+		expect(start).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("the origins that a take shows before its capture is live", () => {
+	const embed = [
+		{ frameId: 0, parentFrameId: -1, url: `${PLAIN}/start` },
+		{ frameId: 3, parentFrameId: 0, url: `${PHI}/embed` },
+	];
+
+	it("count for the whole take when they were there at the record gesture", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PHI, "capture");
+		storageData = { [`demo_tour:${TAB}`]: { script, phase: "tutorial" } };
+		tabFrames = embed;
+		watchRecordingForPhi(gate);
+		await maybeStartRecording({ id: TAB } as chrome.tabs.Tab, (tabId, tour, _config, seen) => startVideoRecording(tabId, tour, readConfig, seen), gate);
+		tabFrames = undefined;
+		await handleRecordingReady([1], gate);
+		expect(aborted()).toHaveLength(0);
+
+		await allowances.set(PHI, "off");
+		await flush();
+
+		expect(aborted()).toHaveLength(1);
+	});
+
+	it("are checked right before the capture, so a PHI frame that came since the gesture stops it", async () => {
+		const { gate } = harness();
+		tabFrames = embed;
+
+		await handleClearForCapture(gate);
+
+		expect(aborted()).toHaveLength(1);
+		expect(tabMessages.filter((msg) => msg.type === MSG.videoClearUi)).toHaveLength(0);
 	});
 });
 
@@ -348,7 +430,6 @@ describe("a take is checked again when the capture goes live", () => {
 });
 
 describe("an abort names the take it is for", () => {
-	const readConfig = async () => ({ color: "random" as const, voice: "af_heart", narration: "both" as const, videoQuality: "1440p" as const, theme: "dark" as const, closeGroupOnStop: true });
 
 	it("gives each take its own id, in the active record and in the start message", async () => {
 		await startVideoRecording(TAB, script, readConfig);

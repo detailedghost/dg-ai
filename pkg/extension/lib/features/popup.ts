@@ -25,6 +25,7 @@ import { agentLabel, parseSessions } from "./pairing-sessions";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
+const PHI_NOT_SAVED = "The choice was not saved. Try again.";
 const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
@@ -394,6 +395,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let phiShown = "";
 	let phiDrawn: { tabId: number; origin: string | undefined } | undefined;
 	let phiStale = false;
+	let phiFailed: string | undefined;
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
@@ -455,7 +457,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const [tab] = await queryActiveTab().catch(() => []);
 		if (destroyed || tab?.id === undefined) return;
 		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.get, tabId: tab.id }).catch(() => undefined);
-		if (!destroyed) showPhi(tab.id, parsePhi(reply));
+		if (!destroyed) showPhi(tab.id, parsePhi(reply), phiFailed);
 	}
 
 	async function choosePhi(tabId: number, choice: PhiAllowanceChoice, origin: string | undefined): Promise<void> {
@@ -466,6 +468,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		phiShown = "";
 		const view = parsePhi(reply);
 		const reason = typeof reply?.reason === "string" ? reply.reason : undefined;
+		phiFailed = reply?.ok === true || reason ? undefined : PHI_NOT_SAVED;
 		if (view || reason) showPhi(tabId, view, reason);
 		else void readPhi();
 	}

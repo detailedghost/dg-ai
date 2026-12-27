@@ -35,6 +35,7 @@ let chunks: Blob[] = [];
 let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
+let writing = 0;
 let discarding: string | undefined;
 let currentTake: string | undefined;
 const abortedTakes = new Map<string, string>();
@@ -97,6 +98,8 @@ chrome.runtime.onMessage.addListener(
 		} else if (msg.type === MSG.revokeBlobUrl && msg.url) {
 			sendResponse({ ok: true });
 			URL.revokeObjectURL(msg.url);
+		} else if (msg.type === MSG.recorderBusy) {
+			sendResponse({ busy: starting || recorder !== null || writing > 0 });
 		} else if (msg.type === MSG.stopRecording) {
 			sendResponse({ ok: true });
 			stop();
@@ -135,6 +138,7 @@ async function start(
 	if (starting || recorder) return;
 	if (takeId !== undefined && abortedTakes.has(takeId)) {
 		discarding = abortedTakes.get(takeId);
+		currentTake = takeId;
 		abort();
 		return;
 	}
@@ -250,8 +254,10 @@ async function start(
  * that does not exist.
  */
 async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
+	writing++;
+	const take = { tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) };
 	const abortReason = () => (takeId === undefined ? undefined : abortedTakes.get(takeId));
-	let error = (await keepRefusal(target.tabId)) ?? abortReason();
+	let error = (await keepRefusal(take)) ?? abortReason();
 	try {
 		if (!error) {
 			await saveRecording({ ...target, blob, createdAt: Date.now() });
@@ -267,14 +273,16 @@ async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Pr
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: !error,
+		...take,
 		...(error ? { error } : {}),
 	});
+	writing--;
 }
 
 /** Why the background does not let the take go to disk, or undefined when it does. No answer is a refusal. */
-async function keepRefusal(tabId: number): Promise<string | undefined> {
+async function keepRefusal(take: { tabId: number; takeId?: string }): Promise<string | undefined> {
 	const answer = await chrome.runtime
-		.sendMessage<object, { ok?: boolean; error?: string } | undefined>({ type: MSG.keepRecording, target: "background", tabId })
+		.sendMessage<object, { ok?: boolean; error?: string } | undefined>({ type: MSG.keepRecording, target: "background", ...take })
 		.catch(() => undefined);
 	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
 }
@@ -443,6 +451,7 @@ function reportNarrationProgress(progress: number, label: string): void {
 /** Tell background the recording aborted (no data) so it can clean up + notify. */
 function abort(): void {
 	const reason = discarding ?? "recording did not start";
+	const takeId = currentTake;
 	discarding = undefined;
 	currentTake = undefined;
 	chunks = [];
@@ -454,6 +463,7 @@ function abort(): void {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: false,
+		...(takeId === undefined ? {} : { takeId }),
 		error: reason,
 	});
 }

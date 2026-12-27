@@ -457,30 +457,27 @@ export function registerProto({
 			error: "The prototype tab was closed before a result.",
 		});
 	});
+	/** Runs a check of the tab beside the request; a result waits for it. */
+	const track = (tabId: number, pending: TabPending, url?: string): void => {
+		const check: Promise<void> = (async () => {
+			const refusal =
+				(url === undefined ? undefined : await gate.captureRefusal(url)) ??
+				(await gate.tabRefusal((await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined, pending.seen));
+			if (refusal) dropForPhi(pending, refusal);
+		})()
+			.catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."))
+			.finally(() => pending.checks.delete(check));
+		pending.checks.add(check);
+	};
 	gate.onChange(() => {
-		for (const [tabId, pending] of [...pendingByTab]) {
-			void (async () => {
-				const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
-				const refusal = await gate.tabRefusal(tab, pending.seen);
-				if (refusal) dropForPhi(pending, refusal);
-			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
-		}
+		for (const [tabId, pending] of [...pendingByTab]) track(tabId, pending);
 	});
 	api.webNavigation?.onCommitted.addListener(({ tabId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
 		const visited = originOf(url);
 		if (visited) pending.seen.add(visited);
-		const check: Promise<void> = (async () => {
-			const seen = url === undefined ? undefined : await gate.captureRefusal(url);
-			if (seen) return dropForPhi(pending, seen);
-			const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
-			const refusal = await gate.tabRefusal(tab, pending.seen);
-			if (refusal) dropForPhi(pending, refusal);
-		})()
-			.catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."))
-			.finally(() => pending.checks.delete(check));
-		pending.checks.add(check);
+		track(tabId, pending, url);
 	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;
@@ -519,6 +516,7 @@ export function registerProto({
 					return;
 				}
 				const view = await gate.viewOf(sender.tab?.url);
+				while (pending.checks.size > 0) await Promise.all(pending.checks);
 				run(undefined, view.phi ? view.origin : undefined);
 			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
 		};

@@ -30,6 +30,7 @@ type RecordingMessage = {
 	error?: string;
 	/** The *recording's* tab, named explicitly because review messages come from another one. */
 	tabId?: number;
+	takeId?: string;
 	durations?: number[];
 	index?: number;
 	progress?: number;
@@ -98,11 +99,11 @@ export function recordingRefusal(
 export type RecordingDeps = {
 	stopVideoRecording: typeof stopVideoRecording;
 	relayPlayStep: typeof relayPlayStep;
-	handleClearForCapture: typeof handleClearForCapture;
+	handleClearForCapture: (gate?: RecorderGate) => Promise<void>;
 	handleRecordingReady: (durations: number[], gate?: RecorderGate) => Promise<void>;
 	handleNarrationComplete: typeof handleNarrationComplete;
 	handleNarrationProgress: typeof handleNarrationProgress;
-	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate) => Promise<void>;
+	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate, take?: { tabId?: number; takeId?: string }) => Promise<void>;
 	keepRefusal: typeof keepRefusal;
 	confirmDownload: typeof confirmDownload;
 	discardRecording: typeof discardRecording;
@@ -137,7 +138,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 				void deps.relayPlayStep(sender.tab.id, msg.index);
 		},
 		[MSG.clearForCapture]: (msg) => {
-			if (msg.target === "background") void deps.handleClearForCapture();
+			if (msg.target === "background") void deps.handleClearForCapture(deps.gate);
 		},
 		[MSG.captureCleared]: (msg) => {
 			if (msg.target === "background") void deps.relayCaptureCleared();
@@ -160,7 +161,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 		},
 		[MSG.recordingSaved]: (msg) => {
 			if (msg.target === "background" && typeof msg.saved === "boolean")
-				void deps.handleRecordingSaved(msg.saved, msg.error, deps.gate);
+				void deps.handleRecordingSaved(msg.saved, msg.error, deps.gate, { tabId: msg.tabId, takeId: msg.takeId });
 		},
 	};
 }
@@ -212,7 +213,7 @@ export function createRecordingRouter(
 		}
 		if (msg?.type === MSG.keepRecording && msg.target === "background" && typeof msg.tabId === "number") {
 			void deps
-				.keepRefusal(msg.tabId, deps.gate)
+				.keepRefusal(msg.tabId, msg.takeId, deps.gate)
 				.then((error) => sendResponse(error ? { ok: false, error } : { ok: true }))
 				.catch(() => sendResponse({ ok: false }));
 			return true;
@@ -248,7 +249,24 @@ type RecordingAttempt =
 	| { outcome: "refused"; reason: string }
 	| { outcome: "capture-failed"; error: unknown };
 
+let starting = false;
+
+/** One start at a time, so a second gesture cannot take the slot of a take that is being prepared. */
 async function attemptRecording(
+	tabId: number,
+	startRecording: typeof startVideoRecording,
+	gate?: RecorderGate,
+): Promise<RecordingAttempt> {
+	if (starting) return { outcome: "refused", reason: "A recording is already being prepared." };
+	starting = true;
+	try {
+		return await startAttempt(tabId, startRecording, gate);
+	} finally {
+		starting = false;
+	}
+}
+
+async function startAttempt(
 	tabId: number,
 	startRecording: typeof startVideoRecording,
 	gate?: RecorderGate,
@@ -267,13 +285,14 @@ async function attemptRecording(
 	// ever calls acquireStreamId — see that function's doc comment for why.
 	const activeConflict = await activeRecordingRefusal(tabId);
 	if (activeConflict) return { outcome: "refused", reason: activeConflict };
+	const seen = new Set<string>();
 	if (gate) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const phi = await gate.tabRefusal(tab).catch(() => "The PHI state of this page could not be checked.");
+		const phi = await gate.tabRefusal(tab, seen).catch(() => "The PHI state of this page could not be checked.");
 		if (phi) return { outcome: "refused", reason: phi };
 	}
 	try {
-		await startRecording(tabId, script);
+		await (seen.size > 0 ? startRecording(tabId, script, undefined, seen) : startRecording(tabId, script));
 		return { outcome: "started" };
 	} catch (error) {
 		return { outcome: "capture-failed", error };

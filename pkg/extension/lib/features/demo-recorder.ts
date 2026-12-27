@@ -99,13 +99,14 @@ function track(check: Promise<void>): void {
 async function finalRefusal(gate: RecorderGate, active: ActiveRecording): Promise<string | undefined> {
 	await Promise.all(checks);
 	const now = await takeRefusal(gate, active);
+	while (checks.size > 0) await Promise.all(checks);
 	return now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
 }
 
 /** Why the finished take of this tab may not be written to disk, or undefined when it may. */
-export async function keepRefusal(tabId: number, gate?: RecorderGate): Promise<string | undefined> {
+export async function keepRefusal(tabId: number, takeId?: string, gate?: RecorderGate): Promise<string | undefined> {
 	const active = await getActive();
-	if (!gate || active?.tabId !== tabId) return GATE_UNREADABLE;
+	if (!gate || active?.tabId !== tabId || active.takeId !== takeId) return GATE_UNREADABLE;
 	return finalRefusal(gate, active);
 }
 
@@ -249,12 +250,16 @@ export async function startVideoRecording(
 	tabId: number,
 	script: TourScript,
 	readConfig: typeof getConfig = getConfig,
+	/** The origins that the tab showed at the record gesture. */
+	seen: ReadonlySet<string> = new Set(),
 ): Promise<void> {
 	const streamId = await acquireStreamId(tabId);
 	await ensureOffscreen();
 	const tour = script.title || "demo";
 	const { voice, narration, videoQuality } = await readConfig();
 	const takeId = crypto.randomUUID();
+	shown = { takeId, origins: Promise.resolve(new Set(seen)) };
+	await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId, origins: [...seen] } });
 	await chrome.storage.local.set({
 		[ACTIVE_KEY]: {
 			tabId,
@@ -359,10 +364,12 @@ export async function handleNarrationComplete(index: number): Promise<void> {
 }
 
 /** Offscreen is about to start capture: tell the tour tab to clear any overlay first. */
-export async function handleClearForCapture(): Promise<void> {
+export async function handleClearForCapture(gate?: RecorderGate): Promise<void> {
 	const active = await getActive();
-	if (active?.tabId != null)
-		notifyTab(active.tabId, { type: MSG.videoClearUi });
+	if (active?.tabId == null) return;
+	const refusal = gate && (await takeRefusal(gate, active));
+	if (refusal) return discardLiveRecording(active.tabId, refusal);
+	notifyTab(active.tabId, { type: MSG.videoClearUi });
 }
 
 /** Relay a play-step cue from the content script to the offscreen recorder — ignored from any tab but the active recording's. */
@@ -414,15 +421,20 @@ export async function handleRecordingSaved(
 	saved: boolean,
 	error?: string,
 	gate?: RecorderGate,
+	take?: { tabId?: number; takeId?: string },
 ): Promise<void> {
 	const active = await getActive();
+	if (take?.takeId !== undefined && active && active.takeId !== take.takeId) {
+		if (saved && take.tabId !== undefined) await removeRecording(take.tabId).catch(() => {});
+		return;
+	}
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && active && tabId != null) {
 		const refusal = await finalRefusal(gate, active);
 		if (refusal) {
 			await removeRecording(tabId).catch(() => {});
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });
-			await releaseSlot();
+			await releaseSlot(active);
 			return;
 		}
 	}
@@ -434,11 +446,11 @@ export async function handleRecordingSaved(
 				error: error ?? "recording did not start",
 			});
 		// An abort tore its own stream down and left the document healthy — keep it warm.
-		await releaseSlot();
+		await releaseSlot(active);
 		return;
 	}
 	void pruneStaleRecordings();
-	await releaseSlot();
+	await releaseSlot(active);
 	if (tabId != null) await openReviewTab(tabId);
 }
 
@@ -642,12 +654,21 @@ export async function activeRecordingRefusal(
 	tabId: number,
 ): Promise<string | null> {
 	const existing = await getActive();
-	if (!existing || existing.tabId === tabId) return null;
+	if (!existing) return null;
+	if (existing.tabId === tabId) return (await recorderBusy()) ? "This tab is already being recorded, or its recording is being saved." : null;
 	if (await tabIsOpen(existing.tabId)) {
 		return "Another tab is already recording a demo tour. Finish or discard it before starting a new one.";
 	}
 	await chrome.storage.local.remove(ACTIVE_KEY);
 	return null;
+}
+
+/** True while the offscreen recorder prepares, records or writes a take. No answer means that no recorder runs. */
+async function recorderBusy(): Promise<boolean> {
+	const answer = await Promise.resolve(
+		chrome.runtime.sendMessage<object, { busy?: boolean } | undefined>({ type: MSG.recorderBusy, target: "offscreen" }),
+	).catch(() => undefined);
+	return answer?.busy === true;
 }
 
 async function getActive(): Promise<ActiveRecording | undefined> {
@@ -665,7 +686,8 @@ async function getActive(): Promise<ActiveRecording | undefined> {
  * close it) stays for the paths where the document is unresponsive or still capturing a
  * tab that no longer exists.
  */
-async function releaseSlot(): Promise<void> {
+async function releaseSlot(ended: ActiveRecording | undefined): Promise<void> {
+	if ((await getActive())?.takeId !== ended?.takeId) return;
 	await chrome.storage.local.remove(ACTIVE_KEY);
 }
 

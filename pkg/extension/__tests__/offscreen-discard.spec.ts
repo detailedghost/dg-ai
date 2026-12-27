@@ -55,6 +55,11 @@ Object.defineProperty(globalThis.navigator, "mediaDevices", { value: { getUserMe
 await import("../entrypoints/offscreen/main");
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const ask = (message: Record<string, unknown>): unknown => {
+	let reply: unknown;
+	for (const listener of [...listeners]) listener({ target: "offscreen", ...message }, {}, (value) => (reply = value));
+	return reply;
+};
 const send = (message: Record<string, unknown>) => {
 	for (const listener of [...listeners]) listener({ target: "offscreen", ...message }, {}, () => undefined);
 };
@@ -81,7 +86,7 @@ describe("the offscreen recorder discards a take on an abort", () => {
 		await settle();
 
 		expect(saveRecording).toHaveBeenCalledTimes(1);
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: true }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: true, tabId: 5 }]);
 	});
 
 	it("keeps no frame on an abort, even when the recorder emits a last chunk as it stops", async () => {
@@ -117,7 +122,24 @@ describe("the offscreen recorder discards a take on an abort", () => {
 
 		expect(sent.filter((message) => message.type === MSG.keepRecording)).toEqual([{ type: MSG.keepRecording, target: "background", tabId: 5 }]);
 		expect(saveRecording).not.toHaveBeenCalled();
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: expect.stringContaining(text) }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, tabId: 5, error: expect.stringContaining(text) }]);
+	});
+
+	it("says that it is busy from the start until the take is written or dropped", async () => {
+		const busy = () => ask({ type: MSG.recorderBusy });
+		expect(busy()).toEqual({ busy: false });
+		let answer: (value: unknown) => void = () => undefined;
+		keepAnswer = () => new Promise((resolve) => (answer = resolve));
+
+		await recording();
+		expect(busy()).toEqual({ busy: true });
+		send({ type: MSG.stopRecording });
+		await settle();
+		expect(busy()).toEqual({ busy: true });
+		answer({ ok: true });
+		await settle();
+
+		expect(busy()).toEqual({ busy: false });
 	});
 
 	it("does not carry a discard into the next take", async () => {
