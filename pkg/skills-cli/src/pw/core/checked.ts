@@ -7,11 +7,13 @@ export const setChecked =
 	(verb: "check" | "uncheck"): DaemonHandler =>
 	async (ctx, args) => {
 		const page = ctx.page();
-		const listed = phiOrigin(page.url(), ctx.phiSites) !== undefined;
+		const onListed = () => phiOrigin(page.url(), ctx.phiSites) !== undefined;
+		const before = onListed();
 		const locator = await resolveTarget(page, args.positionals[0] as string);
 		await locator[verb]().catch((error: unknown) => {
-			if (!listed) throw error;
+			if (!before && !onListed()) throw error;
 		});
+		const listed = before || onListed();
 		return {
 			code: `await ${locatorCode(locator)}.${verb}();`,
 			snapshot: true,

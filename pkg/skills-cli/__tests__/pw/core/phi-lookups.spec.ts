@@ -131,6 +131,74 @@ describe("a target of a local verb on a listed site", () => {
 	});
 });
 
+describe("a page that turns listed while a local verb waits for its target", () => {
+	const LISTED = "https://example.test/patients/jane-doe";
+	const moving = async (spec: CommandSpec, argv: string[], moment: "handler" | "load", fails: boolean) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		const move = () => void (page.url = () => LISTED);
+		if (moment === "load") page.waitForLoadState = async () => move();
+		const handler: DaemonHandler = async () => {
+			if (moment === "handler") move();
+			if (fails) throw new Error('waiting for getByText("Jane Doe")');
+			return { code: "ran" };
+		};
+		return dispatch(handler, spec, argsFor(spec, ...argv), ctx, options({ phiSites }));
+	};
+
+	test.each([
+		["click", click, ["getByText('Jane')"]],
+		["select", select, ["#s", "Jane"]],
+	] as const)("%s by text gives one reply, found or not", async (_name, spec, argv) => {
+		const found = await moving(spec, [...argv], "handler", false);
+
+		expect(found).toEqual(await moving(spec, [...argv], "handler", true));
+		expect(found.exitCode).toBe(1);
+		expect(found.text).toContain("The page moved to a PHI site while the command ran");
+	});
+
+	test("a click by text that opens a listed page during the load wait gives that reply too", async () => {
+		expect(await moving(click, ["getByText('Jane')"], "load", false)).toEqual(await moving(click, ["getByText('Jane')"], "handler", true));
+	});
+
+	test("a click with a safe target keeps its own reply", async () => {
+		const out = await moving(click, ["#go"], "handler", false);
+
+		expect(out.exitCode).toBe(0);
+	});
+
+	test.each(["check", "uncheck"] as const)("%s answers the same when the page does not let the box change", async (name) => {
+		const [handler, spec] = name === "check" ? [check, checkSpec] : [uncheck, uncheckSpec];
+		const ask = async (blocked: boolean) => {
+			const { ctx, page } = fakeCtx(scratch.dir);
+			page.url = () => "https://other.org/";
+			Object.assign(page.locator("#box"), {
+				[name]: async () => {
+					page.url = () => LISTED;
+					if (blocked) throw new Error("Clicking the checkbox did not change its state");
+				},
+			});
+			return dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+		};
+
+		expect(await ask(true)).toEqual(await ask(false));
+	});
+
+	test("a page read is refused when a dialog opened on the listed page", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { hasDialog: () => true, modal: () => ["- a dialog"] });
+		page.url = () => "https://other.org/";
+		const handler: DaemonHandler = async () => {
+			page.url = () => LISTED;
+			return { result: "Jane Doe" };
+		};
+
+		const out = await dispatch(handler, snapshot, argsFor(snapshot), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("Jane");
+	});
+});
+
 describe("an error on a listed site", () => {
 	const strict = 'locator.click: Error: strict mode violation: getByRole("button") resolved to 2 elements:\n  1) <button>Jane Doe</button> aka getByText("Jane Doe")';
 

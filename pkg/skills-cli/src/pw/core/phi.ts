@@ -7,6 +7,9 @@ export const PHI_BROWSER_FAILED = `pw failed in the browser (details ${PHI_HIDDE
 
 const PHI_SELECT_REFUSED = `pw select finds an option by its text, so a PHI site (${PHI_HIDDEN}) refuses it. Nothing ran.`;
 
+/** The one reply of a text or value target when the page turned listed during the wait, so it does not say if the target was found. */
+export const PHI_MOVED_LOOKUP = `The page moved to a PHI site while the command ran (details ${PHI_HIDDEN}). The target searches by text or value, so this reply does not say if it was found.`;
+
 /** The origin of a page on a listed site, or undefined. */
 export function phiOrigin(url: string | undefined, sites: readonly string[] | undefined): string | undefined {
 	return url && sites?.length && isPhiSite(url, sites) ? phiAddress(url) : undefined;

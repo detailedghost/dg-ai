@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { lookupRefusal, pageHeader, PHI_BROWSER_FAILED, phiOrigin } from "./phi";
+import { lookupRefusal, pageHeader, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type Parts,
@@ -163,6 +163,9 @@ export async function dispatch(
 	}
 
 	const listed = listedBefore ?? onPhiSite(ctx, options);
+	if (listed && spec.readsPage) return refusal(listed, spec, options);
+	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
+	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
 	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
 	else if (outcome.result !== undefined) {
@@ -179,6 +182,7 @@ export async function dispatch(
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
 		if (ctx.events.hasDialog(page)) {
+			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 		}
@@ -213,6 +217,7 @@ export async function dispatch(
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
 		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		if (listedSince && lookedUp) return movedLookup();
 		parts.modal = modalOf(listedSince);
 	}
 
