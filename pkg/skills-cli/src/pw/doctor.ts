@@ -8,10 +8,12 @@ import {
 import { rootCheck } from "../doctor/shared";
 import { type DoctorCheck, ok, warn } from "../doctor/types";
 import { isWSL } from "@dg/common/node";
+import { type BloodProgram, BloodMissingError, bloodEnabled, resolveBlood } from "./core/blood";
 import { type SystemChannel, systemBrowserPresent } from "./core/browser";
 import { exePath } from "./core/windows";
 import { downloadedChromium } from "./core/downloaded";
 import { findInstalledChromium } from "../utils/find-browser";
+import { readPhiSites } from "../utils/phi-config";
 
 const SYSTEM_CHANNELS: SystemChannel[] = ["chrome", "msedge"];
 
@@ -64,9 +66,39 @@ export const browserStatusCheck = createBrowserCheck(
 	() => findInstalledChromium(),
 );
 
+export function createBloodCheck(seams: {
+	resolveBlood(): BloodProgram;
+	bloodEnabled(): boolean;
+	phiSites(): readonly string[];
+}): DoctorCheck {
+	return {
+		id: "blood",
+		run() {
+			let program: BloodProgram;
+			try {
+				program = seams.resolveBlood();
+			} catch (error) {
+				if (!(error instanceof BloodMissingError)) throw error;
+				return ok("blood browser: not installed (optional; dg does not download it)");
+			}
+			const found = `blood browser: ${program.path} (${program.version})`;
+			if (!seams.bloodEnabled()) return ok(`${found}, not in use: pw.blood is off`);
+			if (seams.phiSites().length > 0) return ok(`${found}, not in use: [pw] phi_sites is not empty`);
+			return ok(`${found}, first for a headless --scratch open`);
+		},
+	};
+}
+
+export const bloodStatusCheck = createBloodCheck({
+	resolveBlood: () => resolveBlood(),
+	bloodEnabled: () => bloodEnabled(),
+	phiSites: () => readPhiSites(),
+});
+
 export const pwChecks: DoctorCheck[] = [
 	skillFilesCheck(["pw"]),
 	browserStatusCheck,
+	bloodStatusCheck,
 	rootCheck("scratch-root", "scratch", ({ env }) => scratchRoot(env)),
 	rootCheck("state-root", "state", ({ env, home }) => stateRoot(env, home)),
 	allowRuleCheck("pw"),
