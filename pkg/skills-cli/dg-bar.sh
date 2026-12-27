@@ -89,28 +89,32 @@ collect_state() {
 	esac
 }
 
-collect_jobs() {
-	jobs_count=""
-	jobs_error=""
-	: >"$work/jobs"
-	run "$TIMEOUT_SECS" job list
+job_listed() {
 	if timed_out; then
 		jobs_count="?"
 		jobs_error="dg job list: no answer in $TIMEOUT_SECS s"
-		return
+		return 1
 	fi
 	if [ "$rc" -ne 0 ]; then
 		jobs_count="?"
 		jobs_error=$(last_line "$work/err")
 		[ -n "$jobs_error" ] || jobs_error="dg job list: exit $rc"
-		return
+		return 1
 	fi
-	cp "$work/out" "$work/jobs"
-	first=$(first_line "$work/jobs")
-	case $first in
-	"no jobs"*) jobs_count=0 ;;
-	*) jobs_count=$(awk 'NF { n++ } END { print n + 0 }' "$work/jobs") ;;
-	esac
+}
+
+collect_jobs() {
+	jobs_count=""
+	jobs_error=""
+	: >"$work/jobs"
+	if [ "${1:-}" = text ]; then
+		run "$TIMEOUT_SECS" job list
+		job_listed || return 0
+		cp "$work/out" "$work/jobs"
+	fi
+	run "$TIMEOUT_SECS" job list --json
+	job_listed || return 0
+	jobs_count=$(awk '{ n += gsub(/[{,]"name":/, "&") } END { print n + 0 }' "$work/out")
 }
 
 markup_escape() {
@@ -143,7 +147,7 @@ cmd_waybar() {
 	{
 		printf '%s\n' "$detail"
 		if [ "$state" = on ]; then
-			collect_jobs
+			collect_jobs text
 			[ "$jobs_count" = 0 ] || text="$jobs_count"
 			if [ -n "$jobs_error" ]; then
 				printf '%s\n' "$jobs_error"
@@ -183,7 +187,7 @@ cmd_menu() {
 		off) printf 'Start daemon\n' ;;
 		esac
 		if [ "$state" = on ] || [ "$state" = off ]; then
-			collect_jobs
+			collect_jobs text
 			printf -- '--- jobs ---\n'
 			if [ -n "$jobs_error" ]; then
 				printf '%s\n' "$jobs_error"

@@ -9,7 +9,8 @@ The script runs only these `dg` commands:
 | Command | Used for | Time limit |
 | --- | --- | --- |
 | `dg daemon status` | The state | 5 s |
-| `dg job list` | The job count and the job list | 5 s |
+| `dg job list --json` | The job count | 5 s |
+| `dg job list` | The job list in the waybar tooltip and in the menu | 5 s |
 | `dg daemon start` | The `Start daemon` menu entry | 30 s |
 | `dg daemon stop` | The `Stop daemon` menu entry | 30 s |
 
@@ -28,7 +29,7 @@ coreutils. Stop is the plain stop. It has no `--force`.
 
 | State | `label` text | waybar `class` | Meaning |
 | --- | --- | --- | --- |
-| on | `dg on 2` | `on` | The daemon runs. The number is the count of jobs in `dg job list`. `?` means the job list failed. |
+| on | `dg on 2` | `on` | The daemon runs. The number is the count of jobs in `dg job list --json`. `?` means the job list failed. |
 | off | `dg off` | `off` | No daemon runs. |
 | stuck | `dg stuck` | `stuck` | `dg daemon status` failed, took longer than the time limit, or says the daemon does not answer. |
 | missing | `dg missing` | `missing` | No `dg` was found, or `timeout` is not installed. |
@@ -57,13 +58,15 @@ the second path matters.
 
 ## Poll cost
 
-Each poll in the `on` state starts two `dg` processes. Each poll in the `off`
+Each `label` poll in the `on` state starts two `dg` processes. Each `waybar` poll
+in the `on` state starts three. The count comes from the JSON list, so a job
+source path with a newline cannot add to it. Each poll in the `off`
 and `stuck` states starts one. One measured run on a 2020 laptop:
 
 | Command | Native `dg` | Bun `dg` |
 | --- | --- | --- |
 | `dg daemon status` | 6.6 ms, 16 MB peak | 39 ms, 36 MB peak |
-| `dg job list` | 55 ms, 26 MB peak | 56 ms, 41 MB peak |
+| `dg job list` or `--json` | 55 ms, 26 MB peak | 56 ms, 41 MB peak |
 
 Use `interval = 5`, as in the samples. An old CPU runs the Bun `dg` more slowly.
 If `time dg daemon status` takes more than 300 ms there, use 60 or more. A

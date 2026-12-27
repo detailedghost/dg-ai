@@ -25,11 +25,26 @@ const FAKE_DG = `#!/bin/sh
 key=$(printf '%s_' "$@")
 key=\${key%_}
 printf '%s\\n' "$*" >>"$FAKE_DG/calls"
-[ -f "$FAKE_DG/$key.sleep" ] && exec sleep "$(cat "$FAKE_DG/$key.sleep")"
-[ -f "$FAKE_DG/$key.out" ] && cat "$FAKE_DG/$key.out"
-[ -f "$FAKE_DG/$key.err" ] && cat "$FAKE_DG/$key.err" >&2
+base=$key
+[ "$key" = "job_list_--json" ] && [ ! -f "$FAKE_DG/$key.out" ] && base=job_list
+[ -f "$FAKE_DG/$base.sleep" ] && exec sleep "$(cat "$FAKE_DG/$base.sleep")"
+if [ "$base" != "$key" ]; then
+	n=0
+	[ -f "$FAKE_DG/$base.out" ] && n=$(grep -vc '^no jobs' "$FAKE_DG/$base.out")
+	printf '{"jobs":['
+	i=0
+	while [ "$i" -lt "$n" ]; do
+		[ "$i" -eq 0 ] || printf ','
+		printf '{"name":"j%s"}' "$i"
+		i=$((i + 1))
+	done
+	printf ']}\\n'
+else
+	[ -f "$FAKE_DG/$key.out" ] && cat "$FAKE_DG/$key.out"
+fi
+[ -f "$FAKE_DG/$base.err" ] && cat "$FAKE_DG/$base.err" >&2
 rc=0
-[ -f "$FAKE_DG/$key.rc" ] && rc=$(cat "$FAKE_DG/$key.rc")
+[ -f "$FAKE_DG/$base.rc" ] && rc=$(cat "$FAKE_DG/$base.rc")
 exit "$rc"
 `;
 
@@ -126,7 +141,17 @@ posix("dg-bar.sh label (polybar)", () => {
 		const out = r.run("label");
 		expect(out.stdout).toBe("dg on 2\n");
 		expect(out.code).toBe(0);
-		expect(r.calls()).toEqual(["daemon status", "job list"]);
+		expect(r.calls()).toEqual(["daemon status", "job list --json"]);
+	});
+
+	test("counts job records, not lines, when a source path holds a newline", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", `${JOB_A.trim()}  /srv/a\nb)\n${JOB_B}`);
+		r.set("job_list_--json.out", '{"jobs":[{"name":"build","path":"/srv/a\\nb"},{"name":"sync,\\"name\\":"}]}\n');
+		expect(r.run("label").stdout).toBe("dg on 2\n");
+		const { json } = waybar(r);
+		expect(json.text).toBe("2");
 	});
 
 	test("counts zero jobs when the list says there are none", () => {
@@ -369,7 +394,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("pick", "Stop daemon\n");
 		r.set("daemon_stop.out", "dg daemon stopped (pid 4242)\n");
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list", "daemon stop"]);
+		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json", "daemon stop"]);
 		expect(r.menus()[1]).toEqual(["dg daemon stopped (pid 4242)"]);
 	});
 
@@ -390,7 +415,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		const out = r.run("menu");
 		expect(out.code).toBe(0);
-		expect(r.calls()).toEqual(["daemon status", "job list"]);
+		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
 		expect(r.menus()).toHaveLength(1);
 	});
 
@@ -400,7 +425,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		r.set("pick", JOB_A);
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list"]);
+		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
 		expect(r.menus()).toHaveLength(1);
 	});
 
@@ -419,7 +444,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.out", JOB_A);
 		r.set("pick", "Start daemon\n");
 		r.run("menu");
-		expect(r.calls()).toEqual(["daemon status", "job list"]);
+		expect(r.calls()).toEqual(["daemon status", "job list", "job list --json"]);
 	});
 
 	test("shows the dg error line and not the home line when the job list fails", () => {
