@@ -12,11 +12,10 @@ export const setChecked =
 		const page = ctx.page();
 		const before = listedNow(ctx) !== undefined;
 		const locator = await resolveTarget(page, args.positionals[0] as string);
-		const found = await isOne(locator);
-		const mayTellState = async (error: unknown): Promise<boolean> =>
-			!page.isClosed() && !(error instanceof Error && error.message.includes("Not a checkbox or radio button")) && (found || (await isOne(locator)));
+		if (before) await locator.click({ trial: true });
 		await locator[verb]().catch(async (error: unknown) => {
-			if ((!before && !listedNow(ctx)) || !(await mayTellState(error))) throw error;
+			const noBox = error instanceof Error && error.message.includes("Not a checkbox or radio button");
+			if (noBox || (!before && !(listedNow(ctx) && (await isOne(locator))))) throw error;
 		});
 		const listed = before || listedNow(ctx) !== undefined;
 		return {

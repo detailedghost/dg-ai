@@ -393,6 +393,33 @@ describe("console, notices and dialogs of a page that was listed before the acti
 		expect([page.listeners.size, next.listeners.size, context.pageListeners.size]).toEqual([0, 0, 0]);
 	});
 
+	test("a snapshot of a tab that turned listed is not written when a popup becomes current", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
+		page.navigated("https://other.org/");
+		const opened = new FakePage();
+		opened.navigated("https://other.org/next");
+		const popup = new FakePage();
+		popup.navigated("https://other.org/popup");
+		opened.waitForLoadState = async () => {
+			opened.navigated("https://example.test/patients/jane-doe");
+			context.pages().push(popup as never);
+			for (const listener of context.pageListeners) listener(popup as never);
+			ctx.selectTab(2);
+		};
+		const handler: DaemonHandler = async () => {
+			context.pages().push(opened as never);
+			for (const listener of context.pageListeners) listener(opened as never);
+			ctx.selectTab(1);
+			return { snapshot: true };
+		};
+
+		const out = await dispatch(handler, tabSelectSpec, argsFor(tabSelectSpec, "1"), ctx, options({ phiSites }));
+
+		expect(opened.snapshotCalls).toEqual([]);
+		expect(out.text).not.toContain("patient 42");
+		expect(readdirSync(ctx.outputDir).filter((name) => name.endsWith(".yml"))).toEqual([]);
+	});
+
 	test("a listed page in another tab hides nothing of the current tab", async () => {
 		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
 		page.navigated("https://other.org/");
@@ -594,9 +621,9 @@ describe("check and uncheck on a listed site", () => {
 	});
 
 	const FAILURES: [string, (page: FakePage) => void, string][] = [
-		["no element matches", (page) => page.missing("#box"), "Timeout 5000ms exceeded"],
+		["no element matches", (page) => (page.missing("#box"), void Object.assign(page.locator("#box"), { click: async () => Promise.reject(new Error("Timeout 5000ms exceeded")) })), "Timeout 5000ms exceeded"],
 		["the target is no box", () => undefined, "locator.check: Error: Not a checkbox or radio button"],
-		["the page is gone", (page) => void (page.isClosed = () => true), "Target page, context or browser has been closed"],
+		["the page is gone", (page) => void Object.assign(page.locator("#box"), { click: async () => Promise.reject(new Error("closed")) }), "Target page, context or browser has been closed"],
 	];
 
 	test.each(VERBS.flatMap((verb) => FAILURES.map((failure) => [verb[0], failure[0], verb, failure] as const)))("%s fails when %s", async (name, _why, [, handler, spec], [, arrange, message]) => {
@@ -606,6 +633,24 @@ describe("check and uncheck on a listed site", () => {
 
 		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
 
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
+	});
+
+	test.each(VERBS)("%s waits for a box that cannot be clicked before it looks at the state", async (name, handler, spec) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const asked: string[] = [];
+		Object.assign(page.locator("#box"), {
+			click: async (how: { trial?: boolean }) => {
+				asked.push(`click trial=${how.trial}`);
+				throw new Error("Timeout 5000ms exceeded: element is not enabled");
+			},
+			[name]: async () => void asked.push(name),
+		});
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+		expect(asked).toEqual(["click trial=true"]);
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
 	});

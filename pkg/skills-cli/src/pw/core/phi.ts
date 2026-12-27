@@ -26,10 +26,11 @@ export function watchListed(page: Page | undefined, sites: readonly string[] | u
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
 }
 
-/** Watches each tab for one command. The answer covers the tab that was current at the start and the one that is current now. */
+/** Watches each tab for one command. The answer covers the tab that was current at the start and each one that was current at a check since then. */
 export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { origin(): string | undefined; stop(): void } {
 	if (!sites?.length) return { origin: () => undefined, stop: () => undefined };
 	const first = currentPage(ctx);
+	const used = new Set(first ? [first] : []);
 	const watches = new Map<Page, ReturnType<typeof watchListed>>();
 	const add = (page: Page) => {
 		const before = page === first ? undefined : phiOrigin(page.url(), sites);
@@ -38,9 +39,12 @@ export function watchTabs(ctx: Ctx, sites: readonly string[] | undefined): { ori
 	};
 	for (const page of ctx.context.pages()) add(page);
 	ctx.context.on("page", add);
-	const originOf = (page: Page | undefined) => (page ? watches.get(page)?.origin() : undefined);
 	return {
-		origin: () => originOf(first) ?? originOf(currentPage(ctx)),
+		origin: () => {
+			const current = currentPage(ctx);
+			if (current) used.add(current);
+			return [...used].map((page) => watches.get(page)?.origin()).find((origin) => origin !== undefined);
+		},
 		stop: () => {
 			ctx.context.off("page", add);
 			for (const watch of watches.values()) watch.stop();
@@ -59,7 +63,8 @@ export function currentPage(ctx: Ctx): Page | undefined {
 
 /** The listed origin of the current page, or of a page it was on since the command began, or undefined. */
 export function listedNow(ctx: Ctx): string | undefined {
-	return phiOrigin(currentPage(ctx)?.url(), ctx.phiSites) ?? ctx.listedSince?.();
+	const passed = ctx.listedSince?.();
+	return phiOrigin(currentPage(ctx)?.url(), ctx.phiSites) ?? passed;
 }
 
 export class PageTurnedListedError extends Error {
