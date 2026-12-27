@@ -17,13 +17,16 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DemoVerifyHarness } from "../src/utils/cdp-harness";
 import { isLive, killQuietly } from "./bg-fixtures";
 
 const HARNESS = join(import.meta.dir, "..", "src", "utils", "cdp-harness.ts");
 
-setDefaultTimeout(20_000);
+const WINDOWS = process.platform === "win32";
+const posixTest = test.skipIf(WINDOWS);
+
+setDefaultTimeout(WINDOWS ? 60_000 : 20_000);
 
 let root = "";
 const spawned: Array<{ kill(signal?: NodeJS.Signals): void }> = [];
@@ -54,6 +57,7 @@ function fakeEnv(
 		mode === "refuse"
 			? "ws://127.0.0.1:1/devtools/browser/x"
 			: `ws://127.0.0.1:${wsServer.port}/devtools/browser/x`;
+	if (WINDOWS) return windowsFakeEnv(tag, mode === "silent" ? "" : url);
 	const script = join(root, `${tag}.sh`);
 	writeFileSync(
 		script,
@@ -75,9 +79,31 @@ wait
 	return { DG_BROWSER: script, DG_VERIFY_BROWSER: script };
 }
 
+function windowsFakeEnv(tag: string, url: string): Record<string, string> {
+	const source = join(root, `${tag}.ts`);
+	const script = join(root, `${tag}.cmd`);
+	writeFileSync(
+		source,
+		`import { openSync, writeFileSync } from "node:fs";
+const flag = "--user-data-dir=";
+const profile = process.argv.find((arg) => arg.startsWith(flag)).slice(flag.length);
+openSync(profile + "/locked", "w");
+const child = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], {
+	detached: true,
+	stdio: ["ignore", "ignore", "ignore"],
+});
+writeFileSync(${JSON.stringify(recordPath(tag))}, [process.pid, child.pid, profile].join("\\n"));
+if (${JSON.stringify(url)}) console.error("DevTools listening on ${url}");
+setInterval(() => {}, 1000);
+`,
+	);
+	writeFileSync(script, `@"${process.execPath}" "${source}" %*\r\n`);
+	return { DG_BROWSER: script, DG_VERIFY_BROWSER: script };
+}
+
 async function readRecord(tag: string): Promise<FakeRecord> {
 	const path = recordPath(tag);
-	const deadline = Date.now() + 10_000;
+	const deadline = Date.now() + (WINDOWS ? 30_000 : 10_000);
 	while (Date.now() < deadline) {
 		if (existsSync(path)) {
 			const [main, child, profile] = readFileSync(path, "utf8")
@@ -91,9 +117,17 @@ async function readRecord(tag: string): Promise<FakeRecord> {
 }
 
 function processes(): Array<{ pid: number; group: number; args: string }> {
-	return Bun.spawnSync(["ps", "-axww", "-o", "pid=,pgid=,args="])
+	const list = WINDOWS
+		? [
+				"powershell.exe",
+				"-NoProfile",
+				"-Command",
+				'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) 0 $($_.CommandLine)" }',
+			]
+		: ["ps", "-axww", "-o", "pid=", "-o", "pgid=", "-o", "args="];
+	return Bun.spawnSync(list, { env: { ...process.env, PSModulePath: undefined } })
 		.stdout.toString()
-		.split("\n")
+		.split(/\r?\n/)
 		.flatMap((line) => {
 			const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
 			return match
@@ -113,12 +147,12 @@ function survivors(record: FakeRecord): string[] {
 		...(isLive(record.main) ? ["browser"] : []),
 		...(isLive(record.child) ? ["browser child"] : []),
 		...(existsSync(record.profile) ? ["profile"] : []),
-		...argsMentioning(record.profile),
+		...argsMentioning(basename(record.profile)),
 	];
 }
 
 async function expectTornDown(record: FakeRecord): Promise<void> {
-	const deadline = Date.now() + 10_000;
+	const deadline = Date.now() + (WINDOWS ? 30_000 : 10_000);
 	while (Date.now() < deadline && survivors(record).length > 0) {
 		await Bun.sleep(50);
 	}
@@ -136,7 +170,7 @@ function withEnv<T>(env: Record<string, string>, run: () => Promise<T>) {
 	});
 }
 
-describe.skipIf(process.platform === "win32")(
+describe(
 	"a verify browser and its profile are gone afterwards",
 	() => {
 	beforeAll(() => {
@@ -166,12 +200,14 @@ describe.skipIf(process.platform === "win32")(
 			if (profile) rmSync(profile, { recursive: true, force: true });
 		}
 		wsServer.stop(true);
-		rmSync(root, { recursive: true, force: true });
+		rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 	});
 
 	test.each([
 		["after a clean close, including the browser's own child process", "serve"],
-		["after a clean close of a browser that ignores SIGTERM", "stubborn"],
+		...(WINDOWS
+			? []
+			: [["after a clean close of a browser that ignores SIGTERM", "stubborn"] as const]),
 	] as const)("%s", async (_label, mode) => {
 		const tag = `close-${mode}`;
 		await withEnv(fakeEnv(tag, mode), async () => {
@@ -182,6 +218,22 @@ describe.skipIf(process.platform === "win32")(
 			expect(survivors(record)).toEqual([]);
 		});
 	});
+
+	test.skipIf(!process.env.DG_TEARDOWN_BROWSER)(
+		"after a clean close of a real browser",
+		async () => {
+			const tmp = mkdtempSync(join(root, "real-"));
+			const browser = process.env.DG_TEARDOWN_BROWSER as string;
+			const env = { DG_BROWSER: browser, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+			await withEnv(env, async () => {
+				const harness = await DemoVerifyHarness.launch();
+				expect(readdirSync(tmp)).not.toEqual([]);
+				await harness.close();
+			});
+			expect([...readdirSync(tmp), ...argsMentioning(basename(tmp))]).toEqual([]);
+		},
+		60_000,
+	);
 
 	test("after a close while a second browser stays open", async () => {
 		const first = await withEnv(fakeEnv("first", "serve"), () =>
@@ -231,7 +283,7 @@ await harness.close().then(() => console.log("closed"), (error) => console.log(e
 		return new Response(proc.stdout).text();
 	}
 
-	test("unless the profile cannot be removed, and then close reports it", async () => {
+	posixTest("unless the profile cannot be removed, and then close reports it", async () => {
 		const env = { ...fakeEnv("no-rm", "serve"), PATH: linkTools(["sleep"]) };
 		expect(await closeMessage(env)).toContain("cleanup failed");
 		expect(survivors(await readRecord("no-rm"))).toEqual(["profile"]);
@@ -263,8 +315,12 @@ await harness.close().then(() => console.log("closed"), (error) => console.log(e
 		},
 	);
 
-	test("after SIGKILL of the harness right after it spawns the browser", async () => {
-		const tag = "spawn-gap";
+	const spawns = [
+		["guard", 1],
+		["browser", 2],
+	] as const;
+	test.each(WINDOWS ? spawns.slice(0, 1) : spawns)("after SIGKILL of the harness right after it spawns the %s", async (label, nth) => {
+		const tag = `spawn-gap-${label}`;
 		const tmp = mkdtempSync(join(root, "tmp-"));
 		const proc = track(
 			Bun.spawn(
@@ -273,27 +329,32 @@ await harness.close().then(() => console.log("closed"), (error) => console.log(e
 					"-e",
 					`import { DemoVerifyHarness } from ${JSON.stringify(HARNESS)};
 const spawn = Bun.spawn;
+let count = 0;
 Bun.spawn = (command, options) => {
 	const child = spawn(command, options);
-	if (command.includes("about:blank")) process.kill(process.pid, "SIGKILL");
+	if (++count === ${nth}) process.kill(process.pid, "SIGKILL");
 	return child;
 };
 await DemoVerifyHarness.launch();`,
 				],
 				{
-					env: { ...process.env, ...fakeEnv(tag, "serve"), TMPDIR: tmp },
+					env: { ...process.env, ...fakeEnv(tag, "serve"), TMPDIR: tmp, TEMP: tmp, TMP: tmp },
 					stdout: "ignore",
 					stderr: "ignore",
 				},
 			),
 		);
 		await proc.exited;
-		expect(proc.signalCode).toBe("SIGKILL");
-		const deadline = Date.now() + 5_000;
-		const left = () => [...readdirSync(tmp), ...argsMentioning(tmp)];
+		if (!WINDOWS) expect(proc.signalCode).toBe("SIGKILL");
+		const deadline = Date.now() + (WINDOWS ? 30_000 : 5_000);
+		const left = () => [
+			...readdirSync(tmp),
+			...argsMentioning(WINDOWS ? "dg-verify-profile-" : basename(tmp)),
+		];
+		if (WINDOWS) await Bun.sleep(3_000);
 		while (Date.now() < deadline && left().length > 0) await Bun.sleep(50);
 		expect(left()).toEqual([]);
-		expect(existsSync(recordPath(tag))).toBe(false);
+		if (!WINDOWS) expect(existsSync(recordPath(tag))).toBe(false);
 	});
 
 	test("after the process exits without ever calling close", async () => {
@@ -312,14 +373,20 @@ process.exit(0);`,
 		);
 		expect(await proc.exited).toBe(0);
 		await expectTornDown(await readRecord(tag));
-	}, 30_000);
+	}, 60_000);
 
-	describe.each([
+	const signals = [
 		["SIGINT", "process"],
 		["SIGTERM", "process"],
 		["SIGKILL", "process"],
 		["SIGKILL", "process group"],
-	] as const)("on %s of the harness %s", (signal, target) => {
+	] as const;
+	describe.each(
+		signals.filter(
+			([signal, target]) =>
+				!WINDOWS || (signal === "SIGKILL" && target === "process"),
+		),
+	)("on %s of the harness %s", (signal, target) => {
 		test.each([
 			["while the browser is still starting", "silent"],
 			["while the harness is open", "serve"],
@@ -348,6 +415,6 @@ console.log("ready");`,
 			const code = await proc.exited;
 			expect(code).not.toBe(0);
 			await expectTornDown(record);
-		}, 30_000);
+		}, 60_000);
 	});
 });
