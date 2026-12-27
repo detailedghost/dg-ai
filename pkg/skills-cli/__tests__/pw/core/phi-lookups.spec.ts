@@ -637,6 +637,24 @@ describe("check and uncheck on a listed site", () => {
 		expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
 	});
 
+	test.each(VERBS.flatMap((verb) => [["is closed", "Target page, context or browser has been closed", true], ["crashed", "locator.check: Target crashed", false]].map(([why, message, closed]) => [verb[0], why, verb, message, closed] as const)))(
+		"%s fails when the page %s after the wait",
+		async (name, _why, [, handler, spec], message, closed) => {
+			const { ctx, page } = fakeCtx(scratch.dir);
+			Object.assign(page.locator("#box"), {
+				[name]: async () => {
+					page.isClosed = () => closed === true;
+					throw new Error(String(message));
+				},
+			});
+
+			const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+			expect(out.exitCode).toBe(1);
+			expect(out.text).toContain(`pw failed in the browser (details ${HIDDEN}).`);
+		},
+	);
+
 	test.each(VERBS)("%s waits for a box that cannot be clicked before it looks at the state", async (name, handler, spec) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const asked: string[] = [];
@@ -673,5 +691,53 @@ describe("check and uncheck on a listed site", () => {
 
 		expect(blocked.exitCode).toBe(1);
 		expect(blocked.text).toContain("did not change its state");
+	});
+});
+
+describe("a read that a dialog holds back while its page visits a listed site", () => {
+	const READS = [
+		["eval", evaluate, evaluateSpec, ["document.title", "--filename", "out.json"], "evaluate"],
+		["screenshot", screenshot, screenshotSpec, ["--filename", "out.png"], "screenshot"],
+		["pdf", pdf, pdfSpec, ["--filename", "out.pdf"], "pdf"],
+	] as const;
+
+	const held = async ([, handler, spec, argv, method]: (typeof READS)[number], path: string[]) => {
+		let resume = () => {};
+		const resumed = new Promise<void>((resolve) => {
+			resume = resolve;
+		});
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { watchDialog: () => ({ opened: Promise.resolve(), dispose: () => undefined }) });
+		page.url = () => "https://other.org/";
+		let work: Promise<unknown> = Promise.resolve();
+		Object.assign(page, {
+			[method]: async (how: { path?: string }) => {
+				await resumed;
+				if (how?.path) writeFileSync(how.path, "Jane Doe");
+				return "Jane Doe";
+			},
+		});
+		const tracked: DaemonHandler = (own, args) => {
+			const running = handler(own, args);
+			work = running.catch(() => undefined);
+			return running;
+		};
+		await dispatch(tracked, spec, argsFor(spec, ...argv), ctx, options({ phiSites }));
+		for (const url of path) page.navigated(url);
+		await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+		resume();
+		await work;
+		await Bun.sleep(0);
+		return { files: readdirSync(ctx.outputDir).filter((name) => name.startsWith("out.")), listeners: page.listeners.size };
+	};
+
+	test.each(READS.map((read) => [read[0], read] as const))("%s writes no file", async (_name, read) => {
+		expect(await held(read, ["https://example.test/patients/jane-doe", "https://other.org/"])).toEqual({ files: [], listeners: 0 });
+	});
+
+	test.each(READS.map((read) => [read[0], read] as const))("%s writes its file when the page visited no listed site", async (_name, read) => {
+		const { files, listeners } = await held(read, ["https://other.org/next"]);
+
+		expect(files).toHaveLength(1);
+		expect(listeners).toBe(0);
 	});
 });

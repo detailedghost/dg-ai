@@ -137,13 +137,23 @@ export async function dispatch(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	const watch = watchTabs(ctx, options.phiSites);
-	ctx.phiSites = options.phiSites;
-	ctx.listedSince = watch.origin;
+	const own: Ctx = { ...ctx, phiSites: options.phiSites, listedSince: watch.origin };
+	let running = false;
+	let replied = false;
+	const tracked: DaemonHandler = async (...input) => {
+		running = true;
+		try {
+			return await handler(...input);
+		} finally {
+			running = false;
+			if (replied) watch.stop();
+		}
+	};
 	try {
-		return await dispatchWatched(handler, spec, args, ctx, options);
+		return await dispatchWatched(tracked, spec, args, own, options);
 	} finally {
-		watch.stop();
-		ctx.listedSince = undefined;
+		replied = true;
+		if (!running) watch.stop();
 	}
 }
 
