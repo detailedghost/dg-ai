@@ -12,7 +12,7 @@ const AT = "2027-01-15T12:10:00Z";
 const DROP = Date.parse(AT);
 const LOST = "pw --ext failed in the browser: Frame with ID 0 was removed.";
 const MOVED = "The page changed while the site question was open; nothing ran. Retry.";
-const OPEN_CHECKOUT = " The checkout can be open in your browser. Check that page and your orders before you pay or run again.";
+const OPEN_CHECKOUT = " The checkout can be open in your browser and can be paid. Check the item and the total there before you pay, and your orders before a new run.";
 
 let home: TempHome;
 let clock: FakeClock;
@@ -110,7 +110,7 @@ describe("a run to the Shop Pay review", () => {
 		expect(result).toMatchObject({ status: "at-review", reason: "pay-by-hand", total: "123.45", maxTotal: "500", checkout: { item: "Item A Extra-Large", quantity: 1, variant: "1004522" } });
 		expect(linkOpens().map(({ request }) => request.url)).toEqual([`${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`]);
 		expect(fake.url()).toBe(PAY_PAGE);
-		const message = "snipe fake-shop: the order is NOT placed. Total 123.45. Check the page in your browser, then click Pay yourself.";
+		const message = "snipe fake-shop: the order is NOT placed. Total 123.45. Check the item and the total on the page in your browser, then click Pay yourself.";
 		expect(result.message).toBe(message);
 		expect(texts).toEqual([message]);
 		expect(logs.at(-1)).toBe(message);
@@ -133,13 +133,25 @@ describe("a run to the Shop Pay review", () => {
 		arm({ pay: { button: false } });
 		const { result } = await run(TEST_DRIVE);
 		expect(result).toMatchObject({ status: "at-review", reason: "stop-at-review", total: "123.45" });
-		expect(result.message).toContain("The order is NOT placed.");
+		expect(result.message).toBe(`snipe fake-shop: at-review (stop-at-review). Total 123.45. The order is NOT placed.${OPEN_CHECKOUT} dg saved no order record.`);
 		expect(readState(home.paths).proofs["fake-shop"]?.hash).toBe(recipeHash(directRecipe()));
 		expect(states()).toEqual([]);
 	});
 
 	test("a run with no --max-total stops on the review", async () => {
-		expect((await run({ maxTotal: undefined })).result).toMatchObject({ status: "at-review", reason: "no-max-total" });
+		const { result } = await run({ maxTotal: undefined });
+		expect(result).toMatchObject({ status: "at-review", reason: "no-max-total" });
+		expect(result.message).toContain(`${OPEN_CHECKOUT} dg saved no order record.`);
+		expect(states()).toEqual([]);
+	});
+
+	test("a long name of a check does not cut the warning about the open checkout", async () => {
+		const name = "n".repeat(400);
+		const { ready } = directRecipe().review;
+		await use(directRecipe({}, { ready: [...ready, { name, target: "#not-there" }] }));
+		const { result } = await run();
+		expect(result).toMatchObject({ reason: "checkout-not-ready", step: name });
+		expect(result.message).toContain(OPEN_CHECKOUT);
 	});
 
 	test("--dry-run opens no link", async () => {
@@ -184,7 +196,7 @@ describe("the Shop Pay page", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ status: "at-review", reason, step });
 		expect(result.total).toBe(reason === "over-max-total" ? "999.00" : null);
-		expect(result.message).toBe(`snipe fake-shop: at-review (${reason}).${reason === "over-max-total" ? " Total 999.00." : ""} The order is NOT placed.${step === null ? "" : ` Check: ${step}.`}${OPEN_CHECKOUT}`);
+		expect(result.message).toBe(`snipe fake-shop: at-review (${reason}).${reason === "over-max-total" ? " Total 999.00." : ""} The order is NOT placed.${OPEN_CHECKOUT}${step === null ? "" : ` Check: ${step}.`}`);
 	});
 
 	test.each<[string, ShopState["pay"], string]>([
@@ -255,6 +267,21 @@ describe("the Shop Pay page", () => {
 		const { result } = await run(TEST_DRIVE, (verb, target) => void (verb === "count" && target === "#confirmation" && setTotal(`$${++reads}.00`)));
 		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
 		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
+	test.each(["#pay-total", '.pay-qty[data-count="1"]', ".pay-line", "#pay-card"])("a text of %s that comes after its element is waited for", async (part) => {
+		let [text, reads] = ["", 0];
+		const { result } = await run({}, (verb, target) => {
+			if (verb !== "count" || target !== part || fake.url() !== PAY_PAGE) return;
+			reads += 1;
+			if (reads === 1) {
+				text = fake.text(part);
+				fake.redraw(part, "Calculating…");
+			}
+			if (reads === 5) fake.redraw(part, text);
+		});
+		expect(reads).toBeGreaterThan(5);
+		expect(result).toMatchObject({ reason: "pay-by-hand", total: "123.45" });
 	});
 
 	test("a page that draws its card late is read after it", async () => {
@@ -618,6 +645,19 @@ describe("a timed run", () => {
 		arm({ variantsAt: DROP + 200_000 });
 		expect((await run({ at: AT })).result).toMatchObject({ status: "stopped", reason: "not-released" });
 		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a watch that ends while the record is saved opens no link and lifts the record", async () => {
+		let late = false;
+		const { result } = await run({ at: AT }, () => {}, () => {
+			if (late || states()[0] !== "handed-off") return;
+			late = true;
+			clock.skip(121_000);
+		});
+		expect(late).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "not-released" });
+		expect(linkOpens()).toEqual([]);
+		expect(states()).toEqual(["not-sent"]);
 	});
 
 	test("opens a new tab when its tab went away during the wait", async () => {

@@ -240,7 +240,7 @@ describe("snipe Shop Pay reference", () => {
 	test("says that the order is not placed and that the person clicks Pay", () => {
 		expect(shopPayRef).toContain("The order is NOT placed. The person clicks Pay.");
 		expect(shopPayRef).not.toContain('"buy"');
-		expect(skill).toContain("On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must click Pay. Never click it.");
+		expect(skill).toContain("On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must check the item and the total on the page and then click Pay. Never click it.");
 	});
 
 	test("explains each reason that only a direct run prints", () => {

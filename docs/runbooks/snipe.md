@@ -87,12 +87,12 @@ dg snipe run <shop> --item "https://<shop>/products/<name>?variant=<id>" --ext -
 
 1. Before the first run, sign in to Shop Pay, save an address and a card there, and empty the cart of the shop.
 2. The run opens the checkout link once, checks the item, the quantity, the address, the card and the total, and ends as `pay-by-hand`.
-3. Read the message: `snipe <shop>: the order is NOT placed. Total <total>. Check the page in your browser, then click Pay yourself.`
-4. Look at the order in the browser. Then click Pay, or close the page.
+3. Read the message: `snipe <shop>: the order is NOT placed. Total <total>. Check the item and the total on the page in your browser, then click Pay yourself.`
+4. Check the item and the total on the page in the browser. Then click Pay, or close the page.
 
 dg reads the text of the page. It does not see that a text is hidden or covered. The page can also change after the check. So the page that you see decides, not the message.
 
-With `--max-total`, dg saves an order record `handed-off` before it opens the link. Each later run for that product needs `--allow-repeat`, also a test drive. A dry run does not. Check your orders first. A test drive and a run with no `--max-total` save no record, so close their checkout page.
+With `--max-total`, dg saves an order record `handed-off` before it opens the link. Each later run for that product needs `--allow-repeat`, also a test drive. A dry run does not. Check your orders first. A test drive and a run with no `--max-total` save no record, but the checkout page that they leave open can be paid. Their message says so. Close that page when you do not want the item.
 
 ## Notice
 
@@ -176,7 +176,7 @@ The item page or the review page changed to another page while dg worked on it, 
 
 ### `pay-by-hand`
 
-The Shop Pay page shows the right order, and the total is at or under `--max-total`. The order is NOT placed. Look at the page and click Pay yourself.
+The Shop Pay page shows the right order, and the total is at or under `--max-total`. The order is NOT placed. Check the item and the total on the page, then click Pay yourself.
 
 ### `payment-page`
 

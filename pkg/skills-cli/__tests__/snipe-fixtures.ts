@@ -98,6 +98,7 @@ export type FakeClock = {
 	now(): Date;
 	sleep(ms: number, signal?: AbortSignal): Promise<void>;
 	elapsed(): number;
+	skip(ms: number): void;
 };
 
 /** A virtual clock: a timer fires only when the event loop is idle, earliest first, and a canceled timer never moves time. */
@@ -124,6 +125,9 @@ export function fakeClock(start = "2027-01-15T12:00:00Z"): FakeClock {
 	return {
 		now: () => new Date(time),
 		elapsed: () => time - origin,
+		skip(ms) {
+			time += ms;
+		},
 		sleep: (ms, signal) =>
 			new Promise<void>((resolve) => {
 				const id = nextId++;
@@ -170,6 +174,7 @@ export type FakeExt = {
 	loseTab(): void;
 	movePath(address: string): void;
 	redraw(target: string, text: string): void;
+	text(target: string): string;
 	swap(target: string, html: string): void;
 	add(html: string): void;
 	otherTab(): void;
@@ -532,6 +537,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		leave(target) {
 			navigate(target);
 		},
+		text: (target) => doc.querySelector(target)?.textContent ?? "",
 		redraw(target, text) {
 			for (const el of Array.from(doc.querySelectorAll(target))) el.textContent = text;
 		},

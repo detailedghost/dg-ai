@@ -44,6 +44,8 @@ describe("the terms of a recipe", () => {
 		["recipe.terms[0].source must be the https address of the page that was read", [{ ...TERMS, source: "the terms page" }]],
 		["recipe.terms[0].source must be the https address of the page that was read", [{ ...TERMS, source: "http://help.example.test/terms" }]],
 		["recipe.terms[0].source must be the https address of the page that was read", [{ ...TERMS, source: "https://name:word@help.example.test/terms" }]],
+		["recipe.terms[0].source must have no part from ? or #", [{ ...TERMS, source: "https://help.example.test/terms?token=word" }]],
+		["recipe.terms[0].source must have no part from ? or #", [{ ...TERMS, source: "https://help.example.test/terms#access_token=word" }]],
 		["recipe.terms[0].date must be the day of the read", [{ ...TERMS, date: "2027-02-30" }]],
 		["recipe.terms[0].date must be the day of the read", [{ ...TERMS, date: "today" }]],
 		["recipe.terms[0].bots must be not-allowed or no-statement", [{ ...TERMS, bots: "allowed" }]],

@@ -242,6 +242,7 @@ function terms(value: unknown, sites: readonly string[]): TermsFinding[] {
 		const web = page?.protocol === "https:" || (page?.protocol === "http:" && LOOPBACK_HOSTS.has(page.hostname));
 		if (!page || !web || page.username !== "" || page.password !== "" || page.href.length > LIMITS.source)
 			return fail(at(path, "source"), `must be the https address of the page that was read, at most ${LIMITS.source} characters`);
+		if (/[?#]/.test(page.href)) return fail(at(path, "source"), "must have no part from ? or #. Each run prints this address, and such a part can hold a secret.");
 		const date = text(entry.date, at(path, "date"));
 		if (!isDay(date)) return fail(at(path, "date"), "must be the day of the read, such as 2027-01-15");
 		if (entry.bots !== "not-allowed" && entry.bots !== "no-statement") return fail(at(path, "bots"), "must be not-allowed or no-statement");

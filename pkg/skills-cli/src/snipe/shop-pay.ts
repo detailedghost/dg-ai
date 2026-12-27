@@ -265,24 +265,23 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	/** Opens the checkout link once. A timed run waits for the variant until the watch ends. False when the answer was lost, because no later page then proves that it came from the link. */
 	const openLink = async (at: Date | undefined): Promise<boolean> => {
 		const end = at && at.getTime() + WATCH_WINDOW_MS;
+		const isOver = (): boolean => end !== undefined && time() >= end;
+		const lift = async (error: unknown): Promise<never> => {
+			await record("not-sent");
+			throw error;
+		};
 		where = { page: linkStep.page, step: linkStep.name };
 		let late = "not-released";
 		for (let reads = 0; ; reads++) {
 			const started = time();
-			if (end !== undefined && started >= end) throw new Stop(late);
+			if (isOver()) throw new Stop(late);
 			firedAt ??= deps.now();
 			const fault = faultOf(LINK_CHECKS, await linkFacts());
 			if (!fault) {
-				if (end !== undefined && time() >= end) throw new Stop("not-released");
+				if (isOver()) throw new Stop("not-released");
 				await record("handed-off");
-				const owned = await ownsTab().catch(async (error: unknown) => {
-					await record("not-sent");
-					throw error;
-				});
-				if (!owned) {
-					await record("not-sent");
-					throw new Stop("page-changed");
-				}
+				if (!(await ownsTab().catch(lift))) await lift(new Stop("page-changed"));
+				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
 				stage = "link";
 				linkOpen = true;
@@ -293,8 +292,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				if (!NOT_OPENED.has(reply.class)) throw stopFor(reply);
 				linkOpen = false;
 				linkStep.result = "failed";
-				await record("not-sent");
-				throw stopFor(reply);
+				return lift(stopFor(reply));
 			}
 			if (at === undefined || !["stock", "product", "page"].includes(fault.name)) throw new Stop(fault.reason);
 			late = fault.name === "stock" ? "not-released" : fault.reason;
@@ -375,18 +373,20 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			wanted: review.item.text,
 		};
 	};
-	/** Reads the order until two whole reads after each other show the same, since Shop Pay adds shipping and tax late. */
+	/** Reads the order until two whole reads after each other show the same and pass each check, since Shop Pay fills its texts and adds shipping and tax late. A fault counts when it is still there at the last read. */
 	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
 		let before: string | undefined;
+		let steady: OrderFacts | undefined;
 		for (let reads = 0; reads < ORDER_READS; reads++) {
 			const seen = pageChanges;
 			const facts = await orderFacts();
 			const shown = pageChanges === seen ? JSON.stringify(facts) : undefined;
-			if (shown !== undefined && shown === before) return facts;
+			steady = shown !== undefined && shown === before ? facts : undefined;
+			if (steady && !faultOf(ORDER_CHECKS, steady)) return steady;
 			before = shown;
 			await deps.sleep(ORDER_POLL_MS);
 		}
-		return undefined;
+		return steady;
 	};
 	const stopAt = (fault: Fault, facts: OrderFacts): Outcome => {
 		where = { page: "review", step: fault.name === "ready" ? (facts.missing?.[0] ?? null) : fault.name === "item" || fault.name === "quantity" ? fault.name : null };
@@ -420,10 +420,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const closing = ({ status, reason }: Outcome): string => {
 		const head = `snipe ${recipe.shop}:`;
 		if (reason === "already-ordered") return `${head} ${status} (${reason}). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop.`;
-		if (reason === "pay-by-hand") return `${head} the order is NOT placed. Total ${total}. Check the page in your browser, then click Pay yourself.`;
+		if (reason === "pay-by-hand") return `${head} the order is NOT placed. Total ${total}. Check the item and the total on the page in your browser, then click Pay yourself.`;
 		const checked = status === "at-review" && where.step !== null ? ` Check: ${where.step}.` : "";
-		const open = linkOpen ? " The checkout can be open in your browser. Check that page and your orders before you pay or run again." : "";
-		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} The order is NOT placed.${checked}${open}`.slice(0, MAX_ALERT_CHARS);
+		const open = linkOpen ? ` The checkout can be open in your browser and can be paid. Check the item and the total there before you pay, and your orders before a new run.${buying ? "" : " dg saved no order record."}` : "";
+		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} The order is NOT placed.${open}${checked}`.slice(0, MAX_ALERT_CHARS);
 	};
 
 	const waitFor = async (at: Date): Promise<void> => {

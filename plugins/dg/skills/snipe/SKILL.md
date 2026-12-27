@@ -65,7 +65,7 @@ Read `references/run.md`.
 - A timed run: start it with `dg bg run`, so the wait does not hold the agent turn.
 - Read the result JSON. Relay `status` and `reason` word for word.
 - Show the human the lines of `useNotice` before the first run of a recipe and with each result. The notice blocks nothing. Never say that a site allows bots.
-- On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must click Pay. Never click it.
+- On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must check the item and the total on the page and then click Pay. Never click it.
 
 ## Gates
 

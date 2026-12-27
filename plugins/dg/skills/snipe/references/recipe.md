@@ -41,7 +41,7 @@ Verbs: `open`, `click`, `fill`, `check`. The item URL, the time and the limit ar
 
 ## Terms
 
-Read `robots.txt` and the terms page of each site in `origins`. Add one `terms` entry for each page that you read: the `site`, the `source` address, the `date` of the read, and `bots`.
+Read `robots.txt` and the terms page of each site in `origins`. Add one `terms` entry for each page that you read: the `site`, the `source` address with no part from `?` or `#`, the `date` of the read, and `bots`.
 
 - `not-allowed`: the page says that bots, scripts or automated tools are not allowed, for all use or for a purchase.
 - `no-statement`: you read the whole page and it has no such text. It never means that the site allows bots.
