@@ -12,7 +12,7 @@ const AT = "2027-01-15T12:10:00Z";
 const DROP = Date.parse(AT);
 const LOST = "pw --ext failed in the browser: Frame with ID 0 was removed.";
 const MOVED = "The page changed while the site question was open; nothing ran. Retry.";
-const OPEN_CHECKOUT = " The checkout is open in your browser. Check that page and your orders before you pay or run again.";
+const OPEN_CHECKOUT = " The checkout can be open in your browser. Check that page and your orders before you pay or run again.";
 
 let home: TempHome;
 let clock: FakeClock;
@@ -255,6 +255,41 @@ describe("the Shop Pay page", () => {
 		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
 	});
 
+	test.each([["#pay-card", "count"], ["#pay-total", "count"], ["#confirmation", "count"], [undefined, "current"]])("one read of %p from another checkout ends the run, also when the page comes back", async (wanted, wantedVerb) => {
+		await use(directRecipe(), false);
+		let away = 0;
+		const { result } = await run(TEST_DRIVE, (verb, target) => {
+			if (away === 0 && verb === wantedVerb && target === wanted && fake.url() === PAY_PAGE) {
+				away = 1;
+				fake.movePath(PAY_PAGE.replace("example1", "example2"));
+			}
+		}, () => {
+			if (away !== 1) return;
+			away = 2;
+			fake.movePath(PAY_PAGE);
+		});
+		expect(away).toBe(2);
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed", total: null });
+		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
+	test("one look at the tab that shows another checkout ends the run", async () => {
+		let [reading, away] = [false, 0];
+		const { result } = await run({}, (verb, target) => {
+			if (verb === "count" && target === "#confirmation") reading = true;
+			if (reading && away === 0 && verb === "tabs") {
+				away = 1;
+				fake.movePath(PAY_PAGE.replace("example1", "example2"));
+			}
+		}, () => {
+			if (away !== 1) return;
+			away = 2;
+			fake.movePath(PAY_PAGE);
+		});
+		expect(away).toBe(2);
+		expect(result).toMatchObject({ status: "at-review", reason: "page-changed" });
+	});
+
 	test.each([3, 11, 0])("a quantity target that also matches a quantity of %d stops the run", async (quantity) => {
 		await use(directRecipe({}, { quantity: ".pay-qty" }));
 		arm({ pay: { quantity } });
@@ -443,7 +478,7 @@ describe("the order record", () => {
 		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.stop()));
 		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
 		expect(states()).toEqual(["handed-off"]);
-		expect(result.message).toContain("The checkout is open in your browser.");
+		expect(result.message).toContain(OPEN_CHECKOUT);
 	});
 
 	test("the next run for the product is refused until --allow-repeat", async () => {
@@ -582,7 +617,7 @@ test("a recipe with no direct does not take review.item", () => {
 
 describe("the gate", () => {
 	const page = { strange: null, steady: true };
-	const order: OrderFacts = { strange: null, address: PAY_PAGE, missing: [], ready: [], item: "Item A", quantity: 1, total: 100, wanted: "Item A" };
+	const order: OrderFacts = { missing: [], ready: [], item: "Item A", quantity: 1, total: 100, wanted: "Item A" };
 	const link: LinkFacts = { ...page, cart: "empty", variant: "available" };
 
 	test("a rate limit counts before a page that can be read again", () => {

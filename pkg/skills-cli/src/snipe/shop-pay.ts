@@ -114,7 +114,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		sends += 1;
 		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
 	};
-	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. */
+	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. On Shop Pay, one answer from another checkout ends the run. */
 	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
@@ -122,7 +122,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (strange !== undefined) throw new Elsewhere(strange);
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
 			if (reply.class === "ok") {
-				looks.add(pageUrl(reply.text) ?? "");
+				const address = pageUrl(reply.text) ?? "";
+				looks.add(address);
+				const other = stage === "pay" ? strangeField(identity, stage, address) : undefined;
+				if (other !== undefined) throw new Elsewhere(other);
 				return reply;
 			}
 			checked = undefined;
@@ -318,20 +321,17 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			}
 		}
 	};
-	/** Reads the order once. A read that came from another page makes the whole read strange. */
+	/** Reads the order once. */
 	const orderFacts = async (): Promise<OrderFacts> => {
-		looks.clear();
 		const targets = [...review.ready.map(({ target }) => target), review.item.target, review.quantity, review.total.target];
 		const [, confirmation, prompts, ...seen] = await all<[void, ...Awaited<ReturnType<typeof count>>[]]>([clearPage(), count(review.confirmation), count(PROMPTS), ...targets.map(count)]);
 		const texts = seen.map(({ matches, label }) => (matches === 1 && isWhole(label) ? label : undefined));
 		const ready = texts.slice(0, review.ready.length);
 		const [item, quantity, sum] = texts.slice(review.ready.length);
-		const address = await look();
-		const other = [...looks].map((shown) => strangeField(identity, "pay", shown)).find((field) => field !== undefined);
-		if (confirmation?.matches && other === undefined) throw new Stop("already-ordered");
+		await look();
+		if (strange !== undefined) throw new Elsewhere(strange);
+		if (confirmation?.matches) throw new Stop("already-ordered");
 		return {
-			strange: other ?? null,
-			address,
 			ready,
 			missing: [...(prompts?.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
 			item,
@@ -386,7 +386,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (reason === "already-ordered") return `${head} ${status} (${reason}). The page shows a confirmation, and dg did not click Pay. Check your orders in the shop.`;
 		if (reason === "pay-by-hand") return `${head} the order is NOT placed. Total ${total}. Check the page in your browser, then click Pay yourself.`;
 		const checked = status === "at-review" && where.step !== null ? ` Check: ${where.step}.` : "";
-		const open = linkOpen ? " The checkout is open in your browser. Check that page and your orders before you pay or run again." : "";
+		const open = linkOpen ? " The checkout can be open in your browser. Check that page and your orders before you pay or run again." : "";
 		return `${head} ${status}${reason === null ? "" : ` (${reason})`}.${total === null ? "" : ` Total ${total}.`} The order is NOT placed.${checked}${open}`.slice(0, MAX_ALERT_CHARS);
 	};
 

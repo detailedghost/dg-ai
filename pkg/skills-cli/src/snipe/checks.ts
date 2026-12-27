@@ -7,16 +7,13 @@ export type Fault = { name: string; reason: string };
 
 export const faultOf = <F>(checks: readonly Check<F>[], facts: F): Fault | undefined => checks.find((check) => !check.holds(facts));
 
-/** What shows just before an action. `undefined` means not known, and no check holds then. */
-type PageFacts = { strange: Field | null | undefined; steady: boolean | undefined };
-export type LinkFacts = PageFacts & { cart: CartState | undefined; variant: VariantState | undefined };
-
-const IDENTITY: Check<Pick<PageFacts, "strange">> = { name: "identity", reason: "page-changed", holds: ({ strange }) => strange === null };
+/** What shows just before the checkout link opens. `undefined` means not known, and no check holds then. */
+export type LinkFacts = { strange: Field | null | undefined; steady: boolean | undefined; cart: CartState | undefined; variant: VariantState | undefined };
 
 /** Everything that must be true before the checkout link opens. A product file that is too long to read does not stop it, because Shop Pay shows if the item can be bought. */
 export const LINK_CHECKS: readonly Check<LinkFacts>[] = [
 	{ name: "rate limit", reason: "challenge", holds: ({ cart, variant }) => cart !== "limited" && variant !== "limited" },
-	IDENTITY,
+	{ name: "identity", reason: "page-changed", holds: ({ strange }) => strange === null },
 	{ name: "page", reason: "page-changed", holds: ({ steady }) => steady === true },
 	{ name: "cart", reason: "cart-not-empty", holds: ({ cart }) => cart !== "full" },
 	{ name: "cart read", reason: "cart-not-known", holds: ({ cart }) => cart === "empty" },
@@ -26,8 +23,7 @@ export const LINK_CHECKS: readonly Check<LinkFacts>[] = [
 ];
 
 /** The order from one read of the Shop Pay page. */
-export type OrderFacts = Pick<PageFacts, "strange"> & {
-	address: string | undefined;
+export type OrderFacts = {
 	missing: readonly string[] | undefined;
 	/** The text of each `review.ready` target. */
 	ready: readonly (string | undefined)[];
@@ -39,8 +35,6 @@ export type OrderFacts = Pick<PageFacts, "strange"> & {
 
 /** What the Shop Pay page must show in each run, also in a test drive. */
 export const ORDER_CHECKS: readonly Check<OrderFacts>[] = [
-	IDENTITY,
-	{ name: "address", reason: "page-changed", holds: ({ address }) => address !== undefined },
 	{ name: "ready", reason: "checkout-not-ready", holds: ({ missing }) => missing?.length === 0 },
 	{ name: "item", reason: "item-not-confirmed", holds: ({ item, wanted }) => fitsText(item, wanted) },
 	{ name: "quantity", reason: "quantity-not-one", holds: ({ quantity }) => quantity === 1 },
