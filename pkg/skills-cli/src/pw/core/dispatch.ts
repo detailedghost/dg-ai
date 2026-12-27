@@ -227,7 +227,7 @@ function savedSince(dir: string, before: ReadonlyMap<string, number>): string[] 
 	return [...outputFiles(dir)].filter(([name, modified]) => before.get(name) !== modified).map(([name]) => name);
 }
 
-function staleAfterVerb(options: Pick<VerbGate, "launchSites" | "recheck">): string | undefined {
+export function staleAfterVerb(options: Pick<VerbGate, "launchSites" | "recheck">): string | undefined {
 	try {
 		return phiHostsMissing(options.launchSites, options.recheck()) ? STALE_ERROR : undefined;
 	} catch (error) {
@@ -235,12 +235,10 @@ function staleAfterVerb(options: Pick<VerbGate, "launchSites" | "recheck">): str
 	}
 }
 
-/** The refusal when a host joined the list and this browser has no block for it. It names each file that was saved after `before`. */
-export function withheldError(options: Pick<VerbGate, "launchSites" | "recheck">, outputDir: string, before: ReadonlyMap<string, number>): string | undefined {
-	const stale = staleAfterVerb(options);
-	if (stale === undefined) return undefined;
+/** Names each file that was saved after `before`, or nothing. */
+export function savedNote(outputDir: string, before: ReadonlyMap<string, number>): string {
 	const saved = savedSince(outputDir, before);
-	return saved.length > 0 ? `${stale} This verb saved ${saved.join(", ")} in ${outputDir}; the file can hold a listed page, so delete it.` : stale;
+	return saved.length > 0 ? `This verb saved ${saved.join(", ")} in ${outputDir}; the file can hold a listed page, so delete it.` : "";
 }
 
 /** Runs a verb. When a host joined the list while it ran and this browser has no block for it, the reply is dropped, because the verb may have read that host. */
@@ -253,8 +251,9 @@ export async function dispatch(
 ): Promise<Dispatched> {
 	const before = outputFiles(ctx.outputDir);
 	const result = await dispatchVerb(handler, spec, args, ctx, options);
-	const error = options.blood && options.phiSites.length > 0 ? undefined : withheldError(options, ctx.outputDir, before);
-	return error === undefined ? result : { text: render({ error }, options), exitCode: 1 };
+	const stale = options.blood && options.phiSites.length > 0 ? undefined : staleAfterVerb(options);
+	if (!stale) return result;
+	return { text: render({ error: `${stale} ${savedNote(ctx.outputDir, before)}`.trimEnd() }, options), exitCode: 1 };
 }
 
 async function dispatchVerb(

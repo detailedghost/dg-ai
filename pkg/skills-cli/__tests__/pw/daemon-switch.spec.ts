@@ -259,7 +259,11 @@ describe("the switch inside the session daemon", () => {
 		await open({ listAtClose: "https://ehr.example.org" });
 		const moved = await pw("goto", address);
 		expect(moved.code).toBe(1);
-		expect(moved.err.at(-1)).toContain(BLOCKED_ERROR("https://ehr.example.org"));
+		const reply = moved.err.join("\n");
+		expect(reply).toContain(BLOCKED_ERROR("https://ehr.example.org"));
+		const saved = readdirSync(dir).filter((name) => name.endsWith(".yml"));
+		expect(saved).toHaveLength(1);
+		expect(reply).toContain(`This verb saved ${saved[0]}`);
 		expect(log()).toEqual(["open blood", `blood goto ${address}`, "blood snapshot", "blood close", "open chromium with https://ehr.example.org"]);
 	});
 
@@ -269,12 +273,13 @@ describe("the switch inside the session daemon", () => {
 		await pw("goto", address);
 		const before = new Set(readdirSync(dir));
 		const moved = await pw("snapshot");
-		expect([moved.code, moved.out, moved.err.length]).toEqual([1, "", 1]);
-		expect(moved.err[0]).toStartWith(STALE_ERROR);
-		expect(moved.err[0]).not.toContain(address);
+		expect([moved.code, moved.out]).toEqual([1, ""]);
+		const reply = moved.err.join("\n");
+		expect(reply).toContain(STALE_ERROR);
+		expect(reply).not.toContain(address);
 		const saved = readdirSync(dir).filter((name) => name.endsWith(".yml") && !before.has(name));
 		expect(saved.length).toBeGreaterThan(0);
-		for (const name of saved) expect(moved.err[0]).toContain(name);
+		for (const name of saved) expect(reply).toContain(name);
 	});
 
 	test("a browser that never closes after a failed switch keeps the session record", async () => {

@@ -12,7 +12,7 @@ import { resolveBlood } from "./core/blood";
 import { chromiumSpec, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch, outputFiles, withheldError } from "./core/dispatch";
+import { describeError, dispatch, outputFiles, savedNote, staleAfterVerb } from "./core/dispatch";
 import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
 import { liveSites, openSession, prepareVerb, type Session } from "./core/session";
 import {
@@ -174,14 +174,16 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
-		const before = outputFiles(spec.outputDir);
+		const before = session.blood?.fallback ? outputFiles(spec.outputDir) : undefined;
+		const listJoined = (launchSites: readonly string[]) => staleAfterVerb({ launchSites, recheck: () => liveSites(list) });
+		const bloodSites = session.launchSites;
 		const response = await run(request, from);
 		if ("error" in response) return response;
 		const { text, exitCode, fallback } = response.result;
-		if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
+		if (fallback === undefined || before === undefined) return { id: request.id, result: { text, exitCode } };
 		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
 			pickLaunch: deps.pickLaunch,
-			stale: () => withheldError({ launchSites: session.launchSites, recheck: () => liveSites(list) }, spec.outputDir, before),
+			stale: () => listJoined(session.launchSites),
 			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 			run: async (again, secondRun) => {
 				const ran = await run(again, from, secondRun);
@@ -189,7 +191,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			},
 		});
 		known = session;
-		return { id: request.id, result };
+		const note = listJoined(bloodSites) === undefined ? "" : savedNote(spec.outputDir, before);
+		return { id: request.id, result: note ? { ...result, notice: [result.notice, note].filter(Boolean).join("\n") } : result };
 	};
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
