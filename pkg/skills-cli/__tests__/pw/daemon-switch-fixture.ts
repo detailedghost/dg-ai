@@ -1,13 +1,14 @@
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { Response } from "playwright-core";
 import { BrowserMissingError, type LaunchSpec } from "../../src/pw/core/browser";
+import type { PhiList } from "../../src/pw/core/phi-guard";
 import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: string }; openMs?: number };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; download?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: string }; openMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -32,7 +33,7 @@ async function gate(name: string): Promise<void> {
 	while (existsSync(path.join(dir, name))) await Bun.sleep(5);
 }
 
-function session(browser: string, current: LaunchSpec, sites: readonly string[]): Session {
+function session(browser: string, current: LaunchSpec, sites: readonly string[], list: PhiList): Session {
 	const blood = browser === "blood";
 	let end: () => void = () => undefined;
 	const closed = new Promise<void>((resolve) => (end = resolve));
@@ -40,6 +41,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	let snapshots = 0;
 	let closes = 0;
 	let answered: Response | undefined;
+	const download = path.join(current.outputDir, `${browser}-download.pdf`);
 	const page = new FakePage();
 	page.urlOverride = "about:blank";
 	const check = (): void => {
@@ -56,6 +58,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			check();
 		}
 		page.urlOverride = url;
+		if (plan.download) writeFileSync(download, "x");
 		const status = blood && url.includes("/refused") ? 403 : 200;
 		answered = { status: () => status } as Response;
 		return answered;
@@ -71,6 +74,9 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	const { ctx } = fakeCtx(current.outputDir, page, {
 		document: () => answered,
 		hasDialog: () => dialog,
+		purgeDownloads: () => {
+			if (list.get().length > 0) rmSync(download, { force: true });
+		},
 		rateLimited: () => limited,
 		modal: () => {
 			dialog = plan.lateDialog === true && !blood;
@@ -116,6 +122,6 @@ await serveSession(spec, {
 		}
 		await gate(`open-${current.browser}`);
 		if (current.browser !== "blood" && plan.chromium === "fails") throw new Error("spawn failed");
-		return session(current.browser, current, sites);
+		return session(current.browser, current, sites, list);
 	},
 });

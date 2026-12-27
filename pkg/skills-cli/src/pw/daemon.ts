@@ -68,9 +68,18 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
 	let lost = false;
+	let purgeLeft = (): void => undefined;
+	const purgeAll = (): void => {
+		list.refresh();
+		session.events.purgeDownloads();
+		purgeLeft();
+	};
 	const startedAt = new Date().toISOString();
 	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, startedAt });
-	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
+	const watchList = setInterval(() => {
+		void prepareVerb(session, list).catch(() => undefined);
+		purgeLeft();
+	}, 1_000);
 	watchList.unref();
 
 	/** True when this read, or a read of any other part since the verb started, found a site on the list or could not read it. */
@@ -87,7 +96,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		closing = true;
 		return (cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
-			const closed = await (lost ? closeLeft() : session.handle.close()).then(
+			const closed = await (lost ? closeLeft() : session.handle.close()).finally(purgeAll).then(
 				() => true,
 				(error) => {
 					console.error(`browser close failed: ${describeError(error)}`);
@@ -110,6 +119,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (closing || listChanged()) return false;
 			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
+			purgeLeft = session.events.purgeDownloads;
 			opening = deps.openSession(next, list);
 			session = await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
 			opening = undefined;

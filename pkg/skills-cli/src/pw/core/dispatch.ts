@@ -65,6 +65,7 @@ function bloodVerdict(
 	options: DispatchOptions,
 	outcome: HandlerResult,
 	snapshotError: string | undefined,
+	readsAnotherTab = false,
 ): Verdict {
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
@@ -78,6 +79,7 @@ function bloodVerdict(
 	const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 	if (ctx.events.rateLimited()) return failed ? { line: limitedLine(reason, verb) } : {};
 	if (state.dirty !== undefined) return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
+	if (readsAnotherTab) return {};
 	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
@@ -283,7 +285,7 @@ async function dispatchVerb(
 	const target = options.secondRun ? currentPage(ctx) : undefined;
 	if (options.secondRun && options.state.page && target !== options.state.page) return { text: "", exitCode: 1, otherTab: true };
 	if (target && ctx.events.hasDialog(target)) return { text: "", exitCode: 1, dialog: true };
-	if (spec.name === "goto") options.state.page = currentPage(ctx);
+	const started = currentPage(ctx);
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -291,6 +293,8 @@ async function dispatchVerb(
 		if (error instanceof UsageError) throw error;
 		outcome = { error: describeError(error) };
 	}
+	if (spec.name === "goto" && outcome.error === undefined) options.state.page = started ?? currentPage(ctx);
+	const readsAnotherTab = spec.name !== "goto" && options.state.page !== undefined && (started !== options.state.page || currentPage(ctx) !== options.state.page);
 
 	const listed = hiddenBefore ?? hiddenOf(ctx, options);
 	const parts: Parts = { code: outcome.code };
@@ -311,7 +315,7 @@ async function dispatchVerb(
 		};
 		if (ctx.events.hasDialog(page)) {
 			parts.modal = modalOf(listed);
-			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined));
+			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined, readsAnotherTab));
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -340,6 +344,6 @@ async function dispatchVerb(
 		parts.modal = modalOf(listed);
 	}
 
-	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError));
+	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError, readsAnotherTab));
 	return snapshotError === undefined ? settled : { ...settled, snapshotFailed: true };
 }

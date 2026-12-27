@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { LIST_CHANGED_LINE, staleRefLine } from "../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../src/pw/core/browser";
 import { forward, notOpenMessage } from "../../src/pw/core/client";
@@ -377,6 +378,22 @@ await exitAfterDrain(1);
 		};
 		await until(() => !alive());
 		expect(alive()).toBe(false);
+	});
+
+	test.each([
+		["in Blood Browser", LATER, ["blood-download.pdf"]],
+		["in each browser of a session that switched", REFUSED, ["blood-download.pdf", "chromium-download.pdf"]],
+	])("a close directly after a site joined the list deletes the downloads of that site %s", async (_where, address, files) => {
+		await open({ download: true });
+		await pw("goto", address);
+		const downloads = () => readdirSync(out()).filter((name) => name.endsWith("-download.pdf")).sort();
+		expect(downloads()).toEqual(files);
+		const config = resolveDgPaths({ env: process.env }).configTomlPath;
+		mkdirSync(path.dirname(config), { recursive: true });
+		writeFileSync(config, LISTED);
+		expect(await stopSession(resolve("main") as NonNullable<ReturnType<typeof resolve>>)).toBe(true);
+		await child?.exited;
+		expect(downloads()).toEqual([]);
 	});
 
 	test("a session of --browser=blood never switches", async () => {

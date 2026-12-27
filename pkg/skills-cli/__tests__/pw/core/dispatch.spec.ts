@@ -614,6 +614,35 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(ran).toBe(1);
 	});
 
+	test("a read that fails in another tab than the one that loaded the address starts no switch", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const own = ctx.page();
+		const popup = fakeCtx(scratch.dir).ctx.page();
+		const crash = failing("ariaSnapshot: Target crashed");
+		const read = async (at: () => void, during: () => void) => {
+			const state = {};
+			ctx.page = () => own;
+			await run(returning({}), goto, argsFor(goto, "a.test"), ctx, blood(state));
+			at();
+			return (await run(async (...args) => (during(), crash(...args)), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state))).fallback;
+		};
+		const show = (page: typeof own) => () => void (ctx.page = () => page);
+		expect(await read(show(own), show(own))).toEqual({ reason: "the page crashed", address: "https://a.test" });
+		expect(await read(show(popup), show(popup))).toBeUndefined();
+		expect(await read(show(popup), show(own))).toBeUndefined();
+	});
+
+	test("a failed goto in another tab does not take the place of the tab that loaded the address", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const popup = fakeCtx(scratch.dir).ctx.page();
+		const state = {};
+		await run(returning({}), goto, argsFor(goto, "a.test"), ctx, blood(state));
+		ctx.page = () => popup;
+		expect((await run(failing("goto: net::ERR_FAILED"), goto, argsFor(goto, "b.test"), ctx, blood(state))).fallback).toEqual({ reason: "the page did not load: net::ERR_FAILED" });
+		await run(failing("goto: Protocol error (Page.navigate): Cannot navigate to invalid URL"), goto, argsFor(goto, "bad"), ctx, blood(state));
+		expect((await run(failing("ariaSnapshot: Target crashed"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state))).fallback).toBeUndefined();
+	});
+
 	test("a 403 page that opens a tab starts no switch, also when the tab gets status 403", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const asked = ctx.page();
