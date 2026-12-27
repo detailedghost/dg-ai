@@ -34,6 +34,19 @@ describe("shellRuleCovers", () => {
 	});
 });
 
+describe("a rule with many wildcards", () => {
+	const COMMAND = "dg pw --ext remote-approve https://example.org ABCD-EFGH";
+	test.each([
+		[`Bash(${"*e".repeat(5)}${"*".repeat(8)}#)`, CLAUDE],
+		[`Bash(${"* ".repeat(4)}${"*".repeat(8)}#)`, QWEN],
+		[`${"*".repeat(12)}#`, QWEN],
+	])("%p ends fast", (rule, dialect) => {
+		const start = performance.now();
+		expect(shellRuleCovers(rule, COMMAND, dialect)).toBe(false);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
+});
+
 describe("shellRuleCanCover", () => {
 	const shape: CommandStep[] = [
 		...[..."go "].map((char) => ({ chars: new RegExp(char), repeats: false })),

@@ -8,10 +8,11 @@ import {
 	renameSync,
 	rmSync,
 	statSync,
+	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { writeFileAtomic, writeTarget } from "@dg/common/node";
+import { writeTarget } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
@@ -38,6 +39,7 @@ import {
 } from "./settings/known-forms";
 import {
 	type CommandStep,
+	literalSteps,
 	namesShellTool,
 	type ShellRuleDialect,
 	shellRuleCanCover,
@@ -106,15 +108,13 @@ const ANY_REQUEST: readonly ApprovalRequest[] = ["https", "http"].map((scheme) =
 }));
 /** Every plain command that the hook accepts. */
 const APPROVAL_COMMANDS: readonly (readonly CommandStep[])[] = ["https", "http"].map((scheme) => {
-	const literal = (text: string): CommandStep[] =>
-		[...text].map((char) => ({ chars: new RegExp(`^${RegExp.escape(char)}$`), repeats: false }));
 	const half: CommandStep[] = Array.from({ length: 4 }, () => ({ chars: /^[A-Z2-7]$/, repeats: false }));
 	return [
-		...literal(`dg pw --ext remote-approve ${scheme}://`),
+		...literalSteps(`dg pw --ext remote-approve ${scheme}://`),
 		{ chars: /^[A-Za-z0-9.:-]$/, repeats: true },
-		...literal(" "),
+		...literalSteps(" "),
 		...half,
-		...literal("-"),
+		...literalSteps("-"),
 		...half,
 	];
 });
@@ -144,6 +144,15 @@ function definitionOf(app: string): HookDefinition {
 function requireFolder(app: string, dir: string): void {
 	if (!existsSync(dir))
 		throw new Error(`${app} config folder ${dir} does not exist`);
+}
+
+/** Never replaces a file that is already there. */
+function writeNewFile(file: string, data: string): void {
+	try {
+		writeFileSync(file, data, { flag: "wx", mode: PRIVATE_MODE });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+	}
 }
 
 function runnable(path: string): boolean {
@@ -291,16 +300,16 @@ function projectDirs(...starts: (string | undefined)[]): string[] {
 	return [...dirs];
 }
 
-function mainCheckout(worktree: string): string[] {
-	try {
-		const pointer = /^gitdir: (.+)$/m.exec(readFileSync(join(worktree, ".git"), "utf8"))?.[1];
-		if (!pointer) return [];
-		const gitDir = resolve(worktree, pointer.trim());
-		const common = resolve(gitDir, readFileSync(join(gitDir, "commondir"), "utf8").trim());
-		return basename(common) === ".git" ? [dirname(common)] : [];
-	} catch {
-		return [];
-	}
+/** Throws when .git names a git folder that dg cannot read; a submodule has no commondir file. */
+function mainCheckout(folder: string): string[] {
+	const git = join(folder, ".git");
+	if (statSync(git, { throwIfNoEntry: false })?.isFile() !== true) return [];
+	const pointer = /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))?.[1];
+	if (!pointer) throw new Error(`${git} names no git folder`);
+	const gitDir = resolve(folder, pointer.trim());
+	if (!readdirSync(gitDir).includes("commondir")) return [];
+	const common = resolve(gitDir, readFileSync(join(gitDir, "commondir"), "utf8").trim());
+	return basename(common) === ".git" ? [dirname(common)] : [];
 }
 
 function claudeLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
@@ -531,7 +540,8 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 				codexReviewer(codexLayers(io, dir, cwd)) ?? codexRequiredReviewer(codexRequirements(io));
 			if (value !== undefined) throw new AppPromptRefused(codexRefusal(value));
 			mkdirSync(join(dir, "rules"), { recursive: true });
-			if (!existsSync(rules)) writeFileAtomic(rules, CODEX_RULES, PRIVATE_MODE);
+			writeNewFile(rules, CODEX_RULES);
+			requireOwnFiles();
 			await installEntry(writer, def, launcher);
 		},
 		check() {

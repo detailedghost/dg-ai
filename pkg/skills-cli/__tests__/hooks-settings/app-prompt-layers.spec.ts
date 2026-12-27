@@ -163,6 +163,42 @@ describe("session project folder", () => {
 		put(join(project, ".claude", "settings.local.json"), { disableAllHooks: true });
 		expect(kindAt("claude", linked)).toBe("missing");
 	});
+
+	test.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(["pointer", "commondir"])(
+		"claude in a linked worktree with an unreadable %s is missing",
+		async (which) => {
+			await adapter("claude").add(world.launcher);
+			const linked = join(world.home, "linked");
+			const gitDir = join(project, ".git", "worktrees", "linked");
+			const files = {
+				pointer: put(join(linked, ".git"), `gitdir: ${gitDir}\n`),
+				commondir: put(join(gitDir, "commondir"), "../..\n"),
+			};
+			const file = files[which as keyof typeof files];
+			chmodSync(file, 0o000);
+			try {
+				expect(kindAt("claude", linked)).toBe("missing");
+			} finally {
+				chmodSync(file, 0o600);
+			}
+		},
+	);
+
+	test.each([
+		["no gitdir line", "x\n"],
+		["a git folder that is gone", "gitdir: ../gone\n"],
+	])("claude with a .git file that has %s is missing", async (_name, pointer) => {
+		await adapter("claude").add(world.launcher);
+		put(join(project, ".git"), pointer);
+		expect(kindAt("claude", project)).toBe("missing");
+	});
+
+	test("claude in a submodule stays ready", async () => {
+		await adapter("claude").add(world.launcher);
+		mkdirSync(join(world.home, "outer", ".git", "modules", "x"), { recursive: true });
+		put(join(project, ".git"), "gitdir: ../outer/.git/modules/x\n");
+		expect(kindAt("claude", project)).toBe("ready");
+	});
 });
 
 describe("deny rules", () => {

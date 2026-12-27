@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import {
 	type AppPromptAdapter,
@@ -229,6 +229,24 @@ describe("codex rules file with changes", () => {
 		expect(readFileSync(rules, "utf8")).toBe(changed);
 		expect(readFileSync(join(world.home, ".codex", "hooks.json"), "utf8")).toBe(hooks);
 		expect(adapter("claude").state().kind).toBe("ready");
+	});
+
+	test("add keeps a file that appears after its first check", async () => {
+		const rules = join(world.home, ".codex", "rules", "dg-pw-remote-approve.rules");
+		const io = {
+			env: { HOME: world.home },
+			home: world.home,
+			cwd: project,
+			systemRoot: join(world.home, "sysroot"),
+			get platform(): NodeJS.Platform {
+				world.seed(rules, "# mine\n");
+				return "linux";
+			},
+		};
+		const codex = appPromptAdapters(io).find((a) => a.app === "codex");
+		await expect(codex?.add(world.launcher)).rejects.toThrow("has changes that dg did not make");
+		expect(readFileSync(rules, "utf8")).toBe("# mine\n");
+		expect(existsSync(join(world.home, ".codex", "hooks.json"))).toBe(false);
 	});
 
 	test("remove keeps a file that changes while the hook entry is removed", async () => {
