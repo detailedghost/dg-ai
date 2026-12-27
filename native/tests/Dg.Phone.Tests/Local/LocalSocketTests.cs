@@ -713,6 +713,6 @@ public sealed class LocalSocketTests
         Assert.False(File.Exists(path));
     }
 
-    private static MessageWrite Row(string id, string? ext, string? peerExt) =>
+    internal static MessageWrite Row(string id, string? ext, string? peerExt) =>
         new(id, "in", 1_800_000_000, "npub1sender", "npub1sender", "hello", 0, Ext: ext, PeerExt: peerExt);
 }

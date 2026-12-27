@@ -1,4 +1,6 @@
 using Dg.Phone.Nostr;
+using Dg.Phone.Receive;
+using Dg.Phone.Relay;
 
 namespace Dg.Phone.Local;
 
@@ -20,6 +22,13 @@ internal static class LocalProtocol
     public const string ViaRelay = "relay";
     public static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan AnswerLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>The longest publish that the listener can serve, plus one answer.</summary>
+    public static readonly TimeSpan PublishLimit =
+        RelayTimings.Connect
+        + TimeSpan.FromMilliseconds(PublishConfirm.MaxMs + RelayPublisher.DefaultReqMs)
+        + AnswerLimit;
 }
 
 internal sealed record LocalRequest

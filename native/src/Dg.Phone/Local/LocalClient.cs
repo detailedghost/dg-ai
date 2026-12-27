@@ -16,9 +16,18 @@ internal sealed class LocalClient : IAsyncDisposable
     private uint _next;
     private volatile bool _subscribed;
 
-    private LocalClient(LocalConnection connection) => _connection = connection;
+    private readonly TimeProvider _time;
 
-    public static async ValueTask<LocalClient?> ConnectAsync(string phoneRoot, CancellationToken ct)
+    private LocalClient(LocalConnection connection, TimeProvider time)
+    {
+        _connection = connection;
+        _time = time;
+    }
+
+    public static ValueTask<LocalClient?> ConnectAsync(string phoneRoot, CancellationToken ct) =>
+        ConnectAsync(phoneRoot, TimeProvider.System, ct);
+
+    internal static async ValueTask<LocalClient?> ConnectAsync(string phoneRoot, TimeProvider time, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(phoneRoot);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -28,9 +37,10 @@ internal sealed class LocalClient : IAsyncDisposable
         try
         {
             connection = new LocalConnection(await LocalEndpoint.ConnectAsync(phoneRoot, limit.Token).ConfigureAwait(false));
-            var client = new LocalClient(connection);
+            var client = new LocalClient(connection, time);
             var hello = await client.CallAsync(
                 new LocalRequest { Op = LocalProtocol.HelloOp, Protocol = LocalProtocol.Version },
+                LocalProtocol.ConnectLimit,
                 limit.Token
             ).ConfigureAwait(false);
             if (hello is { Ok: true, Protocol: LocalProtocol.Version })
@@ -58,12 +68,13 @@ internal sealed class LocalClient : IAsyncDisposable
                 Relays = [.. relays],
                 Mode = mode,
             },
+            LocalProtocol.PublishLimit,
             ct
         ).ConfigureAwait(false);
 
     public async ValueTask<IReadOnlyList<LinkState>?> LinksAsync(CancellationToken ct)
     {
-        var reply = await TryCallAsync(new LocalRequest { Op = LocalProtocol.LinksOp }, ct).ConfigureAwait(false);
+        var reply = await TryCallAsync(new LocalRequest { Op = LocalProtocol.LinksOp }, LocalProtocol.AnswerLimit, ct).ConfigureAwait(false);
         return reply is { Ok: true } ? reply.Links ?? [] : null;
     }
 
@@ -83,8 +94,10 @@ internal sealed class LocalClient : IAsyncDisposable
             {
                 _call.Release();
             }
-            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), ct).ConfigureAwait(false);
-            while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
+            using var late = new CancellationTokenSource(LocalProtocol.AnswerLimit, _time);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(new LocalRequest { Op = LocalProtocol.SubscribeOp }), bounded.Token).ConfigureAwait(false);
+            while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
             {
                 if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
                     return LocalJson.ReadReply(frame.Payload) is { Op: LocalProtocol.SubscribeOp, Ok: true } ? Rows(id, ct) : null;
@@ -123,11 +136,11 @@ internal sealed class LocalClient : IAsyncDisposable
         }
     }
 
-    private async ValueTask<LocalReply?> TryCallAsync(LocalRequest request, CancellationToken ct)
+    private async ValueTask<LocalReply?> TryCallAsync(LocalRequest request, TimeSpan limit, CancellationToken ct)
     {
         try
         {
-            return await CallAsync(request, ct).ConfigureAwait(false);
+            return await CallAsync(request, limit, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (IsUnavailable(e, ct))
         {
@@ -135,7 +148,7 @@ internal sealed class LocalClient : IAsyncDisposable
         }
     }
 
-    private async ValueTask<LocalReply?> CallAsync(LocalRequest request, CancellationToken ct)
+    private async ValueTask<LocalReply?> CallAsync(LocalRequest request, TimeSpan limit, CancellationToken ct)
     {
         await _call.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -143,8 +156,10 @@ internal sealed class LocalClient : IAsyncDisposable
             if (_subscribed)
                 return null;
             var id = Interlocked.Increment(ref _next);
-            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), ct).ConfigureAwait(false);
-            while (await _connection.ReadAsync(ct).ConfigureAwait(false) is { } frame)
+            using var late = new CancellationTokenSource(limit, _time);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
+            await _connection.WriteAsync(FrameFlags.None, id, LocalJson.Write(request), bounded.Token).ConfigureAwait(false);
+            while (await _connection.ReadAsync(bounded.Token).ConfigureAwait(false) is { } frame)
             {
                 if (frame.Header.RequestId == id && frame.IsJson(FrameFlags.Response))
                     return LocalJson.ReadReply(frame.Payload) is { } reply && reply.Op == request.Op ? reply : null;

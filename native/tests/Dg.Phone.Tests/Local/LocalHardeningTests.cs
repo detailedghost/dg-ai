@@ -1,4 +1,5 @@
 using System.Text;
+using Dg.Core.Plugins.Contract;
 using Dg.Core.Transport.Ipc;
 using Dg.Phone.Local;
 using Dg.Phone.Relay;
@@ -90,7 +91,7 @@ public sealed class LocalHardeningTests
         await using var raw = await rig.RawAsync();
 
         await raw.WriteAsync(
-            Dg.Core.Plugins.Contract.FrameFlags.None,
+            FrameFlags.None,
             5,
             """{"op":"publish","event":{"pubkey":null,"content":"x","tags":[],"created_at":1,"kind":1059},"to":"x","relays":[],"mode":"full"}"""u8.ToArray(),
             Ct
@@ -115,7 +116,7 @@ public sealed class LocalHardeningTests
             .Append(Dg.Phone.Receive.NpubCodec.FromHex(to.Pub))
             .Append("\",\"relays\":[null],\"mode\":\"full\"}");
 
-        await raw.WriteAsync(Dg.Core.Plugins.Contract.FrameFlags.None, 6, Encoding.UTF8.GetBytes(json.ToString()), Ct);
+        await raw.WriteAsync(FrameFlags.None, 6, Encoding.UTF8.GetBytes(json.ToString()), Ct);
         var reply = LocalJson.ReadReply((await raw.ReadAsync(Ct))!.Value.Payload)!;
 
         Assert.Equal("bad-relays", reply.Error);
@@ -195,13 +196,121 @@ public sealed class LocalHardeningTests
         await using var connection = new LocalConnection(stream);
 
         var fault = await Record.ExceptionAsync(async () =>
-            await connection.WriteAsync(Dg.Core.Plugins.Contract.FrameFlags.None, 1, new byte[LocalProtocol.MaxFrameBytes + over], Ct)
+            await connection.WriteAsync(FrameFlags.None, 1, new byte[LocalProtocol.MaxFrameBytes + over], Ct)
         );
 
         Assert.Equal(written, fault is null);
         Assert.Equal(written, stream.Length > 0);
         if (!written)
             Assert.IsType<LocalFrameException>(fault);
+    }
+
+    [Theory]
+    [InlineData(LocalProtocol.PublishOp, 70)]
+    [InlineData(LocalProtocol.LinksOp, 5)]
+    [InlineData(LocalProtocol.SubscribeOp, 5)]
+    public async Task Client_ListenerThatNeverAnswersTheRequest_GivesUpAtTheLimit(string op, int seconds)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var time = new ManualTime();
+            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+            var limit = TimeSpan.FromSeconds(seconds);
+
+            var asking = AskAsync(client, op);
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await served.WriteAsync(FrameFlags.Response, id + 1, LocalJson.Write(new LocalReply { Op = op, Ok = true }), Ct);
+            await time.WaitForTimerAsync(limit);
+            time.Advance(limit - TimeSpan.FromTicks(1));
+            Assert.False(asking.IsCompleted);
+            time.Advance(TimeSpan.FromTicks(1));
+
+            Assert.False(await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Client_CallAfterOneThatGaveUp_IsStillAnswered()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgw").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var time = new ManualTime();
+            var connecting = LocalClient.ConnectAsync(root, time, Ct).AsTask();
+            await using var served = await ServeHelloAsync(server);
+            await using var client = (await connecting)!;
+            var first = AskAsync(client, LocalProtocol.LinksOp);
+            var late = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await time.WaitForTimerAsync(LocalProtocol.AnswerLimit);
+            time.Advance(LocalProtocol.AnswerLimit);
+            Assert.False(await first.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+
+            var second = AskAsync(client, LocalProtocol.LinksOp);
+            var id = (await served.ReadAsync(Ct))!.Value.Header.RequestId;
+            await served.WriteAsync(FrameFlags.Response, late, LocalJson.Write(new LocalReply { Op = LocalProtocol.LinksOp, Ok = false }), Ct);
+            await served.WriteAsync(FrameFlags.Response, id, LocalJson.Write(LinksHandler.Handle()), Ct);
+
+            Assert.True(await second.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Subscribe_NoRowForLongerThanTheLimit_KeepsTheStreamOpen()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var time = new ManualTime();
+        await using var rig = LocalRig.With(new FakePool());
+        await using var client = (await LocalClient.ConnectAsync(rig.Root, time, Ct))!;
+        await using var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
+
+        var next = rows.MoveNextAsync().AsTask();
+        time.Advance(TimeSpan.FromHours(1));
+        rig.Db.AddMessage(LocalSocketTests.Row("late", null, null));
+
+        Assert.True(await next.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        Assert.Equal("late", rows.Current.Id);
+    }
+
+    private static async Task<LocalConnection> ServeHelloAsync(IpcUnixServer server)
+    {
+        var served = new LocalConnection(await server.AcceptAsync(Ct));
+        var hello = (await served.ReadAsync(Ct))!.Value;
+        var reply = new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version };
+        await served.WriteAsync(FrameFlags.Response, hello.Header.RequestId, LocalJson.Write(reply), Ct);
+        return served;
+    }
+
+    private static async Task<bool> AskAsync(LocalClient client, string op)
+    {
+        var to = TestKeys.New("to");
+        return op switch
+        {
+            LocalProtocol.PublishOp => await client.PublishAsync(
+                TestKeys.Wrap(to, "hi", 1_800_000_000),
+                Dg.Phone.Receive.NpubCodec.FromHex(to.Pub),
+                [],
+                LocalProtocol.Full,
+                Ct
+            )
+                is not null,
+            LocalProtocol.LinksOp => await client.LinksAsync(Ct) is not null,
+            _ => await client.SubscribeAsync(Ct) is not null,
+        };
     }
 
     private sealed class FlakyAcceptor(IpcUnixServer inner) : ILocalAcceptor
