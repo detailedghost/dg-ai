@@ -133,7 +133,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const run = async (
 		request: RunRequest,
 		from: Session,
-		secondRun = false,
+		secondRun?: boolean,
 	): Promise<{ id: string; result: VerbResult } | { id: string; error: string }> => {
 		if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
 		touch(spec.key);
@@ -160,13 +160,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
 			const gate = await prepareVerb(session, list);
+			if (secondRun !== undefined && listChanged()) return { id: request.id, error: notOpenMessage(spec.name) };
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				secondRun,
+				secondRun: secondRun === true,
 				...gate,
 			});
 			return { id: request.id, result };

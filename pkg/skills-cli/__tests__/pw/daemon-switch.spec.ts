@@ -291,6 +291,8 @@ describe("the switch inside the session daemon", () => {
 		expect(await child?.exited).toBe(1);
 		const opened = log().filter((line) => line.startsWith("open")).map((line) => line.split(" ")[1]);
 		expect(opened).toEqual(["pick", "blood close"].includes(plan.config?.at ?? "") ? ["blood"] : ["blood", "chromium"]);
+		if (!plan.config?.at.startsWith("chromium")) expect(log().some((line) => line.startsWith("chromium goto"))).toBe(false);
+		expect(log().filter((line) => line === "chromium snapshot").length).toBeLessThanOrEqual(plan.config?.at === "chromium snapshot" ? (plan.config.count ?? 1) : 1);
 		for (const browser of opened) if (browser === "blood" || plan.chromium !== "fails") expect(log()).toContain(`${browser} close`);
 	});
 
