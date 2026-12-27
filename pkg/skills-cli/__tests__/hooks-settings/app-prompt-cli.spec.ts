@@ -170,6 +170,27 @@ describe("disable", () => {
 		expect(JSON.stringify(world.readJson(world.paths.claude))).toContain(ASK);
 	});
 
+	test("--all keeps the claude pair of a profile that is not selected", async () => {
+		seedAll();
+		await world.cli(["enable", "pw-remote-approve-claude", "pr-confirm"]);
+		const other = join(world.home, "other-profile");
+		mkdirSync(other);
+		await world.cli(["disable", "--all", "--runtime", "claude"], { env: { CLAUDE_CONFIG_DIR: other } });
+		const text = JSON.stringify(world.readJson(world.paths.claude));
+		expect(text).not.toContain("hooks run pr-confirm");
+		expect(text).toContain("hooks run pw-remote-approve-claude");
+		expect(text).toContain(ASK);
+	});
+
+	test.each([["--all"], ["pw-remote-approve-claude"]])("%s names an adapter that it removes while hooks are off", async (target) => {
+		seedAll();
+		await world.cli(["enable", "pw-remote-approve-claude"]);
+		world.seed(world.paths.claude, { ...(world.readJson(world.paths.claude) as object), disableAllHooks: true });
+		const result = await world.cli(["disable", target]);
+		expect(result.stdout).toContain("app prompt claude: disabled pw-remote-approve-claude");
+		expect(JSON.stringify(world.readJson(world.paths.claude))).not.toContain("remote-approve");
+	});
+
 	test("an id with no config folder is a no-op", async () => {
 		const result = await world.cli(["disable", "pw-remote-approve-qwen"]);
 		expect(result.code).toBe(0);

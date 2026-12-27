@@ -10,7 +10,7 @@ import {
 	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { writeFileAtomic } from "@dg/common/node";
 import { markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
@@ -35,7 +35,8 @@ export interface AppPromptAdapter {
 	app: string;
 	hookId: string;
 	add(launcher: string): Promise<void>;
-	remove(): Promise<void>;
+	/** True when the adapter was installed. */
+	remove(): Promise<boolean>;
 	state(): AppPromptState;
 }
 
@@ -190,11 +191,42 @@ const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
 const absoluteOr = (value: string | undefined, fallback: string, cwd: string): string =>
 	value ? resolve(cwd, value) : fallback;
 
+const switchedOn = (value: string | undefined): boolean =>
+	value !== undefined && !["", "0", "false", "no", "off"].includes(value.trim().toLowerCase());
+
+/** Each folder from the starting folders up to its git root. */
+function projectDirs(...starts: (string | undefined)[]): string[] {
+	const dirs = new Set<string>();
+	for (const start of starts) {
+		if (!start) continue;
+		for (let at = resolve(start); ; at = dirname(at)) {
+			dirs.add(at);
+			if (existsSync(join(at, ".git")) || dirname(at) === at) break;
+		}
+	}
+	return [...dirs];
+}
+
+function mainCheckout(worktree: string): string[] {
+	try {
+		const pointer = /^gitdir: (.+)$/m.exec(readFileSync(join(worktree, ".git"), "utf8"))?.[1];
+		if (!pointer) return [];
+		const gitDir = resolve(worktree, pointer.trim());
+		const common = resolve(gitDir, readFileSync(join(gitDir, "commondir"), "utf8").trim());
+		return basename(common) === ".git" ? [dirname(common)] : [];
+	} catch {
+		return [];
+	}
+}
+
 function claudeLayers(io: AppPromptIo, cwd: string): Layer[] {
+	const project = projectDirs(cwd, io.env["CLAUDE_PROJECT_DIR"]);
 	const managed = systemDir(io, "etc/claude-code", "Library/Application Support/ClaudeCode");
 	return [
-		jsonLayer(join(cwd, ".claude", "settings.json")),
-		jsonLayer(join(cwd, ".claude", "settings.local.json")),
+		...project.map((at) => jsonLayer(join(at, ".claude", "settings.json"))),
+		...[...project, ...project.flatMap(mainCheckout)].map((at) =>
+			jsonLayer(join(at, ".claude", "settings.local.json")),
+		),
 		jsonLayer(join(managed, "managed-settings.json")),
 		...layersIn(join(managed, "managed-settings.d"), ".json", jsonLayer),
 	];
@@ -207,6 +239,7 @@ function claudeTurnsOff(layer: Layer): boolean {
 	return (
 		layer.disableAllHooks === true ||
 		layer.allowManagedHooksOnly === true ||
+		layer.allowManagedPermissionRulesOnly === true ||
 		permissions?.denyInsteadOfPrompting === true ||
 		permissions?.defaultMode === "dontAsk"
 	);
@@ -228,9 +261,14 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 			await writer.enable([def], launcher);
 		},
 		async remove() {
-			if (!existsSync(file)) return;
-			await writer.disable([def.id]);
-			await updateJsonFile(file, (doc) => withoutAskRule(file, doc));
+			if (!existsSync(file)) return false;
+			let removed = (await writer.disable([def.id])).length > 0;
+			await updateJsonFile(file, (doc) => {
+				const next = withoutAskRule(file, doc);
+				removed ||= next !== doc;
+				return next;
+			});
+			return removed;
 		},
 		state() {
 			try {
@@ -239,6 +277,8 @@ function claudeAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAda
 				const doc = user === "absent" ? {} : user;
 				const layers = [user, ...claudeLayers(io, cwd)];
 				if (
+					switchedOn(io.env["CLAUDE_CODE_SAFE_MODE"]) ||
+					switchedOn(io.env["CLAUDE_CODE_SIMPLE"]) ||
 					layers.some(claudeTurnsOff) ||
 					!askList(file, doc)?.includes(CLAUDE_ASK_RULE) ||
 					!hasEntry(file, def)
@@ -265,11 +305,7 @@ function codexSystemDir(io: AppPromptIo): string {
 }
 
 function codexLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
-	const project: string[] = [];
-	for (let at = resolve(cwd); ; at = dirname(at)) {
-		project.push(join(at, ".codex", "config.toml"));
-		if (existsSync(join(at, ".git")) || dirname(at) === at) break;
-	}
+	const project = projectDirs(cwd).map((at) => join(at, ".codex", "config.toml"));
 	const own = join(dir, "config.toml");
 	const managedDefaults =
 		platformOf(io) === "win32"
@@ -368,8 +404,9 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 			await writer.enable([def], launcher);
 		},
 		async remove() {
-			await writer.disable([def.id]);
+			const removed = (await writer.disable([def.id])).length > 0 || existsSync(rules);
 			rmSync(rules, { force: true });
+			return removed;
 		},
 		state() {
 			if (!installed()) return { kind: "missing" };
@@ -387,7 +424,9 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 function qwenLayers(io: AppPromptIo, dir: string, cwd: string): Layer[] {
 	const system = systemDir(io, "etc/qwen-code", "Library/Application Support/QwenCode");
 	return [
-		jsonLayer(join(cwd, ".qwen", "settings.json")),
+		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"]).map((at) =>
+			jsonLayer(join(at, ".qwen", "settings.json")),
+		),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] ?? join(system, "settings.json")),
 		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] ?? join(system, "system-defaults.json")),
 	];
@@ -417,12 +456,17 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 			await writer.enable([def], launcher);
 		},
 		async remove() {
-			await writer.disable([def.id]);
+			return (await writer.disable([def.id])).length > 0;
 		},
 		state() {
 			try {
 				const layers = [jsonLayer(file), ...qwenLayers(io, dir, cwd)];
-				if (layers.some(qwenTurnsOff) || !hasEntry(file, def, OWNED_BLOCK))
+				if (
+					switchedOn(io.env["QWEN_CODE_SAFE_MODE"]) ||
+					switchedOn(io.env["QWEN_CODE_SIMPLE"]) ||
+					layers.some(qwenTurnsOff) ||
+					!hasEntry(file, def, OWNED_BLOCK)
+				)
 					return { kind: "missing" };
 				return io.platform === "win32" || (io.platform === undefined && process.platform === "win32")
 					? { kind: "unverified", warning: windowsManagedWarning("Qwen Code") }

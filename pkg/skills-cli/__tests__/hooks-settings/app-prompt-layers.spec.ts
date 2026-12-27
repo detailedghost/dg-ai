@@ -64,6 +64,7 @@ describe("claude layers", () => {
 		["managed fragment disableAllHooks", join("sysroot", "etc", "claude-code", "managed-settings.d", "10-x.json"), { disableAllHooks: true }],
 		["managed allowManagedHooksOnly", join("sysroot", "etc", "claude-code", "managed-settings.json"), { allowManagedHooksOnly: true }],
 		["project allowManagedHooksOnly", join("project", ".claude", "settings.json"), { allowManagedHooksOnly: true }],
+		["managed allowManagedPermissionRulesOnly", join("sysroot", "etc", "claude-code", "managed-settings.json"), { allowManagedPermissionRulesOnly: true }],
 		["denyInsteadOfPrompting", join("project", ".claude", "settings.local.json"), { permissions: { denyInsteadOfPrompting: true } }],
 		["dontAsk default mode", join("project", ".claude", "settings.json"), { permissions: { defaultMode: "dontAsk" } }],
 	];
@@ -113,6 +114,67 @@ describe("claude layers", () => {
 	test("an entry set to ready by a harmless layer stays ready", () => {
 		put(join(project, ".claude", "settings.json"), { permissions: { defaultMode: "acceptEdits" }, disableAllHooks: false });
 		expect(kindOf("claude")).toBe("ready");
+	});
+});
+
+describe("session project folder", () => {
+	const APPS: [string, string, string][] = [
+		["claude", "CLAUDE_PROJECT_DIR", join(".claude", "settings.local.json")],
+		["claude", "CLAUDE_PROJECT_DIR", join(".claude", "settings.json")],
+		["qwen", "QWEN_PROJECT_DIR", join(".qwen", "settings.json")],
+	];
+	const kindAt = (app: string, cwd: string, env: Record<string, string> = {}) =>
+		appPromptAdapters({
+			env: { HOME: world.home, ...env },
+			home: world.home,
+			cwd,
+			systemRoot: root,
+			platform: "linux",
+		})
+			.find((a) => a.app === app)
+			?.state().kind;
+
+	test.each(APPS)("%s reads the repository root from a subfolder (%s, %s)", async (app, _name, rel) => {
+		await adapter(app).add(world.launcher);
+		const sub = join(project, "src", "deep");
+		mkdirSync(sub, { recursive: true });
+		mkdirSync(join(project, ".git"));
+		expect(kindAt(app, sub)).toBe("ready");
+		put(join(project, rel), { disableAllHooks: true });
+		expect(kindAt(app, sub)).toBe("missing");
+	});
+
+	test.each(APPS)("%s reads the folder that %s names (%s)", async (app, name, rel) => {
+		await adapter(app).add(world.launcher);
+		const elsewhere = join(world.home, "elsewhere");
+		mkdirSync(join(elsewhere, ".git"), { recursive: true });
+		put(join(project, rel), { disableAllHooks: true });
+		expect(kindAt(app, elsewhere)).toBe("ready");
+		expect(kindAt(app, elsewhere, { [name]: project })).toBe("missing");
+	});
+
+	test("claude reads the local settings of the main checkout from a linked worktree", async () => {
+		await adapter("claude").add(world.launcher);
+		const linked = join(world.home, "linked");
+		const gitDir = join(project, ".git", "worktrees", "linked");
+		put(join(linked, ".git"), `gitdir: ${gitDir}\n`);
+		put(join(gitDir, "commondir"), "../..\n");
+		expect(kindAt("claude", linked)).toBe("ready");
+		put(join(project, ".claude", "settings.local.json"), { disableAllHooks: true });
+		expect(kindAt("claude", linked)).toBe("missing");
+	});
+});
+
+describe("environment switches", () => {
+	test.each([
+		["claude", "CLAUDE_CODE_SAFE_MODE"],
+		["claude", "CLAUDE_CODE_SIMPLE"],
+		["qwen", "QWEN_CODE_SAFE_MODE"],
+		["qwen", "QWEN_CODE_SIMPLE"],
+	])("%s with %s set gives missing", async (app, name) => {
+		await adapter(app).add(world.launcher);
+		expect(kindOf(app, { [name]: "1" })).toBe("missing");
+		expect(kindOf(app, { [name]: "0" })).toBe("ready");
 	});
 });
 

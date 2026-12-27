@@ -39,7 +39,8 @@ prints `<runtime>: skipped <id> (not supported)` for a hook a runtime cannot run
 `pw-remote-approve-qwen` ask a person before `dg pw --ext remote-approve <site> <code>` runs. They are off by default. Each
 `enable` calls the adapter of one agent app and does not use `--runtime`, so
 `disable --all --runtime claude` or `codex` removes only that adapter and
-`disable --all` removes all of them. The command needs `dg` on the PATH.
+`disable --all` removes all of them, each from the config folder that its environment
+variable selects. The command needs `dg` on the PATH.
 
 This version of dg has no `remote-approve` command yet. Until a version adds it, these hooks only
 prepare the prompt: `dg pw --ext remote-approve` answers that the verb is unknown, also after a Yes.
@@ -65,19 +66,21 @@ Limits:
 - A Codex hook cannot ask. The Codex rule asks, and an AI reviewer can answer it. `enable` and the approval
   check refuse Codex when `approvals_reviewer` is set to anything but `user`. Otherwise Codex gets a warning,
   because a flag, a profile or the desktop app can change the reviewer.
+- Codex runs a new hook only after you trust it with `/hooks`. dg cannot see that. Until then the rule still asks,
+  but no marker is written and the approval check refuses.
 - `disable` removes the exact ask rule `Bash(dg pw --ext remote-approve:*)` from Claude Code settings, even if you added the same rule yourself.
 - A hook that fails does not block on Claude Code. The ask rule is what asks there.
 - Grok Build is not supported: its hooks fail open (a failed hook runs the command with no question). Use the passkey page when it is available.
 
 ## When an app prompt is active
 
-An adapter reports ready only when it can show that the app will run the hook and ask. A setting that turns off hooks or prompts gives `missing`. A layer that exists but cannot be read or parsed gives `missing`. A file that does not exist is fine, because hooks and prompts are on by default. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folder of the working directory, and the system or managed files.
+An adapter reports ready only when it can show that the app will run the hook and ask. A setting that turns off hooks or prompts gives `missing`. A layer that exists but cannot be read or parsed gives `missing`. A file that does not exist is fine, because hooks and prompts are on by default. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folders from the working directory up to the git root, and the system or managed files.
 
 | App | Moves the folder | Layers read | Turns hooks off | Turns prompts off | Not read (named) |
 | --- | --- | --- | --- | --- | --- |
-| Claude Code | `CLAUDE_CONFIG_DIR` | `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, `/etc/claude-code/managed-settings.json` and `managed-settings.d/*.json` (macOS: `/Library/Application Support/ClaudeCode`) | `disableAllHooks`, `allowManagedHooksOnly`; an async, disabled or non-command entry; a launcher that is gone or not executable | `permissions.denyInsteadOfPrompting`, `permissions.defaultMode: "dontAsk"` (`bypassPermissions` still honors an ask rule) | `--settings`, server-managed settings, MDM and registry policy. On Windows no managed file is read, so the state is `unverified` and never `ready`. |
+| Claude Code | `CLAUDE_CONFIG_DIR` | `~/.claude/settings.json`, `.claude/settings.json` and `.claude/settings.local.json` from the working directory (and `CLAUDE_PROJECT_DIR`) up to the git root, the local file of the main checkout for a linked worktree, `/etc/claude-code/managed-settings.json` and `managed-settings.d/*.json` (macOS: `/Library/Application Support/ClaudeCode`) | `disableAllHooks`, `allowManagedHooksOnly`, `CLAUDE_CODE_SAFE_MODE`, `CLAUDE_CODE_SIMPLE`; an async, disabled or non-command entry; a launcher that is gone or not executable | `allowManagedPermissionRulesOnly` (the ask rule is a user rule), `permissions.denyInsteadOfPrompting`, `permissions.defaultMode: "dontAsk"` (`bypassPermissions` still honors an ask rule) | `--settings` and other command-line flags, a project folder above the git root, server-managed settings, MDM and registry policy. On Windows no managed file is read, so the state is `unverified` and never `ready`. |
 | Codex | `CODEX_HOME` | `config.toml`, `<profile>.config.toml`, `[profiles.*]`, `.codex/config.toml` from the working directory up to the git root, `/etc/codex/config.toml`, `/etc/codex/managed_config.toml`, `/etc/codex/requirements.toml` (Windows: `%ProgramData%\OpenAI\Codex\requirements.toml`) | `features.hooks = false`, `features.codex_hooks = false`, `allow_managed_hooks_only = true`, also pinned in `requirements.toml` | `approval_policy` other than `on-request` (`never`, granular); `allowed_approval_policies` without `on-request`; `allowed_approvals_reviewers` without `user` is refused | `-c` and `--profile` flags, `--yolo`, cloud-managed requirements, macOS MDM requirements, the desktop app. This is why Codex is never ready. |
-| Qwen Code | `QWEN_HOME` | `~/.qwen/settings.json`, `.qwen/settings.json`, the system settings and system defaults files (`QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH`) | `disableAllHooks`, `hooks.disabled` with any `PreToolUse` key, `enabled: false` on the entry | none: a hook `ask` prompts in every mode, including YOLO; headless runs deny | command-line flags. On Windows no system file is read, so the state is `unverified` and never `ready`. |
+| Qwen Code | `QWEN_HOME` | `~/.qwen/settings.json`, `.qwen/settings.json` from the working directory (and `QWEN_PROJECT_DIR`) up to the git root, the system settings and system defaults files (`QWEN_CODE_SYSTEM_SETTINGS_PATH`, `QWEN_CODE_SYSTEM_DEFAULTS_PATH`) | `disableAllHooks`, `hooks.disabled` with any `PreToolUse` key, `enabled: false` on the entry, `QWEN_CODE_SAFE_MODE`, `QWEN_CODE_SIMPLE` | none: a hook `ask` prompts in every mode, including YOLO; headless runs deny | command-line flags, a project folder above the git root. On Windows no system file is read, so the state is `unverified` and never `ready`. |
 
 What the marker proves: the hook saw this exact command. It does not prove that the person approved it.
 The hook runs before the app asks, so a No at the prompt leaves a marker that stays valid for 10

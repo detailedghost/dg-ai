@@ -385,9 +385,7 @@ async function disableAppPrompts(
 				(runtimes as readonly string[]).includes(adapter.app),
 	);
 	for (const adapter of chosen) {
-		const installed = adapter.state().kind !== "missing";
-		await adapter.remove();
-		if (installed)
+		if (await adapter.remove())
 			io.seams.stdout(`app prompt ${adapter.app}: disabled ${adapter.hookId} ${NOTICE}\n`);
 	}
 }
@@ -413,7 +411,9 @@ async function disable(
 	const runtimes = touchesAgents ? selectRuntimes(parsed.runtimes, all) : [];
 	for (const runtime of runtimes) all[runtime].check();
 	for (const runtime of runtimes)
-		for (const id of await all[runtime].disable(agentIds))
+		for (const id of await all[runtime].disable(
+			agentIds ?? all[runtime].enabled().filter((id) => !appPromptIds.has(id)),
+		))
 			io.seams.stdout(`${runtime}: disabled ${id} ${NOTICE}\n`);
 	if (appIds === undefined || appIds.length > 0)
 		await disableAppPrompts(io, appIds, parsed.runtimes);
