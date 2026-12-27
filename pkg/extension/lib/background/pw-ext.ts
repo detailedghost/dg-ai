@@ -145,6 +145,7 @@ import {
 	type RememberedWebMcpGrants,
 	type RememberStorage,
 	requestWebMcpApproval,
+	webMcpGrantOf,
 	type WebMcpGrants,
 } from "./webmcp-approval";
 import { createWebMcpSigner } from "./webmcp-signing";
@@ -881,7 +882,7 @@ export function createPwExtHandler({
 				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
 			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
-			await control.allow(context.sessionId, site.key);
+			await control.allow(context.sessionId, site.key, context.gate.revoked);
 			return;
 		}
 		let pending = asking.get(key);
@@ -902,7 +903,7 @@ export function createPwExtHandler({
 				});
 				if (choice.answer === "deny")
 					deniedThrough.set(key, { verb: verbs, ...(choice.reason === undefined ? {} : { reason: choice.reason }) });
-				if (choice.answer === "allow" && !signal.aborted && !context.gate.revoked()) await control.allow(context.sessionId, site.key);
+				if (choice.answer === "allow" && !signal.aborted) await control.allow(context.sessionId, site.key, context.gate.revoked);
 				return choice;
 			})();
 			asking.set(key, pending);
@@ -913,7 +914,7 @@ export function createPwExtHandler({
 		if (choice.answer === "deny") throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(choice.reason)}`);
 		if (choice.answer !== "allow") throw new Refusal(`${SITE_REFUSED[choice.answer]}; the agent may not use ${named}. Nothing ran.`);
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
-		await control.allow(context.sessionId, site.key);
+		await control.allow(context.sessionId, site.key, context.gate.revoked);
 	}
 
 	/** Asks the person once per site and session before values show or the site's sign-in is used or saved; one Allow lasts until the session ends or Stop. */
@@ -924,8 +925,8 @@ export function createPwExtHandler({
 			(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })) && !(await isStopped(context.sessionId));
 		const groupKey = await control.groupKey(context.sessionId);
 		const key = `values\n${context.sessionId}\n${site}`;
-		const revokes = control.revokesOf(site, groupKey);
-		const revoked = () => control.revokesOf(site, groupKey) !== revokes;
+		const revokedSince = control.revokeMark();
+		const revoked = () => revokedSince(site, groupKey);
 		let pending = asking.get(key);
 		if (!pending) {
 			pending = (async () => {
@@ -945,7 +946,7 @@ export function createPwExtHandler({
 				});
 				const owned = choice.answer === "allow" && (await ownsLive());
 				if (revoked()) return { ...choice, revoked: true };
-				if (owned) await control.allowValues(context.sessionId, site);
+				if (owned) await control.allowValues(context.sessionId, site, revoked);
 				return choice;
 			})();
 			asking.set(key, pending);
@@ -1543,6 +1544,7 @@ export function createPwExtHandler({
 		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
 		await assertTargetUnchanged(tab, frame, origin);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
+		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
 		await grants.grant(context.sessionId, granted);
 		return { granted };
@@ -1686,6 +1688,7 @@ export function createPwExtHandler({
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (choice.answer !== "allow") return refuse(withReason(trustedRefused, choice));
 			await assertTargetUnchanged(tab, where.frame, origin);
+			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 			await grants.grant(context.sessionId, {
 				origin,
 				groupId: tab.groupId ?? -1,
@@ -2213,6 +2216,7 @@ export function createPwExtHandler({
 				});
 				if (signal?.aborted) return CANCELED;
 				if (choice.answer !== "allow") return { ok: false, error: withReason(UNMASK_REFUSED[choice.answer], choice) };
+				if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 				const until = now() + minutes * 60_000;
 				await grants.grant(context.sessionId, { origin, groupId: tab.groupId ?? -1, until });
 				return ok(`### Result\nUnmasked on ${origin} until ${clock(until)}, approved in the browser.`);
@@ -2577,6 +2581,7 @@ export function createPwExtHandler({
 				try {
 					const phiBefore = await phiFrameRefusal(tab, context);
 					if (phiBefore) return { ok: false, error: phiBefore };
+					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 					await api.tabs.update(tab.id, { active: true });
 					const { state } = await api.windows.get(windowId);
 					if (signal?.aborted) return CANCELED;
@@ -2598,6 +2603,7 @@ export function createPwExtHandler({
 						windowId,
 					);
 					if (signal?.aborted) return CANCELED;
+					if (context.gate.revoked()) return { ok: false, error: REVOKED_DURING };
 					const watch = watchTab(tab);
 					try {
 						captured = await beforeCaptureDeadline(
@@ -2865,15 +2871,18 @@ export function createPwExtHandler({
 		tool: string,
 		args: Record<string, unknown>,
 		tab: LiveTab,
-		context: PwExtContext,
+		context: PhiScoped<PwExtContext>,
 		tabTitle?: string,
 	): Promise<PwExtResult | undefined> {
 		if (tab.url === undefined) return { ok: false, error: `This tab has no page address; ${tool} did not run.` };
 		const origin = new URL(tab.url).origin;
+		const revoked = webmcpGrants.revokeMark();
 		const tableClass = approvalClassOf(tool, origin, args) ?? "each";
 		const approvalClass = tableClass !== "each" && (await builtInOwned(tab, tool, origin)) ? tableClass : "each";
 		if (approvalClass === "read") return undefined;
 		const groupKey = await control.groupKey(context.sessionId);
+		const { grant } = webMcpGrantOf({ tool, origin, class: approvalClass });
+		if (grant) context.gate.rely(() => revoked(grant));
 		const { answer, reason: denyReason } = await requestWebMcpApproval({
 			approvals: approvals ?? browserApprovals(),
 			grants: webmcpGrants,

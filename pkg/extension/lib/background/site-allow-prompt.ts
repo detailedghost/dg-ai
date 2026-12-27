@@ -194,7 +194,7 @@ export function createSiteAllow({
 		let allowed = false;
 		try {
 			if (stale()) return "closed";
-			await control.allow(sessionId, siteKey);
+			await control.allow(sessionId, siteKey, stale);
 			allowed = await control.allowed(sessionId, siteKey);
 			if (allowed && stale()) {
 				await control.removeSite(sessionId, siteKey);
@@ -204,7 +204,8 @@ export function createSiteAllow({
 		} finally {
 			if (!allowed && phi && !flagged) await unmark(sessionId, siteKey);
 		}
-		return allowed ? "allow" : "deny";
+		if (allowed) return "allow";
+		return stale() ? "closed" : "deny";
 	}
 
 	async function keep(sessionId: string, siteKey: string, decision: Decision, groupKey: string | undefined): Promise<void> {

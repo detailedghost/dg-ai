@@ -314,6 +314,47 @@ describe("session control stop expiry", () => {
 		expect(await control.allowed("s3", "https://a.test")).toBe(false);
 	});
 
+	it.each([
+		["one site", (control: ReturnType<typeof createSessionControl>, forget: () => Promise<void>) => control.dropSite("https://a.test", undefined, forget)],
+		["all sites", (control: ReturnType<typeof createSessionControl>, forget: () => Promise<void>) => control.dropAllSites(forget)],
+	])("marks a revoke of %s from its start until the last grant is gone", async (_name, revoke) => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		const before = control.revokeMark();
+		let during: ReturnType<typeof control.revokeMark> | undefined;
+
+		await revoke(control, async () => {
+			expect(before("https://a.test")).toBe(true);
+			during = control.revokeMark();
+			await control.allow("s1", "https://a.test");
+			await control.allowValues("s1", "https://a.test");
+		});
+
+		expect(during?.("https://a.test")).toBe(true);
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.valuesAllowed("s1", "https://a.test")).toBe(false);
+		expect(control.revokeMark()("https://a.test")).toBe(false);
+	});
+
+	it("still drops the sites when the removal of a grant fails, and says that it failed", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.allow("s1", "https://a.test");
+
+		await expect(control.dropSite("https://a.test", undefined, () => Promise.reject(new Error("idb broke")))).rejects.toThrow("idb broke");
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+	});
+
+	it("writes no approval that is stale when its turn comes", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		const revoked = control.revokeMark();
+		const stale = () => revoked("https://a.test");
+		const dropping = control.dropSite("https://a.test");
+
+		await Promise.all([dropping, control.allow("s1", "https://a.test", stale), control.allowValues("s1", "https://a.test", stale)]);
+
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.valuesAllowed("s1", "https://a.test")).toBe(false);
+	});
+
 	it("drops every kept group list and every live allowlist, so the next session in a group asks again", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });

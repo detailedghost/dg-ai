@@ -88,7 +88,7 @@ function setup(
 			...overrides,
 		});
 	const ask = async (overrides: Partial<Parameters<typeof requestWebMcpApproval>[0]> = {}) => (await decide(overrides)).answer;
-	return { requests, storage, grants, shared, remembered, ask, decide, clock, key, nonces };
+	return { requests, approvals, storage, grants, shared, remembered, ask, decide, clock, key, nonces };
 }
 
 describe("requestWebMcpApproval", () => {
@@ -567,6 +567,41 @@ describe("remember for 30 days", () => {
 		const saved = structuredClone(storage.localData.webmcpRemembered);
 		await remembered.forgetAll();
 		storage.localData.webmcpRemembered = saved;
+		expect(await remembered.list()).toEqual([]);
+	});
+
+	it.each([
+		["the tool", (s: ReturnType<typeof setup>) => s.grants.revoking({ site: SITE, tool: "dg_outlook_move" }, () => s.remembered.revoke({ site: SITE, tool: "dg_outlook_move" }))],
+		["every grant", (s: ReturnType<typeof setup>) => s.grants.revoking(undefined, () => s.remembered.forgetAll())],
+	])("writes no 30-day grant after a revoke of %s that lands between the two writes", async (_name, revoke) => {
+		const s = setup("allow", { remember: true });
+		const add = s.grants.add;
+		s.grants.add = async (sessionId, grant) => {
+			await add(sessionId, grant);
+			await revoke(s);
+		};
+
+		expect(await s.ask(move)).toBe("closed");
+		expect(await s.remembered.list()).toEqual([]);
+	});
+
+	it("writes no session grant when the tool is revoked while the question is open", async () => {
+		const s = setup("allow");
+		const answer = s.approvals.ask;
+		s.approvals.ask = async (request) => {
+			await s.grants.revoke("s1", { site: SITE, tool: "dg_outlook_move" });
+			return answer(request);
+		};
+
+		expect(await s.ask(move)).toBe("closed");
+		expect(await s.grants.list()).toEqual([]);
+	});
+
+	it("revokes a group grant whose write is still open", async () => {
+		const { remembered } = setup();
+		const adding = remembered.add({ site: SITE, tool: "dg_outlook_move" }, "group", "g");
+		await remembered.revoke({ site: SITE, tool: "dg_outlook_move" });
+		await adding;
 		expect(await remembered.list()).toEqual([]);
 	});
 

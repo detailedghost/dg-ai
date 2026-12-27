@@ -11,9 +11,11 @@ export type PhiGate = {
 	use(url: string | undefined, question?: PhiQuestion): void;
 	/** Adds an address for the revoke check alone, for example one that the request opens. */
 	watch(url: string): void;
+	/** Adds a grant that the request relies on; revoked tells if the person took it back since the request read it. */
+	rely(revoked: () => boolean): void;
 	/** True while each address that was open to the agent still is; false stays false. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
-	/** True when the person revoked the site of an address that the request uses; it needs no wait, so it can be the last check. */
+	/** True when the person revoked the site of an address or a grant that the request uses; it needs no wait, so it can be the last check. */
 	revoked(): boolean;
 	/** One answer for an address that the request does not use; a check that fails is a yes. */
 	hides(url: string | undefined, question?: PhiQuestion): Promise<boolean>;
@@ -34,6 +36,7 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	const hidden = new Set<string | undefined>();
 	const used = new Map<string | undefined, PhiQuestion>();
 	const touched = new Set<string>();
+	const relied: (() => boolean)[] = [];
 	let shut = false;
 	let unsure = false;
 	const ask = (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => decide(url, question, pass).catch(() => (unsure = true));
@@ -52,7 +55,8 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	return {
 		use,
 		watch: (url) => void touched.add(url),
-		revoked: () => [...touched].some(revoked),
+		rely: (revokedSince) => void relied.push(revokedSince),
+		revoked: () => [...touched].some(revoked) || relied.some((revokedSince) => revokedSince()),
 		async enter(url, question) {
 			if (url !== undefined) touched.add(url);
 			if (hidden.has(url)) return true;

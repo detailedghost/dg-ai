@@ -584,40 +584,38 @@ export function registerDaemonLink(
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
-			await Promise.all([
-				webmcpGrants.forgetAll(),
-				rememberedWebMcpGrants.forgetAll(),
-				rememberedSiteGrants.forgetAll(),
-				sharedGrants.clear(),
-				sessionControl.dropAllSites(),
-			]);
+			await webmcpGrants.revoking(undefined, () =>
+				sessionControl.dropAllSites(() =>
+					Promise.all([webmcpGrants.forgetAll(), rememberedWebMcpGrants.forgetAll(), rememberedSiteGrants.forgetAll(), sharedGrants.clear()]),
+				),
+			);
 			return { ok: true };
 		}
 		if (payload.type === MSG.webmcpRevoke) {
 			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
 			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
 			if (kind === "site") {
-				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
-				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
+				if (scope === "all") await sessionControl.dropSite(site, undefined, () => rememberedSiteGrants.revoke({ scope, site }));
+				else if (scope === "group" && typeof groupKey === "string")
+					await sessionControl.dropSite(site, groupKey, () => rememberedSiteGrants.revoke({ scope, groupKey, site }));
 				else return { ok: false, error: "Unknown Web MCP grant." };
-				await sessionControl.dropSite(site, scope === "group" ? (groupKey as string) : undefined);
 				return { ok: true };
 			}
 			if (kind === "shared") {
 				const { target } = (payload.grant ?? {}) as Record<string, unknown>;
-				if (target === "site") {
-					await sharedGrants.remove({ kind: "site", site });
-					await sessionControl.dropSite(site);
-				} else if (target === "tool" && typeof tool === "string") await sharedGrants.remove({ kind: "tool", site, tool });
+				if (target === "site") await sessionControl.dropSite(site, undefined, () => sharedGrants.remove({ kind: "site", site }));
+				else if (target === "tool" && typeof tool === "string")
+					await webmcpGrants.revoking({ site, tool }, () => sharedGrants.remove({ kind: "tool", site, tool }));
 				else return { ok: false, error: "Unknown Web MCP grant." };
 				return { ok: true };
 			}
 			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
-			if (kind === "remembered") await rememberedWebMcpGrants.revoke({ site, tool });
-			else if (kind === "session" && typeof sessionId === "string") {
-				await webmcpGrants.revoke(sessionId, { site, tool });
-				await sharedGrants.remove({ kind: "tool", site, tool }, sessionId);
-			}
+			if (kind === "remembered") await webmcpGrants.revoking({ site, tool }, () => rememberedWebMcpGrants.revoke({ site, tool }));
+			else if (kind === "session" && typeof sessionId === "string")
+				await webmcpGrants.revoking({ site, tool }, async () => {
+					await webmcpGrants.revoke(sessionId, { site, tool });
+					await sharedGrants.remove({ kind: "tool", site, tool }, sessionId);
+				});
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}

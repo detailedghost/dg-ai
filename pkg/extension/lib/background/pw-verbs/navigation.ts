@@ -1,7 +1,7 @@
 import { type NavigationRequest, type NavigationResult, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import type { AgentTabs } from "../agent-tabs";
 import { hiddenAround, type PhiGate } from "../phi-gate";
-import { PHI_BROWSER_FAILED } from "../phi-hidden";
+import { PHI_BROWSER_FAILED, REVOKED_DURING } from "../phi-hidden";
 import type { SessionControl } from "../session-control";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
@@ -38,6 +38,7 @@ export function createNavigationHandler({
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key))) return refused(`pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`);
+		if (gate.revoked()) return refused(REVOKED_DURING);
 		try {
 			if (request.verb === "go-back") await api.tabs.goBack(tabId);
 			else if (request.verb === "go-forward") await api.tabs.goForward(tabId);

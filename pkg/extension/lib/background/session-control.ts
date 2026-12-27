@@ -1,5 +1,6 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
+import { createRevokeMarks } from "./revoke-marks";
 
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
@@ -59,9 +60,8 @@ const queueOf = (storage: object | undefined) => {
 /** Per-session site allowlist, values grants and Stop state; the site list is also kept per group key. */
 export function createSessionControl({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = queueOf(storage);
-	const revokes = new Map<string, number>();
-	const revokeKey = (site: string, groupKey?: string) => JSON.stringify(groupKey === undefined ? [site] : [site, groupKey]);
-	let allRevokes = 0;
+	const marks = createRevokeMarks();
+	const subjectOf = (site: string, groupKey?: string) => (groupKey === undefined ? [site] : [site, groupKey]);
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
 		let outcome: { value: T } | { error: unknown } | undefined;
@@ -121,6 +121,18 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		return true;
 	}
 
+	/** Drops the sites at once and again after the grants are gone, so a request that read a grant in between keeps no approval. */
+	async function revoke(subject: readonly string[] | undefined, drop: () => Promise<void>, forgetGrants?: () => Promise<unknown>): Promise<void> {
+		marks.note(subject);
+		const dropped = enqueue(() => marks.during(subject, drop));
+		try {
+			await forgetGrants?.();
+		} finally {
+			await dropped;
+			if (forgetGrants) await enqueue(() => marks.during(subject, drop));
+		}
+	}
+
 	async function phiGroupKey(sessionId: string): Promise<string | undefined> {
 		const live = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 		if (typeof live === "string") return live;
@@ -169,15 +181,10 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		/** The group key whose PHI flags bind the session. It outlives an extension reload and only restricts, so it gives no site or grant back. */
 		phiGroupKey,
 
-		/** Changes when the person revokes the site for all groups or for this group key, or all sites, so an approval that was open meanwhile can be told apart. */
-		revokesOf: (site: string, groupKey?: string): number =>
-			allRevokes + (revokes.get(revokeKey(site)) ?? 0) + (groupKey === undefined ? 0 : (revokes.get(revokeKey(site, groupKey)) ?? 0)),
-
 		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
 		revokeMark(): (site: string, groupKey?: string) => boolean {
-			const [all, before] = [allRevokes, new Map(revokes)];
-			const since = (key: string) => revokes.get(key) !== before.get(key);
-			return (site, groupKey) => allRevokes !== all || since(revokeKey(site)) || (groupKey !== undefined && since(revokeKey(site, groupKey)));
+			const revoked = marks.since();
+			return (site, groupKey) => revoked(subjectOf(site), ...(groupKey === undefined ? [] : [subjectOf(site, groupKey)]));
 		},
 
 		/** True when a live session, other than the one that ended, is bound to the group key. */
@@ -193,11 +200,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return (await sites(sessionId)).includes(site);
 		},
 
-		allow(sessionId: string, site: string): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		allow(sessionId: string, site: string, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				if (await readStopped(sessionId)) return;
 				const held = await sites(sessionId);
-				if (held.includes(site)) return;
+				if (held.includes(site) || stale?.()) return;
 				await storage.session.set({ [sitesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
 			});
 		},
@@ -214,12 +222,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return (await valueSites(sessionId)).includes(site);
 		},
 
-		/** Records the person's one Allow to show network values on a site for the rest of the session. */
-		allowValues(sessionId: string, site: string): Promise<void> {
+		/** Records the person's one Allow to show network values on a site for the rest of the session, unless it is stale at the write. */
+		allowValues(sessionId: string, site: string, stale?: () => boolean): Promise<void> {
 			return enqueue(async () => {
 				if (await readStopped(sessionId)) return;
 				const held = await valueSites(sessionId);
-				if (held.includes(site)) return;
+				if (held.includes(site) || stale?.()) return;
 				await storage.session.set({ [valuesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
 			});
 		},
@@ -262,45 +270,44 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. */
-		dropSite(site: string, groupKey?: string): Promise<void> {
-			const revoked = revokeKey(site, groupKey);
-			revokes.set(revoked, (revokes.get(revoked) ?? 0) + 1);
-			return enqueue(async () => {
-				const drop = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists and values approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
+		dropSite(site: string, groupKey?: string, forgetGrants?: () => Promise<unknown>): Promise<void> {
+			const drop = async () => {
+				const without = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
 				const keptKeys =
 					groupKey === undefined
 						? Object.keys((await storage.local?.get(null)) ?? {}).filter((key) => key.startsWith(GROUP_SITES_PREFIX))
 						: [groupSitesKey(groupKey)];
 				for (const key of keptKeys) {
 					const held = ((await storage.local?.get(key)) ?? {})[key] as Partial<KeptSites> | undefined;
-					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: drop(held.sites) } });
+					if (Array.isArray(held?.sites)) await storage.local?.set({ [key]: { ...held, sites: without(held.sites) } });
 				}
 				const all = await storage.session.get(null);
 				for (const [key, listed] of Object.entries(all)) {
 					if (!key.startsWith(SITES_PREFIX)) continue;
 					const sessionId = key.slice(SITES_PREFIX.length);
 					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
-					await storage.session.set({ [key]: drop(listed) });
+					await storage.session.set({ [key]: without(listed) });
 				}
 				for (const [key, listed] of Object.entries(all)) {
 					if (!key.startsWith(VALUES_PREFIX)) continue;
 					const sessionId = key.slice(VALUES_PREFIX.length);
 					if (groupKey !== undefined && all[sessionKeyKey(sessionId)] !== groupKey) continue;
-					await storage.session.set({ [key]: drop(listed) });
+					await storage.session.set({ [key]: without(listed) });
 				}
-			});
+			};
+			return revoke(subjectOf(site, groupKey), drop, forgetGrants);
 		},
 
-		/** Removes every kept group list and every live session allowlist, so each session asks again. */
-		dropAllSites(): Promise<void> {
-			allRevokes += 1;
-			return enqueue(async () => {
+		/** Removes every kept group list and every live session allowlist, so each session asks again. forgetGrants removes every kept grant. */
+		dropAllSites(forgetGrants?: () => Promise<unknown>): Promise<void> {
+			const drop = async () => {
 				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
 					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
-			});
+			};
+			return revoke(undefined, drop, forgetGrants);
 		},
 
 		/** Ties the session to its group key and adds the key's kept sites to its allowlist. */

@@ -10,6 +10,7 @@ import {
 	type SharedGrants,
 	type StoredScope,
 } from "./grant-store";
+import { createRevokeMarks } from "./revoke-marks";
 import { grantSiteOf } from "./site-key";
 import type { GrantNonces } from "./webmcp-grant-nonces";
 import type { WebMcpSigner } from "./webmcp-signing";
@@ -40,11 +41,24 @@ const isGrant = (value: unknown): value is WebMcpGrant =>
 const GRANTABLE: ReadonlySet<WebMcpApprovalClass> = new Set(["session", "area"]);
 const AREA_GRANT_PREFIX = "area:";
 
+/** The class that decides the question, and the grant that an Allow keeps; no grant when the tool asks every time. */
+export function webMcpGrantOf({ tool, origin, class: given }: { tool: string; origin: string; class: WebMcpApprovalClass }): { effective: WebMcpApprovalClass; area?: WebMcpArea; grant?: WebMcpGrant } {
+	const area = given === "area" ? approvalAreaOf(tool) : undefined;
+	const effective = given === "area" && area === undefined ? "each" : given;
+	return {
+		effective,
+		...(area === undefined ? {} : { area }),
+		...(GRANTABLE.has(effective) ? { grant: { site: grantSiteOf(origin).key, tool: area === undefined ? tool : `${AREA_GRANT_PREFIX}${area}` } } : {}),
+	};
+}
+
 /** Session grants in storage.session; they end with the MCP session, not with pw --ext Stop. */
 export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 	const enqueue = createRejectingQueue();
 	const asking = new Map<string, Promise<WebMcpDecision>>();
 	const epochs = new Map<string, number>();
+	const marks = createRevokeMarks();
+	const subjectOf = (grant: WebMcpGrant) => [grant.site, grant.tool];
 
 	async function read(sessionId: string): Promise<WebMcpGrant[]> {
 		const stored = (await storage.session.get(keyOf(sessionId)))[keyOf(sessionId)];
@@ -54,6 +68,17 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 	return {
 		/** Counts the ends of a session, so a question can tell that its session ended while it was open. */
 		epoch: (sessionId: string): number => epochs.get(sessionId) ?? 0,
+
+		/** Tells later if the person revoked a tool on a site, or every grant, since this call. */
+		revokeMark(): (grant: WebMcpGrant) => boolean {
+			const revoked = marks.since();
+			return (grant) => revoked(subjectOf(grant));
+		},
+
+		/** Runs the removal of one tool's grants, or of every grant when none is given, as one revoke. */
+		revoking(grant: WebMcpGrant | undefined, forget: () => Promise<void>): Promise<void> {
+			return marks.during(grant && subjectOf(grant), forget);
+		},
 
 		async has(sessionId: string, grant: WebMcpGrant): Promise<boolean> {
 			return (await read(sessionId)).some((held) => same(held, grant));
@@ -91,11 +116,13 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 		},
 
 		revoke(sessionId: string, grant: WebMcpGrant): Promise<void> {
-			return enqueue(async () => {
-				const kept = (await read(sessionId)).filter((held) => !same(held, grant));
-				if (kept.length) await storage.session.set({ [keyOf(sessionId)]: kept });
-				else await storage.session.remove(keyOf(sessionId));
-			});
+			return marks.during(subjectOf(grant), () =>
+				enqueue(async () => {
+					const kept = (await read(sessionId)).filter((held) => !same(held, grant));
+					if (kept.length) await storage.session.set({ [keyOf(sessionId)]: kept });
+					else await storage.session.remove(keyOf(sessionId));
+				}),
+			);
 		},
 
 		/** Drops every grant of an ended session. */
@@ -105,10 +132,12 @@ export function createWebMcpGrants({ storage }: { storage: AgentTabsStorage }) {
 		},
 
 		forgetAll(): Promise<void> {
-			return enqueue(async () => {
-				for (const key of Object.keys(await storage.session.get(null)))
-					if (key.startsWith(PREFIX)) await storage.session.remove(key);
-			});
+			return marks.during(undefined, () =>
+				enqueue(async () => {
+					for (const key of Object.keys(await storage.session.get(null)))
+						if (key.startsWith(PREFIX)) await storage.session.remove(key);
+				}),
+			);
 		},
 	};
 }
@@ -158,16 +187,11 @@ export function createRememberedWebMcpGrants({
 
 		/** Removes the tool's grant at every scope, so a revoke from the panel leaves none behind. */
 		async revoke(grant: WebMcpGrant): Promise<void> {
-			const held = (await store.list()).filter((entry) => entry.site === grant.site && entry.tool === grant.tool);
-			const identities = [
-				{ scope: "all" as const, site: grant.site, tool: grant.tool },
-				...held.flatMap((entry) =>
-					entry.scope === "group" && entry.groupKey !== undefined
-						? [{ scope: "group" as const, groupKey: entry.groupKey, site: grant.site, tool: grant.tool }]
-						: [],
-				),
-			];
-			for (const identity of identities) await store.revoke(identity);
+			const { site, tool } = grant;
+			await store.revoke({ scope: "all", site, tool });
+			for (const entry of await store.list())
+				if (entry.scope === "group" && entry.groupKey !== undefined && entry.site === site && entry.tool === tool)
+					await store.revoke({ scope: "group", groupKey: entry.groupKey, site, tool });
 		},
 
 		forgetAll: store.forgetAll,
@@ -227,11 +251,9 @@ export async function requestWebMcpApproval({
 }): Promise<WebMcpDecision> {
 	if (approvalClass === "read") return { answer: "allow" };
 	const epoch = grants.epoch(sessionId);
-	const live = () => grants.epoch(sessionId) === epoch;
+	const revoked = grants.revokeMark();
 	const site = grantSiteOf(origin);
-	const area = approvalClass === "area" ? approvalAreaOf(tool) : undefined;
-	const effective = approvalClass === "area" && area === undefined ? "each" : approvalClass;
-	const grantable = GRANTABLE.has(effective);
+	const { effective, area, grant } = webMcpGrantOf({ tool, origin, class: approvalClass });
 	const scope = area !== undefined ? AREA_SCOPE_LINES[area] : SCOPE_LINES[effective as keyof typeof SCOPE_LINES];
 	const ask = () =>
 		approvals.ask({
@@ -246,13 +268,13 @@ export async function requestWebMcpApproval({
 				scope,
 			],
 			denyText: `The user denied ${tool} in the browser.`,
-			...(grantable ? { durations: true, groupAvailable: groupKey !== undefined } : {}),
+			...(grant ? { durations: true, groupAvailable: groupKey !== undefined } : {}),
 		});
-	if (!grantable) {
+	if (!grant) {
 		const { answer, reason } = await ask();
 		return { answer, ...(reason === undefined ? {} : { reason }) };
 	}
-	const grant = { site: site.key, tool: area !== undefined ? `${AREA_GRANT_PREFIX}${area}` : tool };
+	const live = () => grants.epoch(sessionId) === epoch && !revoked(grant);
 	if (
 		(await grants.has(sessionId, grant)) ||
 		(await shared.find({ kind: "tool", ...grant })) !== undefined ||

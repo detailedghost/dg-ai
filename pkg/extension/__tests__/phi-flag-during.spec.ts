@@ -3,6 +3,7 @@ import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
+import { createWebMcpGrants } from "@/lib/background/webmcp-approval";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -11,7 +12,7 @@ const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
 const FLAGGED = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
-const REVOKED = "The person revoked this site while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
+const REVOKED = "The person revoked this site or tool while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
 
 type Call = { func: string; args: unknown[] };
 
@@ -31,6 +32,7 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 	let checks = 0;
 	const lock = createLock();
 	const control = createSessionControl({ storage: fake.api.storage });
+	const webmcpGrants = createWebMcpGrants({ storage: fake.api.storage });
 	const handler = createPwExtHandler({
 		browserApi: fake.api,
 		agentTabs: createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock }),
@@ -39,6 +41,7 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 		runningThirdParty: async () => [],
 		lock,
 		control,
+		webmcpGrants,
 		approvals: {
 			ask: async () => {
 				onAsk?.();
@@ -72,7 +75,7 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 				},
 			},
 		} as never);
-	return { fake, flagged, control, run, saved };
+	return { fake, flagged, control, run, saved, webmcpGrants };
 }
 
 const textOf = (result: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) => (result.ok ? result.data.text : result.error);
@@ -531,6 +534,63 @@ describe("a revoke while a request runs", () => {
 
 		expect(textOf(await h.run({ verb: "click", target: "#go" }))).toBe(REVOKED);
 		expect(await h.control.allowed(SESSION, SITE)).toBe(false);
+	});
+
+	it.each(["go-back", "go-forward", "reload"])("that lands with the last approval check sends no %s", async (verb) => {
+		const h = harness();
+		await h.control.allow(SESSION, SITE);
+		const moved: string[] = [];
+		for (const name of ["goBack", "goForward", "reload"]) Object.assign(h.fake.api.tabs, { [name]: async () => void moved.push(name) });
+		const held = h.control.allowed;
+		let checks = 0;
+		h.control.allowed = async (sessionId, site) => {
+			const answer = await held(sessionId, site);
+			if (++checks === 2) void h.control.dropSite(SITE);
+			return answer;
+		};
+
+		expect(textOf(await h.run({ verb }))).toBe(REVOKED);
+		expect(checks).toBe(2);
+		expect(moved).toEqual([]);
+	});
+
+	it("takes no picture and does not bring the tab to the front", async () => {
+		const h: ReturnType<typeof harness> = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home`, documentId: "top" }], afterCheck: (call) => void (call === 3 && h.control.dropSite(SITE)) });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run({ verb: "screenshot" }))).toBe(REVOKED);
+		expect(h.fake.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+		expect(h.fake.api.windows.update).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["an unmask", { verb: "unmask", minutes: 5 }],
+		["real input", { verb: "click", at: [10, 10], trusted: true }],
+	])("while the question for %s is open keeps no approval", async (_name, request) => {
+		const h: ReturnType<typeof harness> = harness({ onAsk: () => void h.control.dropSite(SITE) });
+		await h.control.allow(SESSION, SITE);
+
+		expect(textOf(await h.run(request))).toBe(REVOKED);
+		expect(Object.keys(await h.fake.api.storage.session.get(null)).filter((key) => key.startsWith("pwExtUnmask:"))).toEqual([]);
+	});
+
+	it("of a Web MCP tool while its approval waits does not run the tool", async () => {
+		const TOOL = { site: "https://live.com", tool: "area:mail" };
+		const kinds: unknown[] = [];
+		const h: ReturnType<typeof harness> = harness({
+			onAsk: () => void h.webmcpGrants.revoke(SESSION, TOOL),
+			onScript: ({ func, args }) => {
+				if (func === "pwExtDocumentStart") return 1;
+				if (func === "pwExtWebMcp") kinds.push((args[0] as { kind: string }).kind);
+				return undefined;
+			},
+		});
+		const tab = h.fake.tabs.get(TAB);
+		if (tab) tab.url = "https://outlook.live.com/mail";
+
+		expect(textOf(await h.run({ verb: "call", tool: "dg_outlook_search", args: { query: "x" } }))).toBe(REVOKED);
+		expect(kinds).not.toContain("call");
+		expect(await h.webmcpGrants.has(SESSION, TOOL)).toBe(false);
 	});
 
 	it("of another site or another group keeps the reply", async () => {

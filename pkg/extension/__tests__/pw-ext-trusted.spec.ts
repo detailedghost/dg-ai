@@ -18,7 +18,6 @@ const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
 	groupHeld: async () => false,
 	phiGroupKey: async () => undefined,
-	revokesOf: () => 0,
 	revokeMark: () => () => false,
 	allowed: async () => true,
 	allow: async () => undefined,
