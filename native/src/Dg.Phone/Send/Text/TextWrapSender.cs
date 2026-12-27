@@ -50,7 +50,10 @@ internal sealed class TextWrapSender(
             {
                 ambiguous = reply is null ? client.RequestWritten : reply is { Ok: false, Error: LocalProtocol.PublishFailed };
                 if (reply is null)
+                {
+                    _down |= client.RequestWritten;
                     await client.DisposeAsync().ConfigureAwait(false);
+                }
                 else
                     _idle.Push(client);
             }

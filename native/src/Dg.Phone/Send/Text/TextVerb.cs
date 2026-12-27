@@ -18,8 +18,6 @@ namespace Dg.Phone.Send.Text;
 
 internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
 {
-    private const long ListenerSlackMs = 10_000;
-
     private static readonly string[] NotNativeOptions = ["image", "vault", "phi"];
 
     public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
@@ -350,9 +348,8 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             var listener = overridden ? null : await seams.Connect(root, ct).ConfigureAwait(false);
             var pool = seams.CreatePool(seams.Time);
             var router = WrapRouter.Create(new RelayRoute(pool, db, () => PhoneStore.ReadRelays(db), seams.Time));
-            var limit = seams.ListenerLimit ?? TimeSpan.FromMilliseconds(PublishConfirm.MaxMs + ListenerSlackMs);
             var confirm = PublishConfirm.Resolve(Environment.GetEnvironmentVariable(PublishConfirm.EnvName), PhoneStore.ReadPublishConfirm(db));
-            return new Session(pool, new TextWrapSender(listener, token => seams.Connect(root, token), router, limit, confirm));
+            return new Session(pool, new TextWrapSender(listener, token => seams.Connect(root, token), router, seams.ListenerLimit, confirm));
         }
 
         public async ValueTask DisposeAsync()

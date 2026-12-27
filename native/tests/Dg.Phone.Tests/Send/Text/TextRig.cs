@@ -93,7 +93,7 @@ internal sealed class TextRig : IDisposable
             Keys = (_, _) => keys ?? Keys,
             CreatePool = _ => pool ?? new RelayPool(TimeProvider.System),
             Connect = connectAt ?? ((_, _) => connect is null ? ValueTask.FromResult<LocalClient?>(null) : connect(CancellationToken.None)),
-            ListenerLimit = listenerLimit,
+            ListenerLimit = listenerLimit ?? LocalProtocol.PublishLimit,
             ReadStdin = stdin ?? (_ => ValueTask.FromResult<string?>(null)),
             Verdict = verdict,
         };

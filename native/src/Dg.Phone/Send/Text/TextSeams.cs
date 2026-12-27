@@ -25,7 +25,7 @@ internal sealed class TextSeams
 
     public Func<string, CancellationToken, ValueTask<LocalClient?>> Connect { get; init; } = LocalClient.ConnectAsync;
 
-    public TimeSpan? ListenerLimit { get; init; }
+    public TimeSpan ListenerLimit { get; init; } = LocalProtocol.PublishLimit;
 
     public Func<int, HolderVerdict>? Verdict { get; init; }
 
