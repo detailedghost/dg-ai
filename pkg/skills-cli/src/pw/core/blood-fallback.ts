@@ -89,12 +89,12 @@ const chromiumStartLine = (reason: string): string => `dg left Blood Browser (${
 
 const ELEMENT_POSITIONAL = /^(?:target|element|startElement|endElement)$/;
 
-/** The element ref that a verb names, which means nothing in another browser. */
+/** The element ref that a verb names, which means nothing in another browser. Code can hold one anywhere, so it always counts. */
 export function staleRef(spec: CommandSpec, args: ParsedArgs): string | undefined {
-	return args.positionals.find((value, index) => {
-		if (spec.runsCode) return value.includes("aria-ref=");
-		return ELEMENT_POSITIONAL.test(spec.positionals[index]?.name ?? "") && (isRef(value) || value.includes("aria-ref="));
-	});
+	if (spec.runsCode) return "with this code";
+	return args.positionals.find(
+		(value, index) => ELEMENT_POSITIONAL.test(spec.positionals[index]?.name ?? "") && (isRef(value) || value.includes("aria-ref=")),
+	);
 }
 
 export const staleRefLine = (reason: string, verb: string, ref: string): string =>

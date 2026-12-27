@@ -121,11 +121,10 @@ describe("the Blood Browser docs", () => {
 		for (const text of [...TLS, ATTACH, SECOND_REQUEST]) expect(PW_DOC).toContain(text);
 	});
 
-	test("docs/pw.md names the three things that the DG_BROWSER check misses", () => {
+	test("docs/pw.md names the two things that the check of the program name misses", () => {
 		const section = PW_DOC.slice(PW_DOC.indexOf("## Blood Browser"));
 		expect(section).toContain("a copy or a hard link with another name");
 		expect(section).toContain("a wrapper script");
-		expect(section).toContain("a link on PATH that has the name of a Chromium browser");
 		expect(section).toContain("file name `blood-browser`");
 	});
 

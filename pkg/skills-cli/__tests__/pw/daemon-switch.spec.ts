@@ -211,6 +211,17 @@ describe("the switch inside the session daemon", () => {
 		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
 	});
 
+	test("a Blood Browser that fails to close starts no Chromium, and the session closes it again before it ends", async () => {
+		await open({ firstClose: "fails" });
+		expect((await pw("goto", REFUSED)).err).toEqual([
+			"dg left Blood Browser (the site answered 403), but Chromium did not start. No session is open.\nclose failed",
+		]);
+		expect(await child?.exited).toBe(1);
+		expect(log().slice(-2)).toEqual(["blood close", "blood close"]);
+		expect(log()).not.toContain("open chromium");
+		expect(read(KEY)).toBeNull();
+	});
+
 	test("a daemon that is killed during the switch leaves no session", async () => {
 		await open();
 		hold("open-chromium");

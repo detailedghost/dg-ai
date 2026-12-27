@@ -45,6 +45,7 @@ import { exitAfterDrain } from "@dg/common/exit";
 
 const SWAP_CLOSE_MS = 10_000;
 const SWAP_OPEN_MS = 20_000;
+const LEFT_CLOSE_MS = 3_000;
 
 export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick };
 
@@ -66,12 +67,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
+	const closeLeft = (): Promise<boolean> => withTimeout(session.handle.close().catch(() => undefined), LEFT_CLOSE_MS).then(() => true);
+
 	let cleanup: Promise<boolean> | undefined;
 	const shutdown = async (code: number): Promise<never> => {
 		closing = true;
 		cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
-			const closed = lost || await session.handle.close().then(
+			const closed = lost ? await closeLeft() : await session.handle.close().then(
 				() => true,
 				(error) => {
 					console.error(`browser close failed: ${describeError(error)}`);

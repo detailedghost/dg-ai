@@ -6,7 +6,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; listAtClose?: string };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; listAtClose?: string };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -24,6 +24,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 	const closed = new Promise<void>((resolve) => (end = resolve));
 	let open = true;
 	let snapshots = 0;
+	let closes = 0;
 	const page = new FakePage();
 	page.urlOverride = "about:blank";
 	const check = (): void => {
@@ -56,6 +57,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[])
 			close: async () => {
 				log(`${browser} close`);
 				await gate(`close-${browser}`);
+				if (blood && plan.firstClose && ++closes === 1) throw new Error("close failed");
 				if (blood && plan.listAtClose) {
 					const file = resolveDgPaths({ env: process.env }).configTomlPath;
 					mkdirSync(path.dirname(file), { recursive: true });

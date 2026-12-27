@@ -240,7 +240,8 @@ describe("staleRef", () => {
 		["fill", ["e5", "text"], "e5"],
 		["drag", ["#a", "e6"], "e6"],
 		["eval", ["(el) => el.id", "e7"], "e7"],
-		["run-code", ["(page) => page.click('aria-ref=e8')"], "(page) => page.click('aria-ref=e8')"],
+		["run-code", ["(page) => page.title()"], "with this code"],
+		["run-code", ["--filename=script.js"], "with this code"],
 	])("%s %j names the ref", (name, positionals, ref) => {
 		expect(staleRef(specOf(name), argsFor(specOf(name), ...positionals))).toBe(ref);
 	});

@@ -69,6 +69,14 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 		);
 }
 
+function isBloodBrowser(file: string): boolean {
+	try {
+		return path.basename(realpathSync(file)) === "blood-browser";
+	} catch {
+		return false;
+	}
+}
+
 export function browserOverride(
 	env: Record<string, string | undefined> = process.env,
 ): string | null {
@@ -76,12 +84,7 @@ export function browserOverride(
 	const variable = env["DG_BROWSER"] ? "DG_BROWSER" : "DG_VERIFY_BROWSER";
 	const value = env[variable];
 	if (!value) return null;
-	try {
-		const resolved = Bun.which(value, { PATH: env["PATH"] ?? "" }) ?? value;
-		if (path.basename(realpathSync(resolved)) !== "blood-browser") return value;
-	} catch {
-		return value;
-	}
+	if (!isBloodBrowser(Bun.which(value, { PATH: env["PATH"] ?? "" }) ?? value)) return value;
 	throw new DgCliError(
 		`dg: ${variable} points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset ${variable}.`,
 	);
@@ -112,7 +115,7 @@ export function findInstalledChromium(
 	if (override) return override;
 	for (const name of PATH_CANDIDATES) {
 		const found = seams.which(name);
-		if (found) return found;
+		if (found && !isBloodBrowser(found)) return found;
 	}
 	return appPaths(seams).find((file) => seams.exists(file)) ?? null;
 }

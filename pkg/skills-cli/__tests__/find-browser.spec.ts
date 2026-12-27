@@ -224,6 +224,16 @@ describe("a variable that points at Blood Browser", () => {
 		expect(() => pickLaunch({ override: () => browserOverride({ DG_BROWSER: blood }), system: () => false, downloaded: () => null })).toThrow(text("DG_BROWSER"));
 	});
 
+	test("findInstalledChromium skips a PATH candidate that resolves to blood-browser and takes the next one", () => {
+		const link = path.join(root, "path", "chromium");
+		mkdirSync(path.dirname(link), { recursive: true });
+		symlinkSync(file("w", "blood-browser"), link);
+		const vivaldi = file("path", "vivaldi");
+		const found = (names: Record<string, string>) => findInstalledChromium(seams({ env: {}, which: (name) => names[name] ?? null, exists: () => false }));
+		expect(found({ chromium: link, vivaldi })).toBe(vivaldi);
+		expect(found({ chromium: link })).toBeNull();
+	});
+
 	test("assertBrowserPath does not throw, so a call that reads no launch path keeps working", () => {
 		const blood = file("q", "blood-browser");
 		expect(() => assertBrowserPath({ DG_BROWSER: blood })).not.toThrow();
