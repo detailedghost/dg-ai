@@ -129,17 +129,6 @@ export function phiCookieDomainListed(domain: string, sites: readonly string[]):
 	return name !== "" && listedHostnames(sites).some((listed) => listed === name || listed.endsWith(`.${name}`) || name.endsWith(`.${listed}`));
 }
 
-/** True when a cookie of a storage state belongs to a listed host, by its domain or, without one, by its url. A cookie whose host cannot be told counts as listed. */
-export function phiCookieListed({ domain, url }: { domain?: string; url?: string }, sites: readonly string[]): boolean {
-	if (sites.length === 0) return false;
-	if (domain) return phiCookieDomainListed(domain, sites);
-	try {
-		return phiCookieDomainListed(new URL(url ?? "").hostname, sites);
-	} catch {
-		return true;
-	}
-}
-
 /** The listed host names, each once, without dots and in lower case. */
 export function phiListedHosts(sites: readonly string[]): string[] {
 	return [...new Set(listedHostnames(sites))];

@@ -438,7 +438,7 @@ describe("the list in a running browser", () => {
 describe("the check before each verb", () => {
 	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, events);
-		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites };
+		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites, sightings: new Set() };
 	};
 	const list = { get: () => sites, refresh: () => sites, failure: () => undefined };
 
@@ -468,6 +468,30 @@ describe("the check before each verb", () => {
 		await prepareVerb(session, list);
 		expect(existsSync(recording)).toBe(false);
 		expect(session.ctx.state.video).toBeUndefined();
+	});
+
+	test.each([
+		["a site joined the list", ["https://other.test"], undefined],
+		["the list could not be read", [], "bad toml"],
+	])("drops the reply when %s for a moment while the verb ran", async (_name, added, problem) => {
+		const session = sessionWith();
+		let current = sites;
+		let failure: string | undefined;
+		const moving = { get: () => current, refresh: () => current, failure: () => failure };
+		const gate = await prepareVerb(session, moving);
+		const handler: DaemonHandler = async () => {
+			current = [...sites, ...added];
+			failure = problem;
+			await prepareVerb(session, moving);
+			current = sites;
+			failure = undefined;
+			return { result: "PHI-BODY" };
+		};
+		const out = await dispatch(handler, goto, argsFor(goto, "https://ok.test/"), session.ctx, options({ ...gate }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("run the command again");
+		expect(out.text).not.toContain("PHI-BODY");
+		expect(session.sightings.size).toBe(0);
 	});
 
 	test("deletes a download of a site that joined the list, also in a browser that has no guard", async () => {

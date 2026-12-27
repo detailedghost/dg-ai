@@ -6,6 +6,7 @@ import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
+import { holdProfile } from "../../../src/utils/profile-lock";
 import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
 import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
@@ -133,7 +134,10 @@ describe("a session of a daemon that has no PHI guard", () => {
 describe("the guard routes", () => {
 	const fakeContext = (failures: { http: number; socket: number }) => {
 		const calls = { http: 0, socket: 0 };
+		const removed: unknown[] = [];
 		const context = {
+			cookies: async () => [],
+			unroute: async (...route: unknown[]) => void removed.push(route),
 			pages: () => [],
 			on: () => undefined,
 			route: async () => {
@@ -145,7 +149,7 @@ describe("the guard routes", () => {
 				if (failures.socket-- > 0) throw new Error("no socket route");
 			},
 		};
-		return { context: context as never, calls };
+		return { context: context as never, calls, removed };
 	};
 	test("a failed route is tried again at the next enforce, and a working one is not added twice", async () => {
 		const { context, calls } = fakeContext({ http: 1, socket: 0 });
@@ -156,6 +160,20 @@ describe("the guard routes", () => {
 		current = ["https://ehr.test"];
 		await expect(guard.enforce()).rejects.toThrow("no route");
 		await guard.enforce();
+		await guard.enforce();
+		expect(calls).toEqual({ http: 2, socket: 1 });
+	});
+
+	test("the HTTP route goes when the list is empty, so the browser cache works again, and comes back with a site", async () => {
+		const { context, calls, removed } = fakeContext({ http: 0, socket: 0 });
+		let current: string[] = ["https://ehr.test"];
+		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		const guard = await installPhiGuard(context, fakeEvents(), list);
+		current = [];
+		await guard.enforce();
+		await guard.enforce();
+		expect(removed).toHaveLength(1);
+		current = ["https://ehr.test"];
 		await guard.enforce();
 		expect(calls).toEqual({ http: 2, socket: 1 });
 	});
@@ -215,10 +233,11 @@ describe("the cut of a listed page", () => {
 				pages.push({ isClosed: () => false, frames: () => [], on: () => undefined, off: () => undefined });
 			},
 		};
-		const guard = await installPhiGuard(context as never, fakeEvents(), list);
+		let hidden = 0;
+		const guard = await installPhiGuard(context as never, fakeEvents(), list, () => void hidden++);
 		current = ["https://ehr.test"];
 		await guard.enforce();
-		return { calls, guard };
+		return { calls, guard, hidden: () => hidden };
 	};
 
 	test("closes a page whose move to a blank page fails", async () => {
@@ -231,6 +250,11 @@ describe("the cut of a listed page", () => {
 		const { calls, guard } = await rig({ inFrame: true });
 		expect(calls).toEqual(["blank"]);
 		expect(guard.cutFailure()).toBeUndefined();
+	});
+
+	test.each([{}, { inFrame: true }])("discards a recording that saw it, %p", async (options) => {
+		const { hidden } = await rig(options);
+		expect(hidden()).toBeGreaterThan(0);
 	});
 
 	test("keeps a page that moved to another site while the guard blanked it", async () => {
@@ -378,6 +402,20 @@ describe("forgetStoredPages", () => {
 
 	test("does nothing for a profile that does not exist", () => {
 		expect(() => forgetStoredPages(path.join(tmpdir(), "fsp-missing-profile"))).not.toThrow();
+	});
+});
+
+describe("holdProfile", () => {
+	test("keeps a second browser off a profile until the first one lets it go", async () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "hp-"));
+		try {
+			const release = await holdProfile(dir);
+			await expect(holdProfile(dir)).rejects.toThrow(/in use/);
+			await release();
+			await (await holdProfile(dir))();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

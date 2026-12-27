@@ -364,7 +364,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   Worker WebSocket to it. A guard blanks or closes any tab or frame that shows
   a listed page or a page of the browser itself (`chrome://history` and the
   like), after it has loaded. The route exists only while the list is not
-  empty, because Playwright turns the HTTP cache off while a route exists.
+  empty and goes when the list becomes empty, because Playwright turns the HTTP cache off while a route exists.
   A read of `config.toml` that fails while the browser runs (a typo, a missing
   bracket, a deleted file) keeps the last list for the guard. While it fails,
   `pw` refuses every verb but `close` and names the config error, even when the
@@ -466,13 +466,16 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   space can see a live pid as gone and delete that cache, so the browser loses
   its cache; nothing leaks. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
-  is stopped and deleted when a new tab page opens, and `video-start` is
+  is stopped and deleted when a new tab page opens or when the guard cuts a tab or
+  frame, and `video-start` is
   refused while one is open. `tracing-start` is refused while the list is not
   empty, so a trace cannot start in a browser that holds a listed site; a trace
   that started before a site joined is discarded as above, and `tracing-stop`
   then says so, as it does after a clear of a shared login. A verb that ran while
-  a site joined the list gives no reply, also when the browser blocks that site;
-  run it again. Edge is reported to serve that page
+  a site joined the list, or while the list could not be read for a moment, gives
+  no reply, also when the browser blocks that site; run it again. The recorder and
+  `ssms` hold their profile, so a second one does not delete the stores of a live
+  browser; it stops and says that the profile is in use. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

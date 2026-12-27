@@ -24,7 +24,10 @@ export type Session = {
 	guard: PhiGuard | undefined;
 	unguarded: boolean;
 	launchSites: readonly string[];
+	sightings: Set<Sighting>;
 };
+
+type Sighting = { sites: Set<string>; failed: boolean };
 
 const ignore = (): undefined => undefined;
 
@@ -50,6 +53,10 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
 	const phiSites = list.refresh();
 	session.ctx.phiSites = phiSites;
+	for (const sighting of session.sightings) {
+		for (const site of phiSites) sighting.sites.add(site);
+		sighting.failed ||= list.failure() !== undefined;
+	}
 	session.events.purgeDownloads();
 	await session.guard?.enforce();
 	const configError = list.failure();
@@ -65,6 +72,11 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 		configError,
 		clearError,
 		cutError,
+		observe: () => {
+			const sighting: Sighting = { sites: new Set(), failed: false };
+			session.sightings.add(sighting);
+			return { sites: () => [...sighting.sites], failed: () => sighting.failed, stop: () => void session.sightings.delete(sighting) };
+		},
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
@@ -117,5 +129,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
+	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites, sightings: new Set() };
 }

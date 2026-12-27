@@ -277,7 +277,7 @@ export type FakeContext = Recorded<{
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
 export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 	const phiSites = overrides.phiSites ?? [];
-	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, cutError: undefined, recheck: () => phiSites, ...overrides };
+	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, cutError: undefined, recheck: () => phiSites, observe: () => ({ sites: () => [], failed: () => false, stop: () => undefined }), ...overrides };
 }
 
 export function fakeCtx(

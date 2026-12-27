@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { phiCookieListed, phiHostListed } from "@dg/common";
+import { phiHostListed } from "@dg/common";
+import { phiCookieListed } from "../../utils/phi-cookie";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";

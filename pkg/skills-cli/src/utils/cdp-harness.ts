@@ -18,6 +18,7 @@ import { wslChromiumArgs } from "@dg/common/node";
 import { phiBlock } from "./phi-block";
 import { PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
 import { forgetStoredPages, freshCache } from "./stored-pages";
+import { holdProfile } from "./profile-lock";
 import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
@@ -612,6 +613,21 @@ export async function launchCdpBrowser(options: {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
 	const block = phiBlock(readPhiSites());
+	const releaseProfile = await holdProfile(options.profileDir);
+	try {
+		return await launchHeld(options, bin, block, releaseProfile);
+	} catch (error) {
+		await releaseProfile();
+		throw error;
+	}
+}
+
+async function launchHeld(
+	options: Parameters<typeof launchCdpBrowser>[0],
+	bin: string,
+	block: ReturnType<typeof phiBlock>,
+	releaseProfile: () => Promise<void>,
+): ReturnType<typeof launchCdpBrowser> {
 	if (block.sites.length > 0) forgetStoredPages(options.profileDir);
 	const cache = freshCache(block.sites);
 	const proc = Bun.spawn(
@@ -652,10 +668,11 @@ export async function launchCdpBrowser(options: {
 				conn.close();
 				await killAndWait(proc);
 				cache.remove();
+				await releaseProfile();
 			},
 		};
 	} catch (error) {
-		proc.kill();
+		await killAndWait(proc);
 		cache.remove();
 		throw error;
 	}

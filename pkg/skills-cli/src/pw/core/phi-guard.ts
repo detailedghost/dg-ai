@@ -1,4 +1,4 @@
-import type { BrowserContext, Dialog, Frame, Page } from "playwright-core";
+import type { BrowserContext, Dialog, Frame, Page, Route } from "playwright-core";
 import type { PhiList } from "../../utils/phi-config";
 export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
@@ -43,7 +43,7 @@ export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
 
 export const LIST_GREW_ERROR =
-	"A site joined [pw] phi_sites while this command ran, so pw withholds its reply. Next: run the command again.";
+	"A site joined [pw] phi_sites, or the list could not be read, while this command ran, so pw withholds its reply. Next: run the command again.";
 
 export const NEW_TAB_ERROR =
 	"A page of the browser itself, such as the new tab page, can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
@@ -74,7 +74,7 @@ export async function installPhiGuard(
 	context: BrowserContext,
 	events: Events,
 	list: PhiList,
-	onNewTab: () => void = ignore,
+	onHiddenPage: () => void = ignore,
 	onSharedLogin: () => Promise<void> | void = ignore,
 ): Promise<PhiGuard> {
 	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
@@ -87,17 +87,22 @@ export async function installPhiGuard(
 	let routing: Promise<void> | undefined;
 	let routedHttp = false;
 	let routedSocket = false;
+	const abortListed = async (route: Route): Promise<void> => {
+		const request = route.request();
+		let page: Page | undefined;
+		try {
+			page = request.frame().page();
+		} catch {}
+		note(page, phiOrigin(request.url(), list.get()) ?? "an address");
+		await route.abort("blockedbyclient").catch(ignore);
+	};
+	const removeHttpRoute = async (): Promise<void> => {
+		await context.unroute(listed, abortListed);
+		routedHttp = false;
+	};
 	const installRoutes = async (): Promise<void> => {
 		if (!routedHttp) {
-			await context.route(listed, async (route) => {
-				const request = route.request();
-				let page: Page | undefined;
-				try {
-					page = request.frame().page();
-				} catch {}
-				note(page, phiOrigin(request.url(), list.get()) ?? "an address");
-				await route.abort("blockedbyclient").catch(ignore);
-			});
+			await context.route(listed, abortListed);
 			routedHttp = true;
 		}
 		if (!routedSocket) {
@@ -106,8 +111,10 @@ export async function installPhiGuard(
 		}
 	};
 	const route = async (): Promise<void> => {
-		if ((routedHttp && routedSocket) || list.get().length === 0) return;
-		routing ??= installRoutes().finally(() => {
+		await routing?.catch(ignore);
+		const empty = list.get().length === 0;
+		if (empty ? !routedHttp : routedHttp && routedSocket) return;
+		routing ??= (empty ? removeHttpRoute() : installRoutes()).finally(() => {
 			routing = undefined;
 		});
 		await routing;
@@ -148,8 +155,8 @@ export async function installPhiGuard(
 	};
 
 	const inspect = (page: Page, frame: Frame): Promise<void> => {
-		if (list.get().length > 0 && isNewTab(frame.url())) onNewTab();
 		const what = blockedAddress(frame.url(), list.get());
+		if (what !== undefined || (list.get().length > 0 && isNewTab(frame.url()))) onHiddenPage();
 		return what === undefined ? Promise.resolve() : cut(page, frame, what);
 	};
 

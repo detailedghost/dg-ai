@@ -8,7 +8,7 @@ import {
 	unlinkSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
-import { holdFor, phiCookieListed, phiHostListed, phiHostsMissing } from "@dg/common";
+import { holdFor, phiHostListed, phiHostsMissing } from "@dg/common";
 import {
 	ensurePrivateDir,
 	wslChromiumArgs,
@@ -32,7 +32,9 @@ import {
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
 import { clearSharedLogins } from "../pw/core/cookies";
+import { phiCookieListed } from "../utils/phi-cookie";
 import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
+import { holdProfile } from "../utils/profile-lock";
 import { proveBlock } from "../utils/phi-probe";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
@@ -143,6 +145,7 @@ export async function launchLocal(
 	const { chromium } = await loadCompanion("pw");
 	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
 	ensurePrivateDir(profile);
+	const releaseProfile = await holdProfile(profile);
 	let current: BrowserContext | undefined;
 	const caches: FreshCache[] = [];
 	return {
@@ -178,6 +181,7 @@ export async function launchLocal(
 		close: async () => {
 			await current?.close().catch(() => undefined);
 			for (const cache of caches.splice(0)) cache.remove();
+			await releaseProfile();
 		},
 	};
 }
