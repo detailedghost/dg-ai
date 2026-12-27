@@ -161,7 +161,7 @@ public sealed class GuardsTests
     }
 
     [Fact]
-    public void RefuseForeignOrigin_WithAnOrigin_FollowsTheExtensionGateAndIgnoresTheCredential()
+    public void RefuseForeignOrigin_WithAnOrigin_NeedsTheExtensionGateAndTheCredential()
     {
         AssertRefusal(
             Guards.RefuseForeignOrigin(Head(("Origin", "https://evil.example")), Facts(), hasCredential: true),
@@ -169,7 +169,8 @@ public sealed class GuardsTests
             "refused: requires the DeeGee extension Origin",
             noSniff: true
         );
-        Assert.Null(Guards.RefuseForeignOrigin(Head(("Origin", Extension)), Facts(), hasCredential: false));
+        AssertRefusal(Guards.RefuseForeignOrigin(Head(("Origin", Extension)), Facts(), hasCredential: false), 403, "refused", noSniff: true);
+        Assert.Null(Guards.RefuseForeignOrigin(Head(("Origin", Extension)), Facts(), hasCredential: true));
     }
 
     [Fact]
