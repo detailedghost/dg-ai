@@ -72,6 +72,22 @@ public sealed class PwPhiSitesFactsTests : IDisposable
     }
 
     [Fact]
+    public void Read_WithNoConfigFileInALinkedFolder_GivesNoSites()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        Read(null);
+        var folder = Path.GetDirectoryName(_home.Paths.ConfigTomlPath)!;
+        Directory.Move(folder, folder + ".real");
+        File.CreateSymbolicLink(folder, folder + ".real");
+
+        var read = Read(null);
+
+        Assert.False(read.Unreadable);
+        Assert.Empty(read.Sites);
+    }
+
+    [Fact]
     public void Read_OfAConfigWithABadSiteKey_IsUnreadable()
     {
         Assert.True(Read("[pw]\nphi_sites = [\"not a site\"]\n").Unreadable);

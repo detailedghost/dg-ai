@@ -57,9 +57,13 @@ public sealed class FactSources(DgPaths paths)
 
     private static bool ThroughDeadLink(string file)
     {
-        for (var probe = file; probe is not null && !File.Exists(probe) && !Directory.Exists(probe); probe = Path.GetDirectoryName(probe))
-            if (new FileInfo(probe).LinkTarget is not null)
-                return true;
+        for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
+        {
+            if (new FileInfo(probe).ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                return !Path.Exists(target.FullName);
+            if (Path.Exists(probe))
+                return false;
+        }
         return false;
     }
 
