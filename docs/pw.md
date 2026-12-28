@@ -471,9 +471,14 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   refused while one is open. `tracing-start` is refused while the list is not
   empty, so a trace cannot start in a browser that holds a listed site; a trace
   that started before a site joined is discarded as above, and `tracing-stop`
-  then says so, as it does after a clear of a shared login. A verb that ran while
-  a site joined the list, or while the list could not be read for a moment, gives
-  no reply, also when the browser blocks that site; run it again. The recorder and
+  then says so, as it does after a clear of a shared login. A trace or a video
+  that does not stop is tried again each second, and no file is saved meanwhile. A
+  verb that ran while the list changed in any way, or while the list could not be
+  read for a moment, gives no reply; run it again. When the list changes during the
+  check before a verb, the check runs again first. While the request block of the
+  browser is not in place, every verb but `close` is refused. `state-save`,
+  `state-load`, `cookie-list` and `cookie-get` show no Playwright code while the
+  list is not empty, because that code has no filter. The recorder and
   `ssms` hold their profile, so a second one does not delete the stores of a live
   browser; it stops and says that the profile is in use. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not

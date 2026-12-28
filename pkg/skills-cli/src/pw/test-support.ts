@@ -7,6 +7,7 @@ import { onTestRunEnd } from "../../__tests__/test-run-end";
 import { parse } from "./core/args";
 import type { DispatchOptions } from "./core/dispatch";
 import type { Events } from "./core/events";
+import type { PhiList } from "./core/phi-guard";
 import {
 	readCmdline,
 	remove,
@@ -274,10 +275,23 @@ export type FakeContext = Recorded<{
 	tracing: Recorded<object>;
 }>;
 
+/** A list for a test. Like the real one, it counts a change when a read sees it. */
+export function fakePhiList(sites: () => readonly string[], failure: () => string | undefined = () => undefined): PhiList {
+	let seen = JSON.stringify([sites(), failure()]);
+	let changes = 0;
+	const refresh = (): readonly string[] => {
+		const now = JSON.stringify([sites(), failure()]);
+		if (now !== seen) changes++;
+		seen = now;
+		return sites();
+	};
+	return { get: refresh, refresh, failure, changes: () => changes };
+}
+
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
 export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 	const phiSites = overrides.phiSites ?? [];
-	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, cutError: undefined, recheck: () => phiSites, observe: () => ({ sites: () => [], failed: () => false, stop: () => undefined }), ...overrides };
+	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, ...overrides };
 }
 
 export function fakeCtx(

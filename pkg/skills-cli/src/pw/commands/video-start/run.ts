@@ -29,9 +29,12 @@ const videoStart: DaemonHandler = async (ctx, args) => {
 	const recording = stagingPathFor(file);
 	try {
 		const page = ctx.page();
+		const video = { page, file, recording };
+		ctx.state.video = video;
 		await page.screencast.start({ path: recording, ...(size ? { size } : {}) });
-		ctx.state.video = { page, file, recording };
+		ctx.state.video = video;
 	} catch (error) {
+		ctx.state.video = undefined;
 		rmSync(path.dirname(recording), { recursive: true, force: true });
 		throw error;
 	}

@@ -1,6 +1,7 @@
 import { visibleState } from "../../core/states";
 import { writePrivate } from "../../core/files";
 import { resolveOutput, timestampedName } from "../../core/response";
+import { unfilteredCode } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const stateSave: DaemonHandler = async (ctx, args) => {
@@ -12,7 +13,7 @@ const stateSave: DaemonHandler = async (ctx, args) => {
 	writePrivate(file, `${JSON.stringify(state, null, 2)}\n`);
 	return {
 		result: `- [Storage state](${file})`,
-		code: `await page.context().storageState({ path: ${JSON.stringify(file)}, indexedDB: true });`,
+		...unfilteredCode(ctx, `await page.context().storageState({ path: ${JSON.stringify(file)}, indexedDB: true });`),
 	};
 };
 

@@ -90,7 +90,7 @@ function identityOf(file: string): string | undefined {
 	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
 }
 
-type SavedDownload = { file: string; identity: string | undefined; url: string; page: Page };
+type SavedDownload = { file: string; identity: string | undefined; url: string; page: WeakRef<Page> };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -129,7 +129,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	};
 
 	const discard = ({ file, identity, page }: SavedDownload): boolean => {
-		const tab = tabFor(page);
+		const pages = context.pages();
+		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
+		const tab = shown ? tabFor(shown) : { notices: [] };
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
 			if (identityOf(file) === identity) rmSync(file, { force: true });
@@ -162,7 +164,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				timestampedName("download", safeExtension(name)),
 			);
 			await download.saveAs(file);
-			saved.push({ file, identity: identityOf(file), url: download.url(), page });
+			saved.push({ file, identity: identityOf(file), url: download.url(), page: new WeakRef(page) });
 			noteSaved(file);
 			restrictFile(file);
 			if (listed(download.url())) return purgeDownloads();

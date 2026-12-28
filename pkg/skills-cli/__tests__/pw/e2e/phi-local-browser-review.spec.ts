@@ -6,7 +6,7 @@ import { COMMANDS } from "../../../src/pw/commands/index";
 import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
-import type { PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 
@@ -41,7 +41,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 
 	async function rig(initial: string[], options: { profile?: string; executable?: string; storageState?: string } = {}): Promise<Rig> {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {

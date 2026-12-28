@@ -6,7 +6,7 @@ import { COMMANDS } from "../../../src/pw/commands/index";
 import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
-import type { PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession, prepareVerb } from "../../../src/pw/core/session";
 import { launchLocal } from "../../../src/demo/player-process";
 import { verifyLocal } from "../../../src/demo/verify-local";
@@ -74,7 +74,7 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 
 	async function session(initial: string[], env: Record<string, string>) {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {

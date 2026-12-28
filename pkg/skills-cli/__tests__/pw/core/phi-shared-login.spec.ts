@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Page } from "playwright-core";
 import { installPhiGuard, SHARED_LOGIN_NOTICE } from "../../../src/pw/core/phi-guard";
-import { fakeEvents } from "../../../src/pw/test-support";
+import { fakeEvents, fakePhiList } from "../../../src/pw/test-support";
 
 const LISTED = ["https://ehr.clinic.example", "https://portal.other.example"];
 const shared = (name: string, domain = ".clinic.example") => ({ name, value: "TOKEN", domain, path: "/" });
@@ -36,7 +36,7 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 		clearRequests: (target) => void rig.cleaned.push(target),
 		note: (_page, text) => void rig.notes.push(text),
 	});
-	const list = { get: () => LISTED, refresh: () => LISTED, failure: () => undefined };
+	const list = fakePhiList(() => LISTED);
 	rig.guard = await installPhiGuard(context as never, events, list, undefined, async () => void rig.discards++);
 	return rig;
 }

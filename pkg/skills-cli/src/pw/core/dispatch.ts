@@ -25,9 +25,6 @@ import { resolveTarget } from "./targets";
 
 export type DispatchState = { lastHeader?: string };
 
-/** What the regular check of the list saw while a verb ran, so a change that is gone at the end still counts. */
-export type ListWatch = { sites(): readonly string[]; failed(): boolean; stop(): void };
-
 /** What a verb needs to know about the list. Each member is required, so a caller that forgets one fails to compile instead of running with no block. */
 export type VerbGate = {
 	phiSites: readonly string[];
@@ -35,9 +32,9 @@ export type VerbGate = {
 	launchSites: readonly string[];
 	configError: string | undefined;
 	clearError: string | undefined;
-	cutError: string | undefined;
+	blockError: string | undefined;
 	recheck(): readonly string[];
-	observe(): ListWatch;
+	changed(): boolean;
 };
 
 export type DispatchOptions = VerbGate & {
@@ -161,7 +158,7 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	if (sites.length === 0) return undefined;
 	if (options.unguarded) return UNGUARDED_ERROR;
 	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
-	if (options.cutError !== undefined) return options.cutError;
+	if (options.blockError !== undefined) return options.blockError;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
@@ -170,17 +167,17 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
-function staleAfterVerb(options: DispatchOptions, watch: ListWatch): string | undefined {
+function staleAfterVerb(options: DispatchOptions): string | undefined {
 	try {
 		const live = options.recheck();
 		if (phiHostsMissing(options.launchSites, live)) return STALE_ERROR;
-		return watch.failed() || phiHostsMissing(options.phiSites, [...live, ...watch.sites()]) ? LIST_GREW_ERROR : undefined;
+		return options.changed() ? LIST_GREW_ERROR : undefined;
 	} catch (error) {
 		return CONFIG_ERROR(error instanceof Error ? error.message : String(error));
 	}
 }
 
-/** Runs a verb. When a host joined the list while it ran, the reply is dropped, because the verb may have read that host. */
+/** Runs a verb. When the list changed while it ran, the reply is dropped, because the verb may have read a listed host. */
 export async function dispatch(
 	handler: DaemonHandler,
 	spec: CommandSpec,
@@ -189,17 +186,15 @@ export async function dispatch(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	const recorder = recordSaved();
-	const watch = options.observe();
 	try {
 		const result = await dispatchVerb(handler, spec, args, ctx, options);
-		const stale = staleAfterVerb(options, watch);
+		const stale = staleAfterVerb(options);
 		if (!stale) return result;
 		const saved = recorder.files();
 		const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")}. A saved file can hold a listed page, so delete it.` : "";
 		return { text: render({ error: `${stale}${note}` }, options), exitCode: 1 };
 	} finally {
 		recorder.stop();
-		watch.stop();
 	}
 }
 

@@ -176,3 +176,6 @@ export async function pageHeader(
 export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[]): Promise<string> {
 	return render({ page: await pageHeader(page, totals, sites) }, { raw: false, codegen: false });
 }
+
+/** The Playwright code of a verb that leaves out what belongs to a listed site. The code has no such filter, so it shows only while the list is empty. */
+export const unfilteredCode = ({ phiSites }: Pick<Ctx, "phiSites">, code: string): { code?: string } => (phiSites.length > 0 ? {} : { code });

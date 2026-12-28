@@ -22,6 +22,9 @@ export const CLEAR_ERROR = (failure: string): string =>
 export const CUT_ERROR =
 	"A page that must stay closed while [pw] phi_sites is not empty is still open in this browser, so pw runs nothing here but close. Next: close this browser and open it again.";
 
+export const ROUTE_ERROR =
+	"The request block for the sites in [pw] phi_sites is not in place in this browser, so pw runs nothing here but close. Next: run the command again. If it fails again, close this browser and open it again.";
+
 export const BLOCKED_ERROR = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "Pages of the browser itself stay closed while [pw] phi_sites is not empty, because they can list the pages of a listed site."
@@ -39,11 +42,14 @@ export const TRACE_REFUSED_ERROR =
 export const TRACE_DISCARDED_ERROR =
 	"A shared login was cleared from this browser or [pw] phi_sites got a site while the trace ran, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
 
+export const VIDEO_DISCARDED_ERROR =
+	"[pw] phi_sites got a site, or a page that must stay closed opened, while the video ran, so the video was discarded and no video file was saved.";
+
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";
 
 export const LIST_GREW_ERROR =
-	"A site joined [pw] phi_sites, or the list could not be read, while this command ran, so pw withholds its reply. Next: run the command again.";
+	"[pw] phi_sites changed, or could not be read, while this command ran, so pw withholds its reply. Next: run the command again.";
 
 export const NEW_TAB_ERROR =
 	"A page of the browser itself, such as the new tab page, can name sites that this profile opened before, so pw does not read it while [pw] phi_sites is not empty. Next: open a page with pw goto.";
@@ -54,11 +60,11 @@ export const UNGUARDED_ERROR =
 export const RUN_CODE_ERROR =
 	"pw run-code is refused while [pw] phi_sites is not empty: code gets the real page and context, which hold the cookies of a listed site and can send requests from dg itself. Next: use the pw verbs.";
 
-export type PhiGuard = { enforce(): Promise<void>; clearFailure(): string | undefined; cutFailure(): string | undefined };
+export type PhiGuard = { enforce(): Promise<void>; clearFailure(): string | undefined; blockFailure(): string | undefined };
 
 const ignore = (): undefined => undefined;
 
-const within = async <T>(work: Promise<T>, ms: number): Promise<T | "timeout"> => {
+export const within = async <T>(work: Promise<T>, ms: number): Promise<T | "timeout"> => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([work, new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), ms)))]);
@@ -97,8 +103,8 @@ export async function installPhiGuard(
 		await route.abort("blockedbyclient").catch(ignore);
 	};
 	const removeHttpRoute = async (): Promise<void> => {
-		await context.unroute(listed, abortListed);
 		routedHttp = false;
+		await context.unroute(listed, abortListed);
 	};
 	const installRoutes = async (): Promise<void> => {
 		if (!routedHttp) {
@@ -180,7 +186,7 @@ export async function installPhiGuard(
 
 	const noticed = new Set<string>();
 	let clearFailure: string | undefined;
-	let cutFailure: string | undefined;
+	let blockFailure: string | undefined;
 	const forgetRequests = (): void => {
 		for (const page of context.pages()) events.clearRequests(page);
 	};
@@ -205,16 +211,27 @@ export async function installPhiGuard(
 		}
 	};
 
-	const enforce = async (): Promise<void> => {
-		await openDialogs();
+	const check = async (): Promise<void> => {
+		await within(openDialogs(), MOVE_MS);
 		await withholdSharedLogins();
-		await within(route(), MOVE_MS);
+		await within(route().catch(ignore), MOVE_MS);
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
-		cutFailure = context.pages().some((page) => page.frames().some(blocked)) ? CUT_ERROR : undefined;
+		const routed = list.get().length === 0 || (routedHttp && routedSocket);
+		if (context.pages().some((page) => page.frames().some(blocked))) blockFailure = CUT_ERROR;
+		else blockFailure = routed ? undefined : ROUTE_ERROR;
 	};
-	const guard: PhiGuard = { enforce, clearFailure: () => clearFailure, cutFailure: () => cutFailure };
+
+	let running: Promise<void> = Promise.resolve();
+	let next: Promise<void> | undefined;
+	const enforce = (): Promise<void> =>
+		(next ??= running.catch(ignore).then(() => {
+			next = undefined;
+			running = check();
+			return running;
+		}));
+	const guard: PhiGuard = { enforce, clearFailure: () => clearFailure, blockFailure: () => blockFailure };
 	await enforce();
-	const failure = clearFailure ?? cutFailure;
+	const failure = clearFailure ?? blockFailure;
 	if (failure !== undefined) throw new Error(failure);
 	return guard;
 }

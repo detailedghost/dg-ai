@@ -12,9 +12,9 @@ import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
-import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, SHARED_LOGIN_NOTICE, LIST_GREW_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, ROUTE_ERROR, SHARED_LOGIN_NOTICE, LIST_GREW_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
-import { fakeEvents } from "../../../src/pw/test-support";
+import { fakeEvents, fakePhiList } from "../../../src/pw/test-support";
 
 const sites = ["https://ehr.test", "http://10.0.0.5:8080", "http://[::1]:3000"];
 
@@ -122,7 +122,7 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test.each([2, 3, 4])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
+	test.each([2, 3, 4, 5])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
 		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 
@@ -154,12 +154,14 @@ describe("the guard routes", () => {
 	test("a failed route is tried again at the next enforce, and a working one is not added twice", async () => {
 		const { context, calls } = fakeContext({ http: 1, socket: 0 });
 		let current: string[] = [];
-		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const guard = await installPhiGuard(context, fakeEvents(), list);
 		expect(calls).toEqual({ http: 0, socket: 0 });
 		current = ["https://ehr.test"];
-		await expect(guard.enforce()).rejects.toThrow("no route");
 		await guard.enforce();
+		expect(guard.blockFailure()).toBe(ROUTE_ERROR);
+		await guard.enforce();
+		expect(guard.blockFailure()).toBeUndefined();
 		await guard.enforce();
 		expect(calls).toEqual({ http: 2, socket: 1 });
 	});
@@ -167,7 +169,7 @@ describe("the guard routes", () => {
 	test("the HTTP route goes when the list is empty, so the browser cache works again, and comes back with a site", async () => {
 		const { context, calls, removed } = fakeContext({ http: 0, socket: 0 });
 		let current: string[] = ["https://ehr.test"];
-		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const guard = await installPhiGuard(context, fakeEvents(), list);
 		current = [];
 		await guard.enforce();
@@ -178,13 +180,48 @@ describe("the guard routes", () => {
 		expect(calls).toEqual({ http: 2, socket: 1 });
 	});
 
+	test("a route that does not end is a failure until it is in place", async () => {
+		const { context } = fakeContext({ http: 0, socket: 0 });
+		const installed = Promise.withResolvers<void>();
+		(context as { route: () => Promise<void> }).route = () => installed.promise;
+		let current: string[] = [];
+		const guard = await installPhiGuard(context, fakeEvents(), fakePhiList(() => current));
+		current = ["https://ehr.test"];
+		await guard.enforce();
+		expect(guard.blockFailure()).toBe(ROUTE_ERROR);
+		installed.resolve();
+		await guard.enforce();
+		expect(guard.blockFailure()).toBeUndefined();
+	}, 10_000);
+
+	test("checks run one after the other, and calls that wait share the next one", async () => {
+		const { context } = fakeContext({ http: 0, socket: 0 });
+		let active = 0;
+		let most = 0;
+		let checks = 0;
+		(context as { cookies: () => Promise<never[]> }).cookies = async () => {
+			checks++;
+			most = Math.max(most, ++active);
+			await Bun.sleep(5);
+			active--;
+			return [];
+		};
+		const guard = await installPhiGuard(context, fakeEvents(), fakePhiList(() => ["https://ehr.test"]));
+		const first = guard.enforce();
+		await Bun.sleep(1);
+		await Promise.all([first, guard.enforce(), guard.enforce(), guard.enforce()]);
+		expect(most).toBe(1);
+		expect(checks).toBe(3);
+	});
+
 	test("a failed socket route does not add the HTTP route a second time", async () => {
 		const { context, calls } = fakeContext({ http: 0, socket: 1 });
 		let current: string[] = [];
-		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const guard = await installPhiGuard(context, fakeEvents(), list);
 		current = ["https://ehr.test"];
-		await expect(guard.enforce()).rejects.toThrow("no socket route");
+		await guard.enforce();
+		expect(guard.blockFailure()).toBe(ROUTE_ERROR);
 		await guard.enforce();
 		expect(calls).toEqual({ http: 1, socket: 2 });
 	});
@@ -196,7 +233,7 @@ describe("the cut of a listed page", () => {
 		const calls: string[] = [];
 		const pages: unknown[] = [];
 		let current: string[] = [];
-		const list = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		let blanked = false;
 		let address = "https://ehr.test/chart";
 		const failing: FakeFrame = {
@@ -243,13 +280,13 @@ describe("the cut of a listed page", () => {
 	test("closes a page whose move to a blank page fails", async () => {
 		const { calls, guard } = await rig();
 		expect(calls).toEqual(["newPage", "close"]);
-		expect(guard.cutFailure()).toBeUndefined();
+		expect(guard.blockFailure()).toBeUndefined();
 	});
 
 	test("blanks the page of a frame that cannot be blanked", async () => {
 		const { calls, guard } = await rig({ inFrame: true });
 		expect(calls).toEqual(["blank"]);
-		expect(guard.cutFailure()).toBeUndefined();
+		expect(guard.blockFailure()).toBeUndefined();
 	});
 
 	test.each([{}, { inFrame: true }])("discards a recording that saw it, %p", async (options) => {
@@ -260,12 +297,12 @@ describe("the cut of a listed page", () => {
 	test("keeps a page that moved to another site while the guard blanked it", async () => {
 		const { calls, guard } = await rig({ movesOn: true });
 		expect(calls).toEqual([]);
-		expect(guard.cutFailure()).toBeUndefined();
+		expect(guard.blockFailure()).toBeUndefined();
 	});
 
 	test("reports a listed page that it could not close", async () => {
 		const { guard } = await rig({ closes: false });
-		expect(guard.cutFailure()).toBe(CUT_ERROR);
+		expect(guard.blockFailure()).toBe(CUT_ERROR);
 	});
 });
 

@@ -10,7 +10,7 @@ import {
 } from "./core/args";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
-import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
+import { CONFIG_ERROR, configPhiList, LIST_GREW_ERROR } from "./core/phi-guard";
 import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
@@ -120,8 +120,12 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			const text = await enqueue(async () => {
 				const tab = page();
 				const sites = list.refresh();
+				const readAt = list.changes();
+				const text = list.failure() === undefined ? await pingText(tab, events.totals(tab), sites) : "";
+				list.refresh();
 				const failure = list.failure();
-				return failure === undefined ? pingText(tab, events.totals(tab), sites) : CONFIG_ERROR(failure);
+				if (failure !== undefined) return CONFIG_ERROR(failure);
+				return list.changes() === readAt ? text : LIST_GREW_ERROR;
 			});
 			return { id: request.id, result: { text, exitCode: 0 } };
 		}

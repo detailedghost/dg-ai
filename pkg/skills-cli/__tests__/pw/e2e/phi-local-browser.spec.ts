@@ -8,6 +8,7 @@ import { visibleCookies } from "../../../src/pw/core/cookies";
 import { attach } from "../../../src/pw/core/events";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { installPhiGuard, type PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession } from "../../../src/pw/core/session";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { visibleState } from "../../../src/pw/core/states";
@@ -77,7 +78,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 
 	const fixedList = (initial: readonly string[]): PhiList & { set(next: readonly string[]): void } => {
 		let sites = initial;
-		return { get: () => sites, refresh: () => sites, failure: () => undefined, set: (next) => { sites = next; } };
+		return { ...fakePhiList(() => sites), set: (next) => { sites = next; } };
 	};
 
 	const specFor = (profile: string | null): LaunchSpec => ({

@@ -66,7 +66,7 @@ export type DaemonState = {
 	routes: RouteEntry[];
 	tracing: boolean;
 	traceDiscarded?: true;
-	video?: { page: Page; file: string; recording: string };
+	video?: { page: Page; file: string; recording: string; discarded?: true };
 };
 
 export type Ctx = {

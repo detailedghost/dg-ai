@@ -11,6 +11,8 @@ export type PhiList = {
 	get(): readonly string[];
 	refresh(): readonly string[];
 	failure(): string | undefined;
+	/** Counts each read that gave another list or another failure, so a change that is gone again still shows. */
+	changes(): number;
 };
 
 const MESSAGE_MAX = 200;
@@ -26,7 +28,9 @@ export function configPhiList(
 	let sites = read();
 	let readAt = now();
 	let failure: string | undefined;
+	let changes = 0;
 	const refresh = (): readonly string[] => {
+		const before = JSON.stringify([sites, failure]);
 		try {
 			const next = read();
 			if (next.length === 0 && sites.length > 0 && !exists()) throw new Error("the file is gone");
@@ -37,8 +41,9 @@ export function configPhiList(
 			failure = `config.toml cannot be read: ${reason.slice(0, MESSAGE_MAX)}`;
 		}
 		readAt = now();
+		if (JSON.stringify([sites, failure]) !== before) changes++;
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes };
 }
 

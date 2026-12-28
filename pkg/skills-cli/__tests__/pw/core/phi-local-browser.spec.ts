@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "bun:test";
@@ -15,6 +15,13 @@ import pressSpec from "../../../src/pw/commands/press/spec";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import stateSave from "../../../src/pw/commands/state-save/run";
 import stateSaveSpec from "../../../src/pw/commands/state-save/spec";
+import stateLoad from "../../../src/pw/commands/state-load/run";
+import stateLoadSpec from "../../../src/pw/commands/state-load/spec";
+import tracingStart from "../../../src/pw/commands/tracing-start/run";
+import tracingStop from "../../../src/pw/commands/tracing-stop/run";
+import tracingStopSpec from "../../../src/pw/commands/tracing-stop/spec";
+import videoStop from "../../../src/pw/commands/video-stop/run";
+import videoStopSpec from "../../../src/pw/commands/video-stop/spec";
 import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
 import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
@@ -23,7 +30,7 @@ import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
-import { configPhiList, RUN_CODE_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
+import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR, VIDEO_DISCARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
@@ -32,7 +39,7 @@ import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
 import type { DaemonHandler } from "../../../src/pw/core/spec";
-import { argsFor, clientEnv, FakePage, fakeCtx, gateOptions, useTempScratch } from "../../../src/pw/test-support";
+import { argsFor, clientEnv, FakePage, fakeCtx, fakePhiList, gateOptions, useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 const sites = ["https://ehr.test"];
@@ -170,14 +177,14 @@ describe("an address that dg's own browser would open", () => {
 	});
 
 	test("runs nothing while a listed page could not be closed", async () => {
-		const { ran, out } = await refusesBeforeRunning(pressSpec, ["x"], { cutError: "still open" })();
+		const { ran, out } = await refusesBeforeRunning(pressSpec, ["x"], { blockError: "still open" })();
 		expect(ran).toBe(false);
 		expect(out.text).toContain("still open");
 	});
 
 	test("drops the reply when a host that the browser blocks joined the list again while the verb ran", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({ result: "PHI-BODY" }), CODE_COMMAND.spec, argsFor(CODE_COMMAND.spec, "x"), ctx, options({ phiSites: [], launchSites: sites, recheck: () => sites }));
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), CODE_COMMAND.spec, argsFor(CODE_COMMAND.spec, "x"), ctx, options({ phiSites: [], launchSites: sites, recheck: () => sites, changed: () => true }));
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("run the command again");
 		expect(out.text).not.toContain("PHI-BODY");
@@ -339,7 +346,7 @@ describe("run-code, and a browser that dg cannot guard", () => {
 	});
 
 	test("a session does not attach to a browser while the list is not empty", async () => {
-		const list = { get: () => sites, refresh: () => sites, failure: () => undefined };
+		const list = fakePhiList(() => sites);
 		await expect(openSession(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }), list)).rejects.toThrow(UNGUARDED_ERROR);
 	});
 
@@ -438,9 +445,9 @@ describe("the list in a running browser", () => {
 describe("the check before each verb", () => {
 	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, events);
-		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites, sightings: new Set() };
+		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites };
 	};
-	const list = { get: () => sites, refresh: () => sites, failure: () => undefined };
+	const list = fakePhiList(() => sites);
 
 	test("discards a trace that started while the list was empty, and tracing-stop can say so", async () => {
 		const session = sessionWith();
@@ -448,6 +455,92 @@ describe("the check before each verb", () => {
 		await prepareVerb(session, list);
 		expect(session.ctx.state.tracing).toBe(false);
 		expect(session.ctx.state.traceDiscarded).toBe(true);
+	});
+
+	const noCode = async (session: Session, gate: Awaited<ReturnType<typeof prepareVerb>>) => {
+		let ran = false;
+		const out = await dispatch(async () => ((ran = true), {}), CODE_COMMAND.spec, argsFor(CODE_COMMAND.spec, "x"), session.ctx, options({ ...gate }));
+		return { ran, text: out.text };
+	};
+
+	test("runs no code when a site joined the list while the check before the verb worked", async () => {
+		let current: string[] = [];
+		let checks = 0;
+		const guard = { enforce: async () => void (checks++, (current = sites)), clearFailure: () => undefined, blockFailure: () => undefined };
+		const session = { ...sessionWith(), guard };
+		const { ran, text } = await noCode(session, await prepareVerb(session, fakePhiList(() => current)));
+		expect(ran).toBe(false);
+		expect(text).toContain("run-code is refused");
+		expect(checks).toBe(2);
+	});
+
+	test("runs nothing when the list changes during each check", async () => {
+		let checks = 0;
+		const guard = { enforce: async () => void checks++, clearFailure: () => undefined, blockFailure: () => undefined };
+		const session = { ...sessionWith(), guard };
+		const { ran, text } = await noCode(session, await prepareVerb(session, fakePhiList(() => (checks % 2 === 0 ? [] : sites))));
+		expect(ran).toBe(false);
+		expect(text).toContain("config.toml changes all the time");
+	});
+
+	const withTraceStop = (session: Session, stop: () => Promise<void>): void => {
+		Object.defineProperty(session.ctx.context, "tracing", { value: { start: async () => undefined, stop } });
+	};
+
+	test("stops a trace again when the first stop failed, also with an empty list, and saves no file before that", async () => {
+		const session = sessionWith();
+		let current = sites;
+		let stops = 0;
+		withTraceStop(session, async () => {
+			if (++stops === 1) throw new Error("busy");
+		});
+		session.ctx.state.tracing = true;
+		const moving = fakePhiList(() => current);
+		await prepareVerb(session, moving);
+		await expect(tracingStop(session.ctx, argsFor(tracingStopSpec))).rejects.toThrow(TRACE_DISCARDED_ERROR);
+		expect(stops).toBe(1);
+		current = [];
+		await prepareVerb(session, moving);
+		expect(stops).toBe(2);
+		await expect(tracingStop(session.ctx, argsFor(tracingStopSpec))).rejects.toThrow(TRACE_DISCARDED_ERROR);
+		await tracingStart(session.ctx, argsFor(tracingStartSpec));
+		await prepareVerb(session, moving);
+		expect(session.ctx.state.tracing).toBe(true);
+	});
+
+	test("saves no trace when a site joined the list while tracing-stop wrote it", async () => {
+		const session = sessionWith();
+		withTraceStop(session, async () => {
+			session.ctx.state.traceDiscarded = true;
+		});
+		session.ctx.state.tracing = true;
+		await expect(tracingStop(session.ctx, argsFor(tracingStopSpec))).rejects.toThrow(TRACE_DISCARDED_ERROR);
+		expect(readdirSync(scratch.dir)).toEqual([]);
+	});
+
+	test("stops a video again when the first stop failed, also with a list that lost the site", async () => {
+		const session = { ...sessionWith(), launchSites: [] };
+		let stops = 0;
+		const page = { isClosed: () => false, screencast: { stop: async () => {
+			if (++stops === 1) throw new Error("busy");
+		} } };
+		session.ctx.state.video = { page: page as never, file: path.join(scratch.dir, "video.webm"), recording: path.join(scratch.dir, ".pw-y", "video.webm") };
+		let current = sites;
+		const moving = fakePhiList(() => current);
+		await prepareVerb(session, moving);
+		await expect(videoStop(session.ctx, argsFor(videoStopSpec))).rejects.toThrow(VIDEO_DISCARDED_ERROR);
+		current = [];
+		await prepareVerb(session, moving);
+		expect(stops).toBe(2);
+		expect(session.ctx.state.video).toBeUndefined();
+	});
+
+	test("forgets a discarded video of a closed tab, whose stop can never work", async () => {
+		const session = { ...sessionWith(), launchSites: [] };
+		const page = { isClosed: () => true, screencast: { stop: async () => Promise.reject(new Error("closed")) } };
+		session.ctx.state.video = { page: page as never, file: path.join(scratch.dir, "video.webm"), recording: path.join(scratch.dir, ".pw-z", "video.webm") };
+		await prepareVerb(session, list);
+		expect(session.ctx.state.video).toBeUndefined();
 	});
 
 	test("tries a video that it could not delete again", async () => {
@@ -477,7 +570,7 @@ describe("the check before each verb", () => {
 		const session = sessionWith();
 		let current = sites;
 		let failure: string | undefined;
-		const moving = { get: () => current, refresh: () => current, failure: () => failure };
+		const moving = fakePhiList(() => current, () => failure);
 		const gate = await prepareVerb(session, moving);
 		const handler: DaemonHandler = async () => {
 			current = [...sites, ...added];
@@ -491,7 +584,6 @@ describe("the check before each verb", () => {
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("run the command again");
 		expect(out.text).not.toContain("PHI-BODY");
-		expect(session.sightings.size).toBe(0);
 	});
 
 	test("deletes a download of a site that joined the list, also in a browser that has no guard", async () => {
@@ -554,6 +646,21 @@ describe("cookies, saved state and routes of a listed site", () => {
 		expect(String(listed.result)).not.toContain("TOKEN");
 		const got = await cookieGet(ctx, argsFor(cookieGetSpec, "sid"));
 		expect(got.result).toBe("Cookie 'sid' not found");
+	});
+
+	test.each([[sites, false], [[], true]] as const)("with the list %j, the verbs that leave out listed data show code: %p", async (phiSites, shown) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		Object.assign(context, { cookies: async () => [], storageState: async () => ({ cookies: [], origins: [] }) });
+		ctx.phiSites = phiSites;
+		const saved = path.join(scratch.dir, "in.json");
+		writeFileSync(saved, JSON.stringify({ cookies: [], origins: [] }));
+		const outcomes = [
+			await cookieList(ctx, argsFor(cookieListSpec)),
+			await cookieGet(ctx, argsFor(cookieGetSpec, "sid")),
+			await stateSave(ctx, argsFor(stateSaveSpec, "out.json")),
+			await stateLoad(ctx, argsFor(stateLoadSpec, saved)),
+		];
+		expect(outcomes.map((outcome) => outcome.code !== undefined)).toEqual([shown, shown, shown, shown]);
 	});
 
 	test("state-save writes no cookie and no origin of a listed site", async () => {

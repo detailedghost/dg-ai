@@ -272,6 +272,45 @@ describe("downloads from a listed address", () => {
 	});
 });
 
+describe("a saved download of a tab that closed", () => {
+	const saves = async (context: EventEmitter, count: number): Promise<WeakRef<FakeTab>[]> => {
+		const tabs: WeakRef<FakeTab>[] = [];
+		for (let index = 0; index < count; index++) {
+			const tab = new FakeTab();
+			context.emit("page", tab);
+			tab.emit("download", {
+				suggestedFilename: () => `${index}.pdf`,
+				url: () => "http://ehr.test/chart.pdf",
+				saveAs: async (target: string) => writeFileSync(target, "PHI"),
+			});
+			tabs.push(new WeakRef(tab));
+		}
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		return tabs;
+	};
+
+	test("is still deleted when its address joins the list, and an open tab says so", async () => {
+		let on = false;
+		const { context, existing, events, asPage } = setup(scratch.dir, () => on);
+		await saves(context, 1);
+		on = true;
+		events.purgeDownloads();
+		expect(readdirSync(scratch.dir)).toEqual([]);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("does not keep the tab in memory", async () => {
+		const { context, events } = setup(scratch.dir);
+		const tabs = await saves(context, 40);
+		for (let round = 0; round < 5; round++) {
+			Bun.gc(true);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		expect(tabs.filter((tab) => tab.deref()).length).toBeLessThan(20);
+		events.purgeDownloads();
+	});
+});
+
 describe("a download of a listed address that cannot be deleted", () => {
 	const chart = (over: object = {}) => ({
 		suggestedFilename: () => "jane-doe.pdf",

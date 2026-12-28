@@ -6,7 +6,7 @@ import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./brows
 import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
-import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR } from "./phi-guard";
+import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -24,59 +24,53 @@ export type Session = {
 	guard: PhiGuard | undefined;
 	unguarded: boolean;
 	launchSites: readonly string[];
-	sightings: Set<Sighting>;
 };
-
-type Sighting = { sites: Set<string>; failed: boolean };
 
 const ignore = (): undefined => undefined;
 
-async function discardTrace(ctx: Ctx): Promise<void> {
-	if (!ctx.state.tracing) return;
-	ctx.state.tracing = false;
-	ctx.state.traceDiscarded = true;
-	await ctx.context.tracing.stop().catch(ignore);
+const STOP_MS = 3_000;
+const LIST_READS = 3;
+
+const ended = async (stop: () => Promise<unknown>): Promise<boolean> => {
+	try {
+		return (await within(stop(), STOP_MS)) !== "timeout";
+	} catch {
+		return false;
+	}
+};
+
+/** Marks a trace as discarded and stops it. A stop that fails is tried again at the next check, and no file is saved meanwhile. */
+async function discardTrace({ state, context }: Ctx): Promise<void> {
+	if (!state.tracing) return;
+	state.traceDiscarded = true;
+	if (await ended(() => context.tracing.stop())) state.tracing = false;
 }
 
-/** Stops a trace and a video and deletes what they hold, because pages of a site that this browser has no block for may be in them. */
+/** Marks a video as discarded, stops it and deletes what it holds, with the same retry as a trace. */
+async function discardVideo({ state }: Ctx): Promise<void> {
+	const video = state.video;
+	if (!video) return;
+	video.discarded = true;
+	const stopped = await ended(() => video.page.screencast.stop());
+	rmSync(path.dirname(video.recording), { recursive: true, force: true });
+	if ((stopped || video.page.isClosed()) && state.video === video) state.video = undefined;
+}
+
 async function discardRecordings(ctx: Ctx): Promise<void> {
 	await discardTrace(ctx);
-	const video = ctx.state.video;
-	if (video) {
-		await video.page.screencast.stop().catch(ignore);
-		rmSync(path.dirname(video.recording), { recursive: true, force: true });
-		if (ctx.state.video === video) ctx.state.video = undefined;
-	}
+	await discardVideo(ctx);
 }
 
-/** Reads the live list, cuts what it now lists, drops recordings of a browser that has no block for a new host, and returns what dispatch needs. The daemon and the tests run each verb through it. */
-export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
-	const phiSites = list.refresh();
-	session.ctx.phiSites = phiSites;
-	for (const sighting of session.sightings) {
-		for (const site of phiSites) sighting.sites.add(site);
-		sighting.failed ||= list.failure() !== undefined;
-	}
-	session.events.purgeDownloads();
-	await session.guard?.enforce();
-	const configError = list.failure();
-	const clearError = session.guard?.clearFailure();
-	const cutError = session.guard?.cutFailure();
-	if (configError !== undefined || clearError !== undefined || cutError !== undefined || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(session.ctx)))
-		await discardRecordings(session.ctx);
-	else if (phiSites.length > 0) await discardTrace(session.ctx);
+function gateOf(session: Session, list: PhiList, phiSites: readonly string[], settled: boolean): VerbGate {
+	const readAt = list.changes();
 	return {
 		phiSites,
 		unguarded: session.unguarded,
 		launchSites: session.launchSites,
-		configError,
-		clearError,
-		cutError,
-		observe: () => {
-			const sighting: Sighting = { sites: new Set(), failed: false };
-			session.sightings.add(sighting);
-			return { sites: () => [...sighting.sites], failed: () => sighting.failed, stop: () => void session.sightings.delete(sighting) };
-		},
+		configError: list.failure() ?? (settled ? undefined : "config.toml changes all the time"),
+		clearError: session.guard?.clearFailure(),
+		blockError: session.guard?.blockFailure(),
+		changed: () => list.changes() !== readAt,
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
@@ -84,6 +78,29 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 			return live;
 		},
 	};
+}
+
+async function enforceList(session: Session, list: PhiList, phiSites: readonly string[]): Promise<void> {
+	const { ctx, guard } = session;
+	session.events.purgeDownloads();
+	await guard?.enforce();
+	const refused = [list.failure(), guard?.clearFailure(), guard?.blockFailure()].some((failure) => failure !== undefined);
+	const unsafe = refused || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(ctx));
+	if (unsafe || phiSites.length > 0 || ctx.state.traceDiscarded) await discardTrace(ctx);
+	if (unsafe || ctx.state.video?.discarded) await discardVideo(ctx);
+}
+
+/** Reads the live list, cuts what it now lists, drops recordings of a browser that has no block for a new host, and returns what dispatch needs. A list that changed meanwhile is enforced again, so a verb never runs on an older one. The daemon and the tests run each verb through it. */
+export async function prepareVerb(session: Session, list: PhiList): Promise<VerbGate> {
+	const read = (): readonly string[] => (session.ctx.phiSites = list.refresh());
+	let phiSites = read();
+	for (let reads = 1; ; reads++) {
+		const enforced = list.changes();
+		await enforceList(session, list, phiSites);
+		phiSites = read();
+		const settled = list.changes() === enforced;
+		if (settled || reads === LIST_READS) return gateOf(session, list, phiSites, settled);
+	}
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
@@ -98,7 +115,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined);
-		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx)), () => (ctx ? discardTrace(ctx) : undefined));
+		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;
@@ -129,5 +146,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites, sightings: new Set() };
+	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
 }
