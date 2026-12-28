@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Dg.Spikes.Wayland</RootNamespace>
+    <AssemblyName>Dg.Spikes.Wayland</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dg.Spikes.Tests" />
+    <InternalsVisibleTo Include="Dg.Spikes.TraySize" />
+    <InternalsVisibleTo Include="Dg.Spikes.TrayDesktop" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Fake/**" />
+  </ItemGroup>
+</Project>

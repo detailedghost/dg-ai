@@ -11,5 +11,6 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageVersion Include="NBitcoin.Secp256k1" Version="4.0.4" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
   </ItemGroup>
 </Project>

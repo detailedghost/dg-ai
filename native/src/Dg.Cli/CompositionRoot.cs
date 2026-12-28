@@ -30,6 +30,9 @@ internal static class CompositionRoot
             .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, new CoreLauncher(CoreLauncher.DefaultPath()), version),
             new PhoneListenCommand(version),
+#if TRAY_SPIKE
+            new Dg.Spikes.Tray.TrayStubCommand(),
+#endif
         ];
     }
 }

@@ -11,8 +11,14 @@
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(TraySpike)' != ''">
+    <DefineConstants>$(DefineConstants);TRAY_SPIKE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dg.Parity.Tests" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TraySpike)' != ''">
+    <ProjectReference Include="../../spikes/tray-size/TraySize.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />

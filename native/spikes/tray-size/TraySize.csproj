@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Dg.Spikes.Tray</RootNamespace>
+    <AssemblyName>Dg.Spikes.TraySize</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TraySpike)' == 'B'">
+    <DefineConstants>$(DefineConstants);SPIKE_TMDS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TraySpike)' == 'C'">
+    <DefineConstants>$(DefineConstants);SPIKE_OWN</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TrayWayland)' == 'true'">
+    <DefineConstants>$(DefineConstants);SPIKE_WAYLAND</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Dg.Core/Dg.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TraySpike)' == 'C'">
+    <ProjectReference Include="../tray-dbus-own/OwnDBus.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TraySpike)' == 'B'">
+    <PackageReference Include="Tmds.DBus.Protocol" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TrayWayland)' == 'true'">
+    <ProjectReference Include="../tray-wayland/Wayland.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TraySpike)' != 'B'">
+    <Compile Remove="Sni/Tmds/**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TraySpike)' != 'C'">
+    <Compile Remove="Sni/OwnHost.cs" />
+  </ItemGroup>
+</Project>

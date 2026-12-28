@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Dg.Spikes.Tests</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TraySpike Condition="'$(TraySpike)' == ''">C</TraySpike>
+    <TrayWayland>true</TrayWayland>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../tray-size/TraySize.csproj" />
+    <ProjectReference Include="../tray-dbus-own/OwnDBus.csproj" />
+    <ProjectReference Include="../tray-wayland/Wayland.csproj" />
+    <ProjectReference Include="../tray-type/TrayType.csproj" />
+    <Compile Include="../tray-wayland/Fake/FakeCompositor.cs" Link="Fake/FakeCompositor.cs" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

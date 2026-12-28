@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Dg.Spikes.Type</RootNamespace>
+    <AssemblyName>Dg.Spikes.TrayType</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="GlyphData.bin" LogicalName="GlyphData.bin" />
+    <InternalsVisibleTo Include="Dg.Spikes.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Specimen/**" />
+  </ItemGroup>
+</Project>

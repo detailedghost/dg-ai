@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Dg.Spikes.OwnDBus</RootNamespace>
+    <AssemblyName>Dg.Spikes.OwnDBus</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dg.Spikes.Tests" />
+    <InternalsVisibleTo Include="Dg.Spikes.TraySize" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="FakeWatcher/**" />
+  </ItemGroup>
+</Project>
