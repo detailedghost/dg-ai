@@ -198,8 +198,15 @@ function staleReason(options: VerbGate): string | undefined {
 	}
 }
 
-/** Runs a verb. When the list changed while it ran, the reply is dropped, because the verb may have read a listed host. */
-export async function dispatch(
+/** Runs a verb and adds what waits for the person to know, also to a refusal. A raw reply cannot show that, so it waits. */
+export async function dispatch(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): Promise<Dispatched> {
+	const { text, exitCode } = await dispatchUnchanged(handler, spec, args, ctx, options);
+	const announced = options.raw ? [] : ctx.events.drainAnnouncements();
+	return { text: announced.length === 0 ? text : [text, "### Notice", ...announced].filter(Boolean).join("\n"), exitCode };
+}
+
+/** When the list changed while the verb ran, the reply is dropped, because the verb may have read a listed host. */
+async function dispatchUnchanged(
 	handler: DaemonHandler,
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -320,7 +327,7 @@ async function dispatchWatched(
 		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
-		const notices = ctx.events.drainNotices(page);
+		const notices = options.raw && !listedSince ? [] : ctx.events.drainNotices(page);
 		const undeleted = undeletedNote(options.undeleted()).trim();
 		parts.notices = [...(listedSince && notices.length ? [WITHHELD_NOTICE] : notices), ...(undeleted ? [`- [${undeleted}]`] : [])];
 		parts.modal = modalOf(listedSince);

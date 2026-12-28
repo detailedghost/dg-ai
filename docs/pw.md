@@ -425,7 +425,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   clears it from the browser at start, before each verb and every second, also
   when a profile stored it, a saved state seeded it or a page set it later, so
   an unlisted sibling gets no such cookie and `document.cookie` shows none. The
-  next reply says that a shared login was withheld, and that a sign-in that
+  next reply without `--raw` says that a shared login was withheld, and that a sign-in that
   uses the parent domain does not stay in this browser while the site is
   listed; it names no cookie, and it shows once for each parent domain in a
   session. The clear deletes the cookie from the profile, and it removes the
@@ -476,7 +476,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   change of the list, or a read of it that fails, discards both. `network` leaves out
   each request to a listed host or with a listed address inside its own address. It hides the
   value of each `cookie` header while the list is not empty, and a listed address in a header or
-  a body. The address of an unlisted page that holds a listed one is cut to its origin, and a console line hides an address on one, also inside another address. A
+  a body. The address of an unlisted page that holds a listed one is cut to its origin, and a console line hides an address on one, also inside another address. An
+  address holds a listed one when the host name stands anywhere in it, also without a scheme. While a tab
+  shows a listed frame, pw records no console line and no request of that tab, and the cut forgets what came during it. A
   verb that ran while the list changed in any way, or while the list could not be
   read for a moment, gives no reply; run it again. A verb that goes on after its reply
   because a dialog opened writes no file when the list changed. When the list changes during the

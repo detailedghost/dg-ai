@@ -239,6 +239,32 @@ describe("the guard routes", () => {
 		expect(hidden).toBe(1);
 	});
 
+	test("what a listed frame reports during its cut is forgotten, and no announcement goes with it", async () => {
+		const { context } = fakeContext({ http: 0, socket: 0 });
+		let address = "https://ehr.test/chart";
+		const buffers: Record<"console" | "requests" | "notices" | "chooser", string[]> = { console: [], requests: [], notices: [], chooser: [] };
+		const main = { url: () => "https://ok.test/", isDetached: () => false };
+		const frame = {
+			url: () => address,
+			isDetached: () => false,
+			goto: async () => {
+				for (const buffer of Object.values(buffers)) buffer.push("jane");
+				address = "about:blank";
+			},
+		};
+		const page = { frames: () => [main, frame], mainFrame: () => main, isClosed: () => false, on: () => undefined, off: () => undefined };
+		Object.assign(context as object, { pages: () => [page] });
+		const events = fakeEvents({
+			clearConsole: () => void (buffers.console = []),
+			clearRequests: () => void (buffers.requests = []),
+			drainNotices: () => buffers.notices.splice(0),
+			takeChooser: () => void (buffers.chooser = []),
+			note: (_page, text) => void buffers.notices.push(text),
+		});
+		await installPhiGuard(context, events, fakePhiList(() => sites));
+		expect(buffers).toEqual({ console: [], requests: [], notices: [blockedNotice("https://ehr.test")], chooser: [] });
+	});
+
 	test("checks run one after the other, and calls that wait share the next one", async () => {
 		const { context } = fakeContext({ http: 0, socket: 0 });
 		let active = 0;

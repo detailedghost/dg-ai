@@ -159,7 +159,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		throw error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
-	if (handle.loginWithheld && current) events.note(current, SHARED_LOGIN_NOTICE);
+	if (handle.loginWithheld) events.announce(SHARED_LOGIN_NOTICE);
 	handle.context.on("page", (page) => {
 		current = page;
 	});

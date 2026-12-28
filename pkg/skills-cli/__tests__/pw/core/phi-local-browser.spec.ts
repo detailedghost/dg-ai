@@ -197,6 +197,28 @@ describe("an address that dg's own browser would open", () => {
 		expect(out.text).not.toContain("PHI-BODY");
 	});
 
+	test("keeps a notice for the next reply that can show it", async () => {
+		const page = new FakePage();
+		const waiting = { announced: ["- [login withheld]"], tab: ["- Downloaded a.pdf to /out/a.pdf"] };
+		const { ctx } = fakeCtx(scratch.dir, page, { drainAnnouncements: () => waiting.announced.splice(0), drainNotices: () => waiting.tab.splice(0) });
+		const run = (overrides: Partial<DispatchOptions>) => dispatch(async () => ({ result: "ok" }), goto, argsFor(goto, "https://other.test/"), ctx, options(overrides));
+		expect((await run({ raw: true })).text).toBe("ok");
+		const shown = (await run({})).text;
+		expect(shown).toContain("login withheld");
+		expect(shown).toContain("Downloaded a.pdf");
+		expect((await run({})).text).not.toContain("login withheld");
+	});
+
+	test("shows a withheld login also with a refusal and a dropped reply", async () => {
+		const announced = { drainAnnouncements: () => ["- [login withheld]"] };
+		for (const overrides of [{ blockError: "still open" }, { changed: () => true }]) {
+			const { ctx } = fakeCtx(scratch.dir, new FakePage(), announced);
+			const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options(overrides));
+			expect(out.exitCode).toBe(1);
+			expect(out.text).toContain("login withheld");
+		}
+	});
+
 	test("names no file when the verb saved none", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }));

@@ -144,11 +144,15 @@ export async function installPhiGuard(
 		await page.close().catch(ignore);
 	};
 
-	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
+	const forget = (page: Page): void => {
 		events.clearConsole(page);
 		events.clearRequests(page);
 		events.drainNotices(page);
 		events.takeChooser(page);
+	};
+
+	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
+		forget(page);
 		const open = events.takeDialog(page);
 		const onDialog = (dialog: Dialog): void => void release(dialog);
 		page.on("dialog", onDialog);
@@ -160,6 +164,7 @@ export async function installPhiGuard(
 		} finally {
 			page.off("dialog", onDialog);
 			events.takeDialog(page);
+			forget(page);
 		}
 		note(page, what);
 	};
@@ -209,7 +214,7 @@ export async function installPhiGuard(
 			const fresh = cleared.filter((domain) => !noticed.has(domain));
 			if (fresh.length === 0) return;
 			for (const domain of fresh) noticed.add(domain);
-			for (const page of context.pages()) events.note(page, SHARED_LOGIN_NOTICE);
+			events.announce(SHARED_LOGIN_NOTICE);
 		} catch (error) {
 			const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
 			clearFailure = `A shared login could not be cleared: ${reason.slice(0, 200)}`;

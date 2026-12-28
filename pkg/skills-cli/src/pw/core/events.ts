@@ -34,6 +34,9 @@ export type Events = {
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
+	/** Keeps a text for the next reply that can show it, on any tab. */
+	announce(text: string): void;
+	drainAnnouncements(): string[];
 	modal(page: Page): string[];
 	hasDialog(page: Page): boolean;
 	hasChooser(page: Page): boolean;
@@ -108,6 +111,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	let saved: SavedDownload[] = [];
 	let undeleted: SavedDownload[] = [];
 	const saving = new Set<Promise<void>>();
+	const announced = new Set<string>();
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -128,7 +132,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 
 	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: redactListed(text, listed) });
 
-	const record = (page: Page, reported: ConsoleEntry): void => {
+	const showsListed = (page: Page): boolean => page.frames().some((frame) => listed(frame.url()));
+
+	const record = (page: Page, reported: ConsoleEntry, source: string): void => {
+		if (showsListed(page) || redactListed(source, listed) !== source) return;
 		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);
@@ -192,13 +199,13 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	const track = (page: Page): void => {
 		const tab = tabFor(page);
 		page.on("console", (message: ConsoleMessage) =>
-			record(page, { type: message.type(), text: message.text() }),
+			record(page, { type: message.type(), text: message.text() }, message.location().url),
 		);
 		page.on("pageerror", (error: Error) =>
-			record(page, { type: "error", text: error.message }),
+			record(page, { type: "error", text: error.message }, error.stack ?? ""),
 		);
 		page.on("request", (request) => {
-			if (request.serviceWorker() || namesListed(request.url(), listed)) return;
+			if (request.serviceWorker() || showsListed(page) || namesListed(request.url(), listed)) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
 			push(tab.requests, request);
@@ -256,6 +263,12 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		},
 		note(page, text) {
 			push(tabFor(page).notices, text);
+		},
+		announce: (text) => void announced.add(text),
+		drainAnnouncements() {
+			const texts = [...announced];
+			announced.clear();
+			return texts;
 		},
 		modal(page) {
 			const { dialog, chooser } = tabFor(page);

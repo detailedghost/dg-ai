@@ -34,7 +34,7 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 	};
 	const events = fakeEvents({
 		clearRequests: (target) => void rig.cleaned.push(target),
-		note: (_page, text) => void rig.notes.push(text),
+		announce: (text) => void rig.notes.push(text),
 	});
 	const list = fakePhiList(() => LISTED);
 	rig.guard = await installPhiGuard(context as never, events, list, undefined, async () => void rig.discards++);

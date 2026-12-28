@@ -16,9 +16,14 @@ import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
 	readonly main = {};
+	shown: string[] = [];
 
 	mainFrame() {
 		return this.main;
+	}
+
+	frames() {
+		return this.shown.map((address) => ({ url: () => address }));
 	}
 
 	readonly request = (navigation: boolean, id: string) =>
@@ -30,8 +35,8 @@ class FakeTab extends EventEmitter {
 			frame: () => this.main,
 		});
 
-	log(type: string, text: string): void {
-		this.emit("console", { type: () => type, text: () => text });
+	log(type: string, text: string, source = ""): void {
+		this.emit("console", { type: () => type, text: () => text, location: () => ({ url: source, lineNumber: 0, columnNumber: 0 }) });
 	}
 }
 
@@ -296,6 +301,46 @@ describe("a request to a listed address", () => {
 	});
 });
 
+describe("a tab that shows a listed frame", () => {
+	const listed = (url: string): boolean => url.startsWith("https://ehr.test");
+	const send = (tab: FakeTab) => tab.emit("request", { url: () => "https://cdn.test/a?name=jane", isNavigationRequest: () => false, serviceWorker: () => null, frame: () => tab.main });
+
+	test("records no console line, page error or request", () => {
+		const { existing, events, asPage } = setup(scratch.dir, listed);
+		existing.shown = ["https://ok.test/", "https://ehr.test/chart"];
+		existing.log("error", "jane");
+		existing.emit("pageerror", new Error("jane"));
+		send(existing);
+		expect(events.console(asPage(existing))).toEqual([]);
+		expect(events.drain(asPage(existing))).toEqual([]);
+		expect(events.totals(asPage(existing))).toEqual({ errors: 0, warnings: 0 });
+		existing.shown = ["https://ok.test/"];
+		expect(events.requests(asPage(existing))).toEqual([]);
+	});
+
+	test("records no line that a listed document sends after its frame is gone", () => {
+		const { existing, events, asPage } = setup(scratch.dir, listed);
+		existing.shown = ["https://ok.test/", "about:blank"];
+		existing.log("log", "jane", "https://ehr.test/chart");
+		const thrown = new Error("jane");
+		thrown.stack = "Error: jane\n    at https://ehr.test/chart:1:1";
+		existing.emit("pageerror", thrown);
+		existing.log("log", "kept", "https://ok.test/");
+		expect(events.console(asPage(existing))).toEqual([{ type: "log", text: "kept" }]);
+	});
+});
+
+describe("an announcement", () => {
+	test("belongs to no tab, is kept once and goes when it was shown", () => {
+		const { events, existing, asPage } = setup();
+		events.announce("- [A]");
+		events.announce("- [A]");
+		expect(events.drainNotices(asPage(existing))).toEqual([]);
+		expect(events.drainAnnouncements()).toEqual(["- [A]"]);
+		expect(events.drainAnnouncements()).toEqual([]);
+	});
+});
+
 describe("a console line that names a listed address", () => {
 	test("hides the address when the line comes, and an older line when its address joins the list", () => {
 		let hosts = ["ehr.test"];
@@ -319,10 +364,26 @@ describe("a listed address inside another address of a console line", () => {
 		"https://ok.test/go?next=//ehr.test/chart/jane",
 		"//ehr.test/chart/jane",
 		"https://ok.test/go?a=https://other.test/&next=wss://app.ehr.test/chart/jane",
+		"https://ok.test/?next=https%3A%2F%2Fehr.test&patient=jane",
+		"https://ok.test/?next=https%3A%2F%2Fehr.test%26patient%3Djane",
+		"https://ok.test/?next=https://ehr.test;patient=jane",
+		"https://ok.test/?next=https://ehr.test:8443,jane",
+		"https://ok.test/?next=https://user:word@ehr.test&patient=jane",
+		"https://ok.test/?site=ehr.test&patient=jane",
+		"https://ok.test/?mail=jane@app.ehr.test",
+		"https://ok.test/proxy/ehr.test/chart/jane",
+		"https://ok.test/?next=https%2525253A%2525252F%2525252Fehr.test&patient=jane",
+		"https:\\/\\/ehr.test\\/chart\\/jane",
 	])("hides %s", (address) => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
 		existing.log("error", `Blocked ${address} here`);
 		expect(events.console(asPage(existing))[0]?.text).toBe(`Blocked (${PHI_HIDDEN}) here`);
+	});
+
+	test("hides a listed name without a dot and a listed IPv6 address before another parameter", () => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://charts", "https://[::2]"]) !== undefined);
+		existing.log("error", "https://ok.test/?next=https%3A%2F%2Fcharts&patient=jane https://ok.test/?next=https://[::2]&patient=joan https://ok.test/charts/today");
+		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN}) (${PHI_HIDDEN}) https://ok.test/charts/today`);
 	});
 
 	test("keeps a request with such an address out of the request log", () => {

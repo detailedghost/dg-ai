@@ -21,17 +21,24 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 	}
 }
 
-const unescaped = (text: string): string => text.replace(/%([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
+const unescaped = (text: string): string => text.replace(/%(?:25)*([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
 
-/** True when an address, or an address inside it such as a redirect target, is one that `listed` names. */
+const HOST_NAME = /\[[0-9a-f:.]+\]|[^\s/\\?#&;,=@:'"<>(){}|!$*+^`~[\]]+/gi;
+const DOTTED = /[.%\u0080-\uffff]|^\[/;
+const HOST_END = /[/\\?#&;,='"<>(){}|]/;
+
+/** True when an address holds the name of a host that `listed` names: its own, that of a redirect target, or a bare name in its path or query. A name without a dot counts only behind `//`, because it can be a plain word. */
 export function namesListed(address: string, listed: (url: string) => boolean): boolean {
 	if (listed(address)) return true;
 	let plain = address;
 	for (let depth = 0; depth < 3; depth++) plain = unescaped(plain);
-	return plain.split("//").slice(1).some((rest) => rest !== "" && listed(`https://${rest}`));
+	plain = plain.replaceAll("\\/", "/");
+	const names = (plain.match(HOST_NAME) ?? []).filter((name) => DOTTED.test(name));
+	const hosts = plain.split("//").slice(1).map((rest) => rest.split(HOST_END, 1)[0] ?? "");
+	return [...names, ...hosts].some((host) => host !== "" && listed(`https://${host}`));
 }
 
-const ADDRESS = /(?:\b[a-z][a-z0-9+.-]*:)?(?:\/\/|%(?:25)*2f%(?:25)*2f)[^\s'"<>`]+/gi;
+const ADDRESS = /(?:\b[a-z][a-z0-9+.-]*:)?(?:\\?(?:\/|%(?:25)*2f)){2}[^\s'"<>`]+/gi;
 
 /** The text with each address hidden that is listed or holds a listed one. */
 export const redactListed = (text: string, listed: (url: string) => boolean): string => text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address));
