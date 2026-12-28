@@ -55,7 +55,7 @@ function signedList(tags: string[][], createdAt: number): NostrEvent {
 	return finalizeEvent({ kind: INBOX_RELAY_KIND, created_at: createdAt, tags, content: "" }, sk);
 }
 
-function relay(opts: { event?: NostrEvent; stalls?: boolean; ends?: "closed" | "drop" } = {}): string {
+function relay(opts: { event?: NostrEvent; events?: NostrEvent[]; stalls?: boolean; ends?: "closed" | "drop" } = {}): string {
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
@@ -67,7 +67,7 @@ function relay(opts: { event?: NostrEvent; stalls?: boolean; ends?: "closed" | "
 				if (verb !== "REQ") return;
 				if (opts.ends === "closed") return void socket.send(JSON.stringify(["CLOSED", id, "error: busy"]));
 				if (opts.ends === "drop") return socket.close();
-				if (opts.event) socket.send(JSON.stringify(["EVENT", id, opts.event]));
+				for (const event of opts.events ?? (opts.event ? [opts.event] : [])) socket.send(JSON.stringify(["EVENT", id, event]));
 				if (!opts.stalls) socket.send(JSON.stringify(["EOSE", id]));
 			},
 		},
@@ -162,6 +162,23 @@ describe("inbox relay lookup over sockets", () => {
 		expect(await lookup([url])).toEqual([]);
 
 		expect(connection.ongoingOperations).toBe(0);
+	});
+
+	it("keeps one copy of an event that several relays repeat", async () => {
+		const event = list(INBOX, 100);
+		const relays = [relay({ events: [event, event, event] }), relay({ event })];
+		used.push(...relays);
+
+		const answer = await pool.queryAnswered?.(relays, { kinds: [INBOX_RELAY_KIND], authors: [pubkey] }, LOOKUP_MS);
+
+		expect(answer).toMatchObject({ events: [{ id: event.id }], complete: true });
+	});
+
+	it("uses the signed event after a forged copy with the same id", async () => {
+		const event = list(INBOX, 100);
+		const forged = { ...event, sig: "0".repeat(128) };
+
+		expect(await lookup([relay({ events: [forged, event] })])).toEqual([INBOX]);
 	});
 
 	it("sends on a healthy relay when an old inbox relay never ends its handshake", async () => {

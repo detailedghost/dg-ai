@@ -191,7 +191,7 @@ async function askRelay(
 	connect: () => Promise<PoolRelay>,
 	filter: Filter,
 	maxWait: number,
-	onevent: (event: NostrEvent) => void,
+	found: Map<string, NostrEvent>,
 ): Promise<boolean> {
 	let subscription: ReturnType<PoolRelay["subscribe"]> | undefined;
 	let closed = false;
@@ -208,7 +208,8 @@ async function askRelay(
 				(relay) => {
 					if (ended) return;
 					subscription = relay.subscribe([filter], {
-						onevent,
+						alreadyHaveEvent: (id) => found.has(id),
+						onevent: (event) => void found.set(event.id, event),
 						oneose: () => end(true),
 						onclose: () => {
 							closed = true;
@@ -232,13 +233,13 @@ export function createPhonePool(): PhonePool & { close(relays: string[]): void; 
 	const pool = new SimplePool({ ...PHONE_POOL_OPTIONS });
 	return Object.assign(pool, {
 		async queryAnswered(relays: string[], filter: Filter, maxWait: number): Promise<RelayAnswer> {
-			const events: NostrEvent[] = [];
+			const found = new Map<string, NostrEvent>();
 			const answers = await Promise.all(
 				[...new Set(relays)].map((url) =>
-					askRelay(() => pool.ensureRelay(url, { connectionTimeout: maxWait }), filter, maxWait, (event) => events.push(event)),
+					askRelay(() => pool.ensureRelay(url, { connectionTimeout: maxWait }), filter, maxWait, found),
 				),
 			);
-			return { events, complete: answers.every(Boolean) };
+			return { events: [...found.values()], complete: answers.every(Boolean) };
 		},
 		async armPublishTimeout(relays: string[], confirmMs: number): Promise<void> {
 			await Promise.all(

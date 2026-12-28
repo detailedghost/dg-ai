@@ -349,6 +349,31 @@ describe("accept", () => {
 		expect(peer.db.recentMessages(5).map((row) => row.text)).toContain("hi");
 	});
 
+	it.each([true, false])("saves the contact and shares the roster while the output is blocked (existing contact: %p)", async (existing) => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const { npub, relays } = decodeCard(card, NOW);
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		if (existing) addTestContact(peer.db, { npub, relays: ["wss://old.example"] });
+		const blocked = Promise.withResolvers<void>();
+		peer.write = () => blocked.promise;
+		const sent = () => new Set(pool.events.map((event) => event.id)).size;
+
+		const accepting = phoneAccept(card, "hi", peer);
+		try {
+			const deadline = Date.now() + 2_000;
+			while (sent() < 2 && Date.now() < deadline) await Bun.sleep(5);
+
+			expect(sent()).toBe(2);
+			expect(listContacts(peer.db).map((contact) => contact.relays)).toEqual([relays]);
+			expect(peer.db.unreadMessages().map((row) => row.text)).toEqual(existing ? [] : ["accepted +dg"]);
+		} finally {
+			blocked.resolve();
+			await accepting;
+		}
+	});
+
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
 		const owner = deps(freshHome());
 		await phoneNumber({}, owner);

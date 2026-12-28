@@ -465,14 +465,16 @@ export async function phoneAccept(
 			text: words,
 			call: 1,
 		});
-		try {
-			await printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
-		} finally {
+		const print = async () => printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
+		const share = async () => {
 			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
+			else if (saved) addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
 			await announceRoster(deps, card.npub).catch(() => undefined);
-		}
+		};
+		const steps = await Promise.allSettled([print(), share()]);
+		const failed = steps.find((step) => step.status === "rejected");
+		if (failed) throw failed.reason;
 		if (!saved) throw new DgCliError(SAVE_FAILED);
-		if (!existing) addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
 		await restartStaleListener(deps, { spawn: true });
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
