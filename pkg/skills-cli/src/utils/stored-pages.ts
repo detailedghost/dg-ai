@@ -28,7 +28,7 @@ export function forgetStoredPages(profileDir: string): void {
 const CACHE_PREFIX = "dg-phi-cache-";
 const OWNED_CACHE = new RegExp(`^${CACHE_PREFIX}(\\d+)-`);
 
-const alive = (pid: number): boolean => {
+export const alive = (pid: number): boolean => {
 	try {
 		process.kill(pid, 0);
 		return true;

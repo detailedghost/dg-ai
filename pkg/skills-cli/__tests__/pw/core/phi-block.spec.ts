@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
@@ -541,6 +543,15 @@ describe("forgetSharedLogins", () => {
 		expect(() => forgetSharedLogins(path.join(dir), listed)).not.toThrow();
 	});
 
+	test.each(["Network", "Cookies"])("fails and deletes nothing when %s is a link to another profile", (link) => {
+		const file = store("other", "Default", "Network", "Cookies");
+		const folder = path.join(dir, "mine", "Default");
+		mkdirSync(folder, { recursive: true });
+		symlinkSync(link === "Network" ? path.dirname(file) : file, path.join(folder, link));
+		expect(() => forgetSharedLogins(path.join(dir, "mine"), listed)).toThrow(/outside the profile/);
+		expect(hosts(file)).toHaveLength(4);
+	});
+
 	test("fails when another browser holds the store or the store is broken", () => {
 		const file = store("Default", "Cookies");
 		const other = new Database(file);
@@ -550,6 +561,52 @@ describe("forgetSharedLogins", () => {
 		other.close();
 		writeFileSync(file, "not a database, but long enough to have a header of one hundred bytes".repeat(3));
 		expect(() => forgetSharedLogins(dir, listed)).toThrow(/does not start a browser on this profile/);
+	});
+});
+
+describe("holdProfile and a browser that dg did not start", () => {
+	let dir: string;
+	beforeEach(() => void (dir = mkdtempSync(path.join(tmpdir(), "hpb-"))));
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+	const lock = (owner: string) => symlinkSync(owner, path.join(dir, "SingletonLock"));
+	const ended = async (): Promise<number> => {
+		const proc = Bun.spawn(["true"]);
+		await proc.exited;
+		return proc.pid;
+	};
+
+	test("refuses a profile whose browser answers, and lets its own lock go", async () => {
+		lock(`${hostname()}-${await ended()}`);
+		const server = createServer().listen(path.join(dir, "SingletonSocket"));
+		await once(server, "listening");
+		await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
+		server.close();
+		await once(server, "close");
+		await (await holdProfile(dir))();
+	});
+
+	test("refuses a profile whose browser process runs", async () => {
+		const proc = Bun.spawn(["sleep", "30"], { argv0: "chrome" });
+		try {
+			lock(`${hostname()}-${proc.pid}`);
+			await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
+		} finally {
+			proc.kill();
+			await proc.exited;
+		}
+	});
+
+	test("refuses a profile that a browser on another computer holds", async () => {
+		lock("other-computer-1");
+		await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
+	});
+
+	test("takes a profile whose browser crashed, also when another program has its pid now", async () => {
+		lock(`${hostname()}-${await ended()}`);
+		await (await holdProfile(dir))();
+		rmSync(path.join(dir, "SingletonLock"));
+		lock(`${hostname()}-${process.pid}`);
+		await (await holdProfile(dir))();
 	});
 });
 

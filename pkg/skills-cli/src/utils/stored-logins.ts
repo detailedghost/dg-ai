@@ -1,12 +1,13 @@
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { join, sep } from "node:path";
 import { sharedLogin } from "../pw/core/cookies";
 import { profileFolders } from "./stored-pages";
 
 const STORES = [join("Network", "Cookies"), "Cookies"];
 
-function forgetIn(file: string, sites: readonly string[]): number {
+function forgetIn(file: string, root: string, sites: readonly string[]): number {
+	if (!realpathSync(file).startsWith(`${root}${sep}`)) throw new Error("it is a link to a place outside the profile");
 	const store = new Database(file, { readwrite: true, create: false });
 	try {
 		if (store.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cookies'").get() === null) return 0;
@@ -25,9 +26,9 @@ export function forgetSharedLogins(profileDir: string, sites: readonly string[])
 	for (const folder of profileFolders(profileDir))
 		for (const file of STORES.map((store) => join(folder, store)).filter((store) => existsSync(store))) {
 			try {
-				forgotten += forgetIn(file, sites);
+				forgotten += forgetIn(file, realpathSync(profileDir), sites);
 			} catch (error) {
-				throw new Error(`dg cannot check the stored logins in ${file} (${error instanceof Error ? error.message : String(error)}), so it does not start a browser on this profile while [pw] phi_sites is not empty. Next: close each browser that uses the profile, then try again.`);
+				throw new Error(`dg cannot check the stored logins in ${file} (${error instanceof Error ? error.message : String(error)}), so it does not start a browser on this profile while [pw] phi_sites is not empty. Next: close each browser that uses the profile, then try again, or use another profile.`);
 			}
 		}
 	return forgotten > 0;

@@ -154,8 +154,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	};
 
 	const purgeDownloads = (): void => {
-		undeleted = saved.filter((download) => listed(download.url) && !discard(download));
-		saved = saved.filter((download) => !listed(download.url) || undeleted.includes(download));
+		const due = saved.filter((download) => undeleted.includes(download) || listed(download.url));
+		undeleted = due.filter((download) => !discard(download));
+		saved = saved.filter((download) => !due.includes(download) || undeleted.includes(download));
 	};
 
 	const saveDownload = async (

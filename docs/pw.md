@@ -489,7 +489,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   profile is in use. The recorder, `ssms` and a `pw` browser do not start on a profile
   whose folder is a link to a place outside it. Before a `pw` browser or the recorder starts on a
   profile, dg deletes the shared logins of listed sites from its cookie store, because a
-  restored tab can send them before the guard runs. When the store cannot be read, the start fails. A `pw` session keeps to the list of the `config.toml`
+  restored tab can send them before the guard runs. When the store cannot be read, or is a link to a place outside the profile, the
+  start fails. None of them starts on a profile that another browser has open. A `pw` session keeps to the list of the `config.toml`
   that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
   `pw close` reads the list a last time and deletes a download, or a video that still
   runs, of a site that joined since the last check. When pw cannot delete such a

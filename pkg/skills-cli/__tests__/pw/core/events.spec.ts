@@ -419,6 +419,26 @@ describe("a download of a listed address that cannot be deleted", () => {
 		expect(downloads()).toEqual([]);
 	});
 
+	test("is tried again and stays named after its address left the list", async () => {
+		let on = false;
+		const { existing, events } = setup(scratch.dir, () => on);
+		existing.emit("download", chart());
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		on = true;
+		chmodSync(scratch.dir, 0o500);
+		try {
+			events.purgeDownloads();
+			on = false;
+			events.purgeDownloads();
+			expect(events.undeleted()).toHaveLength(1);
+		} finally {
+			chmodSync(scratch.dir, 0o700);
+		}
+		events.purgeDownloads();
+		expect(events.undeleted()).toEqual([]);
+		expect(downloads()).toEqual([]);
+	});
+
 	test("is tried again when its address joined the list while it was saved", async () => {
 		let on = false;
 		const { existing, events, asPage } = setup(scratch.dir, () => on);

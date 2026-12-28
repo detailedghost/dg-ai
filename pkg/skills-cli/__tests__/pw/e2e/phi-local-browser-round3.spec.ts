@@ -8,6 +8,7 @@ import { chromium } from "playwright-core";
 import { savePlan } from "../../../src/demo/plan-file";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { proveBlock } from "../../../src/utils/phi-probe";
+import { holdProfile } from "../../../src/utils/profile-lock";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
 
 const executablePath = headlessShell();
@@ -525,4 +526,18 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			});
 		}, 90_000);
 	});
+});
+
+describe.skipIf(full === undefined)("a profile that a browser which dg did not start has open (full Chromium)", () => {
+	test("is refused before any stored login is deleted, and is free again after that browser ended", async () => {
+		const profile = mkdtempSync(path.join(tmpdir(), "phl-"));
+		const browser = await chromium.launchPersistentContext(profile, { executablePath: full as string, headless: true });
+		try {
+			await expect(holdProfile(profile)).rejects.toThrow(/open in another browser/);
+		} finally {
+			await browser.close();
+		}
+		await (await holdProfile(profile))();
+		rmSync(profile, { recursive: true, force: true });
+	}, 60_000);
 });
