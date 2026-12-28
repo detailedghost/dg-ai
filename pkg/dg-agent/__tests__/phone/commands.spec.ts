@@ -947,17 +947,19 @@ describe("text", () => {
 		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
 	});
 
-	it.each(["+velora", "#all"])("restarts a stale listener when the reader of the output is gone (%s)", async (target) => {
+	it.each(["+velora", "#all"])("warns and restarts a stale listener when the reader of the output is gone (%s)", async (target) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		addTestContact(d.db);
 		await phoneThreadNew("#all", ["+velora"], {}, d);
 		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
 		const killed: number[] = [];
-		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+		const warnings: string[] = [];
+		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), writeErr: (text: string) => void warnings.push(text), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
 
-		await expect(phoneSay(target, "hello", closed)).rejects.toThrow("broken pipe");
+		await phoneSay(target, "hello", closed);
 
+		expect(warnings).toEqual(["dg agent: the message was sent but its result could not be printed; do not send it again\n"]);
 		expect(killed).toEqual([process.ppid]);
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
 	});

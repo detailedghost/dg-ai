@@ -301,6 +301,19 @@ async function printResult(deps: PhoneDeps, value: unknown): Promise<void> {
 	await printJson(deps, value);
 }
 
+const PRINT_FAILED = "the message was sent but its result could not be printed; do not send it again";
+
+/** A failed print after a send is only a warning, so that no caller sends the message again. */
+async function printSent(deps: PhoneDeps, value: unknown): Promise<void> {
+	try {
+		await printResult(deps, value);
+	} catch {
+		const line = `dg agent: ${PRINT_FAILED}\n`;
+		if (deps.writeErr) deps.writeErr(line);
+		else process.stderr.write(line);
+	}
+}
+
 function confirmMsFor(deps: PhoneDeps): number {
 	return resolvePublishConfirmMs(process.env[PUBLISH_CONFIRM_ENV], readPublishConfirmSetting(deps.db));
 }
@@ -917,11 +930,11 @@ async function phoneSayThread(
 			delivered: false,
 		};
 		if (!threadSendSucceeded(delivered.members)) {
-			if (kept) await finishWithRestart(deps, saved, [printResult(deps, payload)]);
+			if (kept) await finishWithRestart(deps, saved, [printSent(deps, payload)]);
 			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
-		await finishWithRestart(deps, saved, [printResult(deps, payload)]);
+		await finishWithRestart(deps, saved, [printSent(deps, payload)]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, relaysUsed);
@@ -960,7 +973,7 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			throw err;
 		}
 		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
-		await finishWithRestart(deps, saved, [printResult(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
+		await finishWithRestart(deps, saved, [printSent(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
