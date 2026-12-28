@@ -519,8 +519,17 @@ export class PhoneDb {
 		this.db.query("DELETE FROM vault_items WHERE id = $id").run({ id });
 	}
 
+	/** True also for an expired PHI row that no prune has removed yet. */
 	private expiredId(id: string): boolean {
-		return this.db.query("SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now").get({ id, now: this.now() }) !== null;
+		const now = this.now();
+		return (
+			this.db
+				.query(
+					`SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now
+					UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff`,
+				)
+				.get({ id, now, phiCutoff: now - PHI_TTL_SECONDS }) !== null
+		);
 	}
 
 	private fileNames(sql: string, params: Record<string, number> = {}): Set<string> {

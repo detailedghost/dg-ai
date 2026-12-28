@@ -524,6 +524,20 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Null(_db.GetThread("t2"));
     }
 
+    [Theory]
+    [InlineData("in")]
+    [InlineData("out")]
+    public void AddMessage_HeldPhiMessageExpiredBeforeACleanupRan_IsNotStored(string direction)
+    {
+        _db.InsertPending(new("r1", "room-a", "npub1me", "[]", null, "one", Start, Phi: true));
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.False(_db.AddMessage(new("r1", direction, Start, "npub1me", "npub1me", "one", 0, ThreadId: "room-a", Phi: true)));
+
+        Assert.Null(_db.GetMessage("r1"));
+        Assert.Empty(_db.ListPending());
+    }
+
     [Fact]
     public void Pending_HeldRows_ListInArrivalOrderAndFeedTheHeldNotice()
     {
