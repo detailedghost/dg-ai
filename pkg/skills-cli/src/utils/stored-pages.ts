@@ -4,20 +4,25 @@ import { join, sep } from "node:path";
 
 const STORED_PAGES = ["Cache", "Code Cache", "Service Worker", "Shared Dictionary"];
 
-/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. It throws when it cannot tell what the profile holds, or when a profile folder is a link to a place outside the profile, which another browser can use. */
-export function forgetStoredPages(profileDir: string): void {
+/** The profile folders of a Chromium user data directory. It throws when it cannot tell what the directory holds, or when a folder is a link to a place outside it, which another browser can use. */
+export function profileFolders(profileDir: string): string[] {
 	let entries: string[];
 	try {
 		entries = readdirSync(profileDir, { withFileTypes: true }).flatMap((entry) => ((entry.isDirectory() || entry.isSymbolicLink()) && (entry.name === "Default" || /^Profile \d+$/.test(entry.name)) ? [entry.name] : []));
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
 	}
 	const root = realpathSync(profileDir);
 	for (const entry of entries)
 		if (!realpathSync(join(profileDir, entry)).startsWith(`${root}${sep}`))
 			throw new Error(`The folder ${entry} of the browser profile ${profileDir} is a link to a place outside that profile, so dg does not start a browser on it while [pw] phi_sites is not empty. Next: use a profile without such a link.`);
-	for (const entry of entries) for (const name of STORED_PAGES) rmSync(join(profileDir, entry, name), { recursive: true, force: true });
+	return entries.map((entry) => join(profileDir, entry));
+}
+
+/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. */
+export function forgetStoredPages(profileDir: string): void {
+	for (const folder of profileFolders(profileDir)) for (const name of STORED_PAGES) rmSync(join(folder, name), { recursive: true, force: true });
 }
 
 const CACHE_PREFIX = "dg-phi-cache-";

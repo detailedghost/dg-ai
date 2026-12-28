@@ -6,7 +6,7 @@ import { attach } from "./events";
 import { deleteLeftovers, discardStaged } from "./files";
 import { liveSites } from "../../utils/phi-config";
 import { proveBlock } from "../../utils/phi-probe";
-import { installPhiGuard, type PhiGuard, type PhiList, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
+import { installPhiGuard, type PhiGuard, type PhiList, SHARED_LOGIN_NOTICE, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -159,6 +159,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		throw error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
+	if (handle.loginWithheld && current) events.note(current, SHARED_LOGIN_NOTICE);
 	handle.context.on("page", (page) => {
 		current = page;
 	});

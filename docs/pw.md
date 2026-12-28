@@ -474,7 +474,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   then says so, as it does after a clear of a shared login. A trace or a video
   that does not stop is tried again each second, and no file is saved meanwhile. Any
   change of the list, or a read of it that fails, discards both. `network` leaves out
-  each request to a listed host, and a console line hides an address on one, also inside another address. A
+  each request to a listed host or with a listed address inside its own address. It hides the
+  value of each `cookie` header while the list is not empty, and a listed address in a header or
+  a body. The address of an unlisted page that holds a listed one is cut to its origin, and a console line hides an address on one, also inside another address. A
   verb that ran while the list changed in any way, or while the list could not be
   read for a moment, gives no reply; run it again. A verb that goes on after its reply
   because a dialog opened writes no file when the list changed. When the list changes during the
@@ -484,8 +486,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   list is not empty, because that code has no filter. The recorder and
   `ssms` hold their profile, and so does each `pw` browser with a profile, so none of
   them deletes the stores of a live browser. A second one stops and says that the
-  profile is in use. The recorder and `ssms` do not start on a profile whose folder is
-  a link to a place outside it. A `pw` session keeps to the list of the `config.toml`
+  profile is in use. The recorder, `ssms` and a `pw` browser do not start on a profile
+  whose folder is a link to a place outside it. Before a `pw` browser or the recorder starts on a
+  profile, dg deletes the shared logins of listed sites from its cookie store, because a
+  restored tab can send them before the guard runs. When the store cannot be read, the start fails. A `pw` session keeps to the list of the `config.toml`
   that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
   `pw close` reads the list a last time and deletes a download, or a video that still
   runs, of a site that joined since the last check. When pw cannot delete such a

@@ -115,6 +115,8 @@ export type BrowserHandle = {
 	context: BrowserContext;
 	closed: Promise<void>;
 	close(): Promise<void>;
+	/** True when the start deleted a shared login of a listed site from the profile. */
+	loginWithheld?: boolean;
 };
 
 const ACTION_TIMEOUT_MS = 5_000;
@@ -216,8 +218,10 @@ export async function start(
 
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
+	let loginWithheld = false;
 	if (spec.profileDir) {
 		const { freshCache } = await import("../../utils/stored-pages");
+		const { forgetSharedLogins } = await import("../../utils/stored-logins");
 		const { holdProfile } = await import("../../utils/profile-lock");
 		const releaseProfile = await holdProfile(spec.profileDir);
 		const cache = freshCache(chromiumBased ? sites : []);
@@ -226,6 +230,7 @@ export async function start(
 			await releaseProfile();
 		};
 		try {
+			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, sites);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
@@ -254,5 +259,5 @@ export async function start(
 	const closed = new Promise<void>((resolve) =>
 		context.once("close", () => resolve()),
 	);
-	return finish(context, closed, closeBrowser);
+	return { ...finish(context, closed, closeBrowser), loginWithheld };
 }

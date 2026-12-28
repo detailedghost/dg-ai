@@ -8,8 +8,8 @@ import type {
 	Page,
 	Request,
 } from "playwright-core";
-import { PHI_HIDDEN } from "@dg/common";
 import { noteSaved, restrictFile } from "./files";
+import { namesListed, redactListed } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -90,8 +90,6 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
-const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>`]+/gi;
-
 function identityOf(file: string): string | undefined {
 	const stats = statSync(file, { throwIfNoEntry: false });
 	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
@@ -103,16 +101,6 @@ const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
-
-const unescaped = (text: string): string => text.replace(/%([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
-
-/** True when an address, or an address inside it such as a redirect target, is one that `listed` names. */
-function namesListed(address: string, listed: (url: string) => boolean): boolean {
-	if (listed(address)) return true;
-	let plain = address;
-	for (let depth = 0; depth < 3; depth++) plain = unescaped(plain);
-	return plain.split("//").slice(1).some((rest) => rest !== "" && listed(`https://${rest}`));
-}
 
 /** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. */
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
@@ -138,7 +126,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		return tab;
 	};
 
-	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address)) });
+	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: redactListed(text, listed) });
 
 	const record = (page: Page, reported: ConsoleEntry): void => {
 		const entry = redacted(reported);
@@ -209,7 +197,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			record(page, { type: "error", text: error.message }),
 		);
 		page.on("request", (request) => {
-			if (request.serviceWorker() || listed(request.url())) return;
+			if (request.serviceWorker() || namesListed(request.url(), listed)) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
 			push(tab.requests, request);
@@ -255,7 +243,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.errors = 0;
 			tab.warnings = 0;
 		},
-		requests: (page) => tabFor(page).requests.filter((request) => !listed(request.url())),
+		requests: (page) => tabFor(page).requests.filter((request) => !namesListed(request.url(), listed)),
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},

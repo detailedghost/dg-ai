@@ -1,10 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
+import { forgetSharedLogins } from "../../../src/utils/stored-logins";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { configFile } from "../../../src/utils/phi-config";
 import { holdProfile } from "../../../src/utils/profile-lock";
@@ -497,6 +499,57 @@ describe("forgetStoredPages", () => {
 
 	test("does nothing for a profile that does not exist", () => {
 		expect(() => forgetStoredPages(path.join(tmpdir(), "fsp-missing-profile"))).not.toThrow();
+	});
+});
+
+describe("forgetSharedLogins", () => {
+	const listed = ["https://ehr.clinic.example"];
+	let dir: string;
+	beforeEach(() => void (dir = mkdtempSync(path.join(tmpdir(), "fsl-"))));
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	const store = (...at: string[]): string => {
+		const file = path.join(dir, ...at);
+		mkdirSync(path.dirname(file), { recursive: true });
+		const db = new Database(file);
+		db.run("CREATE TABLE cookies (host_key TEXT, name TEXT)");
+		for (const host of [".clinic.example", "clinic.example", ".other.example", "ehr.clinic.example"]) db.run("INSERT INTO cookies VALUES (?, 'sid')", [host]);
+		db.close();
+		return file;
+	};
+	const hosts = (file: string): string[] => {
+		const db = new Database(file, { readonly: true });
+		const rows = db.query<{ host_key: string }, []>("SELECT host_key FROM cookies").all();
+		db.close();
+		return rows.map((row) => row.host_key);
+	};
+
+	test("deletes only the shared logins, in each profile folder and in the old place of the store", () => {
+		const files = [store("Default", "Network", "Cookies"), store("Profile 1", "Cookies")];
+		expect(forgetSharedLogins(dir, listed)).toBe(true);
+		for (const file of files) expect(hosts(file)).toEqual(["clinic.example", ".other.example", "ehr.clinic.example"]);
+		expect(forgetSharedLogins(dir, listed)).toBe(false);
+	});
+
+	test("changes nothing for an empty list, a new profile or a store with no table", () => {
+		const file = store("Default", "Cookies");
+		expect(forgetSharedLogins(dir, [])).toBe(false);
+		expect(hosts(file)).toHaveLength(4);
+		expect(forgetSharedLogins(path.join(dir, "missing"), listed)).toBe(false);
+		mkdirSync(path.join(dir, "Profile 2"));
+		writeFileSync(path.join(dir, "Profile 2", "Cookies"), "");
+		expect(() => forgetSharedLogins(path.join(dir), listed)).not.toThrow();
+	});
+
+	test("fails when another browser holds the store or the store is broken", () => {
+		const file = store("Default", "Cookies");
+		const other = new Database(file);
+		other.run("BEGIN EXCLUSIVE");
+		expect(() => forgetSharedLogins(dir, listed)).toThrow(/close each browser that uses the profile/);
+		other.run("ROLLBACK");
+		other.close();
+		writeFileSync(file, "not a database, but long enough to have a header of one hundred bytes".repeat(3));
+		expect(() => forgetSharedLogins(dir, listed)).toThrow(/does not start a browser on this profile/);
 	});
 });
 

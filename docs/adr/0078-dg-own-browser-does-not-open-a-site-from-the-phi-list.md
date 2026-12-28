@@ -55,7 +55,7 @@ Related: this record narrows the "local mode" limits of [ADR 0076](0076-pw-refus
 - The `ssms` browser opens one fixed address, and `ssms` refuses to start when `messages.google.com` is listed. It and the extension demo check run the probe over raw CDP.
 - A file that a verb saved before the stale-list error stays on disk; the error names it.
 - `pw-code` is gone in local mode for a person who has a list. Ask for `--ext` verbs instead.
-- Headless Chromium cannot show a restored session. A restored tab is covered by the guard that runs at start, and was tested as a tab that is open when the guard starts.
+- Headless Chromium cannot show a restored session. A restored tab is covered by the guard that runs at start, and was tested as a tab that is open when the guard starts. It can send a stored shared login before that, so `forgetSharedLogins` deletes those rows from the cookie store of the profile before the launch.
 - The review items that stay: a person with the file rights can edit `config.toml` and the session record; `dg proto` runs through the `dg verify` capture browser.
 
 ## Start paths

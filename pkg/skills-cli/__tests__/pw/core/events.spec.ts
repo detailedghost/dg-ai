@@ -317,11 +317,24 @@ describe("a listed address inside another address of a console line", () => {
 		"https://ok.test/go?next=https%3A%2F%2Fehr.test%2Fchart%2Fjane",
 		"https://ok.test/go?next=https%253A%252F%252Fehr.test%252Fchart%252Fjane",
 		"https://ok.test/go?next=//ehr.test/chart/jane",
+		"//ehr.test/chart/jane",
 		"https://ok.test/go?a=https://other.test/&next=wss://app.ehr.test/chart/jane",
 	])("hides %s", (address) => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
 		existing.log("error", `Blocked ${address} here`);
 		expect(events.console(asPage(existing))[0]?.text).toBe(`Blocked (${PHI_HIDDEN}) here`);
+	});
+
+	test("keeps a request with such an address out of the request log", () => {
+		let hosts = ["https://ehr.test"];
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, hosts) !== undefined);
+		const send = (url: string) => existing.emit("request", { url: () => url, isNavigationRequest: () => false, serviceWorker: () => null, frame: () => existing.main });
+		send("https://ok.test/go?next=https%3A%2F%2Fehr.test%2Fchart%2Fjane");
+		send("https://ok.test/go?next=https%3A%2F%2Flate.test%2Fchart");
+		send("https://ok.test/next");
+		expect(events.requests(asPage(existing))).toHaveLength(2);
+		hosts = ["https://late.test"];
+		expect(events.requests(asPage(existing)).map((request) => request.url())).toEqual(["https://ok.test/next"]);
 	});
 
 	test("shows an address whose inner addresses are not listed, also a malformed one", () => {

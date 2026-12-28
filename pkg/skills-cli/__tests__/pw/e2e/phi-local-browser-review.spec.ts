@@ -640,7 +640,9 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			}
 			const r = await rig([sibling()], { profile });
 			try {
-				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(r.session.handle.loginWithheld).toBe(true);
+				const opened = await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(opened).toMatch(/shared login was withheld/i);
 				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-JS");
 			} finally {
 				await r.close();

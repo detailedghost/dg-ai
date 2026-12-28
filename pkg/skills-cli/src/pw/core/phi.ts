@@ -21,6 +21,21 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 	}
 }
 
+const unescaped = (text: string): string => text.replace(/%([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
+
+/** True when an address, or an address inside it such as a redirect target, is one that `listed` names. */
+export function namesListed(address: string, listed: (url: string) => boolean): boolean {
+	if (listed(address)) return true;
+	let plain = address;
+	for (let depth = 0; depth < 3; depth++) plain = unescaped(plain);
+	return plain.split("//").slice(1).some((rest) => rest !== "" && listed(`https://${rest}`));
+}
+
+const ADDRESS = /(?:\b[a-z][a-z0-9+.-]*:)?(?:\/\/|%(?:25)*2f%(?:25)*2f)[^\s'"<>`]+/gi;
+
+/** The text with each address hidden that is listed or holds a listed one. */
+export const redactListed = (text: string, listed: (url: string) => boolean): string => text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address));
+
 /** Stands in for the address of a page of the browser itself. */
 export const BROWSER_PAGE_LABEL = "a browser page";
 
@@ -166,7 +181,8 @@ export async function shownPage(
 	const after = page.url();
 	const origin = hiddenPage(after, sites, opener);
 	if (origin) return { url: origin, title: "", listed: true };
-	return { url: after, title: before === after || sites.length === 0 ? title : "", listed: false };
+	const url = namesListed(after, (address) => phiOrigin(address, sites) !== undefined) ? phiAddress(after) : after;
+	return { url, title: before === after || sites.length === 0 ? title : "", listed: false };
 }
 
 export async function pageHeader(

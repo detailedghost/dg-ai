@@ -36,7 +36,7 @@ import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/c
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { type DispatchOptions, dispatch, pingReply } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
-import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
+import { blockedAddress, browserInternal, isNewTab, phiOrigin, shownPage } from "../../../src/pw/core/phi";
 import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR, VIDEO_DISCARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
@@ -727,6 +727,17 @@ describe("a verb that goes on after its reply, because a dialog opened", () => {
 		dismissed.resolve();
 		await Bun.sleep(5);
 		expect(readdirSync(scratch.dir)).toEqual(changes ? [] : ["late.json"]);
+	});
+});
+
+describe("the address of an unlisted page that holds a listed address", () => {
+	test.each([
+		["https://ok.test/go?next=https%3A%2F%2Fehr.test%2Fchart%2Fjane", "https://ok.test"],
+		["https://ok.test/go?next=https%3A%2F%2Fother.test%2Fa", "https://ok.test/go?next=https%3A%2F%2Fother.test%2Fa"],
+	])("shows %s as %s", async (address, shown) => {
+		const { page } = fakeCtx(scratch.dir);
+		page.url = () => address;
+		expect((await shownPage(page as never, sites)).url).toBe(shown);
 	});
 });
 

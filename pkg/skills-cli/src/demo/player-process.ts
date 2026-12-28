@@ -36,6 +36,7 @@ import { phiCookieListed } from "../utils/phi-cookie";
 import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
 import { holdProfile } from "../utils/profile-lock";
 import { proveBlock } from "../utils/phi-probe";
+import { forgetSharedLogins } from "../utils/stored-logins";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
@@ -158,6 +159,7 @@ export async function launchLocal(
 			assertRunning();
 			const block = phiBlock(job.phiSites);
 			if (block.sites.length > 0) forgetStoredPages(profile);
+			forgetSharedLogins(profile, block.sites);
 			const cache = freshCache(block.sites);
 			caches.push(cache);
 			launching = chromium.launchPersistentContext(profile, {
