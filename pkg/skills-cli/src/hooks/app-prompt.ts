@@ -305,8 +305,11 @@ function layersIn(dir: string, suffix: string, read: (file: string) => Layer): L
 
 const platformOf = (io: AppPromptIo): NodeJS.Platform => io.platform ?? process.platform;
 
-const systemDir = (io: AppPromptIo, linux: string, mac: string): string =>
-	join(io.systemRoot ?? "/", platformOf(io) === "darwin" ? mac : linux);
+/** Undefined on Windows, where dg reads no managed settings file. */
+const systemDir = (io: AppPromptIo, linux: string, mac: string): string | undefined =>
+	platformOf(io) === "win32"
+		? undefined
+		: join(io.systemRoot ?? "/", platformOf(io) === "darwin" ? mac : linux);
 
 /** The app and dg can start in different folders, so dg cannot tell where a relative path leads. */
 const relativeFolder = (value: string | undefined): boolean => !!value && !isAbsolute(value);
@@ -350,8 +353,12 @@ function claudeLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 		...[...project, ...project.flatMap(mainCheckout)].map((at) =>
 			jsonLayer(join(at, ".claude", "settings.local.json")),
 		),
-		jsonLayer(join(managed, "managed-settings.json")),
-		...layersIn(join(managed, "managed-settings.d"), ".json", jsonLayer),
+		...(managed
+			? [
+					jsonLayer(join(managed, "managed-settings.json")),
+					...layersIn(join(managed, "managed-settings.d"), ".json", jsonLayer),
+				]
+			: []),
 	];
 }
 
@@ -597,13 +604,16 @@ function codexAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdap
 
 function qwenLayers(io: AppPromptIo, own: string, cwd: string): Layer[] {
 	const system = systemDir(io, "etc/qwen-code", "Library/Application Support/QwenCode");
+	const systemFiles = [
+		io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] || (system && join(system, "settings.json")),
+		io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] || (system && join(system, "system-defaults.json")),
+	];
 	return [
 		...projectDirs(cwd, io.env["QWEN_PROJECT_DIR"])
 			.map((at) => join(at, ".qwen", "settings.json"))
 			.filter((file) => realpathOrSelf(file) !== realpathOrSelf(own))
 			.map(jsonLayer),
-		jsonLayer(io.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] || join(system, "settings.json")),
-		jsonLayer(io.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] || join(system, "system-defaults.json")),
+		...systemFiles.flatMap((file) => (file ? [jsonLayer(file)] : [])),
 	];
 }
 

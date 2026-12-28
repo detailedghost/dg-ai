@@ -586,6 +586,18 @@ describe("windows managed settings", () => {
 		expect(adapter(app, {}, "win32").state()).toEqual({ kind: "unverified", warning: WARNING(label) });
 	});
 
+	test.each([
+		["claude", "etc/claude-code/managed-settings.json"],
+		["claude", "etc/claude-code/managed-settings.d/policy.json"],
+		["qwen", "etc/qwen-code/settings.json"],
+		["qwen", "etc/qwen-code/system-defaults.json"],
+	])("%s does not read the Linux file %s on Windows", async (app, file) => {
+		await adapter(app).add(world.launcher);
+		put(join(root, file), { disableAllHooks: true });
+		expect(kindOf(app)).toBe("missing");
+		expect(kindOf(app, {}, "win32")).toBe("unverified");
+	});
+
 	test("a file layer that turns hooks off still gives missing on Windows", async () => {
 		await adapter("claude").add(world.launcher);
 		put(join(project, ".claude", "settings.json"), { disableAllHooks: true });
