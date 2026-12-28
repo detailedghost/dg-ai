@@ -1,0 +1,11 @@
+{
+	"hook": "pw-remote-approve-claude",
+	"event": {
+		"hook_event_name": "PreToolUse",
+		"tool_name": "Bash",
+		"tool_input": {
+			"command": "dg pw --ext remote-approve http://999.1.1.1 ABCD-EFGH"
+		},
+		"cwd": "$CWD/work"
+	}
+}

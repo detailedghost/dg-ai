@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Dg.Core.Url;
 using Dg.Hooks.Engine;
 using Dg.Hooks.Shared;
 
@@ -24,6 +25,9 @@ internal sealed partial class PwRemoteApproveHook(
 
     private const string MarkerPrefix = "pw-remote-approve.";
 
+    /// <summary>Other white space at an end is part of an argument for the shell.</summary>
+    private static readonly char[] ShellBlanks = [' ', '\t', '\n'];
+
     [GeneratedRegex(@"\Adg pw --ext remote-approve (https?://[A-Za-z0-9.:-]+) ([A-Z2-7]{4}-[A-Z2-7]{4})\z")]
     private static partial Regex PlainForm();
 
@@ -40,8 +44,8 @@ internal sealed partial class PwRemoteApproveHook(
         var command = ev.Command ?? "";
         if (!HoldsVerb(command))
             return ValueTask.FromResult(0);
-        var match = PlainForm().Match(JsText.Trim(command));
-        if (!match.Success)
+        var match = PlainForm().Match(command.Trim(ShellBlanks));
+        if (!match.Success || !WhatwgUrl.TryParse(match.Groups[1].Value, out _))
         {
             host.Error.Write($"{ExactFormText}\n");
             return ValueTask.FromResult(2);

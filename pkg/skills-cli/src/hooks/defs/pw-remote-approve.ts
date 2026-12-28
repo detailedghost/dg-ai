@@ -17,6 +17,8 @@ export const REMOTE_APPROVE_CODE_PATTERN = new RegExp(`^${CODE_SOURCE}$`);
 const PLAIN_FORM = new RegExp(
 	`^dg pw --ext remote-approve (${SITE_SOURCE}) (${CODE_SOURCE})$`,
 );
+/** Other white space at an end is part of an argument for the shell. */
+const SHELL_BLANKS = /^[ \t\n]+|[ \t\n]+$/g;
 const MARKER_MODE = 0o600;
 
 export const remoteApproveReason = (site: string, code: string): string =>
@@ -37,10 +39,10 @@ export function remoteApproveHook(
 	return async (input, ctx) => {
 		const command = bashCommand(input);
 		if (!holdsVerb(command)) return { exitCode: 0 };
-		const match = PLAIN_FORM.exec(command.trim());
+		const match = PLAIN_FORM.exec(command.replace(SHELL_BLANKS, ""));
 		const site = match?.[1];
 		const code = match?.[2];
-		if (site === undefined || code === undefined)
+		if (site === undefined || code === undefined || !URL.canParse(site))
 			return { exitCode: 2, stderr: `${EXACT_FORM_TEXT}\n` };
 		writeFileAtomic(
 			join(ctx.scratchDir, markerName(site, code)),

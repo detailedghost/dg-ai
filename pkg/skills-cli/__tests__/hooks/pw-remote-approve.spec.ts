@@ -147,6 +147,14 @@ describe("a command that holds the verb", () => {
 		["backslash in the verb", `dg pw --ext remote\\-approve ${SITE} ${CODE}`],
 		["line join in the verb", `dg pw --ext remote-\\\napprove ${SITE} ${CODE}`],
 		["bracketed IPv6 host", `dg pw --ext remote-approve http://[::1]:8080 ${CODE}`],
+		["site with no host", `dg pw --ext remote-approve https://: ${CODE}`],
+		["site with a port that is not a number", `dg pw --ext remote-approve ${SITE}:abc ${CODE}`],
+		["site with a port above 65535", `dg pw --ext remote-approve ${SITE}:99999 ${CODE}`],
+		["site with an invalid IPv4 host", `dg pw --ext remote-approve http://999.1.1.1 ${CODE}`],
+		["trailing carriage return", `${PLAIN}\r`],
+		["trailing nonbreaking space", `${PLAIN}\u00a0`],
+		["leading byte order mark", `\ufeff${PLAIN}`],
+		["trailing vertical tab", `${PLAIN}\v`],
 		["verb after another verb", "dg pw --ext fill '#q' remote-approve"],
 		["verb after a flag", "dg pw --ext --raw fill remote-approve"],
 		["verb after a value option", "dg pw --ext --text remote-approve dialog accept"],
@@ -188,6 +196,11 @@ describe("a command without the verb", () => {
 });
 
 describe("marker", () => {
+	test.each(["\n", " ", "\t", " \n"])("shell blanks around the plain form are fine: %j", async (blank) => {
+		expect((await world.run(ID("claude"), bashInput(`${blank}${PLAIN}${blank}`))).code).toBe(0);
+		expect(existsSync(markerFile())).toBe(true);
+	});
+
 	test("the plain form writes one 0600 file with app, site and code", async () => {
 		await world.run(ID("qwen"), bashInput(PLAIN));
 		expect(markers()).toHaveLength(1);
