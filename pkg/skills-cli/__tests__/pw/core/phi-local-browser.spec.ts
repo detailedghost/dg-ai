@@ -8,6 +8,10 @@ import { CODE_COMMAND } from "../../../src/pw/code/index";
 import attach from "../../../src/pw/commands/attach/run";
 import attachSpec from "../../../src/pw/commands/attach/spec";
 import cookieGet from "../../../src/pw/commands/cookie-get/run";
+import pdf from "../../../src/pw/commands/pdf/run";
+import pdfSpec from "../../../src/pw/commands/pdf/spec";
+import screenshot from "../../../src/pw/commands/screenshot/run";
+import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
 import cookieGetSpec from "../../../src/pw/commands/cookie-get/spec";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
@@ -687,7 +691,85 @@ describe("the check before each verb", () => {
 	});
 });
 
+describe("a listed frame in an unlisted page", () => {
+	const captures = [
+		["screenshot", screenshot, screenshotSpec],
+		["pdf", pdf, pdfSpec],
+	] as const;
+
+	test.each(captures)("%s keeps no file when the frame comes and goes while it runs", async (_name, handler, spec) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		const capture = async ({ path: file }: { path: string }) => {
+			writeFileSync(file, "PHI-PIXELS");
+			page.frameNavigated("https://ehr.test/chart");
+			page.frameNavigated("about:blank");
+		};
+		Object.assign(page, { screenshot: capture, pdf: capture });
+		const out = await dispatch(handler, spec, argsFor(spec), ctx, options());
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("chart");
+		expect(readdirSync(scratch.dir)).toEqual([]);
+	});
+
+	test("a snapshot that a frame of a listed page was in is not written", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.ariaSnapshot = async () => {
+			page.frameNavigated("https://ehr.test/chart");
+			return "PHI-BODY";
+		};
+		const out = await dispatch(async () => ({ snapshot: true }), snapshotSpec, argsFor(snapshotSpec), ctx, options());
+		expect(out.exitCode).toBe(1);
+		expect(readdirSync(scratch.dir)).toEqual([]);
+	});
+
+	test("a frame that is still open when the verb begins counts, and an unlisted frame does not", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.subframes.push({ url: () => "https://other.test/ad" });
+		const read = () => dispatch(async () => ({ result: "BODY" }), snapshotSpec, argsFor(snapshotSpec), ctx, options());
+		expect((await read()).text).toContain("BODY");
+		page.subframes.push({ url: () => "https://ehr.test/chart" });
+		expect((await read()).text).not.toContain("BODY");
+	});
+});
+
 describe("a file of a listed site that pw could not delete", () => {
+	test.each(["video-stop", "tracing-stop"] as const)("is tried again and named after a %s that could not delete its recording", async (verb) => {
+		const folder = path.join(scratch.dir, "out");
+		mkdirSync(folder);
+		const { ctx } = fakeCtx(folder);
+		const events = attachEvents(Object.assign(new EventEmitter(), { pages: () => [] }) as never, folder, () => false);
+		const session = { handle: {}, ctx: { ...ctx, events }, events, state: {}, guard: undefined, unguarded: false, launchSites: sites, checkedAt: 0 } as unknown as Session;
+		let current: readonly string[] = [];
+		const moving = fakePhiList(() => current);
+		const recording = path.join(folder, ".pw-v", "v.webm");
+		mkdirSync(path.dirname(recording));
+		writeFileSync(recording, "PHI-PIXELS");
+		const stop = async (saving?: { path: string }) => {
+			if (saving) writeFileSync(saving.path, "PHI-TRACE");
+			current = sites;
+			chmodSync(folder, 0o500);
+			for (const name of readdirSync(folder)) chmodSync(path.join(folder, name), 0o500);
+		};
+		const gate = await prepareVerb(session, moving);
+		if (verb === "video-stop") session.ctx.state.video = { page: { screencast: { stop } } as never, file: path.join(folder, "v.webm"), recording };
+		else {
+			rmSync(path.dirname(recording), { recursive: true });
+			session.ctx.state.tracing = true;
+			(session.ctx.context as unknown as { tracing: unknown }).tracing = { stop };
+		}
+		const [handler, spec] = verb === "video-stop" ? [videoStop, videoStopSpec] : [tracingStop, tracingStopSpec];
+		try {
+			const out = await dispatch(handler, spec, argsFor(spec), session.ctx, options({ ...gate }));
+			expect(out.text).toContain(path.join(folder, ".pw-"));
+			expect(out.text).toContain("Ask the person to delete it");
+		} finally {
+			chmodSync(folder, 0o700);
+			for (const name of readdirSync(folder)) chmodSync(path.join(folder, name), 0o700);
+		}
+		await prepareVerb(session, moving);
+		expect(readdirSync(folder)).toEqual([]);
+	});
+
 	const kept = { undeleted: () => ["/out/download-1.bin"] };
 
 	test.each([

@@ -175,7 +175,10 @@ export async function installPhiGuard(
 	};
 
 	for (const page of context.pages()) watch(page);
-	context.on("page", watch);
+	context.on("page", (page) => {
+		watch(page);
+		for (const frame of page.frames()) void inspect(page, frame);
+	});
 
 	const openDialogs = (): Promise<unknown> =>
 		Promise.all(

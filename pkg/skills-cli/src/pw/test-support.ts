@@ -185,6 +185,11 @@ export class FakePage {
 
 	readonly listeners = new Set<(frame: unknown) => void>();
 	readonly frame = { url: () => this.url() };
+	readonly subframes: { url(): string }[] = [];
+
+	frames(): unknown[] {
+		return [this.frame, ...this.subframes];
+	}
 
 	mainFrame(): unknown {
 		return this.frame;
@@ -201,6 +206,10 @@ export class FakePage {
 	navigated(url: string): void {
 		this.url = () => url;
 		for (const listener of this.listeners) listener(this.frame);
+	}
+
+	frameNavigated(url: string): void {
+		for (const listener of this.listeners) listener({ url: () => url });
 	}
 
 	url(): string {

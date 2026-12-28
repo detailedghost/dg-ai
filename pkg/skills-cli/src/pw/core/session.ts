@@ -5,6 +5,7 @@ import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { describeError, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
+import { deleteLeftovers, discardStaged } from "./files";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin } from "./phi";
@@ -69,6 +70,8 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 	await discardVideo(ctx);
 }
 
+const undeletedFiles = ({ events }: Session): string[] => [...events.undeleted(), ...deleteLeftovers()];
+
 function gateOf(session: Session, list: PhiList, phiSites: readonly string[], settled: boolean): VerbGate {
 	const readAt = list.changes();
 	return {
@@ -79,7 +82,7 @@ function gateOf(session: Session, list: PhiList, phiSites: readonly string[], se
 		clearError: session.guard?.clearFailure(),
 		blockError: session.guard?.blockFailure(),
 		changed: () => list.changes() !== readAt,
-		undeleted: session.events.undeleted,
+		undeleted: () => undeletedFiles(session),
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
@@ -94,6 +97,7 @@ async function enforceList(session: Session, list: PhiList, phiSites: readonly s
 	if (list.changes() !== session.checkedAt) markRecordings(ctx);
 	session.checkedAt = list.changes();
 	session.events.purgeDownloads();
+	deleteLeftovers();
 	await guard?.enforce();
 	const refused = [list.failure(), guard?.clearFailure(), guard?.blockFailure()].some((failure) => failure !== undefined);
 	const unsafe = refused || phiHostsMissing(session.launchSites, phiSites) || (phiSites.length > 0 && newTabOpen(ctx));
@@ -119,15 +123,9 @@ function sweep({ events }: Session, list: PhiList): void {
 	events.purgeDownloads();
 }
 
-function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): string[] {
+function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): void {
 	const video = ctx.state.video;
-	if (!video || !(video.discarded || list.changes() !== checkedAt)) return [];
-	try {
-		rmSync(path.dirname(video.recording), { recursive: true, force: true });
-		return [];
-	} catch {
-		return [video.recording];
-	}
+	if (video && (video.discarded || list.changes() !== checkedAt)) discardStaged(video.recording);
 }
 
 /** Closes the browser and deletes the downloads and the running video that a list change since the last check covers. A list that cannot be read keeps the last one, so a broken config never stops a close. `left` names each file that could not be deleted. */
@@ -142,7 +140,8 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 	);
 	await within(session.events.savesEnded(), STOP_MS);
 	sweep(session, list);
-	const left = undeletedNote([...session.events.undeleted(), ...sweepVideo(session, list)]).trim();
+	sweepVideo(session, list);
+	const left = undeletedNote(undeletedFiles(session)).trim();
 	if (left) console.error(left);
 	return { closed, left };
 }

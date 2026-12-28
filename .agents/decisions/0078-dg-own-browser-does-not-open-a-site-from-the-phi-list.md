@@ -27,6 +27,6 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - A job argv never carries `profile` or `phiSites`; `servePlayer` drops both.
 - Change `GUARD_VERSION` for each check that an old daemon lacks (it is 6).
 - A stale `dg-phi-cache-<pid>-*` directory is removed by `removeStaleCaches` (same user, real directory, dead pid). Name a new temp directory of dg the same way.
-- End a session through `closeSession`, never `handle.close()` alone: it deletes what a list change since the last check covers. A file that cannot be deleted goes in `VerbGate.undeleted`.
+- End a session through `closeSession`, never `handle.close()` alone: it deletes what a list change since the last check covers. A file that cannot be deleted goes in `VerbGate.undeleted`; delete a staged file with `discardStaged`, which tries again.
 - A cookie filter uses `phiCookieListed`: without a leading dot a cookie is host-only and counts only for its own host.
 - `pw close` must work with a broken `config.toml`; `chooseBrowser` handles that for `close` only.

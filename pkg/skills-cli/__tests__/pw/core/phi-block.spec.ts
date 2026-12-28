@@ -218,6 +218,23 @@ describe("the guard routes", () => {
 		expect(guard.blockFailure()).toBeUndefined();
 	}, 10_000);
 
+	test("a popup that is already on a listed page when it opens is cut at once and stops a recording", async () => {
+		const { context } = fakeContext({ http: 0, socket: 0 });
+		const opener = { frames: () => [], isClosed: () => false, on: () => undefined };
+		const pages: unknown[] = [opener];
+		let opened: ((page: unknown) => void) | undefined;
+		Object.assign(context as object, { pages: () => pages, on: (_event: string, listener: typeof opened) => void (opened = listener) });
+		let hidden = 0;
+		await installPhiGuard(context, fakeEvents(), fakePhiList(() => sites), () => void hidden++);
+		const frame = { url: () => "https://ehr.test/chart", isDetached: () => false };
+		const popup = { frames: () => [frame], mainFrame: () => frame, isClosed: () => false, on: () => undefined, off: () => undefined, close: async () => void pages.splice(pages.indexOf(popup), 1) };
+		pages.push(popup);
+		opened?.(popup);
+		await Bun.sleep(5);
+		expect(pages).toEqual([opener]);
+		expect(hidden).toBe(1);
+	});
+
 	test("checks run one after the other, and calls that wait share the next one", async () => {
 		const { context } = fakeContext({ http: 0, socket: 0 });
 		let active = 0;

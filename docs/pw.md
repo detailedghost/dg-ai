@@ -443,7 +443,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
   the held back console lines) stay as a second layer. They also hold when a tab
-  that the verb used was on a listed page or on the new tab page for a moment
+  that the verb used, or a frame in it, was on a listed page or on the new tab page for a moment
   while the verb ran, and a title is left out when the address changed while the
   title was read. `cookie-list` is refused while any open tab is on a listed
   page. In local mode a person

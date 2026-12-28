@@ -65,13 +65,12 @@ export function hiddenPage(url: string | undefined, sites: readonly string[], op
 	return phiOrigin(url, sites, opener) ?? (sites.length > 0 && url !== undefined && (isBrowserPage(url) || isNewTab(url)) ? BROWSER_PAGE_LABEL : undefined);
 }
 
-/** Records a listed address or a page of the browser itself that the page loads, so a page that comes and goes during one command is seen. */
+/** Records a listed address or a page of the browser itself that the page or one of its frames loads, so a page that comes and goes during one command is seen. A frame that is open at the start counts too; the caller checks the address of the page. */
 export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {
-	let seen: string | undefined;
 	if (!page || sites.length === 0) return { origin: () => undefined, stop: () => undefined };
-	const listener = (frame: Frame) => {
-		if (frame === page.mainFrame()) seen ??= hides(frame.url(), sites);
-	};
+	let seen: string | undefined;
+	const listener = (frame: Frame) => void (seen ??= hides(frame.url(), sites));
+	for (const frame of page.frames()) if (frame !== page.mainFrame()) listener(frame);
 	page.on("framenavigated", listener);
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
 }
