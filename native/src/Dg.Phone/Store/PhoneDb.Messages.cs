@@ -201,9 +201,10 @@ public sealed partial class PhoneDb
 
     private bool ExpiredId(string id) =>
         Exists(
-            "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now",
+            "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff",
             ("$id", id),
-            ("$now", Now)
+            ("$now", Now),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
 
     private static MessageRow ReadMessage(SqliteDataReader reader) =>

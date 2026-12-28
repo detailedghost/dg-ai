@@ -220,12 +220,11 @@ public sealed class RosterService
         );
         if (previous is null || plan.State.Dirty || plan.State != previous with { Since = plan.State.Since })
             _db.SetJson(PushState.Setting, plan.State.ToJson());
-        var now = _options.Time.GetUtcNow().ToUnixTimeSeconds();
         var delivered = 0;
         foreach (var npub in plan.Send)
         {
             var failed = _failures.TryGetValue(npub, out var last) && last.Hash == hash ? last : default;
-            if (failed.Hash is not null && now < failed.RetryAt)
+            if (failed.Hash is not null && Now() < failed.RetryAt)
                 continue;
             if (await SendAsync(npub, RosterIntent.Update, false, agents, hash, cancellationToken))
             {
@@ -234,7 +233,7 @@ public sealed class RosterService
                 continue;
             }
             var delay = failed.Hash is null ? FirstRetrySeconds : Math.Min(failed.Delay * 2, MaxRetrySeconds);
-            _failures[npub] = (hash, now + delay, delay);
+            _failures[npub] = (hash, Now() + delay, delay);
         }
         return delivered;
     }
@@ -346,11 +345,12 @@ public sealed class RosterService
 
     private async ValueTask<HashSet<string>> CachedOwnNpubsAsync(CancellationToken cancellationToken)
     {
-        var ids = string.Join('\n', _db.ListKeyIds());
+        var keyIds = _db.ListKeyIds();
+        var ids = string.Join('\n', keyIds);
         if (_ownCache is { } cache && cache.Ids == ids)
             return cache.Npubs;
         var own = await OwnNpubsAsync(cancellationToken);
-        _ownCache = (ids, own);
+        _ownCache = own.Count == keyIds.Count ? (ids, own) : null;
         return own;
     }
 

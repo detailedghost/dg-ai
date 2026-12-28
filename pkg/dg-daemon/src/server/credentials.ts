@@ -306,11 +306,12 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 		setTimeout(() => group("SIGKILL"), KILL_GRACE_MS).unref?.();
 	};
 	requester.data.closeWaiters.add(kill);
+	let settled = false;
 	const pump = async (reader: ReadableStreamDefaultReader<Uint8Array>, name: "stdout" | "stderr") => {
 		const scrubber = createScrubber(values);
 		const decoder = new TextDecoder();
 		const emit = (data: string) =>
-			data
+			data && !settled
 				? sendViaQueue(
 						requester,
 						JSON.stringify({
@@ -338,6 +339,7 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 		pumped.catch(() => undefined);
 		const exitCode = await child.exited;
 		await Promise.race([pumped, wait(KILL_GRACE_MS)]);
+		settled = true;
 		return { ok: true, value: { exitCode } };
 	} finally {
 		await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)));
