@@ -53,6 +53,22 @@ public sealed class PhoneEligibilityDbUpgradeTests : IDisposable
         return SchemaRig.Scalar(connection, "PRAGMA user_version");
     }
 
+    [Fact]
+    public void ReadFacts_CommittedChangeInTheWalBehindASymlink_IsSeen()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "symlinks need privileges on Windows");
+        SeedBunMade("from-9");
+        var real = PhoneDb.PathIn(_home.Paths);
+        using var live = SchemaRig.Raw(real, SqliteOpenMode.ReadWrite);
+        SchemaRig.Exec(live, "PRAGMA journal_mode = WAL");
+        SchemaRig.Exec(live, "PRAGMA wal_autocheckpoint = 0");
+        SchemaRig.Exec(live, "PRAGMA user_version = 11");
+        var link = Path.Combine(Directory.CreateDirectory(Path.Combine(_home.Paths.PhoneRoot, "linked")).FullName, "phone.db");
+        File.CreateSymbolicLink(link, real);
+
+        Assert.Equal(11, PhoneEligibility.ReadFacts(link)?.Version);
+    }
+
     [Theory]
     [InlineData("from-7")]
     [InlineData("from-9")]

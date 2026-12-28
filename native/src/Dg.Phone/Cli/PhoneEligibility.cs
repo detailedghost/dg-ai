@@ -49,7 +49,8 @@ public static class PhoneEligibility
     {
         if (!File.Exists(dbPath))
             return null;
-        using var connection = ProbeConnection.Open(dbPath, ProbeSource(dbPath), 1);
+        var real = new FileInfo(dbPath).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? dbPath;
+        using var connection = ProbeConnection.Open(real, ProbeSource(real), 1);
         using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version";
         var found = version.ExecuteScalar() is long value ? value : 0;
