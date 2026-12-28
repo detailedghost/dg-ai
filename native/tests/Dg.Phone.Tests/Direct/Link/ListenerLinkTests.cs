@@ -897,8 +897,11 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         var sid = LinkWire.Bodies(_pool, _a.Me, _b.Me)[^1].Sid;
         await _b.StopAsync();
         await _a.UntilStateAsync(_b.Me, "reset");
+        int Offers() => LinkWire.Bodies(_pool, _a.Me, _b.Me).Count(static body => body.Op == DirectOp.Offer);
+        var before = Offers();
         _a.Rig.Time.Advance(DirectLinks.RetryBase);
         _a.Tick();
+        await LinkHost.UntilAsync(() => Offers() == before + 1, "the retry offer");
         await _a.UntilStateAsync(_b.Me, "offered");
         var close = Body(DirectOp.Close, sid, Certificate().Fingerprint) with
         {
