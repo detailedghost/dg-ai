@@ -147,7 +147,7 @@ A run that stops prints `status` and `reason`, sends one alert and leaves the pa
 
 ### `challenge`
 
-The page, or the answer of the shop to a read of the cart or the product, is a bot check, a queue, a rate limit or a refusal (`403`). Finish by hand in the open tab. Never retry in a loop.
+The page is a bot check, a queue or a rate limit. In a `direct` run, the shop can also refuse a read of the cart or the product (`403`), or give a web page in place of the file. dg does not look what that page is, so an error page of a busy shop counts too. Only a `404` page does not count. Finish by hand in the open tab. Never retry in a loop.
 
 ### `blocked`
 
@@ -207,7 +207,7 @@ The variant is sold out or not released. For a release, use `--at`.
 
 ### `product-not-known`
 
-The shop did not answer for the product file, or gave something else. Wait some minutes, then do a dry run. If it stays, a `direct` recipe cannot run there.
+The shop did not answer for the product file, or gave a file that dg cannot read. Wait some minutes, then do a dry run. If it stays, a `direct` recipe cannot run there.
 
 ### `no-tab`
 

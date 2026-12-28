@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE } from "./challenge";
 import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
@@ -7,7 +6,7 @@ import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type S
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
 import { type DirectRecipe, PROMPT_CHECK, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
 import {
-	LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
+	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
 	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
 } from "./run";
 import type { OrderRecord } from "./store";

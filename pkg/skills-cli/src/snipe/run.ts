@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { AlertResult } from "./alert";
-import { CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE } from "./challenge";
 import { sleepUntil } from "./clock";
 import { type Driver, type DriverReply, type RecipeVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
@@ -25,6 +24,11 @@ const UNMASK_MINUTES = 5;
 export const MAX_ALERT_CHARS = 300;
 const CONFIRM_WAIT_MS = 30_000;
 const CONFIRM_POLL_MS = 500;
+
+export const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
+export const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
+export const CHALLENGE_SELECTORS =
+	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
 export type RunOptions = { item: string; shown: string; mode: RunMode; at?: Date; atText?: string; find?: string; maxTotal?: string; orderKey?: string; allowRepeat?: boolean };

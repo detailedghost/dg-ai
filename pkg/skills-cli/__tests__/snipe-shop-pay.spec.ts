@@ -959,9 +959,17 @@ describe("a timed run", () => {
 		expect(linkOpens()).toEqual([]);
 	});
 
-	test("a challenge page in place of the product file ends the watch at once", async () => {
+	test("a web page with status 404 in place of the product file is a product that is not released", async () => {
 		const { result } = await run({ at: AT }, () => {
-			if (clock.now().getTime() >= DROP) Object.assign(fake.state, { productStatus: 503, productPage: "<title>Just a moment...</title>" });
+			const early = clock.now().getTime() < DROP + 4_000;
+			Object.assign(fake.state, early ? { productStatus: 404, productPage: "<title>Not found</title>" } : { productStatus: 200, productPage: undefined });
+		});
+		expect(result.reason).toBe("pay-by-hand");
+	});
+
+	test("a web page in place of the product file ends the watch at once", async () => {
+		const { result } = await run({ at: AT }, () => {
+			if (clock.now().getTime() >= DROP) Object.assign(fake.state, { productStatus: 200, productPage: '<title>Shop</title><form id = "challenge-form"></form>' });
 		});
 		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
 		const start = DROP - Date.parse("2027-01-15T12:00:00Z");

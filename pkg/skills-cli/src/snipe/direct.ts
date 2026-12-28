@@ -1,8 +1,7 @@
-import { isChallengePage } from "./challenge";
-
 const PRODUCT_PATH = /^(\/[a-z]{2,3}(?:-[a-z0-9]{2,4})?)?(?:\/collections\/[^/]+)?\/products\/([A-Za-z0-9%_-]+)\/?$/i;
 const CHECKOUT_ID = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/checkouts?(?:\/\d+)?(\/cn\/[A-Za-z0-9_-]{8,})(?:\/|$)/i;
 const FILE_TYPE = /json|javascript/i;
+const PAGE_TYPE = /html/i;
 const FETCH_STATUS = /^- .* → (\d{1,3}|failed|pending)$/;
 
 export const SHOP_PAY_ORIGIN = "https://shop.app";
@@ -47,8 +46,8 @@ const parse = (body: string): Record<string, unknown> | undefined => {
 	}
 };
 
-/** True when the shop refuses the request, or gives a bot check or a queue in place of the file. */
-const isLimited = ({ status, type, body }: ReturnType<typeof reply>): boolean => ["403", "429", "430"].includes(status ?? "") || (!FILE_TYPE.test(type) && isChallengePage(body));
+/** True when the shop refuses the request, or gives a web page in place of the file. A 404 page only says that there is no file. */
+const isLimited = ({ status, type }: ReturnType<typeof reply>): boolean => ["403", "429", "430"].includes(status ?? "") || (status !== "404" && PAGE_TYPE.test(type));
 
 const isListed = (value: unknown): value is { id: number; available: boolean } =>
 	typeof value === "object" && value !== null && "id" in value && typeof value.id === "number" && "available" in value && typeof value.available === "boolean";

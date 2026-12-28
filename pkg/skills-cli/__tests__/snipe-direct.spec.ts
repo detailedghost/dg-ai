@@ -45,26 +45,23 @@ test.each(["application/JSON; charset=utf-8", "text/JavaScript"])("a product fil
 });
 
 test.each([
-	["<html><head><title>Just a moment...</title>", "503", "limited"],
-	["<html><head><title>Just a moment...</title>", "200", "limited"],
-	['<title data-x="1"> Waiting room </title>', "200", "limited"],
-	['<title>Shop</title><form action="/challenge" method="post">', "200", "limited"],
-	['<title>Shop</title><div id="px-captcha"></div>', "200", "limited"],
-	['<title>Shop</title><div class="box g-recaptcha"></div>', "200", "limited"],
-	["<title>Denied</title>", "403", "limited"],
-	["<title>Opening soon</title><script>loadCaptcha()</script>", "200", undefined],
-	["<title>Down</title>", "503", undefined],
-] as const)("the web page %s with status %s in place of a file is a challenge: %p", (body, status, state) => {
-	expect(readVariant(reply(body, status, "text/HTML"), "7")).toBe(state ?? "no-answer");
-	expect(readCart(reply(body, status, "text/HTML"))).toBe(state ?? "unknown");
+	["<html><head><title>Just a moment...</title>", "503"],
+	['<title>Shop</title><form id = "challenge-form">', "200"],
+	["<title>Down</title>", "503"],
+	["<html>[redacted]…", "200"],
+	["", "200"],
+] as const)("the web page %p with status %s in place of a file ends the run", (body, status) => {
+	expect(readVariant(reply(body, status, "text/HTML; charset=utf-8"), "7")).toBe("limited");
+	expect(readCart(reply(body, status, "text/HTML; charset=utf-8"))).toBe("limited");
+});
+
+test("a web page with status 404 is a product that is not released", () => {
+	expect(readVariant(reply("<title>Not found</title>", "404", "text/html"), "7")).toBe("unavailable");
+	expect(readCart(reply("<title>Not found</title>", "404", "text/html"))).toBe("unknown");
 });
 
 test("a product description that names a challenge is not one", () => {
 	expect(readVariant(reply(JSON.stringify({ description: "<title>Queue</title>", variants: [seven] })), "7")).toBe("available");
-});
-
-test("a web page is not a product file, also when it was cut", () => {
-	expect(readVariant(reply("<html>[redacted]…", "200", "text/html"), "7")).toBe("no-answer");
 });
 
 test.each([
