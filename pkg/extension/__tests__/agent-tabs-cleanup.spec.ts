@@ -241,6 +241,19 @@ describe("listParked and closeParked", () => {
 		expect(await agentTabs.listParked()).toEqual([{ groupKey: KEY, title: LABEL, tabs: 2, parkedAt }]);
 	});
 
+	it("lists parked groups without reading every stored value", async () => {
+		const { fake, agentTabs, bind, open } = setup();
+		await bind("s1");
+		await open("s1");
+		await agentTabs.forget({ sessionId: "s1" });
+		await fake.api.storage.local?.set({ "webmcpScriptCode:big": "x".repeat(1000) });
+		const get = fake.api.storage.local?.get as unknown as { mock: { calls: unknown[][] }; mockClear(): void };
+		get.mockClear();
+
+		expect((await agentTabs.listParked()).map((group) => group.groupKey)).toEqual([KEY]);
+		expect(get.mock.calls.some(([keys]) => keys === null || keys === undefined)).toBe(false);
+	});
+
 	it("closes one parked group by key and leaves the others", async () => {
 		const { fake, agentTabs, bind, open, parkedKeys } = setup();
 		await bind("s1");

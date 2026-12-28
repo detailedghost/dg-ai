@@ -1526,6 +1526,20 @@ describe("agent tabs messages", () => {
 			expect(groups[1]?.tabs.map((tab) => tab.tabId)).toEqual([8]);
 		});
 
+		it("answers a groups-only request with the groups and no parked or ended lists", async () => {
+			const { fake, send } = boot({
+				tabs: [tabOf({ id: 5, groupId: 10 })],
+				groups: [{ id: 10, windowId: 1, title: "t", color: "blue" }],
+			});
+			fake.seedRecord(recordOf({ sessionId: SESSION_A, groupId: 10 }));
+
+			const { reply } = await send({ type: MSG.agentTabsRequest, groupsOnly: true });
+
+			expect((reply?.groups as Array<{ sessionId: string }>).map((group) => group.sessionId)).toEqual([SESSION_A]);
+			expect(reply?.parked).toBeUndefined();
+			expect(reply?.ended).toBeUndefined();
+		});
+
 		it("leaves incognito tabs out of a group's rows", async () => {
 			const { fake, list } = boot({
 				windows: [windowOf({ id: 1 }), windowOf({ id: 2, incognito: true })],

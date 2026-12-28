@@ -2992,7 +2992,8 @@ export function createPwExtHandler({
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
 		if ((PAGE_MODULE_VERBS as readonly string[]).includes(request.verb)) {
-			const result = await pageVerbs(request, at);
+			const assertPage = (url: string) => assertPageDataAllowed(sessionId, url, phiSites ?? []);
+			const result = await pageVerbs(request, PAGE_DATA_VERBS.has(request.verb) ? { ...at, assertPage } : at);
 			if (result.ok && request.verb === "tab-select") void syncShim(request.tabId as number, false);
 			return result;
 		}

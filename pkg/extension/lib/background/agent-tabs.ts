@@ -88,9 +88,10 @@ export type AgentTabsStorage = {
 		remove(keys: string | string[]): Promise<void>;
 	};
 	local?: {
-		get(keys: string | null): Promise<Record<string, unknown>>;
+		get(keys: string | string[] | null): Promise<Record<string, unknown>>;
 		set(items: Record<string, unknown>): Promise<void>;
 		remove(keys: string): Promise<void>;
+		getKeys?(): Promise<string[]>;
 	};
 };
 
@@ -386,7 +387,11 @@ export function createAgentTabs({
 	}
 
 	async function parkedGroups(): Promise<ParkedGroup[]> {
-		const stored = (await storage.local?.get(null)) ?? {};
+		const local = storage.local;
+		if (!local) return [];
+		const keys = (await local.getKeys?.())?.filter((key) => key.startsWith(PARKED_PREFIX));
+		if (keys?.length === 0) return [];
+		const stored = await local.get(keys ?? null);
 		return Object.entries(stored)
 			.filter(([key]) => key.startsWith(PARKED_PREFIX))
 			.map(([, parked]) => parked as ParkedGroup);
@@ -453,10 +458,13 @@ export function createAgentTabs({
 		await storage.session.set({ [recordKey(record.sessionId)]: { ...record, lastActiveAt: now() } });
 	}
 
-	async function freeParkedGroupId(parked: ParkedGroup): Promise<number | "taken" | undefined> {
+	async function freeParkedGroupId(
+		parked: ParkedGroup,
+		taken?: Promise<Set<number>>,
+	): Promise<number | "taken" | undefined> {
 		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
 		if (group?.title !== parked.title) return undefined;
-		return (await agentGroupIds({ storage })).has(parked.groupId) ? "taken" : parked.groupId;
+		return (await (taken ?? agentGroupIds({ storage }))).has(parked.groupId) ? "taken" : parked.groupId;
 	}
 
 	async function closeParkedGroup(parked: ParkedGroup): Promise<{ closed: number; removed: boolean }> {
@@ -966,9 +974,11 @@ export function createAgentTabs({
 		},
 
 		async listParked(): Promise<ParkedGroupView[]> {
+			let taken: Promise<Set<number>> | undefined;
 			return Promise.all(
 				(await parkedGroups()).map(async (parked) => {
-					const groupId = await freeParkedGroupId(parked);
+					taken ??= agentGroupIds({ storage });
+					const groupId = await freeParkedGroupId(parked, taken);
 					return {
 						groupKey: parked.groupKey,
 						title: parked.title,
@@ -1171,6 +1181,7 @@ export function registerAgentTabs({
 			if (sender.id !== browser.runtime.id || (sender.tab !== undefined && !(listing && settingsPage)))
 				return { ok: false, error: "not allowed" };
 			if (listing) {
+				if ((message as { groupsOnly?: unknown }).groupsOnly === true) return { groups: await agentTabs.groups() };
 				const paired = await pairings.list();
 				const ended = (await Promise.all(paired.map(async ({ sessionId }) => ((await control.stopped(sessionId)) ? [sessionId] : [])))).flat();
 				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked(), ended };
