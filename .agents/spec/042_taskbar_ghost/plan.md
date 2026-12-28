@@ -1095,7 +1095,7 @@ Stub delta: raw 12480, zstd 6508
 Tmds delta: raw 326480, zstd 124496
 Own client delta: raw 88048, zstd 33488
 D-Bus client: own
-Lock: fileshare
+Lock: flock
 Platform trim: yes
 Tray idle RSS: 15147008, PSS: 12440576
 Version RSS delta: -229376
