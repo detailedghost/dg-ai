@@ -67,4 +67,76 @@ public sealed class StartExtensionLinkedTests
             answer.EnumerateObject().Select(property => property.Name)
         );
     }
+
+    private static long BeginWaitingStart(SocketRig rig) =>
+        rig.Rig.BeginRequest("POST", "/start", $$"""{"cwd":"{{SessionRig.Cwd}}","waitForExtension":true}""", SessionRig.JsonHeaders, owner: true);
+
+    [Fact]
+    public void Start_WaitingForTheExtension_AnswersLinkedOnlyOnceTheExtensionConnectsToTheSession()
+    {
+        using var rig = new SocketRig();
+        var extension = rig.Open();
+
+        var request = BeginWaitingStart(rig);
+
+        Assert.Null(rig.Rig.AnswerTo(request));
+        var session = Assert.Single(rig.State.Sessions.Active());
+        rig.Connect(extension, session);
+        var answer = SessionRig.Parse(rig.Rig.AnswerTo(request)!);
+        Assert.True(answer.GetProperty("extensionLinked").GetBoolean());
+        Assert.Equal(session.SessionId, answer.GetProperty("sessionId").GetString());
+    }
+
+    [Fact]
+    public void Start_WaitingForTheExtension_AnswersNotLinkedWhenTheWaitRunsOut()
+    {
+        using var rig = new SocketRig();
+        rig.Open();
+
+        var request = BeginWaitingStart(rig);
+
+        Assert.Null(rig.Rig.AnswerTo(request));
+        var timer = Assert.Single(rig.Rig.EffectsOf<Dg.Daemon.Runtime.StartTimer>(), start => start.Key == SocketLimits.StartLinkKey(request));
+        Assert.Equal(TimeSpan.FromMilliseconds(5_000), timer.Due);
+        rig.Rig.Send(new Dg.Daemon.Runtime.TimerFired(timer.Key));
+        Assert.False(SessionRig.Parse(rig.Rig.AnswerTo(request)!).GetProperty("extensionLinked").GetBoolean());
+    }
+
+    [Fact]
+    public void Start_WaitingForTheExtension_RefusesWhenTheSessionClosesDuringTheWait()
+    {
+        using var rig = new SocketRig();
+        rig.Open();
+        var request = BeginWaitingStart(rig);
+        var session = Assert.Single(rig.State.Sessions.Active());
+
+        rig.Rig.Send(new Dg.Daemon.Sessions.CloseSession(session.SessionId, Dg.Daemon.Sessions.CloseReason.Cli));
+        var timer = Assert.Single(rig.Rig.EffectsOf<Dg.Daemon.Runtime.StartTimer>(), start => start.Key == SocketLimits.StartLinkKey(request));
+        rig.Rig.Send(new Dg.Daemon.Runtime.TimerFired(timer.Key));
+
+        Assert.Equal(409, rig.Rig.AnswerTo(request)!.Status);
+    }
+
+    [Fact]
+    public void Start_WaitingForTheExtensionWithNoExtensionSocket_AnswersNotLinkedAtOnce()
+    {
+        using var rig = new SocketRig();
+
+        var request = BeginWaitingStart(rig);
+
+        Assert.False(SessionRig.Parse(rig.Rig.AnswerTo(request)!).GetProperty("extensionLinked").GetBoolean());
+    }
+
+    [Fact]
+    public void Start_WaitingForTheExtension_IgnoresAPageThatConnectsToTheSession()
+    {
+        using var rig = new SocketRig();
+        rig.Open();
+        var request = BeginWaitingStart(rig);
+        var session = Assert.Single(rig.State.Sessions.Active());
+
+        rig.OpenPage(session);
+
+        Assert.Null(rig.Rig.AnswerTo(request));
+    }
 }

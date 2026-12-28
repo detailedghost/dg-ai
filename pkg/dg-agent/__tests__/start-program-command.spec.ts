@@ -13,9 +13,10 @@ describe("dg-agent start in bundle mode", () => {
 
 	beforeAll(() => {
 		dgHome = mkdtempSync(join(tmpdir(), "dg-start-bundle-"));
-		for (const key of ["DG_HOME", "DG_KEY_SOURCE"]) saved[key] = process.env[key];
+		for (const key of ["DG_HOME", "DG_KEY_SOURCE", "DG_DB_MIGRATE"]) saved[key] = process.env[key];
 		process.env.DG_HOME = dgHome;
 		process.env.DG_KEY_SOURCE = "file";
+		process.env.DG_DB_MIGRATE = "0";
 		setProgramName("dg-agent");
 	});
 

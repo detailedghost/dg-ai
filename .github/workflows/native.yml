@@ -22,7 +22,12 @@ on:
       - pkg/dg-agent/src/phone/**
       - pkg/dg-daemon/**
       - pkg/skills-cli/src/completion/**
+      - pkg/skills-cli/src/utils/browser-guard.ts
+      - pkg/skills-cli/src/utils/cdp-harness.ts
+      - pkg/skills-cli/__tests__/cdp-harness-teardown.spec.ts
+      - pkg/skills-cli/__tests__/daemon-range*.ts
       - .github/workflows/native.yml
+      - .github/actions/check-isa-level/**
   workflow_dispatch:
 
 concurrency:
@@ -41,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             rid: linux-x64
           - os: ubuntu-24.04-arm
             rid: linux-arm64
@@ -75,6 +80,14 @@ jobs:
 
       - name: Install the Bun dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Check that no verify browser outlives its run on Windows and macOS
+        if: runner.os != 'Linux'
+        timeout-minutes: 12
+        working-directory: pkg/skills-cli
+        env:
+          DG_TEARDOWN_BROWSER: ${{ runner.os == 'Windows' && 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }}
+        run: bun test cdp-harness-teardown daemon-range
 
       - name: Install the pinned age and require it in later steps
         if: matrix.rid == 'linux-x64'
@@ -160,6 +173,12 @@ jobs:
           -p:EnableTrimAnalyzer=true
           -p:EnableAotAnalyzer=true
           -p:EnableSingleFileAnalyzer=true
+
+      - name: Check that the linux-x64 binary runs on an x86-64-v2 CPU
+        if: matrix.rid == 'linux-x64'
+        uses: ./.github/actions/check-isa-level
+        with:
+          binary: native/publish/linux-x64/dg
 
       - name: Report the binary size and check that it runs
         env:
@@ -274,12 +293,12 @@ jobs:
           --dg native/publish/linux-x64/dg
           --layout native/layout/linux-x64
 
-      - name: Gate the native daemon idle and 15 jobs cases
+      - name: Gate the native daemon idle, live-home idle and 15 jobs cases
         run: |
           bun scripts/ram-budget.ts \
             --dg native/layout/linux-x64/dg \
             --layout native/layout/linux-x64 \
-            --only "daemon idle,daemon with 15 jobs" \
+            --only "daemon idle,daemon idle on a live home,daemon with 15 jobs" \
             --idle 120 \
             --runs 3 \
             --gate \

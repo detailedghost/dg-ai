@@ -26,6 +26,7 @@ public sealed class PrestartGateTests : IDisposable
             ["XDG_STATE_HOME"] = Path.Combine(home, ".local", "state"),
             ["XDG_CACHE_HOME"] = Path.Combine(home, ".cache"),
             ["XDG_RUNTIME_DIR"] = Path.Combine(_root, "run"),
+            ["DG_DB_MIGRATE"] = "0",
         };
         _paths = DgPaths.Resolve(new DgPathSeams(OperatingSystem.IsWindows() ? DgPlatform.Windows : DgPlatform.Linux, home, _root, _env)).GetOrThrow();
     }

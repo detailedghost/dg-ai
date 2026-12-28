@@ -18,7 +18,6 @@ export type Row = {
 };
 
 const DEFAULT_SLACK_PCT = 5;
-const COMMENT_MARKER = "<!-- budget-ratchet -->";
 const BUDGET_FILES = [
 	"scripts/ram-budgets.json",
 	"scripts/lean-budgets.json",
@@ -240,12 +239,12 @@ export function run(input: {
 	return { ...result, rows };
 }
 
-export function renderComment(
+export function renderReport(
 	result: RatchetResult & { rows: Row[] },
 	growth: string,
 ): string {
 	const status = result.failures.length === 0 ? "passing" : "failing";
-	const lines = [COMMENT_MARKER, `### Budget ratchet: ${status}`, ""];
+	const lines = [`### Budget ratchet: ${status}`, ""];
 	if (result.failures.length > 0) {
 		lines.push(...result.failures.map((f) => `- FAIL ${f}`), "");
 	}
@@ -298,9 +297,11 @@ if (import.meta.main && process.argv.includes("--lower")) {
 		result.failures.push("Could not collect native measurements. Check the native download step.");
 	const growth =
 		growthPath && existsSync(growthPath) ? readFileSync(growthPath, "utf8") : "";
-	const comment = renderComment(result, growth);
-	const commentPath = flag("--comment");
-	if (commentPath) writeFileSync(commentPath, comment);
-	console.log(comment);
+	const report = renderReport(result, growth);
+	const reportPath = flag("--report");
+	if (reportPath) writeFileSync(reportPath, report);
+	console.log(report);
+	if (process.env.GITHUB_ACTIONS === "true")
+		for (const failure of result.failures) console.log(`::error title=Budget ratchet::${failure}`);
 	process.exit(result.failures.length === 0 ? 0 : 1);
 }

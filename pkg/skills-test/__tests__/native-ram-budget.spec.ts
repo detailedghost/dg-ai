@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { median, overBudget } from "../../../scripts/native-ram-budget";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
 import { makeTempDir, removeTempDirs, REPO_ROOT } from "./test-support";
 import { parseWorkflow } from "./workflow-support";
 
@@ -47,5 +47,62 @@ describe("native ram budget", () => {
 		expect(proc.exitCode).toBe(process.platform === "linux" ? 2 : 0);
 		if (process.platform !== "linux") return;
 		expect(proc.stderr.toString()).toContain("native-ram-no-such-rid.json");
+	});
+
+	describe("stageBinary", () => {
+		const PAGE = 4096;
+
+		function published(): { dir: string; bin: string; library: string } {
+			const dir = makeTempDir("native-ram-published-");
+			mkdirSync(dir, { recursive: true });
+			const bin = join(dir, "dg");
+			const library = join(dir, "libe_sqlite3.so");
+			writeFileSync(bin, Buffer.from(Array.from({ length: PAGE * 3 + 17 }, (_, i) => i % 251)), { mode: 0o755 });
+			writeFileSync(library, "sqlite library", { mode: 0o744 });
+			writeFileSync(join(dir, "dg.pdb"), "symbols");
+			return { dir, bin, library };
+		}
+
+		test("copies the binary and its SQLite library byte for byte and keeps the mode", () => {
+			const { bin, library } = published();
+			const root = makeTempDir("native-ram-root-");
+
+			const staged = stageBinary(bin, root, "linux");
+
+			expect(staged).not.toBe(bin);
+			expect(dirname(staged).startsWith(root)).toBe(true);
+			expect(readFileSync(staged).equals(readFileSync(bin))).toBe(true);
+			expect(statSync(staged).mode & 0o777).toBe(0o755);
+			expect(readFileSync(join(dirname(staged), "libe_sqlite3.so"), "utf8")).toBe(readFileSync(library, "utf8"));
+			expect(statSync(join(dirname(staged), "libe_sqlite3.so")).mode & 0o777).toBe(0o744);
+		});
+
+		test("copies nothing else from the folder of the binary", () => {
+			const { bin } = published();
+			const root = makeTempDir("native-ram-root-");
+
+			const staged = stageBinary(bin, root, "linux");
+
+			expect(readdirSync(dirname(staged)).sort()).toEqual(["dg", "libe_sqlite3.so"]);
+		});
+
+		test("stages a binary that has no SQLite library beside it", () => {
+			const { bin, library } = published();
+			rmSync(library);
+			const root = makeTempDir("native-ram-root-");
+
+			const staged = stageBinary(bin, root, "linux");
+
+			expect(readdirSync(dirname(staged))).toEqual(["dg"]);
+		});
+
+		test("measures the binary where it is on a platform that has no gate", () => {
+			const { bin } = published();
+			const root = makeTempDir("native-ram-root-");
+
+			expect(stageBinary(bin, root, "darwin")).toBe(bin);
+			expect(stageBinary(bin, root, "win32")).toBe(bin);
+			expect(readdirSync(root)).toEqual([]);
+		});
 	});
 });

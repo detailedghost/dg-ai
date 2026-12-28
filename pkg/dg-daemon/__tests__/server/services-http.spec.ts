@@ -25,13 +25,14 @@ afterEach(() => cleanupSlot.run());
 async function boot(declare: (dgHome: string) => unknown = () => ({})) {
 	const { dgHome, port, proc } = await bootServe();
 	cleanupSlot.set(async () => {
-		await fetchService(port, "bot/stop", "POST", EXTENSION_ORIGIN);
+		await fetchAsExtension(port, "bot/stop", "POST");
 		await stopServe(proc);
 		cleanupDgHome(dgHome);
 	});
 	const { daemonConfigPath: configPath } = resolveDgPaths({
 		env: { DG_HOME: dgHome },
 	});
+	bootedOwner = ownerHeaders(dgHome);
 	mkdirSync(join(configPath, ".."), { recursive: true });
 	writeFileSync(configPath, JSON.stringify({ jobs: asContinuous(declare(dgHome) as Record<string, unknown>) }));
 	return { dgHome, port };
@@ -54,6 +55,16 @@ function fetchService(
 	});
 }
 
+let bootedOwner: Record<string, string> = {};
+
+function fetchAsExtension(
+	port: number,
+	path: string,
+	method: "GET" | "POST",
+): Promise<Response> {
+	return fetchService(port, path, method, EXTENSION_ORIGIN, bootedOwner);
+}
+
 function ownerHeaders(dgHome: string): Record<string, string> {
 	const owner = readOwnerToken(resolveDgPaths({ env: { DG_HOME: dgHome } }));
 	if (owner === undefined) throw new Error("the daemon wrote no owner token");
@@ -61,7 +72,7 @@ function ownerHeaders(dgHome: string): Record<string, string> {
 }
 
 async function serviceState(port: number): Promise<string> {
-	const resp = await fetchService(port, "", "GET", EXTENSION_ORIGIN);
+	const resp = await fetchAsExtension(port, "", "GET");
 	return (await resp.json()).jobs[0].state;
 }
 
@@ -77,7 +88,7 @@ describe("GET/POST /jobs", () => {
 		const { port } = await boot(botDecl);
 
 		const listed = await (
-			await fetchService(port, "", "GET", EXTENSION_ORIGIN)
+			await fetchAsExtension(port, "", "GET")
 		).json();
 		const health = await (
 			await fetch(`http://127.0.0.1:${port}/healthz`)
@@ -90,46 +101,26 @@ describe("GET/POST /jobs", () => {
 	it("lists, starts and stops a declared service for the extension", async () => {
 		const { port } = await boot(botDecl);
 
-		const listed = await fetchService(port, "", "GET", EXTENSION_ORIGIN);
+		const listed = await fetchAsExtension(port, "", "GET");
 		expect((await listed.json()).jobs[0]).toMatchObject({
 			label: "bot",
 			state: "stopped",
 		});
 
-		const started = await fetchService(
-			port,
-			"bot/start",
-			"POST",
-			EXTENSION_ORIGIN,
-		);
+		const started = await fetchAsExtension(port, "bot/start", "POST");
 		expect(started.status).toBe(200);
 		expect(await started.json()).toMatchObject({ state: "running" });
 
-		const again = await fetchService(
-			port,
-			"bot/start",
-			"POST",
-			EXTENSION_ORIGIN,
-		);
+		const again = await fetchAsExtension(port, "bot/start", "POST");
 		expect(again.status).toBe(409);
 
-		const stopped = await fetchService(
-			port,
-			"bot/stop",
-			"POST",
-			EXTENSION_ORIGIN,
-		);
+		const stopped = await fetchAsExtension(port, "bot/stop", "POST");
 		expect(await stopped.json()).toMatchObject({ state: "stopped" });
 	});
 
 	it("answers 404 for a label the config does not declare", async () => {
 		const { port } = await boot();
-		const resp = await fetchService(
-			port,
-			"made-up/start",
-			"POST",
-			EXTENSION_ORIGIN,
-		);
+		const resp = await fetchAsExtension(port, "made-up/start", "POST");
 		expect(resp.status).toBe(404);
 	});
 
@@ -147,12 +138,7 @@ describe("GET/POST /jobs", () => {
 
 	it("answers 400 for a malformed percent-encoded label", async () => {
 		const { port } = await boot(botDecl);
-		const resp = await fetchService(
-			port,
-			"%E0%A4%A/start",
-			"POST",
-			EXTENSION_ORIGIN,
-		);
+		const resp = await fetchAsExtension(port, "%E0%A4%A/start", "POST");
 		expect(resp.status).toBe(400);
 	});
 
@@ -162,6 +148,36 @@ describe("GET/POST /jobs", () => {
 			headers: { Host: "evil.example" },
 		});
 		expect(resp.status).toBe(400);
+	});
+});
+
+describe("a /jobs request with the extension Origin and no owner token", () => {
+	it("refuses a list", async () => {
+		const { port } = await boot(botDecl);
+		const resp = await fetchService(port, "", "GET", EXTENSION_ORIGIN);
+		expect(resp.status).toBe(403);
+		expect(await resp.text()).not.toContain("bot");
+	});
+
+	it("refuses a start and starts nothing", async () => {
+		const { port } = await boot(botDecl);
+		const resp = await fetchService(port, "bot/start", "POST", EXTENSION_ORIGIN);
+		expect(resp.status).toBe(403);
+		expect(await serviceState(port)).toBe("stopped");
+	});
+
+	it("refuses a stop and leaves the service running", async () => {
+		const { port } = await boot(botDecl);
+		await fetchAsExtension(port, "bot/start", "POST");
+		const resp = await fetchService(port, "bot/stop", "POST", EXTENSION_ORIGIN);
+		expect(resp.status).toBe(403);
+		expect(await serviceState(port)).toBe("running");
+	});
+
+	it("serves the extension Origin that carries the owner token", async () => {
+		const { dgHome, port } = await boot(botDecl);
+		const resp = await fetchService(port, "", "GET", EXTENSION_ORIGIN, ownerHeaders(dgHome));
+		expect(resp.status).toBe(200);
 	});
 });
 
@@ -182,7 +198,7 @@ describe("a /jobs request with no Origin", () => {
 
 	it("refuses a stop with no credential and leaves the service running", async () => {
 		const { port } = await boot(botDecl);
-		await fetchService(port, "bot/start", "POST", EXTENSION_ORIGIN);
+		await fetchAsExtension(port, "bot/start", "POST");
 		const resp = await fetchService(port, "bot/stop", "POST");
 		expect(resp.status).toBe(403);
 		expect(await serviceState(port)).toBe("running");

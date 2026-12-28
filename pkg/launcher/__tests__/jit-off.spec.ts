@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -49,6 +49,7 @@ async function envAfterStart(args: string[], jit?: string): Promise<string[]> {
 		DG_HOME: join(home, "dg"),
 		DG_PATH_FENCE: home,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_PORT: String(await freePort()),
 	};
 	delete env[JIT_ENV];
@@ -104,12 +105,34 @@ describe("reexecWithoutJit", () => {
 
 	test.each([
 		[["jot", "kick"]],
+		[["snipe", "run", "shop"]],
 		[["skills", "jot", "kick-take", "x"]],
 		[["install"]],
 		[["update"]],
 		[["upgrade"]],
 		[["extension"]],
 	])("keeps the JIT for dg %p, which needs bun:ffi", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
+	test.each([
+		[["backup", "create"]],
+		[["skills", "backup", "create"]],
+		[["dg-skills", "backup", "verify", "--full"]],
+		[["backup", "restore", "x", "--out", "y"]],
+	])("keeps the JIT for dg %p, which runs age in pure JavaScript", async (argv) => {
+		const { calls, execve } = recorder();
+		await reexecWithoutJit(argv, {}, execve);
+		expect(calls).toHaveLength(0);
+	});
+
+	test.each([
+		[["daemon", "__prestart"]],
+		[["dg", "daemon", "__prestart"]],
+		[["dg-daemon", "__prestart"]],
+	])("keeps the JIT for dg %p, which encrypts the credential store on the first start", async (argv) => {
 		const { calls, execve } = recorder();
 		await reexecWithoutJit(argv, {}, execve);
 		expect(calls).toHaveLength(0);
@@ -185,5 +208,26 @@ describe("bun:ffi needs the JIT", () => {
 			.filter((file) => /from "bun:ffi"|require\("bun:ffi"\)/.test(readFileSync(join(root, file), "utf8")))
 			.sort();
 		expect(found).toEqual(["common/src/node/file-lock.ts", "common/src/node/page-cache.ts"]);
+	});
+
+	test("every module that takes the shared file lock belongs to a command that keeps the JIT", async () => {
+		const root = join(import.meta.dir, "..", "..");
+		const users = [...new Bun.Glob("*/src/**/*.ts").scanSync({ cwd: root })]
+			.filter((file) => /import \{[^}]*\bwithFileLock\b[^}]*\} from "@dg\/common\/node/.test(readFileSync(join(root, file), "utf8")))
+			.sort();
+		expect(users).toEqual(["skills-cli/src/jot/checkpoint.ts", "skills-cli/src/snipe/store.ts"]);
+		for (const command of ["jot", "snipe"]) {
+			const execve = mock(() => {});
+			await reexecWithoutJit([command, "run"], {}, execve, "linux-x64");
+			expect(execve).not.toHaveBeenCalled();
+		}
+	});
+
+	test("without the JIT the lock error names the reason of each library", () => {
+		const lock = join(import.meta.dir, "..", "..", "common", "src", "node", "file-lock.ts");
+		const script = `const { withFileLock } = await import(${JSON.stringify(lock)}); await withFileLock("/nonexistent/x", () => 1).catch((error) => console.log(error.message));`;
+		if (process.platform !== "linux") return;
+		const result = Bun.spawnSync([process.execPath, "-e", script], { env: { ...process.env, [JIT_ENV]: "0" } });
+		expect(result.stdout.toString()).toContain("requires the JIT");
 	});
 });

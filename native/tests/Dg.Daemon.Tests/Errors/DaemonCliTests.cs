@@ -23,6 +23,7 @@ public sealed class DaemonCliTests : IDisposable
     [InlineData(nameof(DaemonExitCodes.NoPortAvailable), 2)]
     [InlineData(nameof(DaemonExitCodes.WslNatNetworking), 3)]
     [InlineData(nameof(DaemonExitCodes.ProtocolMismatch), 4)]
+    [InlineData(nameof(DaemonExitCodes.KeychainUnreachable), 69)]
     [InlineData(nameof(DaemonExitCodes.LayoutBlocked), 78)]
     public void ExitCodes_EachName_HasTheValueOfErrorsTs(string name, int expected)
     {

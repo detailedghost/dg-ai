@@ -45,26 +45,22 @@ function withWrappedKey(): void {
 }
 
 describe("backup doctor db-migration check", () => {
-	test("reports the gate off, the home not live, no age and no identity on a bare home", async () => {
+	test("reports the gate on, the home not live and no identity on a bare home", async () => {
 		const result = await check("db-migration").run(context());
 
 		expect(result.status).toBe("info");
-		expect(result.detail).toContain("db.migrate off");
-		expect(result.detail).toContain("cred_live no");
-		expect(result.detail).toContain("age not found");
-		expect(result.detail).toContain("identity none");
+		expect(result.detail).toBe("db.migrate on; cred_live no; identity none");
 	});
 
-	test("reports the gate from the env var, from config.toml and the age version found", async () => {
-		world.installTool("age", "1.4.0");
-		const first = await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }));
-		expect(first.detail).toContain("db.migrate on");
-		expect(first.detail).toContain("age 1.4.0");
+	test("reports the gate from the env var and from config.toml", async () => {
+		const first = await check("db-migration").run(context({ DG_DB_MIGRATE: "0" }));
+		expect(first.detail).toContain("db.migrate off");
 
 		const ctx = context();
 		mkdirSync(ctx.paths.configDir, { recursive: true });
-		writeFileSync(ctx.paths.configTomlPath, "[db]\nmigrate = true\n");
-		expect((await check("db-migration").run(context())).detail).toContain("db.migrate on");
+		writeFileSync(ctx.paths.configTomlPath, "[db]\nmigrate = false\n");
+		expect((await check("db-migration").run(context())).detail).toContain("db.migrate off");
+		expect((await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }))).detail).toContain("db.migrate on");
 		expect((await check("db-migration").run(context({ DG_DB_MIGRATE: "0" }))).detail).toContain("db.migrate off");
 	});
 
@@ -77,24 +73,12 @@ describe("backup doctor db-migration check", () => {
 		expect((await check("db-migration").run(context())).detail).toContain("cred_live yes");
 	});
 
-	test("warns, with a fix, when the gate is on and the home is not live and age is missing or too old", async () => {
-		const missing = await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }));
-		expect(missing.status).toBe("warn");
-		expect(missing.fix).toContain("age 1.4.0");
+	test("stays info with no fix when the gate is on and the home is not live, because no age program is needed", async () => {
+		const result = await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }));
 
-		world.installTool("age", "1.3.1");
-		const old = await check("db-migration").run(context({ DG_DB_MIGRATE: "1" }));
-		expect(old.status).toBe("warn");
-		expect(old.detail).toContain("age 1.3.1");
-	});
-
-	test("takes age from DG_AGE_DIR before PATH", async () => {
-		const dir = join(world.home, "age-dir");
-		world.installTool("age", "1.4.1", dir);
-
-		const result = await check("db-migration").run(context({ DG_AGE_DIR: dir }));
-
-		expect(result.detail).toContain("age 1.4.1");
+		expect(result.status).toBe("info");
+		expect(result.fix).toBeUndefined();
+		expect(result.detail).toBe("db.migrate on; cred_live no; identity none");
 	});
 
 	test("names where the identity is without reading it", async () => {

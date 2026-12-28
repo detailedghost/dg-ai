@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
+using Dg.Phone.Store;
 
 namespace Dg.Phone.Tests.Relay;
 
@@ -20,7 +21,7 @@ public sealed class RelayPoolTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        _pool = new RelayPool(_time);
+        _pool = new RelayPool(_time, static () => 0.5);
         return ValueTask.CompletedTask;
     }
 
@@ -383,6 +384,22 @@ public sealed class RelayPoolTests : IAsyncLifetime
         );
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task PublishAsync_CleartextRemoteRelayUrl_RejectsItByName()
+    {
+        var acks = await _pool.PublishAsync(
+            ["ws://relay.example", _relay.Url],
+            Wrapped(),
+            TimeSpan.FromSeconds(10),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(
+            [new PublishAck(false, "Invalid URL: ws://relay.example"), new PublishAck(true)],
+            acks
+        );
+    }
+
     [Fact]
     public async Task Subscribe_StoredEventAtOpen_IsDelivered()
     {
@@ -493,7 +510,7 @@ public sealed class RelayPoolTests : IAsyncLifetime
     }
 
     [Fact(Timeout = 30_000)]
-    public async Task Subscribe_DroppedSocket_ReconnectsAfterTheBackoffAndAsksSinceTheNewestEmittedEvent()
+    public async Task Subscribe_DroppedSocket_ReconnectsAfterTheBackoffAndKeepsTheNip17Lookback()
     {
         using var _ = new Closer(Subscribe());
         await SubscribedAsync();
@@ -509,7 +526,21 @@ public sealed class RelayPoolTests : IAsyncLifetime
         await SubscribedAsync(count: 2);
 
         var second = _relay.Reqs[1];
-        Assert.Equal(first.CreatedAt, second.Filter.Since);
+        var now = _time.GetUtcNow().ToUnixTimeSeconds();
+        var expectedSince = Math.Max(
+            _relay.Reqs[0].Filter.Since ?? 0,
+            Math.Max(
+                0,
+                Math.Max(
+                    Math.Min(now, first.CreatedAt)
+                        - PhoneDb.LookbackSeconds
+                        - RelaySince.MarginSeconds,
+                    now - PhoneDb.MessageTtlSeconds
+                )
+            )
+        );
+        Assert.Equal(expectedSince, second.Filter.Since);
+        Assert.True(second.Filter.Since < first.CreatedAt);
         Assert.Equal(_relay.Reqs[0].Filter.Kinds, second.Filter.Kinds);
         Assert.Equal(_relay.Reqs[0].Filter.PTags, second.Filter.PTags);
         Assert.Equal(2, _relay.Accepted);
@@ -517,6 +548,33 @@ public sealed class RelayPoolTests : IAsyncLifetime
         _relay.Push(later);
         await GotAsync(2);
         Assert.Equal([first.Id, later.Id], _got.Select(item => item.Id));
+    }
+
+    [Fact]
+    public async Task Subscribe_BackdatedWrapDuringDisconnect_IsDeliveredOnReconnect()
+    {
+        using var _ = new Closer(Subscribe());
+        await SubscribedAsync();
+        var first = TestKeys.Wrap(_me, "first", ManualTime.Start, wrapAt: ManualTime.Start);
+        _relay.Push(first);
+        await GotAsync(1);
+
+        _relay.DropAll();
+        var missed = TestKeys.Wrap(
+            _me,
+            "missed-while-down",
+            ManualTime.Start,
+            wrapAt: first.CreatedAt - 3_600
+        );
+        _relay.Store(missed);
+        await _time.WaitForTimerAsync(Backoff10);
+        _time.Advance(Backoff10);
+        await SubscribedAsync(count: 2);
+        await GotAsync(2);
+
+        Assert.True(missed.CreatedAt < first.CreatedAt);
+        Assert.True(_relay.Reqs[1].Filter.Since <= missed.CreatedAt);
+        Assert.Equal([first.Id, missed.Id], _got.Select(item => item.Id));
     }
 
     [Fact]

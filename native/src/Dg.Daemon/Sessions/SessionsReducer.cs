@@ -176,7 +176,7 @@ public static class SessionsReducer
             return Unchanged(state);
         return new ReduceResult(
             state with { Http = state.Http.Without(pending.RequestId) },
-            [new Raise(new SessionsChanged(record.SessionId)), new Raise(new SessionCreated(record.SessionId, pending.RequestId))]
+            [new Raise(new SessionsChanged(record.SessionId)), new Raise(new SessionCreated(record.SessionId, pending.RequestId, pending.Start?.WaitForExtension == true))]
         );
     }
 

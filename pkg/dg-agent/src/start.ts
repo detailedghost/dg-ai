@@ -53,7 +53,7 @@ async function registerSession(
 			"Content-Type": "application/json",
 			[OWNER_TOKEN_HEADER]: owner,
 		},
-		body: JSON.stringify(input),
+		body: JSON.stringify({ ...input, waitForExtension: true }),
 	});
 	if (!resp.ok) {
 		throw new DgCliError(

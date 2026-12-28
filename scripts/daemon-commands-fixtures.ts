@@ -253,7 +253,7 @@ function daemonSpec(home: FixtureHome): AutostartSpec {
 		argv: [join(home.paths.dataDir, "bin", "current", "dg"), "daemon", "serve"],
 		dgHome: home.env.DG_HOME,
 		logPath: join(home.paths.logDir, "dg-daemon-autostart.log"),
-		restartPreventExitStatus: [3, 78],
+		restartPreventExitStatus: [3, 69, 78],
 	};
 }
 

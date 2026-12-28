@@ -61,7 +61,7 @@ public static class MessageFactsTable
             case OverwatchRequested or CommandInvocationRequested:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
                 break;
-            case SocketFrameReceived or SessionCreated:
+            case SocketFrameReceived or SessionCreated or HandshakeReceived:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
                 break;
             case SessionClosed:

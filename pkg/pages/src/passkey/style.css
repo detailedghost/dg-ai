@@ -1,0 +1,180 @@
+:root {
+	color-scheme: light dark;
+	--bg: #ffffff;
+	--ink: #1a1c20;
+	--muted: #4a4f57;
+	--line: #b9bec6;
+	--accent: #0b5cad;
+	--on-accent: #ffffff;
+	--field: #f3f5f8;
+	--focus: #0b5cad;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #121418;
+		--ink: #eceef2;
+		--muted: #b4b9c2;
+		--line: #4a4f57;
+		--accent: #8ab4f8;
+		--on-accent: #0b1220;
+		--field: #1c1f26;
+		--focus: #8ab4f8;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+main,
+.note {
+	max-width: 36rem;
+	margin: 0 auto;
+	padding: 1rem;
+}
+
+h1 {
+	margin: 1rem 0 0.75rem;
+	font-size: 1.5rem;
+	line-height: 1.25;
+}
+
+h2 {
+	margin: 1.25rem 0 0.25rem;
+	font-size: 1.05rem;
+}
+
+p {
+	margin: 0.5rem 0;
+	overflow-wrap: anywhere;
+}
+
+:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+
+h1:focus {
+	outline: none;
+}
+
+.facts {
+	margin: 0.75rem 0;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: 6rem 1fr;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-bottom: 1px solid var(--line);
+}
+
+.row:last-child {
+	border-bottom: 0;
+}
+
+.row dt {
+	color: var(--muted);
+}
+
+.row dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+	font-weight: 600;
+}
+
+.verbs {
+	margin: 0.25rem 0;
+	padding-left: 1.25rem;
+}
+
+.label {
+	margin: 0.25rem 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.agent-text__value {
+	margin: 0 0 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-left: 4px solid var(--line);
+	background: var(--field);
+}
+
+.group {
+	margin: 0.75rem 0;
+}
+
+.field {
+	display: block;
+	width: 100%;
+	min-height: 5rem;
+	padding: 0.5rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: var(--field);
+	color: var(--ink);
+	font: 0.9rem/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	overflow-wrap: anywhere;
+}
+
+.button {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	margin: 0.75rem 0;
+	padding: 0.5rem 1rem;
+	border: 2px solid var(--accent);
+	border-radius: 0.5rem;
+	background: var(--accent);
+	color: var(--on-accent);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.button--quiet {
+	background: transparent;
+	color: var(--ink);
+}
+
+.button:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+.fingerprint {
+	font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+	font-weight: 600;
+}
+
+.status {
+	min-height: 1.5rem;
+	margin-top: 0.75rem;
+	font-weight: 600;
+}
+
+.note {
+	margin-top: 1rem;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
+.note a {
+	display: inline-block;
+	min-height: 44px;
+	padding: 0.6rem 0;
+	color: var(--accent);
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
 	EXIT_GENERAL_FAILURE,
 	EXIT_WSL_NAT_NETWORKING,
 } from "../src";
+import { EXIT_KEYCHAIN_UNREACHABLE } from "../src/node/daemon-start";
 import { type DgPaths, resolveDgPaths, writePidFileAtomic } from "../src/node";
 import { ensureDaemonRunning } from "../src/node/daemon-start";
 import { setProgramName } from "../src/node/program";
@@ -165,6 +166,31 @@ describe("ensureDaemonRunning", () => {
 			"daemon",
 			"serve",
 		]);
+	});
+
+	it("names the daemon start-failure instead of a bare timeout", async () => {
+		mkdirSync(paths.daemonDir, { recursive: true });
+		const reason =
+			"key resolution refused: the keychain is locked or not running, so recorded key_id abc cannot be read (recorded source: keychain); dg will not mint a replacement key";
+		const recorder = recordingSpawn(() => {
+			writeFileSync(join(paths.daemonDir, "start-failure"), `69\n${reason}\n`);
+		});
+
+		const failure = await ensureDaemonRunning(paths, {
+			daemonArgv: () => ["dg"],
+			spawn: recorder.spawn,
+			timeoutMs: 5_000,
+		}).catch((err: unknown) => err);
+
+		expect(failure).toBeInstanceOf(DgCliError);
+		expect((failure as DgCliError).message).toContain(TIMEOUT_TEXT);
+		expect((failure as DgCliError).message).toContain(
+			"the keychain is locked or not running",
+		);
+		expect((failure as DgCliError).message).not.toContain(
+			"no resolvable candidate matches",
+		);
+		expect((failure as DgCliError).exitCode).toBe(EXIT_KEYCHAIN_UNREACHABLE);
 	});
 
 	it("rejects with the startup timeout error when the spawned program exits at once", async () => {

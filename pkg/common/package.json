@@ -30,6 +30,7 @@
 		"./pw-ext-verbs/*": "./src/pw-ext-verbs/*.ts",
 		"./msal": "./src/msal/index.ts",
 		"./redact": "./src/redact.ts",
+		"./remote-approval-format": "./src/remote-approval-format.ts",
 		"./daemon-db": "./src/node/daemon-db.ts"
 	},
 	"scripts": {

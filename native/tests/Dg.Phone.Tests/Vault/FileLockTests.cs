@@ -45,6 +45,67 @@ public sealed class FileLockTests : IDisposable
     }
 
     [Fact]
+    public void TryAcquire_DefaultReaderWhenThisPidHasAnotherStart_TakesOver()
+    {
+        Plant(Holder(), ageSeconds: 0);
+
+        FileLock.TryAcquire(_root, Name);
+        using var release = FileLock.TryAcquire(_root, Name);
+
+        Assert.NotNull(release);
+    }
+
+    [Fact]
+    public void TryAcquire_DefaultReader_RecordsThisProcessStartTime()
+    {
+        var start = FileLock.ProcessStart(Environment.ProcessId);
+
+        using var release = FileLock.TryAcquire(_root, Name);
+        Assert.NotNull(release);
+
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Join(_root, Name)));
+        Assert.False(string.IsNullOrEmpty(start));
+        Assert.Equal(start, document.RootElement.GetProperty("start").GetString());
+    }
+
+    [Fact]
+    public void TryAcquire_DefaultReaderForThisProcessStart_KeepsTheLock()
+    {
+        var start = FileLock.ProcessStart(Environment.ProcessId)!;
+        var path = Plant(Holder(start: start), ageSeconds: 11 * 60);
+
+        Assert.Null(FileLock.TryAcquire(_root, Name));
+        Assert.Null(FileLock.TryAcquire(_root, Name));
+
+        Assert.Equal(Holder(start: start), File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void ProcessStart_ThisProcess_IsStable()
+    {
+        var first = FileLock.ProcessStart(Environment.ProcessId);
+        var second = FileLock.ProcessStart(Environment.ProcessId);
+
+        Assert.False(string.IsNullOrEmpty(first));
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void WindowsStartTicks_UnixEpochUtc_IsInvariantTicks()
+    {
+        Assert.Equal("621355968000000000", FileLock.WindowsStartTicks(DateTime.UnixEpoch));
+    }
+
+    [Fact]
+    public void ProcessStart_OnWindows_MatchesProcessStartTime()
+    {
+        Assert.SkipWhen(!OperatingSystem.IsWindows(), "Process.StartTime is the Windows reader");
+
+        using var process = System.Diagnostics.Process.GetProcessById(Environment.ProcessId);
+        Assert.Equal(FileLock.WindowsStartTicks(process.StartTime), FileLock.ProcessStart(Environment.ProcessId));
+    }
+
+    [Fact]
     public void TryAcquire_FreeLock_RecordsPidHostAndStartTime()
     {
         using var release = FileLock.TryAcquire(_root, Name, StartedAt(Start));
@@ -156,8 +217,8 @@ public sealed class FileLockTests : IDisposable
         return path;
     }
 
-    private static string Holder(int? pid = null) =>
-        $$"""{"pid":{{pid ?? Environment.ProcessId}},"host":"{{Environment.MachineName}}","start":"{{Start}}","id":"x"}""";
+    private static string Holder(int? pid = null, string? start = null) =>
+        $$"""{"pid":{{pid ?? Environment.ProcessId}},"host":"{{Environment.MachineName}}","start":"{{start ?? Start}}","id":"x"}""";
 
     private static Func<int, string?> StartedAt(string? start) => _ => start;
 

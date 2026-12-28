@@ -26,6 +26,7 @@ const DAEMON_CHANGED_HELP =
 	"A different daemon is running. Trust it to keep using this browser with it.";
 const NO_TOUR = "Open a page with a DeeGee video tour first.";
 const NO_ACTIVE_TAB = "No active tab found. Open a page and try again.";
+const SESSION_ENDED = "This session no longer controls the browser.";
 const ADD_TAB = "Add this tab";
 const SELECT_TAB = "Select this tab";
 const NO_SHORTCUT =
@@ -207,6 +208,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const stopped = new Set<string>();
 	let webmcpGrants: WebMcpGrantView[] = [];
 	let keptGroups: KeptGroupView[] = [];
+	let endedSessions = new Set<string>();
 	let keptShown = "[]";
 	const keptErrors = new Map<string, string>();
 	let webmcpShown = "[]";
@@ -389,6 +391,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (destroyed || version !== readVersion) return;
 		groups = parseGroups(tabsReply) ?? groups;
 		keptGroups = parseKept(tabsReply);
+		const ended = (tabsReply as { ended?: unknown } | undefined)?.ended;
+		endedSessions = new Set(Array.isArray(ended) ? ended.filter((id): id is string => typeof id === "string") : []);
 		webmcpGrants = parseWebMcpGrants(grantsReply);
 		webmcpKnown = Array.isArray((grantsReply as { grants?: unknown } | undefined)?.grants);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
@@ -632,6 +636,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		tab: { id?: number; url?: string; incognito?: boolean } | undefined,
 	): { label: string; tabId?: number; reason?: string } {
 		const tabId = tab?.id;
+		if (endedSessions.has(session.sessionId)) return { label: ADD_TAB, reason: SESSION_ENDED };
 		if (tabId === undefined) return { label: ADD_TAB, reason: NO_ACTIVE_TAB };
 		if (tab?.incognito) return { label: ADD_TAB, reason: PRIVATE_TAB_ERROR };
 		if (!allowedPage(tab?.url) || mailbox(tab?.url))

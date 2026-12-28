@@ -37,17 +37,38 @@ describe("docs/config.md", () => {
 		expect(row.toLowerCase()).toContain("one-shot");
 	});
 
-	test("has one db.migrate row that names the env var, the default, the age need, the one-shot and the runbook", () => {
+	test("has one db.migrate row that names the env var, the default, the age identity need, the one-shot and the runbook", () => {
 		const rows = DOC.split("\n").filter((line) => line.startsWith("| `db."));
 
 		expect(rows).toHaveLength(1);
 		const [row = ""] = rows;
 		expect(row).toContain("`db.migrate`");
 		expect(row).toContain("boolean");
-		expect(row).toContain("`false`");
-		for (const text of ["DG_DB_MIGRATE", "age 1.4.0", "dg daemon __prestart", "runbooks/dg-db.md", "credentials.db"]) {
+		expect(row.split("|").map((cell) => cell.trim())[3]).toBe("`true`");
+		for (const text of ["DG_DB_MIGRATE", "age identity", "dg daemon __prestart", "runbooks/dg-db.md", "credentials.db"]) {
 			expect([text, row.includes(text)]).toEqual([text, true]);
 		}
+		for (const text of ["age 1.4.0", "age or later", "needs age and"]) expect([text, row.includes(text)]).toEqual([text, false]);
+	});
+
+	test.each([
+		["tray.style", "dg"],
+		["tray.motion", "full"],
+	])("has one %s row that says this release only reads it", (key, fallback) => {
+		const rows = DOC.split("\n").filter((line) => line.startsWith(`| \`${key}\``));
+
+		expect(rows).toHaveLength(1);
+		const [row = ""] = rows;
+		const cells = row.split("|").map((cell) => cell.trim());
+		expect(cells[2]).toBe("string");
+		expect(cells[3]).toBe(`\`${fallback}\``);
+		for (const text of ["taskbar ghost", "dg config set does not write it", "[tray]"]) expect([text, row.includes(text)]).toEqual([text, true]);
+	});
+
+	test("lists the tray rows directly after pw.phi_sites", () => {
+		const keys = DOC.split("\n").filter((line) => line.startsWith("| `")).map((line) => line.split("`")[1]);
+
+		expect(keys.slice(keys.indexOf("pw.phi_sites"), keys.indexOf("pw.phi_sites") + 3)).toEqual(["pw.phi_sites", "tray.style", "tray.motion"]);
 	});
 
 	test("says where each old file went and where its backup is", () => {

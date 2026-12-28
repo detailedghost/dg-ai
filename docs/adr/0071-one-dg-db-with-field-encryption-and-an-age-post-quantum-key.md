@@ -4,6 +4,7 @@ Status: Accepted (implemented in part: spec 033 slices 1 to 10)
 Date: 2026-12-12
 Topic: Security
 Level: technical
+Changed in part 2026-12-20: age is a linked library and no age program runs (the contract, the supply of age and the key reads); see [ADR 0073](0073-dg-links-age-libraries-and-runs-no-age-program.md).
 
 This record is Accepted from slice 10 of `.agents/spec/033_single_dg_db/plan.md`. What is implemented: the dg.db core, the age key and data key,
 `dg backup`, the C# read side of dg.db, a pinned age in CI, the `cred_` tables in both runtimes, and the credential move behind the gate

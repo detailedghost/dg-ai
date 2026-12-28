@@ -312,33 +312,33 @@ test("a dismissed session is not re-adopted after a worker restart", async () =>
 	expect(restarted.sent(socket).some((frame) => frame.type === "connect")).toBe(false);
 });
 
-test("a session-list without the dismissed session keeps its dismissed key and stored pairing", async () => {
-	const local = makeLocalArea({
-		[DAEMON_ID_KEY]: TEST_DAEMON_ID,
-		[dismissedKey("sess-gone")]: true,
-		[dismissedKey("sess-live")]: true,
-	});
-	const boot = bootLink(local);
+test("a pushed session that ended by its last tab stays connected and is not rebound to its group", () => withLocks(async () => {
+	const boot = bootLink();
+	const ended = { at: Date.now(), by: "last-tab" };
+	boot.storage.session.get.mockImplementation(async (key?: string | string[] | null) =>
+		key === `pwExtStopped:${PUSHED.sessionId}` ? { [key]: ended } : {},
+	);
 	const socket = await openLink(boot);
+	const bound = () => (boot.storage.session.set.mock.calls as unknown as Array<[Record<string, unknown>]>).some(([items]) => Object.keys(items).some((key) => key.includes("inding")));
+
+	socket.dispatch("message", adoptFrame({ ...PUSHED, groupKey: "0123456789abcdef", groupLabel: "claude-orchestrator · repo" } as never));
+	await settle();
+
+	expect(boot.sent(socket).some((frame) => frame.type === "connect")).toBe(true);
+	expect(bound()).toBe(false);
+}));
+
+test("a pushed session that the person stopped is still adopted, so its Stop can be sent again", async () => {
+	const boot = bootLink();
+	boot.storage.session.get.mockImplementation(async (key?: string | string[] | null) =>
+		key === `pwExtStopped:${PUSHED.sessionId}` ? { [key]: Date.now() } : {},
+	);
+	const socket = await openLink(boot);
+
 	socket.dispatch("message", adoptFrame(PUSHED));
 	await settle();
-	socket.dispatch(
-		"message",
-		message(buildSessionListFrame([{ sessionId: PUSHED.sessionId, agentIdentity: PUSHED.agentIdentity }], { sessionId: PUSHED.sessionId })),
-	);
-	await settle();
-	const pairingKey = Object.keys(local.data).find((key) => key.startsWith("pairing:"));
 
-	socket.dispatch(
-		"message",
-		message(buildSessionListFrame([], { sessionId: PUSHED.sessionId })),
-	);
-	await settle();
-
-	expect(local.data[dismissedKey("sess-gone")]).toBe(true);
-	expect(local.data[dismissedKey("sess-live")]).toBe(true);
-	expect(pairingKey).toBeDefined();
-	expect(pairingKey as string in local.data).toBe(true);
+	expect(boot.sent(socket).some((frame) => frame.type === "connect")).toBe(true);
 });
 
 test("a session-closed frame removes the dismissed key", async () => {

@@ -1,5 +1,101 @@
 # Changelog
 
+## v10.4.0 (2026-12-28)
+
+### Features
+
+- feat(sdlc): add a required cleanup step after the merge ([#354](https://github.com/detailedghost/dg-ai/pull/354))
+
+## v10.3.0 (2026-12-28)
+
+### Features
+
+- feat(extension): add an Allow read-only card to the site prompt ([#352](https://github.com/detailedghost/dg-ai/pull/352))
+
+### Fixes
+
+- fix(skills-cli): guard the verify browser on Windows and prove it on macOS ([#353](https://github.com/detailedghost/dg-ai/pull/353))
+
+## v10.2.1 (2026-12-27)
+
+### Fixes
+
+- fix(skills-cli): stop the verify browser from outliving its run ([#351](https://github.com/detailedghost/dg-ai/pull/351))
+
+## v10.2.0 (2026-12-27)
+
+### Features
+
+- feat(config): read the tray section of config.toml ([#349](https://github.com/detailedghost/dg-ai/pull/349))
+
+## v10.1.0 (2026-12-27)
+
+### Features
+
+- feat(bar): add a polybar and waybar module for the dg daemon ([#350](https://github.com/detailedghost/dg-ai/pull/350))
+
+### Fixes
+
+- fix(daemon): finish a stop that arrives while the native daemon starts ([#348](https://github.com/detailedghost/dg-ai/pull/348))
+- fix(daemon): require the owner token on the job routes ([#347](https://github.com/detailedghost/dg-ai/pull/347))
+
+## v10.0.1 (2026-12-24)
+
+### Fixes
+
+- fix(extension): end agent control for a closed last tab without claiming a Stop ([#346](https://github.com/detailedghost/dg-ai/pull/346))
+
+## v10.0.0 (2026-12-24)
+
+### Breaking
+
+- feat(dgdb)!: replace the age program with typage and a native reader, and move to dg.db by default ([#326](https://github.com/detailedghost/dg-ai/pull/326))
+
+## v9.21.1 (2026-12-24)
+
+### Fixes
+
+- fix(pw): accept snapshot --depth, wait for the extension on start, list every ext verb ([#344](https://github.com/detailedghost/dg-ai/pull/344))
+
+## v9.21.0 (2026-12-23)
+
+### Features
+
+- feat(extension): add the passkey approval page and pin a device ([#343](https://github.com/detailedghost/dg-ai/pull/343))
+
+## v9.20.4 (2026-12-23)
+
+### Fixes
+
+- fix(native): build the linux-x64 front door on ubuntu-24.04 and gate its ISA level ([#342](https://github.com/detailedghost/dg-ai/pull/342))
+
+## v9.20.3 (2026-12-23)
+
+### Fixes
+
+- fix(phone): keep the number key safe when it moves to the credential store ([#340](https://github.com/detailedghost/dg-ai/pull/340))
+
+## v9.20.2 (2026-12-22)
+
+### Fixes
+
+- fix(phone): harden native relay reconnect and cleartext URLs ([#338](https://github.com/detailedghost/dg-ai/pull/338))
+- fix(daemon): stop restarting when the Linux keychain is down ([#334](https://github.com/detailedghost/dg-ai/pull/334))
+- fix(phone): detect a reused pid in Windows file locks ([#333](https://github.com/detailedghost/dg-ai/pull/333))
+- fix(pw): accept --raw on pw --ext and print only the result ([#331](https://github.com/detailedghost/dg-ai/pull/331))
+
+## v9.20.1 (2026-12-22)
+
+### Fixes
+
+- fix(snipe): make dg snipe run work on Linux and while a page changes ([#337](https://github.com/detailedghost/dg-ai/pull/337))
+
+## v9.20.0 (2026-12-22)
+
+### Features
+
+- feat(snipe): add dg snipe to buy one item at a set time ([#332](https://github.com/detailedghost/dg-ai/pull/332))
+
 ## v9.19.1 (2026-12-19)
 
 ### Fixes

@@ -6,5 +6,6 @@
 - [2026-11-19] Never use Copilot for review.
 - [2026-11-19] Agents never merge unless Dante said merge on green or `--auto`.
 - [2026-11-19] Get one approval for a batch of PRs before opening any.
+- [2026-12-21] Any agent may message any other agent without approval. Merge, delete, and outside-send approvals remain unchanged (Dante Burgos).
 - [2026-11-19] Write no inline code comments.
 - [2026-11-19] Add no Co-Authored-By trailers.

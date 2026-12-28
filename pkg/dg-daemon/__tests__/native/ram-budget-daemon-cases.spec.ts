@@ -8,8 +8,12 @@ const budgets = parseBudgets(readFileSync(join(ROOT, "native", "budgets", "nativ
 const bunBudgets = parseBudgets(readFileSync(join(ROOT, "scripts", "ram-budgets.json"), "utf8"), "ram-budgets.json");
 
 describe("native-daemon-ram-linux-x64.json", () => {
-	it("holds the daemon idle case and the daemon with 15 jobs case", () => {
-		expect(Object.keys(budgets.cases).sort()).toEqual(["daemon idle", "daemon with 15 jobs"]);
+	it("holds the daemon idle, live-home idle and 15 jobs cases", () => {
+		expect(Object.keys(budgets.cases).sort()).toEqual(["daemon idle", "daemon idle on a live home", "daemon with 15 jobs"]);
+	});
+
+	it("keeps the live-home idle case at 30 MB peak", () => {
+		expect(budgets.cases["daemon idle on a live home"]?.peakMB).toBe(30);
 	});
 
 	it("limits the 15 jobs case to the Bun limit of 30 MB peak and 1 MB growth", () => {

@@ -3,7 +3,7 @@ using Dg.Daemon.Host;
 
 namespace Dg.Daemon.Http;
 
-public sealed record PendingStart(string Cwd, string Role, string? Workset, string AgentIdentity)
+public sealed record PendingStart(string Cwd, string Role, string? Workset, string AgentIdentity, bool WaitForExtension = false)
 {
     public string? SessionId { get; init; }
 }

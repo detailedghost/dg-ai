@@ -1,9 +1,24 @@
 #!/usr/bin/env bun
 /** Peak RSS and p50 latency of the native dg front door per case, checked against native/budgets. */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	closeSync,
+	existsSync,
+	fstatSync,
+	fsyncSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	readSync,
+	rmSync,
+	writeFileSync,
+	writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkFallbacks, LOADED_DEFAULTS, measureListener, measureLoadedListener } from "./native-listener-ram";
 import { quantile } from "./ram-budget/judge";
@@ -79,7 +94,7 @@ export function overBudget(measured: Record<string, Measurement>, budget: Budget
 	return failures;
 }
 
-function fencedEnv(root: string): Record<string, string> {
+export function fencedEnv(root: string): Record<string, string> {
 	const home = join(root, "home");
 	mkdirSync(home, { recursive: true });
 	const keep = ["PATH", "LANG", "TERM", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR"];
@@ -99,6 +114,7 @@ function fencedEnv(root: string): Record<string, string> {
 		AI_STATE_DIR: join(root, "state"),
 		DG_PATH_FENCE: root,
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 		DG_FRONT: "1",
 		NO_COLOR: "1",
 	};
@@ -114,6 +130,40 @@ export function buildHelper(dir: string): string | undefined {
 	const built = spawnSync("cc", ["-O1", "-o", helper, source], { encoding: "utf8" });
 	if (built.status !== 0) throw new Error(`cc could not build the RSS helper: ${built.stderr || built.error}`);
 	return helper;
+}
+
+const COPY_BLOCK_BYTES = 4096;
+const SQLITE_LIBRARY_PREFIX = "libe_sqlite3";
+
+function copyInPageWrites(from: string, to: string): void {
+	const source = openSync(from, "r");
+	try {
+		const mode = fstatSync(source).mode & 0o777;
+		const target = openSync(to, "wx", mode);
+		try {
+			const block = Buffer.allocUnsafe(COPY_BLOCK_BYTES);
+			for (let read = readSync(source, block, 0, COPY_BLOCK_BYTES, null); read > 0; read = readSync(source, block, 0, COPY_BLOCK_BYTES, null))
+				writeSync(target, block, 0, read);
+			fsyncSync(target);
+			chmodSync(to, mode);
+		} finally {
+			closeSync(target);
+		}
+	} finally {
+		closeSync(source);
+	}
+}
+
+/** Copies the binary and its SQLite library with one-page writes, so RSS does not depend on the page-cache folios that earlier steps left. */
+export function stageBinary(bin: string, root: string, platform: NodeJS.Platform = process.platform): string {
+	if (platform !== "linux") return bin;
+	const dir = join(root, "staged");
+	mkdirSync(dir, { recursive: true });
+	for (const name of readdirSync(dirname(bin)))
+		if (name.startsWith(SQLITE_LIBRARY_PREFIX)) copyInPageWrites(join(dirname(bin), name), join(dir, name));
+	const staged = join(dir, basename(bin));
+	copyInPageWrites(bin, staged);
+	return staged;
 }
 
 async function run(
@@ -190,8 +240,8 @@ if (import.meta.main) {
 	if (!values.dg) usageError("--dg is required");
 	const runs = Number(values.runs);
 	if (!Number.isInteger(runs) || runs < 1) usageError(`--runs must be a whole number of 1 or more, got "${values.runs}"`);
-	const bin = resolve(values.dg);
-	if (!existsSync(bin)) usageError(`${bin} does not exist`);
+	const published = resolve(values.dg);
+	if (!existsSync(published)) usageError(`${published} does not exist`);
 	const pages = spawnSync(process.execPath, [join(ROOT, "pkg", "pages", "build.ts")], { cwd: ROOT, stdio: "inherit" });
 	if (pages.status !== 0) usageError("bun pkg/pages/build.ts failed");
 
@@ -206,6 +256,7 @@ if (import.meta.main) {
 	try {
 		const env = fencedEnv(root);
 		const helper = buildHelper(root);
+		const bin = stageBinary(published, root);
 		const listener = await measureListener({
 			bin,
 			root,

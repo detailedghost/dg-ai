@@ -5,7 +5,6 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdirSync,
-	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	readlinkSync,
@@ -14,7 +13,6 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
 	ASSET_FILENAME_HEADER,
@@ -40,8 +38,10 @@ import { dgDbPath } from "../../src/dgdb/db";
 import { credLiveAt } from "../../src/dgdb/domains/cred";
 import { DG_DAEMON_PACKAGE_VERSION } from "../../src/server/status";
 import { trackChild } from "./child-registry";
+import { scratchDir } from "./scratch-dirs";
 
 export { killTrackedChildren, settleChildren, trackChild } from "./child-registry";
+export { freshTempDir, removeScratchDirs, scratchDir } from "./scratch-dirs";
 export { getConfiguredAssetDirectory } from "../../src/assets/config";
 export { ChatStore } from "../../src/store";
 
@@ -77,25 +77,6 @@ export function allocatePort(): number {
 		if (isPortFree(candidate)) return candidate;
 	}
 	throw new Error("the test harness found no free port to allocate");
-}
-
-const scratchDirs: string[] = [];
-
-export function scratchDir(prefix: string): string {
-	const dir = mkdtempSync(join(tmpdir(), `${prefix}-test-`));
-	scratchDirs.push(dir);
-	return dir;
-}
-
-export function freshTempDir(prefix: string): string {
-	const dir = mkdtempSync(join(tmpdir(), `${prefix}-`));
-	scratchDirs.push(dir);
-	return dir;
-}
-
-export function removeScratchDirs(): void {
-	for (const dir of scratchDirs.splice(0))
-		rmSync(dir, { recursive: true, force: true });
 }
 
 const LIVE_HOME = process.env.DG_DAEMON_TEST_LIVE_HOME === "1";
@@ -176,6 +157,7 @@ export function subprocessEnv(
 	env.DG_IDLE_TTL_MS = String(LEAK_IDLE_TTL_MS);
 	env.DG_PORT = String(port);
 	env.DG_KEY_SOURCE = "file";
+	env.DG_DB_MIGRATE = process.env.DG_DB_MIGRATE === "1" ? "1" : "0";
 	Object.assign(env, extraEnv);
 	return env;
 }

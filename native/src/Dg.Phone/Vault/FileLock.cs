@@ -124,18 +124,25 @@ internal static class FileLock
                 return fields.Length > 19 && fields[19].Length > 0 ? fields[19] : null;
             }
             if (OperatingSystem.IsWindows())
-                return null;
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(pid);
+                return WindowsStartTicks(process.StartTime);
+            }
             var text = SystemTool.Capture(
                 "ps",
                 ["-o", "lstart=", "-p", pid.ToString(System.Globalization.CultureInfo.InvariantCulture)]
             )?.Trim();
             return string.IsNullOrEmpty(text) ? null : text;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
         {
             return null;
         }
     }
+
+    /// <summary>Invariant-culture UTC ticks of <paramref name="start"/>, the same text the Bun reader records from <c>Process.StartTime</c>.</summary>
+    internal static string WindowsStartTicks(DateTime start) =>
+        start.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static bool? HolderAlive(string content, Func<int, string?> readStart)
     {

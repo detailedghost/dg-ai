@@ -9,5 +9,5 @@ export function startNotice(
 	const { sessionId } = session;
 	return extensionLinked
 		? `Paired ${agentDisplayName(session)} (${sessionId.slice(0, SESSION_ID_PREFIX)}) with the browser extension.`
-		: "No browser extension is connected. Install it with: dg install";
+		: "No browser extension is connected. Install it with: dg install. If it is installed and slow to answer, try your command again; the session stays registered.";
 }

@@ -71,7 +71,8 @@ Auto sends a call to the extension only when all of these hold:
   with no error.
 - The verb has an ext verb. The pw name maps to the ext name: `goto` to `open`,
   `tab-list` to `tabs`, `tab-new` to `new`, `tab-close` to `close`. Every other
-  ext verb keeps its name.
+  ext verb keeps its name. With `--ext` you type the ext name: `dg pw --ext tabs`,
+  never `tab-list`.
 - The call has no options and no session. `-s=<name>`, `--headless`,
   `--browser`, `--depth` and any other option keep the call local. The one
   option auto accepts is `type --submit`.
@@ -154,7 +155,7 @@ kept group:
 |---|---|---|
 | `current` | read | URL and title of the agent's selected tab |
 | `tabs` | read | The tabs in the agent's group, the selected one marked |
-| `snapshot` | read | Accessibility tree with refs, and the visible text, on stdout |
+| `snapshot` | read | Accessibility tree with refs, and the visible text, on stdout. `--depth N` keeps the first N levels of the tree (0 keeps all) |
 | `screenshot` | read | Visible part of the tab, saved to `dg stash pw`; brings the tab to the front first |
 | `selection` | read | Selected text |
 | `console` | read | Errors, and console warnings and errors after the first call |
@@ -180,6 +181,7 @@ kept group:
 | `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
 | `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
 | `trusted --off` | write | Ends the trusted-input approvals of the tab group |
+| `pick <ref or selector> <option text> [--trusted]` | write | Chooses an option of an ARIA combobox (types the text, opens the list, clicks the option; exact name first, then case-insensitive) or of a native `<select>` |
 | `unmask [--minutes N]` | write | Asks you for a time-boxed unmask of the selected tab's origin. `N` is 1 to 60, default 15. `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input. On a drop zone or a text field it drops or pastes the file instead |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool of the page under Web MCP approvals |
@@ -196,7 +198,7 @@ kept group:
 | `keydown <key>`, `keyup <key>` | write | Sends one key down or up event, for chords and held keys |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab, like `select` |
 | `resize <width> <height>` | write | Resizes the window of the agent's tab. Each side is 200 to 10000. Refuses when that window also holds your own tabs |
-| `eval <expression>` | write | Runs one JavaScript expression in the page and prints its value. It refuses a site you have not allowed, with no popup |
+| `eval <expression>` | write | Runs one JavaScript expression in the page and prints its value. `--raw` prints only that value, with the `### Result` heading left off. It refuses a site you have not allowed, with no popup |
 | `localstorage-set <key> <value>`, `localstorage-delete <key>`, `localstorage-clear` | write | Writes the page's localStorage. It refuses a site you have not allowed, with no popup |
 | `sessionstorage-set <key> <value>`, `sessionstorage-delete <key>`, `sessionstorage-clear` | write | The same for sessionStorage |
 
@@ -244,7 +246,7 @@ Rules:
   agent tab opens in the background, so your current tab keeps focus. A new
   window opens only when no normal window is open. The agent still never takes
   over the tabs you work in, because it acts only on tabs in its own group.
-- The site popup shows three option cards: Allow, Allow (PHI) and Deny. Pick
+- The site popup shows four option cards: Allow, Allow read-only, Allow (PHI) and Deny. Pick
   Allow (PHI) for a site that shows protected health information. For as long
   as the grant lives, every verb that reads page data refuses that site, and
   the refusal says so. These are `snapshot`, `screenshot`, `selection`,
@@ -254,6 +256,35 @@ Rules:
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
   it covers, even a session that allowed the site without PHI.
+- Allow read-only lets the agent read the site for this dg session and nothing
+  else. It covers ten verbs: `open`, `new`, `current`, `snapshot`,
+  `screenshot`, `selection`, `console`, `count`, `network` and `storage`. It
+  allows no click, typing, upload, `eval`, `fetch`, Web MCP call or storage
+  write. `network --values` and `storage --values` still ask their own values
+  popup, and that Allow adds no site grant. The grant is for this session only:
+  the scope and 30-day controls are off, and it is never remembered or shared.
+  A Stop, a closed last tab, Revoke in the grants panel and Revoke all end it.
+  `count` with a ref inside an iframe (`f1e1`) needs a full Allow on the site of
+  that iframe; without one it fails and runs nothing.
+- Under a read-only grant, each verb outside the ten names behaves as it does on
+  a site with no grant. A verb that asks the site question, such as `click`,
+  `fill`, `fetch`, `reload` or `dialog`, opens the site popup again, with no
+  read-only card, and runs nothing before you answer. `eval` and the storage
+  writes refuse at once, with no popup, until the site has a full Allow. `tabs`,
+  `groups`, `select`, `tab-select`, `resize` and `close` ask nothing, because
+  they only manage the agent's own tabs. `tools` and `call` keep their own rules
+  (see above). A full Allow replaces the read-only grant. When one popup serves a read verb and a verb that needs full access,
+  Allow read-only runs the read verb and refuses the other with
+  `The person allowed read-only access; the agent may not use <site>. Nothing ran. Read-only verbs still run.`
+- Read-only is not harmless. `open` and `new` load an address with your sign-in,
+  and an address can change data on a site. `reload`, `go-back` and
+  `go-forward` are not in the list, because they can send a form again; they
+  need a full Allow. A site with the PHI flag stays closed to page reads under
+  any grant, and a read-only grant never sets or clears that flag.
+- Approve the sites before you go away. A prompt that waits for an answer holds
+  the agent for 60 seconds, then the verb fails with `Nothing ran.`
+- The grants panel lists a read-only grant as `Site access (read-only)` for
+  this session. Revoke removes it, and the next read verb asks again.
 
 ### Scope and Remember
 
@@ -324,6 +355,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   toolbar popup revokes those in Grants, under its "⋯" menu.
 - Each dg session has its own tab group. The CLI picks the session from
   `--session <id>`, then the `DG_SESSION_ID` environment variable, then the one
+  Closing the last tab of an agent's group also ends that session's control,
+  with an error that says the last tab was closed. Closing any other tab ends
+  nothing. The daemon is not told of a Stop for it.
   session registered for the working directory. Under `--ext`, `--session` takes
   a dg session id, not a pw browser session name.
 - Every verb acts on the agent's selected tab. `--tab <id>` targets one tab of

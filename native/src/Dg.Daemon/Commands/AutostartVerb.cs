@@ -19,8 +19,6 @@ public static class AutostartVerb
     private const string HandOver = "a daemon is already running outside the service manager; run dg daemon restart to hand it over";
     private const string StopFirst = "hint: run dg daemon stop first; the service manager has a shorter stop limit";
     private const string InstallPrefix = "autostart install: ";
-    private const int WslNatNetworking = 3;
-    private const int LayoutBlocked = 78;
 
     public static async ValueTask<int> InstallVerbAsync(LifecycleHost host, CancellationToken ct)
     {
@@ -129,7 +127,12 @@ public static class AutostartVerb
             Argv = [Path.Combine(host.Paths.DataDir, "bin", "current", host.Platform == "win32" ? "dg.exe" : "dg"), "daemon", "serve"],
             DgHome = host.EnvValue("DG_HOME") is null ? null : host.Paths.LegacyHome,
             LogPath = Path.Combine(host.Paths.LogDir, "dg-daemon-autostart.log"),
-            RestartPreventExitStatus = [WslNatNetworking, LayoutBlocked],
+            RestartPreventExitStatus =
+            [
+                DaemonExitCodes.WslNatNetworking,
+                DaemonExitCodes.KeychainUnreachable,
+                DaemonExitCodes.LayoutBlocked,
+            ],
         };
 
     private static async Task<T> WrapAsync<T>(Func<Task<T>> body)

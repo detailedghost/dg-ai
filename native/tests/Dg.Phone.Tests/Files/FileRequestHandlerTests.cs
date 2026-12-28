@@ -245,7 +245,7 @@ public sealed class FileRequestHandlerTests : IDisposable
     public async Task Handle_RefusedByTheOpenSlotCheck_DoesNotSpendTheRumorId()
     {
         _rig.Fake.SendHangs = true;
-        _rig.Wormhole = new WormholeClient(_rig.Root, _rig.Fake.Options(new WormholeLimits(10_000, 150, 20)));
+        _rig.Wormhole = new WormholeClient(_rig.Root, _rig.Fake.Options(new WormholeLimits(10_000, 3_000, 20)));
         using var handler = Handler();
         handler.Handle(Request(id: "first", code: Code2(1)));
         await FilesRig.WaitUntilAsync(() => _rig.Fake.Runs.Count == 1);

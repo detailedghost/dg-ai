@@ -13,7 +13,7 @@ public sealed record StoreSeams(IReadOnlyDictionary<string, string?> Env)
 
     public int? BusyTimeoutMs { get; init; }
 
-    public IAgeRunner? Age { get; init; }
+    public IAgeUnwrapper? Age { get; init; }
 
     public Func<string, IKeychainBackend>? IdentityBackendFor { get; init; }
 }

@@ -110,7 +110,7 @@ public sealed class PrestartFactsGathererTests : IDisposable
     }
 
     [Fact]
-    public async Task Gather_NoGate_IsOffAndReadsNoDgDb()
+    public async Task Gather_NoGate_IsOnAndReadsTheLiveFlagWithoutWriting()
     {
         DgDbFile.MakeLive(Paths.DgDbPath);
         var entries = Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray();
@@ -118,8 +118,8 @@ public sealed class PrestartFactsGathererTests : IDisposable
 
         var facts = await GatherWith();
 
-        Assert.False(facts.MigrateGate);
-        Assert.False(facts.CredLive);
+        Assert.True(facts.MigrateGate);
+        Assert.True(facts.CredLive);
         Assert.Equal(entries, Directory.GetFileSystemEntries(Paths.StateDir).Order().ToArray());
         Assert.Equal(hash, SHA256.HashData(File.ReadAllBytes(Paths.DgDbPath)));
     }
@@ -142,6 +142,7 @@ public sealed class PrestartFactsGathererTests : IDisposable
     }
 
     [Theory]
+    [InlineData("[daemon]\nnative = true\n", null, true)]
     [InlineData("[db]\nmigrate = true\n", null, true)]
     [InlineData("[db]\nmigrate = false\n", null, false)]
     [InlineData("[db]\nmigrate = true\n", "0", false)]

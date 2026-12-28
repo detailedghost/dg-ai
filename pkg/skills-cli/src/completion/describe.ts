@@ -40,6 +40,7 @@ function fromPw(specs: readonly PwSpecLike[], tabVerbs: readonly Command[]): Sha
 		options: [
 			{ flags: ["--session"], description: "the paired chat session", value: "any" },
 			{ flags: ["--tab"], description: "the tab id to act on", value: "any" },
+			{ flags: ["--raw"], description: "print only the result value" },
 		],
 	};
 	return {

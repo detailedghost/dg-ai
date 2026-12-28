@@ -98,6 +98,8 @@ const DEFAULT_DEPS: ExtDeps = {
 	},
 };
 
+export { DEFAULT_DEPS as DEFAULT_EXT_DEPS };
+
 type StagedFile = {
 	bytes: Buffer;
 	fileName: string;
@@ -241,6 +243,8 @@ const OPTIONS = {
 	limit: { type: "string" },
 	since: { type: "string" },
 	values: { type: "boolean" },
+	raw: { type: "boolean" },
+	depth: { type: "string" },
 	method: { type: "string" },
 	json: { type: "string" },
 	"body-stdin": { type: "boolean" },
@@ -260,23 +264,24 @@ const OPTIONS = {
 } as const;
 const STAGED_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
-export const EXT_HELP = `Usage: dg pw --ext [--session <id>] [--tab <id>] <verb> [args]
+export const EXT_HELP = `Usage: dg pw --ext [--session <id>] [--tab <id>] [--raw] <verb> [args]
 
 Drive your real browser through the paired dg-ai-extension.
 Passing --ext gives the CLI control of the tabs in the agent's own tab group.
 The browser asks the user once per site in each session, on the first verb there (open and new too).
 tools and call are the Web MCP bridge: they skip that site question and use Web MCP approvals instead.
-An "Agent is driving" banner on each agent tab has a Stop button. Stop ends the session's control: every later verb fails until a new dg session starts.
+An "Agent is driving" banner on each agent tab has a Stop button. Stop ends the session's control: every later verb fails until a new dg session starts. Closing the last tab of the group ends control the same way, with an error that says so; closing any other tab ends nothing.
 Every verb acts on the agent's selected tab. --tab <id> targets one tab of the group once, without changing the selection.
 
 Session: each dg session has its own tab group. The CLI picks the session from --session <id>,
 then the DG_SESSION_ID environment variable, then the one session registered for the working directory.
 Under --ext, --session takes a dg session id, not a pw browser session name.
+--raw prints only the result value: the lines under ### Result, with that heading and the closing page status left off. A reply with no ### Result heading is printed whole. The extension receives the same request either way.
 
 Read verbs (they never change the page):
   current                 the agent's selected tab URL and title
   tabs                    tabs in the agent's group, the selected one marked
-  snapshot                accessibility tree with refs, and visible text
+  snapshot [--depth N]    accessibility tree with refs, and visible text; --depth keeps the first N levels of the tree (0 keeps all)
   screenshot              visible part of the agent's selected tab, saved to scratch; brings the tab to the front
   selection               selected text
   console                 errors and console warnings since the first call
@@ -384,6 +389,10 @@ type Parsed = {
 	staged?: StagedFile;
 	session?: string;
 	secret?: string;
+	/** Print only the ### Result body. Stays on the CLI; the extension request is unchanged. */
+	raw?: boolean;
+	/** Snapshot tree levels to keep; 0 keeps all. */
+	depth?: number;
 };
 
 type SecretSource = Pick<ExtDeps, "env" | "readStdin">;
@@ -461,11 +470,18 @@ function parseRequest(
 		);
 	}
 	if (parsed.values.help) return "help";
+	const raw = parsed.values.raw === true;
 	const [verb, ...rest] = parsed.positionals;
 	if (!verb || (!Object.hasOwn(POSITIONALS, verb) && !isPwExtModuleVerb(verb)))
 		throw new ExtUsageError(
 			`Unknown pw --ext verb: ${verb ?? "(none)"}. Use one of: ${[...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS].join(", ")}.`,
 		);
+	const depthText = parsed.values.depth;
+	if (depthText !== undefined && verb !== "snapshot")
+		throw new ExtUsageError("--depth works only with pw --ext snapshot.");
+	if (depthText !== undefined && !/^\d+$/.test(depthText))
+		throw new ExtUsageError("--depth takes a non-negative integer; 0 keeps every level.");
+	const depth = depthText === undefined ? undefined : Number(depthText);
 	const secretFill =
 		parsed.values["value-env"] !== undefined || parsed.values["value-stdin"] === true;
 	const credential = parsed.values.credential;
@@ -503,6 +519,7 @@ function parseRequest(
 			return {
 				request: validatePwExtRequest(aimed),
 				...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
+				...(raw ? { raw: true } : {}),
 			};
 		} catch (error) {
 			throw new ExtUsageError(error instanceof Error ? error.message : String(error));
@@ -550,6 +567,7 @@ function parseRequest(
 				...(parsed.values.on === undefined ? {} : { target: parsed.values.on }),
 			}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
+			...(raw ? { raw: true } : {}),
 		};
 	const names =
 		secretFill || credential !== undefined
@@ -668,6 +686,8 @@ function parseRequest(
 			...(staged ? { staged } : {}),
 			...(parsed.values.session === undefined ? {} : { session: parsed.values.session }),
 			...(secret === undefined ? {} : { secret }),
+			...(raw ? { raw: true } : {}),
+			...(depth === undefined ? {} : { depth }),
 		};
 	} catch (error) {
 		throw new ExtUsageError(
@@ -745,6 +765,32 @@ async function saveImage(dataUrl: string): Promise<string> {
 	const bytes = Buffer.from(match[2] as string, "base64");
 	await publishPrivate(file, (staging) => Bun.write(staging, bytes));
 	return file;
+}
+
+const BEFORE_RESULT = ["### Unmask", "### Page", "### Dialog"];
+
+/** The reply's own `### Result` body without its closing page status. The whole reply when it has no such section. */
+function rawResult(text: string): string {
+	const lines = text.split("\n");
+	const start = lines.findIndex((line) => line.startsWith("### ") && !BEFORE_RESULT.includes(line));
+	if (lines[start] !== "### Result") return text;
+	const page = lines.lastIndexOf("### Page");
+	const status = page > start ? lines.slice(page + 1) : [];
+	const closes = status[0]?.startsWith("- Page URL: ") && status.slice(1).every((line) => line.startsWith("- Page Title: "));
+	return lines.slice(start + 1, closes ? page : undefined).join("\n");
+}
+
+const treeLevel = (line: string) => (line.length - line.trimStart().length) / 2;
+
+/** Drops snapshot tree lines nested `depth` levels deep or more. */
+function trimTree(text: string, depth: number): string {
+	if (depth === 0) return text;
+	const lines = text.split("\n");
+	const start = lines.indexOf("### Snapshot");
+	if (start < 0) return text;
+	const next = lines.indexOf("### Visible text", start + 1);
+	const end = next < 0 ? lines.length : next;
+	return lines.filter((line, index) => index <= start || index >= end || treeLevel(line) < depth).join("\n");
 }
 
 /** Runs `dg pw --ext <verb>` through the dg daemon relay to the paired extension. */
@@ -829,7 +875,9 @@ export async function runExt(
 				"### Result",
 				`- [Screenshot of visible tab](${await saveImage(data.image)})`,
 			);
-		env.out(lines.join("\n"));
+		const joined = lines.join("\n");
+		const printed = parsed.depth === undefined ? joined : trimTree(joined, parsed.depth);
+		env.out(parsed.raw ? rawResult(printed) : printed);
 		return 0;
 	} catch (error) {
 		if (interrupted) {

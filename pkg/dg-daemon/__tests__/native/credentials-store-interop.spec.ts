@@ -11,7 +11,6 @@ const ROOT = join(import.meta.dir, "..", "..", "..", "..");
 const TEST_PROJECT = join(ROOT, "native", "tests", "Dg.Daemon.Tests");
 const INTEROP_VARIABLE = "DG_DAEMON_INTEROP_DIR";
 const MODES: Mode[] = ["file", "keychain"];
-const REQUIRE_AGE = process.env.DG_REQUIRE_AGE === "1";
 
 const preset = process.env[INTEROP_VARIABLE];
 const presetUsable = Boolean(preset && existsSync(preset));
@@ -62,13 +61,10 @@ function csharpHome(mode: Mode): string {
 	return dgHome;
 }
 
-/** The live dg.db home that the C# writer made, or null when that row was skipped for want of age. */
-function csharpDgDbHome(): string | null {
+/** The live dg.db home that the C# writer made. */
+function csharpDgDbHome(): string {
 	const source = join(interopRoot, "credentials-dgdb");
-	if (!existsSync(source)) {
-		if (REQUIRE_AGE) throw new Error("DG_REQUIRE_AGE=1 but the C# credentials interop writer made no dgdb home");
-		return null;
-	}
+	if (!existsSync(source)) throw new Error("the C# credentials interop writer made no dgdb home");
 	const dgHome = mkdtempSync(join(tmpdir(), "dg-csharp-cred-dgdb-"));
 	homes.push(dgHome);
 	cpSync(source, dgHome, { recursive: true });
@@ -102,7 +98,6 @@ describe.skipIf(!interopAvailable)(`a credentials.db that the C# store created a
 
 	it("is read by the Bun CredentialStore on a live dg.db home with every value, meta and the grant", async () => {
 		const home = csharpDgDbHome();
-		if (home === null) return;
 		const paths = resolveDgPaths({ env: { DG_HOME: home } });
 		const store = await CredentialStore.open(paths, { keyId: "unused", keySource: "file" }, seamsFor(home, "dgdb"));
 		try {

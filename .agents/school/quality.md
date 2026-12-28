@@ -6,6 +6,7 @@
 - [2026-11-19] Never use Copilot for review.
 - [2026-11-19] Agents never merge unless Dante said merge on green or `--auto`.
 - [2026-11-19] Get one approval for a batch of PRs before opening any.
+- [2026-12-21] Any agent may message any other agent without approval. Merge, delete, and outside-send approvals remain unchanged (Dante Burgos).
 - [2026-11-19] Write no inline code comments.
 - [2026-11-19] Add no Co-Authored-By trailers.
 - [2026-11-20] A spec that passes `--state` to prototype or verify must set `AI_STATE_DIR` to a temp dir and save a fake state; otherwise pw states resolve to the user's real state root.

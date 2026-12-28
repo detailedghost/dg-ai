@@ -63,6 +63,8 @@ internal sealed class BreakerRig : IDisposable
 
     public SteppedClock Clock { get; }
 
+    public Dg.Daemon.Store.StoreSeams? Store { get; set; }
+
     public string BreakerPath => Path.Combine(Paths.DaemonDir, "native-starts.json");
 
     public void Seed(bool open, params long[] starts)
@@ -130,5 +132,7 @@ internal sealed class BreakerRig : IDisposable
             CoreRunner = runner ?? FakeCoreRunner.Stamping(Env),
             ActiveDaemonPath = Path.Combine(Root, "active", "active-daemon.json"),
             Time = Clock,
+            Store = Store,
+            KeychainRetryDelays = Store is null ? null : [],
         };
 }

@@ -164,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             rid: linux-x64
             ext: ""
             sqlite: libe_sqlite3.so
@@ -248,6 +248,12 @@ jobs:
           -p:EnableTrimAnalyzer=true
           -p:EnableAotAnalyzer=true
           -p:EnableSingleFileAnalyzer=true
+
+      - name: Check that the linux-x64 front door runs on an x86-64-v2 CPU
+        if: matrix.rid == 'linux-x64'
+        uses: ./.github/actions/check-isa-level
+        with:
+          binary: native/publish/linux-x64/dg
 
       - name: Name the front door asset and check that it reports the release version
         run: |
@@ -498,6 +504,18 @@ jobs:
             ext=".exe"
           fi
           "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION"
+
+      - name: Smoke a live home opened by native, Bun and native again from the pair layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun="runtime/${BUN_ZIP%.zip}/bun"
+          ext=""
+          if [ -f "${bun}.exe" ]; then
+            bun="${bun}.exe"
+            ext=".exe"
+          fi
+          "$bun" scripts/native-daemon-smoke.ts --dg "pair/dg${ext}" --version "$VERSION" --live
 
   build-ext:
     needs: [detect, blt-ext]

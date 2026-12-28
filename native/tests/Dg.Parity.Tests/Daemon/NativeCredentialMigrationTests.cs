@@ -17,16 +17,14 @@ public sealed class NativeCredentialMigrationTests
     private const string GrantToken = "legacy-fixture-grant-token";
     private const string Prestart = "daemon __prestart";
     private const string RecoveryLine = "dg daemon: dg.db has one age recipient; add a recovery recipient to ";
-    private const string SkipLine = "dg daemon: dg.db migration skipped: age 1.4.0 or later was not found; credentials stay in credentials.db";
     private const int Fence = 1001;
 
     private static void Linux() => Assert.SkipUnless(OperatingSystem.IsLinux(), "the harness needs /proc and a POSIX shell");
 
-    private static async Task<NativeHome> LegacyAsync(string age, bool gate = true)
+    private static async Task<NativeHome> LegacyAsync(bool gate = true)
     {
         var home = new NativeHome();
         await home.BuildAsync("credentials-grants");
-        home.Extra["DG_AGE_DIR"] = age;
         if (gate)
             home.Extra["DG_DB_MIGRATE"] = "1";
         return home;
@@ -121,8 +119,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnAndALegacyCredentialsHome_MovesEverythingFencesTheOldFileAndAnswersAsBefore()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
         Assert.False(File.Exists(home.Paths.DgDbPath));
 
@@ -140,8 +137,9 @@ public sealed class NativeCredentialMigrationTests
         Assert.Equal(2L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_credentials"));
         Assert.Equal(1L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_grants"));
         Assert.Equal("svc", Scalar(home.Paths.DgDbPath, "SELECT prefix FROM cred_grants"));
-        Assert.True(File.Exists(Path.Combine(home.Paths.StateDir, "identity.in-keychain")));
-        Assert.NotEmpty(Directory.GetFiles(home.KeychainDir));
+        Assert.False(File.Exists(Path.Combine(home.Paths.StateDir, "identity.in-keychain")));
+        Assert.True(File.Exists(Path.Combine(home.Paths.StateDir, "identity.agekey")));
+        Assert.Empty(Directory.GetFiles(home.KeychainDir));
         Assert.NotEmpty(Directory.GetFiles(Path.Combine(home.Paths.StateDir, "backup"), "credentials-*.db.age"));
         Assert.Empty(FilesHolding(home, First, Second, GrantToken));
     }
@@ -150,8 +148,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_MovedHomeWithTheGateOffOrOn_StaysLiveReadsDgDbAndNeverTouchesTheFencedFileOrRunsTheOneShotAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         var fenced = System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(home.Paths.CredentialsDbPath));
@@ -182,8 +179,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_MovedHomeWhoseOldFileLostItsFence_RunsTheOneShotAgainAndFencesItWithoutCopyingAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         Run(home.Paths.CredentialsDbPath, "PRAGMA user_version = 1");
@@ -205,9 +201,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnAndAFreshHome_StartsLiveBehindAFencedStubAndSetWorksInBothRuntimes()
     {
         Linux();
-        var age = RealAge.Require();
         using var home = new NativeHome();
-        home.Extra["DG_AGE_DIR"] = age;
         home.Extra["DG_DB_MIGRATE"] = "1";
 
         await using (var native = await StartAsync(home))
@@ -236,11 +230,87 @@ public sealed class NativeCredentialMigrationTests
     }
 
     [Fact]
+    public async Task Serve_NoGateSettingAndAFreshHome_StartsLiveBehindAFencedStub()
+    {
+        Linux();
+        using var home = new NativeHome { GateUnpinned = true };
+
+        await using (var native = await StartAsync(home))
+        {
+            Assert.True((await native.SetAsync("fresh/default", "fresh-default-value")).GetProperty("ok").GetBoolean());
+            await StopAsync(native);
+        }
+
+        Assert.True(IsLive(home));
+        Assert.Equal(Fence, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
+    public async Task Serve_NoGateSettingAndALegacyHome_MovesEverythingAndFencesTheOldFile()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+
+        await using (var native = await StartAsync(home))
+        {
+            await AssertAnswersAsAsync(native);
+            await StopAsync(native);
+        }
+
+        Assert.True(IsLive(home));
+        Assert.Equal(Fence, UserVersion(home.Paths.CredentialsDbPath));
+        Assert.Equal(2L, Scalar(home.Paths.DgDbPath, "SELECT count(*) FROM cred_credentials"));
+        Assert.Equal([Prestart], home.ShimCalls);
+    }
+
+    [Fact]
+    public async Task Serve_ConfigSaysMigrateFalseOnALegacyHome_NeverMovesAndPrintsNoMigrationLine()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+        Directory.CreateDirectory(Path.GetDirectoryName(home.Paths.ConfigTomlPath)!);
+        File.WriteAllText(home.Paths.ConfigTomlPath, "[db]\nmigrate = false\n");
+
+        string stderr;
+        await using (var native = await StartAsync(home))
+        {
+            await AssertAnswersAsAsync(native);
+            stderr = native.Daemon.Stderr;
+            await StopAsync(native);
+        }
+
+        Assert.False(File.Exists(home.Paths.DgDbPath));
+        Assert.DoesNotContain("dg.db", stderr, StringComparison.Ordinal);
+        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
+    public async Task Serve_NoGateSettingAndTheBunDaemon_ServesFromCredentialsDbAndPrintsNoLine()
+    {
+        Linux();
+        using var home = await LegacyAsync(gate: false);
+        home.GateUnpinned = true;
+
+        string stderr;
+        await using (var bun = await StartAsync(home, native: false))
+        {
+            await AssertAnswersAsAsync(bun);
+            stderr = bun.Daemon.Stderr;
+            await StopAsync(bun);
+        }
+
+        Assert.False(File.Exists(home.Paths.DgDbPath));
+        Assert.DoesNotContain("dg.db", stderr, StringComparison.Ordinal);
+        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
+    }
+
+    [Fact]
     public async Task Serve_GateOff_ChangesNothingOnALegacyHome()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age, gate: false);
+        using var home = await LegacyAsync(gate: false);
 
         string stderr;
         await using (var native = await StartAsync(home))
@@ -262,8 +332,7 @@ public sealed class NativeCredentialMigrationTests
     public async Task Serve_GateOnWithTheBunDaemon_NeverMovesAndKeepsReadingCredentialsDb()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
 
         await using (var bun = await StartAsync(home, native: false))
         {
@@ -277,34 +346,10 @@ public sealed class NativeCredentialMigrationTests
     }
 
     [Fact]
-    public async Task Serve_GateOnWithoutAge_PrintsOneSkipLineEachStartAndServesFromCredentialsDb()
-    {
-        Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
-        var noAge = Path.Combine(home.Root, "no-age");
-        Directory.CreateDirectory(noAge);
-        home.Extra["DG_AGE_DIR"] = noAge;
-
-        for (var start = 1; start <= 2; start++)
-        {
-            await using var native = await StartAsync(home);
-            await AssertAnswersAsAsync(native);
-            Assert.Single(native.Daemon.Stderr.Split('\n'), line => line == SkipLine);
-            await StopAsync(native);
-            Assert.Equal(start, PrestartCalls(home));
-        }
-
-        Assert.False(File.Exists(home.Paths.DgDbPath));
-        Assert.Equal(1, UserVersion(home.Paths.CredentialsDbPath));
-    }
-
-    [Fact]
     public async Task Rollback_RunbookStepsOnAMovedHome_GiveTheCredentialsBackToBothRuntimesAndAGatedStartMovesThemAgain()
     {
         Linux();
-        var age = RealAge.Require();
-        using var home = await LegacyAsync(age);
+        using var home = await LegacyAsync();
         await using (var moving = await StartAsync(home))
             await StopAsync(moving);
         Assert.True(IsLive(home));

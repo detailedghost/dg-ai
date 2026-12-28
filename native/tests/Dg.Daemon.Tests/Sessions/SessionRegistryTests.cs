@@ -349,6 +349,17 @@ public sealed class SessionRegistryTests
         Assert.Equal(200, rig.Post("/start", $$"""{"cwd":"{{SessionRig.Cwd}}"}""").Status);
     }
 
+    [Theory]
+    [InlineData("-1", 0)]
+    [InlineData("99999999999", 60_000)]
+    [InlineData("250", 250)]
+    public void SessionConfig_FromEnv_KeepsTheExtensionLinkWaitInsideTheTimerRange(string raw, long expected)
+    {
+        var config = SessionConfig.FromEnv(new Dictionary<string, string?> { ["DG_EXTENSION_LINK_WAIT_MS"] = raw });
+
+        Assert.Equal(expected, config.ExtensionLinkWaitMs);
+    }
+
     [Fact]
     public void SessionConfig_FromEnv_ReadsTheLimitsOnceWithTheBunNumberRule()
     {

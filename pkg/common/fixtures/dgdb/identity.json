@@ -1,23 +1,5 @@
 {
 	"age": {
-		"relativeDir": "DG_AGE_DIR must be an absolute path",
-		"missingFile": "{file} is not a file; install age 1.4.0 or later",
-		"cannotStart": "could not run age; install age 1.4.0 or later",
-		"timeouts": [
-			{
-				"ms": 200,
-				"text": "age did not finish within 0.2 seconds and was stopped"
-			},
-			{
-				"ms": 250,
-				"text": "age did not finish within 0.25 seconds and was stopped"
-			}
-		],
-		"defaultTimeoutSeconds": 30,
-		"exitFailure": {
-			"stderr": "first line\nsecond line\n",
-			"text": "age decrypt failed: first line"
-		},
 		"wrongLength": "the wrapped data key has the wrong length",
 		"noIdentity": "no age identity; run the install step first",
 		"noWrappedKey": "dg.db holds no wrapped data key; run the install step first"

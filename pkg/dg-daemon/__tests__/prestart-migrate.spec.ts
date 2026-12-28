@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "@dg/common/daemon-db";
 import { writePidFileAtomic } from "@dg/common/node";
@@ -9,7 +9,6 @@ import { credLiveAt } from "../src/dgdb/domains/cred";
 import { type PrestartSeams, prestartStampPath, runPrestart } from "../src/prestart";
 import { CredentialStore } from "../src/store/credentials-store";
 import { listBackups } from "../src/dgdb/backup";
-import { AgeError } from "../src/dgdb/age";
 import { legacyHome, readThroughStore, treeDigest, userVersionOf, type MigrateHome } from "./dgdb/migrate-home";
 
 const savedAiState = process.env["AI_STATE_DIR"];
@@ -24,11 +23,11 @@ afterEach(() => {
 
 const PREFIX = "dg daemon: dg.db migration ";
 
-function seamsOf(home: MigrateHome, root: string, env: Record<string, string> = {}, extra: Partial<PrestartSeams> = {}): PrestartSeams {
+function seamsOf(home: MigrateHome, root: string, env: Record<string, string | undefined> = {}, extra: Partial<PrestartSeams> = {}): PrestartSeams {
 	const dgHome = home.paths.legacyHome;
 	return {
 		paths: home.paths,
-		env: { DG_HOME: dgHome, DG_KEY_SOURCE: "file", DG_PATH_FENCE: root, ...env },
+		env: { DG_HOME: dgHome, DG_KEY_SOURCE: "file", DG_DB_MIGRATE: "0", DG_PATH_FENCE: root, ...env },
 		platform: "linux",
 		store: home.seams().store,
 		single: { env: { DG_PATH_FENCE: root }, recordPath: join(root, "active-daemon.json") },
@@ -67,6 +66,63 @@ describe("runPrestart and the credential move", () => {
 		for (const name of Object.keys(before)) if (name !== "daemon/daemon.db" && !name.endsWith("native-prestart.json")) expect([name, after[name]]).toEqual([name, before[name]]);
 	});
 
+	it("moves the credentials when no gate is set anywhere", async () => {
+		const home = await legacyHome();
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(credLiveAt(dgDbPath(home.paths))).toBe(true);
+		expect(userVersionOf(home.paths.credentialsDbPath)).toBe(1001);
+	});
+
+	it("gives a fresh home a live store when no gate is set anywhere", async () => {
+		const home = await legacyHome("fresh");
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(credLiveAt(dgDbPath(home.paths))).toBe(true);
+		expect(userVersionOf(home.paths.credentialsDbPath)).toBe(1001);
+	});
+
+	it("moves nothing and prints no line when only [db] migrate = false is set", async () => {
+		const home = await legacyHome();
+		mkdirSync(home.paths.configDir, { recursive: true });
+		writeFileSync(home.paths.configTomlPath, "[db]\nmigrate = false\n");
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(existsSync(dgDbPath(home.paths))).toBe(false);
+		expect(home.lines.filter((line) => line.includes("dg.db"))).toEqual([]);
+		expect(userVersionOf(home.paths.credentialsDbPath)).toBe(1);
+	});
+
+	it("skips with one line when the config.toml does not parse and no gate is set", async () => {
+		const home = await legacyHome();
+		mkdirSync(home.paths.configDir, { recursive: true });
+		writeFileSync(home.paths.configTomlPath, "[db]\nmigrate = \"yes\"\n");
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(home.lines).toHaveLength(1);
+		expect(home.lines[0]).toStartWith(PREFIX + "skipped: dg config: ");
+		expect(existsSync(dgDbPath(home.paths))).toBe(false);
+	});
+
+	it.skipIf(process.platform === "win32").each([
+		["a link to itself", (file: string) => file],
+		["a link to nothing", (file: string) => `${file}.missing`],
+	])("skips with one line when the config.toml is %s and no gate is set", async (_name, target) => {
+		const home = await legacyHome();
+		mkdirSync(home.paths.configDir, { recursive: true });
+		symlinkSync(target(home.paths.configTomlPath), home.paths.configTomlPath);
+
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
+
+		expect(home.lines).toHaveLength(1);
+		expect(home.lines[0]).toStartWith(PREFIX + "skipped: dg config: ");
+		expect(existsSync(dgDbPath(home.paths))).toBe(false);
+	});
+
 	it("moves the credentials when DG_DB_MIGRATE is 1, after the other stores, and writes its stamp", async () => {
 		const home = await legacyHome();
 		const view = await readThroughStore(home);
@@ -85,7 +141,7 @@ describe("runPrestart and the credential move", () => {
 		mkdirSync(home.paths.configDir, { recursive: true });
 		writeFileSync(home.paths.configTomlPath, "[db]\nmigrate = true\n");
 
-		expect(await runPrestart(seamsOf(home, rootOf(home)))).toBe(0);
+		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: undefined }))).toBe(0);
 
 		expect(credLiveAt(dgDbPath(home.paths))).toBe(true);
 	});
@@ -98,21 +154,6 @@ describe("runPrestart and the credential move", () => {
 		expect(await runPrestart(seamsOf(home, rootOf(home), { DG_DB_MIGRATE: "0" }))).toBe(0);
 
 		expect(existsSync(dgDbPath(home.paths))).toBe(false);
-	});
-
-	it("skips with one line, exits 0 and writes its stamp when age is missing", async () => {
-		const home = await legacyHome();
-		const noAge = async (): Promise<never> => {
-			throw new AgeError("could not run age; install age 1.4.0 or later");
-		};
-		const seams = seamsOf(home, rootOf(home), { DG_DB_MIGRATE: "1" });
-
-		expect(await runPrestart({ ...seams, store: { ...seams.store, credentials: { age: noAge, identity: home.identity } } })).toBe(0);
-
-		expect(home.lines).toEqual([PREFIX + "skipped: age 1.4.0 or later was not found; credentials stay in credentials.db"]);
-		expect(existsSync(prestartStampPath(home.paths))).toBe(true);
-		expect(existsSync(dgDbPath(home.paths))).toBe(false);
-		expect(userVersionOf(home.paths.credentialsDbPath)).toBe(1);
 	});
 
 	it("skips with one line and exits 0 while a daemon holds the state folder", async () => {
@@ -156,7 +197,7 @@ describe("runPrestart and the credential move", () => {
 		const seams = seamsOf(home, rootOf(home), { DG_DB_MIGRATE: "1" });
 		const lost = { read: async () => undefined, write: async () => "file" as const };
 
-		await expect(runPrestart({ ...seams, store: { ...seams.store, credentials: { age: home.run, identity: lost } } })).rejects.toThrow(
+		await expect(runPrestart({ ...seams, store: { ...seams.store, credentials: { age: home.ops, identity: lost } } })).rejects.toThrow(
 			"cannot open the dg.db data key: no age identity; run the install step first",
 		);
 	});

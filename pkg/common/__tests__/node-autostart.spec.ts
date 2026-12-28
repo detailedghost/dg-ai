@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
 	DgCliError,
+	EXIT_KEYCHAIN_UNREACHABLE,
 	EXIT_LAYOUT_BLOCKED,
 	EXIT_WSL_NAT_NETWORKING,
 } from "../src";
@@ -916,7 +917,7 @@ describe("dg autostart contracts", () => {
 		name: "dg-daemon",
 		argv: launcherCommand(daemonPaths.dataDir, "dg-daemon", ["serve"]),
 		logPath: join(daemonPaths.logDir, "dg-daemon-autostart.log"),
-		restartPreventExitStatus: [EXIT_WSL_NAT_NETWORKING, EXIT_LAYOUT_BLOCKED],
+		restartPreventExitStatus: [EXIT_WSL_NAT_NETWORKING, EXIT_KEYCHAIN_UNREACHABLE, EXIT_LAYOUT_BLOCKED],
 		...overrides,
 	});
 
@@ -963,11 +964,11 @@ describe("dg autostart contracts", () => {
 		expect(text).toContain("Description=dg daemon\n");
 	});
 
-	it("holds RestartPreventExitStatus=3 78 right after RestartSec=5", () => {
+	it("holds RestartPreventExitStatus=3 69 78 right after RestartSec=5", () => {
 		const lines = systemdUnitText(daemonSpec()).split("\n");
 
 		expect(lines[lines.indexOf("RestartSec=5") + 1]).toBe(
-			"RestartPreventExitStatus=3 78",
+			"RestartPreventExitStatus=3 69 78",
 		);
 	});
 

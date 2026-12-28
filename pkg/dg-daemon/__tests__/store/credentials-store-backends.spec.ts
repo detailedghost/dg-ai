@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { DgCliError } from "@dg/common/errors";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node";
+import age from "../../../common/fixtures/dgdb/age.json";
 import cred from "../../../common/fixtures/dgdb/cred.json";
+import { AgeError } from "../../src/dgdb/age";
 import { dgDbPath, openDgDb } from "../../src/dgdb/db";
 import { CredentialStore } from "../../src/store/credentials-store";
 import { ChatStore } from "../../src/store";
-import { liveSeams, makeLiveHome, noIdentity } from "../dgdb/cred-home";
+import { liveSeams, makeLiveHome, noIdentity, unwrapOnly } from "../dgdb/cred-home";
 import { cleanupDgHome, FILE_ONLY_SEAMS, freshDgHome, scanFileForBytes } from "../utils/daemon-harness";
 
 const dek = Buffer.from(cred.testOnlyDekHex, "hex");
@@ -192,9 +194,12 @@ describe("CredentialStore backend choice", () => {
 		homes.push(home);
 		const paths = resolveDgPaths({ env: { DG_HOME: home } });
 		makeLiveHome(paths);
-		const seams = liveSeams(dek, { age: async () => ({ code: 1, stdout: new Uint8Array(), stderr: "no identity matched any of the recipients\n" }) });
+		const noMatch = async (): Promise<never> => {
+			throw new AgeError(age.texts.noMatch);
+		};
+		const seams = liveSeams(dek, { age: unwrapOnly(noMatch) });
 		await expect(CredentialStore.open(paths, { keyId: "unused", keySource: "file" }, seams)).rejects.toThrow(
-			"cannot open the dg.db data key: age decrypt failed: no identity matched any of the recipients",
+			"cannot open the dg.db data key: " + age.texts.noMatch,
 		);
 	});
 

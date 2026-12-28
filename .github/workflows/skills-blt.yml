@@ -103,6 +103,14 @@ jobs:
       - name: Install (root — wires workspace symlinks, skip extension postinstall)
         run: bun install --frozen-lockfile --ignore-scripts
 
+      - name: Fetch the BouncyCastle license the notices test compares against
+        run: |
+          version=$(sed -n 's|.*Include="BouncyCastle.Cryptography" Version="\([^"]*\)".*|\1|p' native/Directory.Packages.props)
+          dir="${NUGET_PACKAGES:-$HOME/.nuget/packages}/bouncycastle.cryptography/$version"
+          mkdir -p "$dir"
+          curl -fsSL -o "$RUNNER_TEMP/bc.nupkg" "https://api.nuget.org/v3-flatcontainer/bouncycastle.cryptography/$version/bouncycastle.cryptography.$version.nupkg"
+          unzip -p "$RUNNER_TEMP/bc.nupkg" LICENSE.md > "$dir/LICENSE.md"
+
       - name: Lint (common)
         working-directory: pkg/common
         run: bun run lint

@@ -8,7 +8,7 @@ import {
 	parseIncreases,
 	parseRemovals,
 	ratchet,
-	renderComment,
+	renderReport,
 	run,
 	runLower,
 } from "../../../scripts/budget-ratchet";
@@ -315,12 +315,12 @@ describe("run", () => {
 		expect(result.failures[0]).toContain("lean-budgets:raw");
 	});
 
-	test("renders one comment with a marker, the table and the growth text", () => {
+	test("renders one report with the status, the table and the growth text", () => {
 		const root = repo({ "scripts/lean-budgets.json": { raw: 100 } });
 		const measured = repo({ "lean-budgets.json": { raw: 99 } });
 		const result = run({ root, measuredDir: measured, prBody: "", readBase: () => null });
-		const text = renderComment(result, "mod-a grew 4 KB");
-		expect(text).toContain("<!-- budget-ratchet -->");
+		const text = renderReport(result, "mod-a grew 4 KB");
+		expect(text).toStartWith("### Budget ratchet: passing\n");
 		expect(text).toContain("lean-budgets:raw");
 		expect(text).toContain("mod-a grew 4 KB");
 	});
@@ -334,8 +334,13 @@ describe("budgets.yml", () => {
 	});
 
 	test("keeps permissions minimal", () => {
-		expect(yml).toMatch(/permissions:\n {2}contents: read\n {2}actions: read\n {2}pull-requests: write\n/);
-		expect(yml).not.toMatch(/write-all|contents: write/);
+		expect(yml).toMatch(/permissions:\n {2}contents: read\n {2}actions: read\n\n/);
+		expect(yml).not.toMatch(/write-all|: write/);
+	});
+
+	test("reports in the check summary and never comments on the pull request", () => {
+		expect(yml).toContain('--report "$GITHUB_STEP_SUMMARY"');
+		expect(yml).not.toMatch(/issues\/|gh pr comment|comment\.md/);
 	});
 
 	test("reads the PR body from the event through an env var, never inline in a script", () => {
@@ -363,21 +368,22 @@ describe("budgets.yml", () => {
 		}
 	});
 
-	test("a missing native download cannot publish a passing ratchet comment", () => {
+	test("a missing native download reports a failing ratchet and annotates the check", () => {
 		const steps = parseWorkflow("budgets.yml").jobs.ratchet.steps ?? [];
 		expect(steps.find((step) => step.run?.includes("--workflow native.yml"))).toHaveProperty("id", "native");
 		expect(steps.find((step) => step.run?.includes("scripts/budget-ratchet.ts"))?.env?.NATIVE_MEASUREMENTS_OUTCOME)
 			.toBe("${{ steps.native.outcome }}");
 		const root = makeTempDir("ratchet-download-");
-		const comment = join(root, "comment.md");
-		const result = Bun.spawnSync([process.execPath, join(REPO_ROOT, "scripts/budget-ratchet.ts"), "--comment", comment], {
+		const report = join(root, "report.md");
+		const result = Bun.spawnSync([process.execPath, join(REPO_ROOT, "scripts/budget-ratchet.ts"), "--report", report], {
 			cwd: root,
-			env: { ...process.env, NATIVE_MEASUREMENTS_OUTCOME: "failure" },
+			env: { ...process.env, NATIVE_MEASUREMENTS_OUTCOME: "failure", GITHUB_ACTIONS: "true" },
 		});
 		expect(result.exitCode).toBe(1);
-		const text = readFileSync(comment, "utf8");
+		const text = readFileSync(report, "utf8");
 		expect(text).toContain("Budget ratchet: failing");
 		expect(text).toContain("native measurements");
+		expect(result.stdout.toString()).toContain("::error title=Budget ratchet::Could not collect native measurements.");
 	});
 
 	test("downloads the bench measurements from the native-bench run on the head SHA", () => {

@@ -17,7 +17,9 @@ group, until the human hands you a tab from the extension popup.
 3. To test a selector, run `pw --ext count <selector>`. It changes nothing.
    Never test a selector with `click`, `fill` or `upload`: one match acts at once.
 4. Use `pw --ext current` and `pw --ext selection` for small reads. Use
-   `pw --ext tabs` to list your tabs.
+   `pw --ext --raw eval "<expression>"` to read one JavaScript value. It prints
+   only that value: the lines under `### Result`, with the heading and any
+   later page status left off. Use `pw --ext tabs` to list your tabs.
 5. Take a screenshot only for a visual check. Images cost far more than text.
 
 ## Verbs
@@ -26,14 +28,14 @@ group, until the human hands you a tab from the extension popup.
 |---|---|---|
 | `current` | read | URL and title of the agent's selected tab |
 | `tabs` | read | The tabs in the agent's group, the selected one marked |
-| `snapshot` | read | Accessibility tree with refs, and visible text, on stdout |
+| `snapshot` | read | Accessibility tree with refs, and visible text, on stdout. `--depth N` keeps the first N levels of the tree (0 keeps all) |
 | `screenshot` | read | Visible part of the tab, saved to `dg stash pw`; brings the tab to the front first |
 | `selection` | read | Selected text |
 | `console` | read | Errors and console warnings since the first `console` call |
 | `tools` | read | Web MCP bridge: WebMCP tools of the page: name, description, input schema |
 | `count <ref or selector>` | read | How many elements match, with tag, type, id and name for each. Test a selector with it before `click`, `fill` or `upload` |
 | `storage [local\|session] [--keys] [--key <k>] [--values]` | read | Storage keys with type, length and JSON shape. No values unless `--values` |
-| `fetch <path\|url> [--method M] [--json <body>] [--header N:V]... [--auth page] [--values]` | write | One same-origin request from the agent tab; `--auth page` uses the page's sign-in without showing it |
+| `fetch <path\|url> [--method M] [--json <body>\|--body-stdin] [--header N:V]... [--auth page] [--values]` | write | One same-origin request from the agent tab; `--auth page` uses the page's sign-in without showing it |
 | `credential save <name> --from cookie:<n>\|header:<n>\|local:<k>\|session:<k> [--path a.b]` | write | Saves a sign-in value to the credential store as `pw/<site>/<name>`, never shown |
 | `network [--filter <text>] [--limit N] [--since <ms>\|clear] [--values]` | read | The page's fetch and XHR calls: method, address with query values removed, status, header names, JSON key structure. No values unless `--values` |
 | `open <url>` | write | Opens an http or https URL in the selected tab, or in a new tab when the agent has none |
@@ -48,6 +50,11 @@ group, until the human hands you a tab from the extension popup.
 | `press <key>` | write | Presses a key on the focused element, or on the page when nothing has focus: `Enter`, `Escape`, `Tab`, `ArrowDown`, `Backspace`, a plain character such as `a`, or a chord such as `Shift+Tab` or `Control+a`. Enter in a form field submits the form when the page does not handle the key |
 | `fill <ref or selector> --value-env NAME` | write | Sets a password or secret field from your environment variable `NAME`. Needs an `unmask` grant |
 | `fill <ref or selector> --value-stdin` | write | Same, but reads the value from stdin. Needs an `unmask` grant |
+| `fill <ref or selector> --credential pw/<site>/<name>` | write | Fills a password from a stored credential. The agent sends only the name and never holds the value. The credential's site must equal the field's own site, and the field's page or iframe needs an unmask grant, which the browser asks for |
+| `click`, `dblclick`, `hover <ref or selector>`, `mousewheel <dx> <dy> [--on <ref or selector>]`, `type <text>`, `press <key>` with `--trusted` | write | Sends real mouse and keyboard input (`isTrusted` is true) through the browser's debugger, for a page that ignores synthetic events. The browser asks you once per site and session for real mouse input (click, dblclick, hover, wheel) and once for real keyboard input (type, press); Chrome shows a debugging bar for the moment each action takes. `fill`, `check`, `uncheck` and `drag` do not take it |
+| `click`, `dblclick`, `hover` with `--trusted --at <x>,<y>`; `mousewheel <dx> <dy> --trusted --at <x>,<y>` | write | Aims real input at a point instead of an element, in CSS pixels of the top viewport, for a control the page draws with no addressable element. `--at` needs `--trusted` and takes no ref or selector. The reply names what is at the point (tag, id, role and label only). A point outside the viewport, or over an iframe, frame, object or embed, is refused, and so is the untargeted wheel when its point is over one. The point is tested again before every command. `screenshot` prints the scale between its image pixels and these CSS pixels |
+| `trusted --off` | write | Ends the trusted-input approvals of the tab group |
+| `pick <ref or selector> <option text> [--trusted]` | write | Chooses an option of an ARIA combobox (types the text, opens the list, clicks the option; exact name first, then case-insensitive) or of a native `<select>` |
 | `unmask [--minutes N]` | write | Asks the human, in a browser popup, to unmask the selected tab's origin for `N` minutes (1 to 60, default 15). `unmask --off` ends it |
 | `upload <ref or selector> <file>` | write | Sets one file on a file input of an https page. On a drop zone or a text field it drops or pastes the file instead |
 | `call <tool> <json-args>` | write | Web MCP bridge: runs one WebMCP tool; `json-args` is a JSON object |
@@ -64,7 +71,7 @@ group, until the human hands you a tab from the extension popup.
 | `keydown <key>`, `keyup <key>` | write | One key down or up event |
 | `tab-select <tabId>` | write | Makes a tab of the group the selected tab |
 | `resize <width> <height>` | write | Resizes the window of the agent's tab, 200 to 10000 per side; refuses when that window also holds the human's tabs |
-| `eval <expression>` | write | Runs one JavaScript expression in the page. Refuses a site that is not allowed, with no popup |
+| `eval <expression>` | write | Runs one JavaScript expression in the page. `dg pw --ext --raw eval "<expression>"` prints only the value. Refuses a site that is not allowed, with no popup |
 | `localstorage-set\|delete\|clear`, `sessionstorage-set\|delete\|clear` | write | Writes the page's storage: `set <key> <value>`, `delete <key>`, `clear`. Refuses a site that is not allowed, with no popup |
 
 ## Rules
@@ -77,6 +84,19 @@ group, until the human hands you a tab from the extension popup.
   `localhost` and single-label hosts ask per origin, port included. Ask for sites only as the task needs them; a denied
   site touches no page. Do not retry a denied site in a loop. Act only on what
   the human asked for.
+- The site popup also offers "Allow read-only": for this session the agent may
+  use the site only with `open`, `new`, `current`, `snapshot`, `screenshot`,
+  `selection`, `console`, `count`, `network` and `storage`. `network --values`
+  and `storage --values` ask their own popup. Verbs such as `click`, `fill`,
+  `fetch`, `reload`, `go-back` and `go-forward` ask the human again for a full
+  Allow. `eval` and the storage writes refuse with no popup until the site has a
+  full Allow. `count` on an iframe ref (`f1e1`) also needs a full Allow on the
+  site of that iframe. Verbs that only manage your own tabs, such as `tabs` and
+  `close`, still run, and `tools` and `call` keep their own rules. A verb that
+  needs full access and shared a popup with a read verb can end with `The person allowed
+  read-only access; the agent may not use <site>. Nothing ran. Read-only verbs
+  still run.` Do not retry the blocked verb. Approve the sites before you go
+  away: a popup nobody answers fails the verb after 60 seconds.
 - Each dg session has its own tab group in the human's last used window; new
   tabs open in the background. The extension closes the group when the session
   ends, and after 60 minutes with no agent or human activity in it. It closes
@@ -99,6 +119,9 @@ group, until the human hands you a tab from the extension popup.
   session registered for the working directory. Under `--ext`, `--session` takes
   a dg session id, not a pw browser session name.
 - Every verb acts on the agent's selected tab. `--tab <id>` targets one tab of
+  If the human closes the last tab of the agent's group, every verb fails the same way
+  with an error that says the last tab was closed. Treat it the same: do not retry.
+  Closing any other tab ends nothing.
   the group once and leaves the selection alone. It cannot go with `tabs`,
   `new` or `select`, and it cannot go with a tab id on `close`.
 - A tab outside the agent's group is refused, including the human's own tabs and

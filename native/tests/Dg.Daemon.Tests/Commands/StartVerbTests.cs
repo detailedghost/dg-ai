@@ -2,6 +2,7 @@ using Dg.Core.Daemon;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Commands;
 using Dg.Daemon.Errors;
+using Dg.Daemon.Serve;
 
 namespace Dg.Daemon.Tests.Commands;
 
@@ -143,6 +144,47 @@ public sealed class StartVerbTests
         Assert.Single(rig.Launched);
         Assert.Equal($"dg daemon: {Timeout}\n", rig.Stderr);
         Assert.Equal("", rig.Stdout);
+    }
+
+    [Fact]
+    public async Task Start_RecordedKeychainFailure_NamesItAndExitsSixtyNineWithoutWaitingOutTheTimeout()
+    {
+        using var rig = new LifecycleRig { Timeouts = LifecycleTimeouts.Default with { StartupTimeout = TimeSpan.FromSeconds(15) } };
+        var begin = rig.Time.GetUtcNow();
+        rig.OnLaunch = _ =>
+        {
+            DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain is locked or not running");
+            return 31337;
+        };
+
+        var exit = await rig.RunAsync("start");
+
+        Assert.Equal(DaemonExitCodes.KeychainUnreachable, exit);
+        Assert.Contains("the keychain is locked or not running", rig.Stderr, StringComparison.Ordinal);
+        Assert.Contains(Timeout, rig.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("no resolvable candidate matches", rig.Stderr, StringComparison.Ordinal);
+        Assert.Equal("", rig.Stdout);
+        Assert.InRange((rig.Time.GetUtcNow() - begin).TotalMilliseconds, 0, 500);
+    }
+
+    [Fact]
+    public async Task Start_ManagedUnitThatRecordsAKeychainFailure_NamesItOnTheTimeout()
+    {
+        using var rig = new LifecycleRig { Timeouts = LifecycleTimeouts.Default with { StartupTimeout = TimeSpan.FromSeconds(2) } };
+        rig.WriteProgram();
+        WriteSystemdUnit(rig);
+        rig.Runner.Reply = argv =>
+        {
+            if (argv is [_, "--user", "restart", _])
+                DaemonStartFailure.Write(rig.Paths, DaemonExitCodes.KeychainUnreachable, "the keychain is locked or not running");
+            return new RunResult(0, "", "");
+        };
+
+        var exit = await rig.RunAsync("start");
+
+        Assert.Equal(DaemonExitCodes.KeychainUnreachable, exit);
+        Assert.Contains($"{Timeout} (the keychain is locked or not running)", rig.Stderr, StringComparison.Ordinal);
+        Assert.Empty(rig.Launched);
     }
 
     [Fact]

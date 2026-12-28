@@ -1172,7 +1172,9 @@ describe("the smoke job runs the native daemon smoke on all six platforms", () =
 	const smoke = () => workflow.jobs[smokeJobIds()[0] as string] as WorkflowJob;
 	const steps = () => smoke().steps ?? [];
 	const textOf = (step: WorkflowStep): string => `${JSON.stringify(step.env ?? {})}\n${step.run ?? ""}`;
-	const daemonSteps = () => steps().filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts"));
+	const smokeScriptSteps = () => steps().filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts"));
+	const daemonSteps = () => smokeScriptSteps().filter((s) => !(s.run ?? "").includes("--live"));
+	const liveSteps = () => smokeScriptSteps().filter((s) => (s.run ?? "").includes("--live"));
 	const bunStep = () => daemonSteps().find((s) => textOf(s).includes("DG_DAEMON_NATIVE=0") || s.env?.DG_DAEMON_NATIVE === "0");
 	const nativeStep = () => daemonSteps().find((s) => s !== bunStep());
 	const copyIndex = () => steps().findIndex((s) => (s.run ?? "").includes("dg-sqlite-") && (s.run ?? "").includes("pair"));
@@ -1182,6 +1184,14 @@ describe("the smoke job runs the native daemon smoke on all six platforms", () =
 		expect(nativeStep()).toBeDefined();
 		expect(bunStep()).toBeDefined();
 		expect(textOf(nativeStep() as WorkflowStep)).not.toContain("DG_DAEMON_NATIVE=0");
+	});
+
+	test("exactly one --live step runs after both daemon smoke steps, with no dry_run guard", () => {
+		expect(liveSteps()).toHaveLength(1);
+		const live = liveSteps()[0] as WorkflowStep;
+		expect(steps().indexOf(live)).toBeGreaterThan(Math.max(steps().indexOf(nativeStep() as WorkflowStep), steps().indexOf(bunStep() as WorkflowStep)));
+		expect(live.if).toBeUndefined();
+		expect(textOf(live)).not.toContain("dry_run");
 	});
 
 	test("both steps come after the step that copies dg-sqlite-<rid> beside dg", () => {
@@ -1281,7 +1291,7 @@ describe("a dispatch with dry_run builds and smokes a branch and publishes nothi
 		const smoke = workflow.jobs["smoke-bundle"] as WorkflowJob;
 		expect(smoke.if).toBeUndefined();
 		expect(mentionsDryRun(smoke)).toBe(false);
-		const daemonSteps = (smoke.steps ?? []).filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts"));
+		const daemonSteps = (smoke.steps ?? []).filter((s) => (s.run ?? "").includes("scripts/native-daemon-smoke.ts") && !(s.run ?? "").includes("--live"));
 		expect(daemonSteps).toHaveLength(2);
 		for (const s of daemonSteps) expect(s.if).toBeUndefined();
 		expect(smoke.strategy?.matrix?.include).toHaveLength(6);

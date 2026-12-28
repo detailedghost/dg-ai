@@ -4,6 +4,7 @@ import {
 	bootServe,
 	cleanupDgHome,
 	createCleanupSlot,
+	ownerTokenHeader,
 	stopServe,
 } from "../utils/daemon-harness";
 
@@ -33,7 +34,11 @@ describe("retired scheduler routes", () => {
 
 		const response = await fetch(`http://127.0.0.1:${port}${path}`, {
 			method,
-			headers: { Host: `127.0.0.1:${port}`, Origin: EXTENSION_ORIGIN },
+			headers: {
+				Host: `127.0.0.1:${port}`,
+				Origin: EXTENSION_ORIGIN,
+				...ownerTokenHeader(port),
+			},
 		});
 
 		expect(response.status).toBe(404);

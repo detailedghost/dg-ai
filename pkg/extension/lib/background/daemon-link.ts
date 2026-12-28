@@ -104,6 +104,7 @@ const DAEMON_ID_KEY = "daemon:id";
 const DAEMON_UNREACHABLE =
 	"Daemon unreachable. Start it with dg agent start, then retry.";
 
+
 export type ChatBrowserApi = PagesBrowserApi & {
 	runtime: {
 		onMessage: {
@@ -211,6 +212,7 @@ export function registerDaemonLink(
 	daemonPort(): Promise<number | undefined>;
 	pending(sessionId?: string): RelayRun[];
 	siteAllow: SiteAllow;
+	lastTabClosed(sessionId: string): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
 	const openSocket = options.openSocket ?? defaultOpenSocket;
@@ -594,6 +596,11 @@ export function registerDaemonLink(
 		if (payload.type === MSG.webmcpRevoke) {
 			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
 			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			if (kind === "scoped") {
+				if (typeof sessionId !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+				await sessionControl.revokeScoped(sessionId, site);
+				return { ok: true };
+			}
 			if (kind === "site") {
 				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
 				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
@@ -619,11 +626,12 @@ export function registerDaemonLink(
 			else return { ok: false, error: "Unknown Web MCP grant." };
 			return { ok: true };
 		}
-		const [held, remembered, sites, shared] = await Promise.all([
+		const [held, remembered, sites, shared, scoped] = await Promise.all([
 			webmcpGrants.list(),
 			rememberedWebMcpGrants.list(),
 			rememberedSiteGrants.list(),
 			sharedGrants.list(),
+			sessionControl.listScoped(),
 		]);
 		const grants: WebMcpGrantView[] = [
 			...held.map((grant) => ({ kind: "session" as const, ...grant })),
@@ -643,6 +651,14 @@ export function registerDaemonLink(
 				site,
 				phi: phi === true,
 				expiresAt,
+			})),
+			...scoped.map(({ sessionId, site, access, source, expiresAt }) => ({
+				kind: "scoped" as const,
+				sessionId,
+				site,
+				access,
+				source,
+				...(expiresAt === undefined ? {} : { expiresAt }),
 			})),
 		];
 		return { grants } satisfies WebMcpGrantsReply;
@@ -806,10 +822,13 @@ export function registerDaemonLink(
 		adoptingSessions.add(sessionId);
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
-			const bound = await bindGroup(bootstrap).catch((error: unknown) => {
-				logStoreError(error);
-				return true;
-			});
+			const ended = (await sessionControl.stopped(sessionId)) && (await sessionControl.endedBy(sessionId)) === "last-tab";
+			const bound =
+				!ended &&
+				(await bindGroup(bootstrap).catch((error: unknown) => {
+					logStoreError(error);
+					return true;
+				}));
 			try {
 				await adopt(withoutPin(bootstrap));
 			} catch (error) {
@@ -1268,5 +1287,12 @@ export function registerDaemonLink(
 		return undefined;
 	});
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow };
+	function lastTabClosed(sessionId: string): void {
+		const ender = relayHandlers["pw-ext"] as Partial<Pick<typeof pwExtRelay, "endForLastTab">>;
+		void ender.endForLastTab?.(sessionId).catch((error: unknown) =>
+			emitRedacted((line) => console.warn(line), `[dg-chat] pw --ext last-tab end failed: ${describeError(error)}`),
+		);
+	}
+
+	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, lastTabClosed };
 }

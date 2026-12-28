@@ -19,7 +19,21 @@ public sealed class InstallLockBunInteropTests : IDisposable
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dg-install-lock-interop-").FullName;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_dir, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 40)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
 
     private static string? FindBun()
     {

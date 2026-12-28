@@ -220,7 +220,7 @@ public static partial class SocketsReducer
             work.Send(record.SocketId, SocketFrames.SessionAdopt(session, identity.Port, identity.DaemonId));
     }
 
-    private static ReduceResult Handshake(DaemonState state, HandshakeReceived received)
+    private static ReduceResult Handshake(DaemonState state, HandshakeReceived received, MessageFacts facts)
     {
         if (state.Sockets.Get(received.SocketId) is not { } record)
             return Unchanged(state);
@@ -262,6 +262,12 @@ public static partial class SocketsReducer
         if (record is { Kind: SocketKind.Ws, LocalPage: false, Origin: { } origin })
             work.Effects.Add(new PinOrigin(origin, id));
         work.Send(id, SocketFrames.SessionList(handshake.SessionId, state.Sessions));
+        if (Fanout.IsExtensionPeer(linked, facts.PinnedOrigin))
+        {
+            var (sockets, taken) = work.Sockets.TakeLinks(link => link.SessionId == handshake.SessionId);
+            work.Sockets = sockets;
+            work.Effects.AddRange(AnswerLinks(work.State, taken, linked: true));
+        }
         return work.Done();
     }
 

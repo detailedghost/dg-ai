@@ -1,0 +1,252 @@
+{
+ "source": "Brave 160.0.8195.35, 20 runs per case idle and 20 under load with the same result (Chromium), headless, measured with a probe extension that logged tabs.onUpdated (groupId changes only), onRemoved, onDetached, onAttached, onCreated, tabGroups.onRemoved and onCreated, and read tabs.get inside the tabGroups.onRemoved handler",
+ "notes": {
+  "events": "Each event is [type, tab, groupId]; groupId \"G\" means the id of the agent group; -1 means no group",
+  "atGroupRemoved": "State of each tab when the tabGroups.onRemoved handler ran: gone, a group id, or -1",
+  "ends": "Expected: the session ends because the last tab to leave the group was closed"
+ },
+ "scenarios": {
+  "close last tab": {
+   "tabs": [
+    "A"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "removed",
+     "A"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": "gone"
+   },
+   "ends": true
+  },
+  "ungroup last tab": {
+   "tabs": [
+    "A"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": -1
+   },
+   "ends": false
+  },
+  "ungroup then close at once": {
+   "tabs": [
+    "A"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "removed",
+     "A"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": "gone"
+   },
+   "ends": true
+  },
+  "move A out, close B at once": {
+   "tabs": [
+    "A",
+    "B"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "updated",
+     "B",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "removed",
+     "B"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": -1,
+    "B": "gone"
+   },
+   "ends": true
+  },
+  "close both at once": {
+   "tabs": [
+    "A",
+    "B"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "removed",
+     "A"
+    ],
+    [
+     "updated",
+     "B",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "removed",
+     "B"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": "gone",
+    "B": "gone"
+   },
+   "ends": true
+  },
+  "move last tab to a new window": {
+   "tabs": [
+    "A"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "detached",
+     "A"
+    ],
+    [
+     "attached",
+     "A"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": -1
+   },
+   "ends": false
+  },
+  "move whole group to a window": {
+   "tabs": [
+    "A",
+    "B"
+   ],
+   "events": [
+    [
+     "created",
+     "W",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "updated",
+     "B",
+     -1
+    ],
+    [
+     "detached",
+     "B"
+    ],
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "detached",
+     "A"
+    ],
+    [
+     "attached",
+     "A"
+    ],
+    [
+     "updated",
+     "A",
+     "G"
+    ],
+    [
+     "attached",
+     "B"
+    ],
+    [
+     "updated",
+     "B",
+     "G"
+    ],
+    [
+     "groupCreated"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": "G",
+    "B": "G"
+   },
+   "ends": false
+  },
+  "ungroup, close 300 ms later": {
+   "tabs": [
+    "A"
+   ],
+   "events": [
+    [
+     "updated",
+     "A",
+     -1
+    ],
+    [
+     "groupRemoved"
+    ],
+    [
+     "removed",
+     "A"
+    ]
+   ],
+   "atGroupRemoved": {
+    "A": -1
+   },
+   "closedAfterwards": [
+    "A"
+   ],
+   "ends": false
+  }
+ }
+}

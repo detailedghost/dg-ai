@@ -129,7 +129,7 @@
 	},
 	{
 		"name": "db-migrate-default",
-		"value": false
+		"value": true
 	},
 	{
 		"name": "db-migrate-toml-true",
@@ -154,5 +154,13 @@
 	{
 		"name": "db-migrate-env-empty",
 		"error": "dg config: DG_DB_MIGRATE must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_DB_MIGRATE."
+	},
+	{
+		"name": "default-tray-style",
+		"value": "dg"
+	},
+	{
+		"name": "toml-tray-motion",
+		"value": "still"
 	}
 ]

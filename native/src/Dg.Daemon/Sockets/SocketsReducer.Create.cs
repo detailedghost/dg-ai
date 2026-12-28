@@ -1,4 +1,5 @@
 using Dg.Core.Json;
+using Dg.Daemon.Host;
 using Dg.Daemon.Http;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
@@ -79,10 +80,18 @@ public static partial class SocketsReducer
             SocketFrames.SessionAdopt(record, identity.Port, identity.DaemonId)
         );
         if (created.RequestId > 0)
-            return new ReduceResult(
-                state,
-                [.. adopts, new Respond(created.RequestId, HttpBodies.Started(record, identity.Port, adopts.Count > 0))]
-            );
+            return adopts.Count == 0 || !created.WaitForExtension
+                ? new ReduceResult(state, [.. adopts, new Respond(created.RequestId, HttpBodies.Started(record, identity.Port, adopts.Count > 0))])
+                : new ReduceResult(
+                    state with { Sockets = state.Sockets.WithLink(new PendingLink(created.RequestId, record.SessionId)) },
+                    [
+                        .. adopts,
+                        new StartTimer(
+                            SocketLimits.StartLinkKey(created.RequestId),
+                            TimeSpan.FromMilliseconds(state.Sessions.Config.ExtensionLinkWaitMs)
+                        ),
+                    ]
+                );
         if (state.Sockets.FindCreateOf(created.SessionId) is not { } create)
             return Unchanged(state);
         var sockets = state.Sockets.WithoutCreate(create.CreateId);
@@ -97,5 +106,33 @@ public static partial class SocketsReducer
         else
             effects.AddRange(adopts);
         return new ReduceResult(state with { Sockets = sockets }, effects);
+    }
+
+    private static bool IsLinkTimer(string key) => key.StartsWith(SocketLimits.StartLinkPrefix, StringComparison.Ordinal);
+
+    private static ReduceResult LinkTimedOut(DaemonState state, string key)
+    {
+        if (!SocketLimits.TryParseKey(key, SocketLimits.StartLinkPrefix, out var requestId))
+            return Unchanged(state);
+        var (sockets, taken) = state.Sockets.TakeLinks(link => link.RequestId == requestId);
+        return new ReduceResult(state with { Sockets = sockets }, AnswerLinks(state, taken, linked: false));
+    }
+
+    private static List<IDaemonEffect> AnswerLinks(DaemonState state, IReadOnlyList<PendingLink> links, bool linked)
+    {
+        List<IDaemonEffect> effects = [];
+        foreach (var link in links)
+        {
+            if (state.Sessions.Get(link.SessionId) is not { State: SessionState.Active } record)
+            {
+                effects.Add(new CancelTimer(SocketLimits.StartLinkKey(link.RequestId)));
+                effects.Add(new Respond(link.RequestId, DaemonResponse.Text(409, "session closed while waiting for the extension")));
+                continue;
+            }
+            if (linked)
+                effects.Add(new CancelTimer(SocketLimits.StartLinkKey(link.RequestId)));
+            effects.Add(new Respond(link.RequestId, HttpBodies.Started(record, state.Identity.Port, linked)));
+        }
+        return effects;
     }
 }

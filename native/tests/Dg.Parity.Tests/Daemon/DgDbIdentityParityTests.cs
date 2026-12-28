@@ -24,7 +24,7 @@ public sealed class DgDbIdentityParityTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private sealed record CaseSpec(string Name, string Mode, string StateDir, string? Path, string? Value);
+    private sealed record CaseSpec(string Name, string Mode, string StateDir, string? Path, string? Value, string? KeySource = null);
 
     private string Folder(string name)
     {
@@ -51,6 +51,14 @@ public sealed class DgDbIdentityParityTests : IDisposable
     private void State(string name, string stateDir) => _cases.Add(new CaseSpec(name, "state", stateDir, null, null));
 
     private void Keychain(string name, string value) => _cases.Add(new CaseSpec(name, "keychain", Folder(name + "-state"), null, value));
+
+    private void KeychainWithFileSource(string name, bool marked)
+    {
+        var state = Folder(name + "-state");
+        if (marked)
+            File.WriteAllText(Path.Combine(state, "identity.in-keychain"), "marked\n");
+        _cases.Add(new CaseSpec(name, "keychain", state, null, B64(Pq), "file"));
+    }
 
     private static string B64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
 
@@ -135,6 +143,8 @@ public sealed class DgDbIdentityParityTests : IDisposable
         var urlSafe = UrlSafeIdentity();
         Keychain("kc-url-safe", B64(urlSafe).Replace('+', '-').Replace('/', '_'));
         Keychain("kc-standard-alphabet", B64(urlSafe));
+        KeychainWithFileSource("kc-file-source-with-mark", marked: true);
+        KeychainWithFileSource("kc-file-source-no-mark", marked: false);
     }
 
     private static string UrlSafeIdentity()
@@ -179,6 +189,8 @@ public sealed class DgDbIdentityParityTests : IDisposable
         var env = new Dictionary<string, string?>(StringComparer.Ordinal) { ["PATH"] = "/usr/bin:/bin" };
         if (spec.Mode == "env")
             env["DG_AGE_IDENTITY"] = spec.Path;
+        if (spec.KeySource is not null)
+            env["DG_KEY_SOURCE"] = spec.KeySource;
         var seams = new KeychainSeams(DgPlatform.Linux, env, "/nonexistent-home")
         {
             BackendFor = _ => spec.Mode == "keychain" ? new ValueKeychain(spec.Value!) : new NoKeychain(),
@@ -234,6 +246,7 @@ public sealed class DgDbIdentityParityTests : IDisposable
                             ["stateDir"] = spec.StateDir,
                             ["path"] = spec.Path,
                             ["value"] = spec.Value,
+                            ["keySource"] = spec.KeySource,
                         }
                     ),
                 ]

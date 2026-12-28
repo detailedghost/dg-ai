@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { writePidFileAtomic } from "@dg/common/node";
 import { makeTempDir, removeTempDirs } from "../../../common/__tests__/utils/temp-dirs";
-import { AgeError } from "../../src/dgdb/age";
 import { listBackups, restoreBackup, verifyBackup } from "../../src/dgdb/backup";
 import { dgDbPath } from "../../src/dgdb/db";
 import { readRecipients, recipientsPath } from "../../src/dgdb/dek";
@@ -12,7 +11,6 @@ import { CRED_LIVE_KEY, CRED_MIGRATED_AT_KEY, credLiveAt } from "../../src/dgdb/
 import { migrateCredentials, type MigrateCheckpoint } from "../../src/dgdb/migrate/cred";
 import { openLegacyCredentials } from "../../src/store/credentials-store";
 import { MIGRATE_CREDENTIALS } from "../fixtures/legacy-homes/homes";
-import { fakeAge } from "./fake-age";
 import { filesHolding, legacyHome, PLAINTEXTS, rawRows, readThroughStore, treeDigest, userVersionOf, type MigrateHome } from "./migrate-home";
 
 const savedAiState = process.env["AI_STATE_DIR"];
@@ -84,9 +82,9 @@ describe("migrateCredentials on a legacy home with 2 credentials and 1 grant", (
 		const bytes = readFileSync(backup!.file);
 		expect(bytes.includes(Buffer.from("SQLite format 3"))).toBe(false);
 		for (const text of PLAINTEXTS) expect(bytes.includes(Buffer.from(text))).toBe(false);
-		await verifyBackup(home.run, backup!.file);
+		await verifyBackup(home.ops, backup!.file);
 		const out = join(makeTempDir("dg-migrate-restore-"), "restored.db");
-		await restoreBackup(home.run, home.paths, backup!.file, out, (await home.identity.read())!.identity);
+		await restoreBackup(home.ops, home.paths, backup!.file, out, (await home.identity.read())!.identity);
 		const restored = new Database(out, { readonly: true });
 		expect(restored.query("SELECT count(*) AS n FROM credentials").get()).toEqual({ n: 2 });
 		restored.close();
@@ -114,8 +112,8 @@ describe("migrateCredentials on a legacy home with 2 credentials and 1 grant", (
 	it("prints no recovery line when the recipients file has a second recipient", async () => {
 		const home = await legacyHome();
 		const { ensureAgeKey } = await import("../../src/dgdb/dek");
-		await ensureAgeKey(home.run, home.paths, home.identity);
-		const extra = new TextDecoder().decode((await home.run("age-keygen", ["-pq"])).stdout).match(/age1pq1\w+/)![0];
+		await ensureAgeKey(home.ops, home.paths, home.identity);
+		const extra = (await home.ops.generateIdentity()).recipient;
 		writeFileSync(recipientsPath(home.paths), readFileSync(recipientsPath(home.paths), "utf8") + extra + "\n");
 		expect(readRecipients(recipientsPath(home.paths))).toHaveLength(2);
 
@@ -171,36 +169,9 @@ describe("migrateCredentials on a legacy home with 2 credentials and 1 grant", (
 });
 
 describe("migrateCredentials skips and stops", () => {
-	it("skips with one line when age is not found and changes no file", async () => {
-		const home = await legacyHome();
-		const digest = treeDigest(home.paths.stateDir);
-		const configDigest = treeDigest(home.paths.configDir);
-		const noAge = async (): Promise<never> => {
-			throw new AgeError("could not run age; install age 1.4.0 or later");
-		};
-
-		const outcome = await migrateCredentials(home.paths, home.seams({ store: { ...home.seams().store, credentials: { age: noAge, identity: home.identity } } }));
-
-		expect(outcome).toBe("skipped");
-		expect(home.lines).toEqual([PREFIX + "skipped: age 1.4.0 or later was not found; credentials stay in credentials.db"]);
-		expect(treeDigest(home.paths.stateDir)).toEqual(digest);
-		expect(treeDigest(home.paths.configDir)).toEqual(configDigest);
-		expect((await readThroughStore(home)).credentials).toHaveLength(2);
-	});
-
-	it("skips the same way when age is older than 1.4.0", async () => {
-		const home = await legacyHome();
-		const digest = treeDigest(home.paths.stateDir);
-
-		await migrateCredentials(home.paths, home.seams({ store: { ...home.seams().store, credentials: { age: fakeAge("v1.3.1"), identity: home.identity } } }));
-
-		expect(home.lines).toEqual([PREFIX + "skipped: age 1.4.0 or later was not found; credentials stay in credentials.db"]);
-		expect(treeDigest(home.paths.stateDir)).toEqual(digest);
-	});
-
 	it("skips when a recipient exists and its identity is missing", async () => {
 		const home = await legacyHome();
-		const recipient = new TextDecoder().decode((await home.run("age-keygen", ["-pq"])).stdout).match(/age1pq1\w+/)![0];
+		const { recipient } = await home.ops.generateIdentity();
 		mkdirSync(home.paths.configDir, { recursive: true });
 		writeFileSync(recipientsPath(home.paths), recipient + "\n");
 		const digest = treeDigest(home.paths.stateDir);
@@ -319,7 +290,7 @@ describe("migrateCredentials skips and stops", () => {
 	it("reuses the credentials backup that an earlier attempt wrote in the same second", async () => {
 		const home = await legacyHome();
 		const sameSecond = () => new Date(Date.UTC(2026, 11, 16, 10, 0, 0));
-		const seams = (extra = {}) => home.seams({ store: { ...home.seams().store, credentials: { age: home.run, identity: home.identity, now: sameSecond } }, ...extra });
+		const seams = (extra = {}) => home.seams({ store: { ...home.seams().store, credentials: { age: home.ops, identity: home.identity, now: sameSecond } }, ...extra });
 		const failFirst = (point: MigrateCheckpoint): void => {
 			if (point === "dgdb-written") throw new Error("power cut");
 		};

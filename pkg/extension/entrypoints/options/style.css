@@ -357,3 +357,4 @@
 .at-tabs .it .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .at-tabs .it.act{font-weight:700}
 .at-tabs .it .mono{flex:0 1 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rd-print{font-size:1rem;color:var(--ink);letter-spacing:.04em;margin:.5rem 0}

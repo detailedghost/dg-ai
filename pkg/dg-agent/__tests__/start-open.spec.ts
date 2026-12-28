@@ -20,6 +20,7 @@ async function withDgEnv<T>(fn: () => Promise<T>): Promise<T> {
 		DG_HOME: dgHome,
 		DG_PORT: String(port),
 		DG_KEY_SOURCE: "file",
+		DG_DB_MIGRATE: "0",
 	};
 	const saved: Record<string, string | undefined> = {};
 	for (const key of Object.keys(vars)) saved[key] = process.env[key];
@@ -106,7 +107,7 @@ describe("dg agent start output", () => {
 
 		expect(run.logs).toEqual([]);
 		expect(run.errors).toEqual([
-			"No browser extension is connected. Install it with: dg install",
+			"No browser extension is connected. Install it with: dg install. If it is installed and slow to answer, try your command again; the session stays registered.",
 		]);
 	});
 

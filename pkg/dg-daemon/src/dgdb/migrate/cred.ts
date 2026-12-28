@@ -16,7 +16,7 @@ import {
 	type LegacyCredentials,
 	openLegacyCredentials,
 } from "../../store/credentials-store";
-import { assertAge, spawnAge } from "../age";
+import { ageOps } from "../age";
 import { createBackups, listBackups, stampOf } from "../backup";
 import { dgDbPath, migrateDomain, openDgDb } from "../db";
 import { ensureAgeKey, ensureDek, readRecipients, recipientsPath } from "../dek";
@@ -194,7 +194,7 @@ function verifies(db: Database, legacy: LegacyCredentials | undefined, dek: Ciph
 
 async function copyCredentials(paths: DgPaths, seams: MigrateSeams, say: Say): Promise<MigrateOutcome> {
 	const extra = seams.store?.credentials ?? {};
-	const run = extra.age ?? spawnAge;
+	const ops = extra.age ?? ageOps;
 	const now = extra.now ?? (() => new Date());
 	const identity = extra.identity ?? createIdentityStore(paths, { env: seams.store?.env });
 	const secrets: string[] = [];
@@ -210,17 +210,12 @@ async function copyCredentials(paths: DgPaths, seams: MigrateSeams, say: Say): P
 			});
 		}
 		try {
-			await assertAge(run);
-		} catch {
-			throw skip("age 1.4.0 or later was not found");
-		}
-		try {
-			await ensureAgeKey(run, paths, identity);
+			await ensureAgeKey(ops, paths, identity);
 			const held = await identity.read();
 			if (held !== undefined) secrets.push(held.identity);
 			db = openDgDb(dgDbPath(paths));
 			migrateDomain(db, CRED_DOMAIN, CRED_STEPS);
-			key = await ensureDek(db, run, paths, identity);
+			key = await ensureDek(db, ops, paths, identity);
 		} catch (error) {
 			throw skip(why(error));
 		}
@@ -228,7 +223,7 @@ async function copyCredentials(paths: DgPaths, seams: MigrateSeams, say: Say): P
 			const at = now();
 			const taken = listBackups(paths).some((backup) => backup.name === "credentials" && backup.stamp === stampOf(at));
 			if (!taken) {
-				await createBackups(run, paths, at, ["credentials"]).catch((error: unknown) => {
+				await createBackups(ops, paths, at, ["credentials"]).catch((error: unknown) => {
 					throw stop(why(error));
 				});
 			}

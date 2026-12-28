@@ -1,0 +1,68 @@
+import { parseArgs } from "node:util";
+import { validRecipe } from "../pkg/skills-cli/__tests__/snipe-fixtures";
+import { type ShopState, newShopState, shopFetch } from "../pkg/skills-cli/__tests__/snipe-shop";
+import type { Recipe } from "../pkg/skills-cli/src/snipe/recipe";
+
+export const HOST = "127.0.0.1";
+const DEFAULT_PORT = 4173;
+
+export function recipeFor(port: number): Recipe {
+	const recipe = validRecipe();
+	return {
+		...recipe,
+		origins: [`http://${HOST}:${port}`],
+		review: {
+			...recipe.review,
+			ready: [
+				{ name: "payment", target: "#payment-method" },
+				{ name: "shipping", target: "#ship-to" },
+			],
+			quantity: ".qty-one",
+		},
+	};
+}
+
+/** Answers one request of the fake shop; GET /__state prints the counts for a human check. */
+export async function handle(request: Request, state: ShopState): Promise<Response> {
+	const url = new URL(request.url);
+	if (url.pathname === "/__state") return Response.json({ orders: state.orders, cart: state.cart, signedIn: state.signedIn });
+	const method = request.method === "POST" ? "POST" : "GET";
+	const fields = method === "POST" ? await request.formData().catch(() => new FormData()) : undefined;
+	const form = fields && Object.fromEntries([...fields.entries()].map(([key, value]) => [key, String(value)]));
+	const response = shopFetch({ method, path: url.pathname, ...(form ? { form } : {}), now: Date.now() }, state);
+	if (response.location) return new Response(null, { status: response.status, headers: { location: response.location } });
+	return new Response(response.html ?? "", { status: response.status, headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+export function serveShop(port: number, state: ShopState): ReturnType<typeof Bun.serve> {
+	return Bun.serve({ hostname: HOST, port, fetch: (request) => handle(request, state) });
+}
+
+if (import.meta.main) {
+	const { values } = parseArgs({
+		options: {
+			port: { type: "string", default: String(DEFAULT_PORT) },
+			recipe: { type: "boolean" },
+			"release-in": { type: "string" },
+			list: { type: "boolean" },
+			"no-payment": { type: "boolean" },
+			qty: { type: "string" },
+			"no-confirmation": { type: "boolean" },
+		},
+		strict: true,
+	});
+	const port = Number(values.port);
+	if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("--port needs a port from 1 to 65535.");
+	if (values.recipe) {
+		process.stdout.write(`${JSON.stringify(recipeFor(port), null, 2)}\n`);
+	} else {
+		const seconds = values["release-in"] === undefined ? 0 : Number(values["release-in"]);
+		if (!Number.isFinite(seconds) || seconds < 0) throw new Error("--release-in needs a number of seconds, 0 or more.");
+		const qty = values.qty === undefined ? 1 : Number(values.qty);
+		if (!Number.isInteger(qty) || qty < 1) throw new Error("--qty needs a whole number, 1 or more.");
+		const release = Date.now() + seconds * 1000;
+		const timing = values.list ? { releaseAt: release } : { releaseAt: 0, disabledUntil: release };
+		const server = serveShop(port, newShopState({ ...timing, payment: values["no-payment"] !== true, qty, noConfirmation: values["no-confirmation"] === true }));
+		process.stderr.write(`fake shop on http://${HOST}:${server.port}\n`);
+	}
+}

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CHAT_DEFAULT_PORT, CHAT_PORT_FALLBACK_COUNT } from "@dg/common";
 import { resolveDgPaths } from "@dg/common/node";
 import {
 	ChatStore,
@@ -18,6 +17,7 @@ import {
 	DEVTOOLS_URL_TIMEOUT_MS,
 	DemoVerifyHarness,
 } from "../src/utils/cdp-harness";
+import { daemonRangeIsClear } from "./daemon-range";
 
 const EXTENSION_DIR = join(import.meta.dir, "..", "..", "extension");
 const EXTENSION_BUILD = join(EXTENSION_DIR, ".output", "chrome-mv3");
@@ -45,26 +45,6 @@ const BROWSER_BUDGET_MS = DEVTOOLS_URL_TIMEOUT_MS + 60_000;
 const FAST_TICK_MS = 150;
 const PAST = "2020-01-01T00:00:00.000Z";
 
-/**
- * The page probes the standard port range and takes the first daemon that
- * answers, so a real one already running would be read instead of this one.
- */
-async function rangeIsClear(): Promise<boolean> {
-	for (let i = 0; i <= CHAT_PORT_FALLBACK_COUNT; i++) {
-		try {
-			const res = await fetch(
-				`http://127.0.0.1:${CHAT_DEFAULT_PORT + i}/health`,
-				{
-					headers: { Host: `127.0.0.1:${CHAT_DEFAULT_PORT + i}` },
-					signal: AbortSignal.timeout(500),
-				},
-			);
-			if (res.ok) return false;
-		} catch {}
-	}
-	return true;
-}
-
 async function withStore<T>(
 	dgHome: string,
 	run: (store: Store) => T,
@@ -87,6 +67,7 @@ function daemonEnv(dgHome: string): Record<string, string> {
 	}
 	env.DG_HOME = dgHome;
 	env.DG_KEY_SOURCE = "file";
+	env.DG_DB_MIGRATE = "0";
 	env.DG_JOB_TICK_MS = String(FAST_TICK_MS);
 	delete env.DG_PORT;
 	return env;
@@ -108,7 +89,7 @@ async function readUntil<T>(
 	throw new Error(`never ${label} within ${timeoutMs}ms`);
 }
 
-const clear = await rangeIsClear();
+const clear = await daemonRangeIsClear();
 const built = existsSync(EXTENSION_MANIFEST);
 
 describe.skipIf(process.env.PW_E2E !== "1" || !clear || !built)(

@@ -9,6 +9,7 @@ import {
 import { browser } from "wxt/browser";
 import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
+import { createSessionControl, ENDED_MESSAGE, stopExpired } from "./session-control";
 import { isOwnPageSender } from "./popup-sender";
 import { allowedPage, mailbox } from "./tab-guards";
 
@@ -82,9 +83,9 @@ export type AgentTabsBrowserApi = {
 
 export type AgentTabsStorage = {
 	session: {
-		get(keys: string | null): Promise<Record<string, unknown>>;
+		get(keys: string | string[] | null): Promise<Record<string, unknown>>;
 		set(items: Record<string, unknown>): Promise<void>;
-		remove(keys: string): Promise<void>;
+		remove(keys: string | string[]): Promise<void>;
 	};
 	local?: {
 		get(keys: string | null): Promise<Record<string, unknown>>;
@@ -141,6 +142,9 @@ export type AgentTab = {
 const RECORD_PREFIX = "agentTabs:";
 const PERSIST_PREFIX = "agentTabsGroup:";
 const GROUP_MOVE_GRACE_MS = 1000;
+const tabGroupKey = (tabId: number) => `agentTabsOf:${tabId}`;
+
+type TabOwner = { groupId: number; sessionIds: string[] };
 const LOCK_NAME = "agentTabs";
 const TITLE_IDENTITY_CHARS = 33;
 const TITLE_SESSION_CHARS = 4;
@@ -151,6 +155,20 @@ export const MAX_AGENT_TABS = 200;
 export class AgentTabOpenCanceledError extends Error {
 	constructor() {
 		super("The request was canceled before it ran.");
+	}
+}
+
+type Shared = { ended: Map<string, number>; closing: Set<number>; lastLeft: Map<number, { tabId: number; own: boolean; sessionIds: string[] }> };
+const sharedByStorage = new WeakMap<object, Shared>();
+const sharedOf = (storage: object | undefined): Shared => {
+	const held = (storage && sharedByStorage.get(storage)) ?? { ended: new Map(), closing: new Set(), lastLeft: new Map() };
+	if (storage) sharedByStorage.set(storage, held);
+	return held;
+};
+
+export class AgentSessionEndedError extends Error {
+	constructor() {
+		super(ENDED_MESSAGE["last-tab"]);
 	}
 }
 
@@ -244,6 +262,8 @@ export function createAgentTabs({
 	lock = navigator.locks,
 	busy = () => false,
 	graceMs = 0,
+	onGroupGone,
+	refuse,
 	now = () => Date.now(),
 }: {
 	browserApi: AgentTabsBrowserApi;
@@ -251,10 +271,20 @@ export function createAgentTabs({
 	lock?: AgentTabsLock;
 	busy?(agent: { sessionId: string }): boolean;
 	graceMs?: number;
+	onGroupGone?(sessionId: string): void;
+	refuse?(sessionId: string): Promise<string | undefined>;
 	now?: () => number;
 }) {
 	const recreated = new Map<number, () => void>();
 	const locked = <T>(task: () => Promise<T>) => lock.request(LOCK_NAME, task);
+	const { ended, closing: closingNow, lastLeft } = sharedOf(storage);
+	const departures: number[] = [];
+	const requireLive = (sessionId: string) => {
+		const at = ended.get(sessionId);
+		if (at === undefined) return;
+		if (stopExpired(at)) ended.delete(sessionId);
+		else throw new AgentSessionEndedError();
+	};
 
 	async function read(sessionId: string): Promise<AgentRecord | undefined> {
 		const key = recordKey(sessionId);
@@ -273,6 +303,16 @@ export function createAgentTabs({
 	async function write(record: AgentRecord): Promise<void> {
 		await storage.session.set({ [recordKey(record.sessionId)]: record });
 		await persist(record);
+		const ids = (await api.tabs.query({ groupId: record.groupId })).flatMap((tab) => (tab.id === undefined ? [] : [tab.id]));
+		const owners = await storage.session.get(ids.map(tabGroupKey));
+		const sessionIds = (await readRecords(storage)).filter((held) => held.groupId === record.groupId).map((held) => held.sessionId);
+		const next: Record<string, TabOwner> = {};
+		for (const tabId of ids) {
+			const owner = owners[tabGroupKey(tabId)] as TabOwner | undefined;
+			if (owner && owner.groupId !== record.groupId) lastLeft.set(owner.groupId, { tabId, own: false, sessionIds: owner.sessionIds });
+			next[tabGroupKey(tabId)] = { groupId: record.groupId, sessionIds };
+		}
+		await storage.session.set(next);
 	}
 
 	async function persisted(): Promise<SavedRecord[]> {
@@ -382,7 +422,14 @@ export function createAgentTabs({
 		for (const tab of await api.tabs.query({ groupId })) {
 			if (tab.id === undefined) continue;
 			if (opened && !opened.includes(tab.id)) give.push(tab.id);
-			else if (await api.tabs.remove(tab.id).then(() => true, () => false)) closed++;
+			else {
+				closingNow.add(tab.id);
+				if (!(await api.tabs.remove(tab.id).then(() => true, () => false))) {
+					closingNow.delete(tab.id);
+					continue;
+				}
+				closed++;
+			}
 		}
 		const released = give.length && (await api.tabs.ungroup(give).then(() => true, () => false)) ? give.length : 0;
 		return { closed, released };
@@ -575,6 +622,7 @@ export function createAgentTabs({
 			canceled?: () => boolean;
 		}): Promise<{ tabId: number; recoveredTabIds: number[] }> {
 			return locked(async () => {
+				requireLive(sessionId);
 				if (canceled?.()) throw new AgentTabOpenCanceledError();
 				const existing = await read(sessionId);
 				const recovered = existing ? undefined : await recover(sessionId);
@@ -610,7 +658,8 @@ export function createAgentTabs({
 					});
 					return { tabId, recoveredTabIds: recovered?.tabIds ?? [] };
 				} catch (error) {
-					await api.tabs.remove(tabId).catch(() => undefined);
+					closingNow.add(tabId);
+					await api.tabs.remove(tabId).catch(() => closingNow.delete(tabId));
 					throw error;
 				}
 			});
@@ -626,6 +675,9 @@ export function createAgentTabs({
 			tabId: number;
 		}): Promise<{ recoveredTabIds: number[] }> {
 			return locked(async () => {
+				requireLive(sessionId);
+				const refusal = await refuse?.(sessionId);
+				if (refusal) throw new Error(refusal);
 				const tab = await api.tabs.get(tabId).catch(() => undefined);
 				if (!tab) throw new Error("tab not found");
 				if (tab.incognito) throw new Error(PRIVATE_TAB_ERROR);
@@ -756,7 +808,11 @@ export function createAgentTabs({
 					throw new Error("This agent has no tab to close.");
 				await requireInGroup(record, closing);
 				if (canceled?.()) throw new AgentTabOpenCanceledError();
-				await api.tabs.remove(closing);
+				closingNow.add(closing);
+				await api.tabs.remove(closing).catch((error: unknown) => {
+					closingNow.delete(closing);
+					throw error;
+				});
 				if (closing !== record.selectedTabId) return {};
 				const last = (await rows(record)).at(-1);
 				if (!last) {
@@ -787,6 +843,11 @@ export function createAgentTabs({
 					drop(sessionId),
 				]);
 				await storage.session.remove(bindingKey(sessionId));
+				if (record) {
+					lastLeft.delete(record.groupId);
+					const tabs = await api.tabs.query({ groupId: record.groupId });
+					await storage.session.remove(tabs.flatMap((tab) => (tab.id === undefined ? [] : [tabGroupKey(tab.id)])));
+				}
 				if (keep) await park(record, binding);
 				if (binding && !binding.closed && isPrimary(binding)) await promoteSecondary(sessionId, binding.groupKey);
 			});
@@ -805,6 +866,7 @@ export function createAgentTabs({
 			groupLabel: string;
 		}): Promise<number[]> {
 			return locked(async () => {
+				requireLive(sessionId);
 				const previous = await readBinding(sessionId);
 				const secondary =
 					previous?.groupKey === groupKey ? previous.secondary === true : await joinsLiveKey(sessionId, groupKey);
@@ -979,14 +1041,72 @@ export function createAgentTabs({
 			});
 		},
 
+		tabMoved({ tabId, groupId }: { tabId: number; groupId: number }): Promise<void> {
+			departures.push(tabId);
+			if (departures.length > 8) departures.shift();
+			return locked(async () => {
+				const own = groupId < 0 && closingNow.delete(tabId);
+				const key = tabGroupKey(tabId);
+				const before = (await storage.session.get(key))[key] as TabOwner | undefined;
+				if (before?.groupId === groupId) return;
+				const records = await readRecords(storage);
+				if (before) {
+					lastLeft.set(before.groupId, {
+						tabId,
+						own,
+						sessionIds: before.sessionIds.filter((sessionId) => records.some((record) => record.sessionId === sessionId)),
+					});
+				}
+				const sessionIds = records.filter((record) => record.groupId === groupId).map((record) => record.sessionId);
+				if (groupId >= 0 && sessionIds.length > 0) {
+					lastLeft.delete(groupId);
+					await storage.session.set({ [key]: { groupId, sessionIds } satisfies TabOwner });
+				} else await storage.session.remove(key);
+			});
+		},
+
+		tabReplaced({ addedTabId, removedTabId }: { addedTabId: number; removedTabId: number }): Promise<void> {
+			return locked(async () => {
+				const held = (await storage.session.get(tabGroupKey(removedTabId)))[tabGroupKey(removedTabId)];
+				if (!held) return;
+				await storage.session.remove(tabGroupKey(removedTabId));
+				await storage.session.set({ [tabGroupKey(addedTabId)]: held });
+			});
+		},
+
 		async groupRemoved({ groupId }: { groupId: number }): Promise<void> {
+			const observed = api.tabs.query({ groupId });
+			const departed = new Map(departures.map((id) => [id, api.tabs.get(id).then(() => true, () => false)]));
+			const sessionsEnded = async (): Promise<string[]> => {
+				const last = lastLeft.get(groupId);
+				const members = await observed;
+				if (!last) return [];
+				const exists = await (departed.get(last.tabId) ?? api.tabs.get(last.tabId).then(() => true, () => false));
+				if (exists || members.length > 0) return [];
+				return last.own ? [] : last.sessionIds;
+			};
 			const settle = (back: boolean) =>
 				locked(async () => {
 					for (const record of await readRecords(storage))
 						if (record.groupId === groupId)
 							await (back ? persist(record) : drop(record.sessionId));
 				});
-			if (graceMs <= 0) return settle(false);
+			let gone: string[] = [];
+			const decide = () =>
+				locked(async () => {
+					gone = await sessionsEnded();
+					for (const sessionId of gone) {
+						ended.set(sessionId, Date.now());
+						onGroupGone?.(sessionId);
+					}
+					return (await readRecords(storage)).some((record) => record.groupId === groupId);
+				});
+			if (graceMs <= 0) {
+				await decide();
+				await settle(false);
+				lastLeft.delete(groupId);
+				return;
+			}
 			const returned = new Promise<boolean>((resolve) => {
 				const timer = setTimeout(() => resolve(false), graceMs);
 				recreated.set(groupId, () => {
@@ -994,12 +1114,11 @@ export function createAgentTabs({
 					resolve(true);
 				});
 			});
-			const held = await locked(async () =>
-				(await readRecords(storage)).some((record) => record.groupId === groupId),
-			);
-			const back = held ? await returned : false;
+			const held = await decide();
+			const back = held && gone.length === 0 ? await returned : false;
 			recreated.delete(groupId);
 			if (held) await settle(back);
+			if (!back) lastLeft.delete(groupId);
 		},
 
 		groupCreated({ groupId }: { groupId: number }): void {
@@ -1023,12 +1142,21 @@ function adoptRequest(message: unknown) {
 export function registerAgentTabs({
 	busy,
 	onAdopted,
-}: { busy?(agent: { sessionId: string }): boolean; onAdopted?(tabId: number): void } = {}): void {
+	onGroupGone,
+}: {
+	busy?(agent: { sessionId: string }): boolean;
+	onAdopted?(tabId: number): void;
+	onGroupGone?(sessionId: string): void;
+} = {}): void {
 	const storage = browser.storage as unknown as AgentTabsStorage;
+	const control = createSessionControl({ storage });
 	const agentTabs = createAgentTabs({
 		browserApi: browser as unknown as AgentTabsBrowserApi,
 		storage,
 		busy,
+		onGroupGone,
+		refuse: async (sessionId) =>
+			(await control.stopped(sessionId)) ? ENDED_MESSAGE[await control.endedBy(sessionId)] : undefined,
 		graceMs: GROUP_MOVE_GRACE_MS,
 	});
 	const pairings = createPairingStore({ storage: browser.storage });
@@ -1042,8 +1170,11 @@ export function registerAgentTabs({
 			const listing = message.type === MSG.agentTabsRequest;
 			if (sender.id !== browser.runtime.id || (sender.tab !== undefined && !(listing && settingsPage)))
 				return { ok: false, error: "not allowed" };
-			if (listing)
-				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked() };
+			if (listing) {
+				const paired = await pairings.list();
+				const ended = (await Promise.all(paired.map(async ({ sessionId }) => ((await control.stopped(sessionId)) ? [sessionId] : [])))).flat();
+				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked(), ended };
+			}
 			const request = adoptRequest(message);
 			if (!request) return { ok: false, error: "invalid request" };
 			const held = (await pairings.list()).find(
@@ -1084,7 +1215,15 @@ export function registerAgentTabs({
 	browser.tabs.onActivated.addListener(
 		({ tabId }) => void browser.tabs.get(tabId).then((tab) => userActive(tab.groupId), logCleanupFailure),
 	);
-	browser.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+	browser.tabs.onCreated.addListener((tab) => {
+		if (tab.id !== undefined && tab.groupId !== undefined && tab.groupId >= 0)
+			void agentTabs.tabMoved({ tabId: tab.id, groupId: tab.groupId }).catch(logCleanupFailure);
+	});
+	browser.tabs.onReplaced.addListener(
+		(addedTabId, removedTabId) => void agentTabs.tabReplaced({ addedTabId, removedTabId }).catch(logCleanupFailure),
+	);
+	browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+		if (changeInfo.groupId !== undefined) void agentTabs.tabMoved({ tabId, groupId: changeInfo.groupId }).catch(logCleanupFailure);
 		if (changeInfo.url !== undefined || changeInfo.status !== undefined) userActive(tab.groupId);
 	});
 

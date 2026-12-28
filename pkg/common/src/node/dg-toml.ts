@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
@@ -19,8 +19,17 @@ export const PW_MODES = ["ext", "local", "auto"] as const;
 
 export type PwMode = (typeof PW_MODES)[number];
 
+export const TRAY_STYLES = ["dg", "system"] as const;
+
+export const TRAY_MOTIONS = ["full", "still"] as const;
+
+export type TrayStyle = (typeof TRAY_STYLES)[number];
+
+export type TrayMotion = (typeof TRAY_MOTIONS)[number];
+
 export type DgToml = {
 	pw: { mode: PwMode; phi_sites: string[] };
+	tray: { style: TrayStyle; motion: TrayMotion };
 	front: { enabled: boolean };
 	phone: { native: boolean };
 	daemon: { native: boolean };
@@ -34,15 +43,17 @@ export type DgToml = {
 	meta: { migrated: Record<string, string> };
 };
 
-export const DG_TOML_SECTIONS = ["pw", "front", "phone", "daemon", "db", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
+export const DG_TOML_SECTIONS = ["pw", "tray", "front", "phone", "daemon", "db", "hooks", "install", "refs", "inbox", "ssms", "plugins", "meta"] as const;
 
 export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"pw.mode": "auto",
 	"pw.phi_sites": Object.freeze([]),
+	"tray.style": "dg",
+	"tray.motion": "full",
 	"front.enabled": true,
 	"phone.native": true,
 	"daemon.native": true,
-	"db.migrate": false,
+	"db.migrate": true,
 	"install.cli_only": false,
 	"ssms.allow_send": false,
 	"ssms.google.send_enabled": false,
@@ -58,6 +69,10 @@ const TOKEN_LIKE =
 const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
 const NEXT_EDIT = "Next: run dg config edit, or dg config set";
+
+function nextEdit(key: string, target: string = key): string {
+	return key === "tray" || key.startsWith("tray.") ? "Next: run dg config edit." : `${NEXT_EDIT} ${target} <value>.`;
+}
 
 export function isRecord(value: unknown): value is Table {
 	return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
@@ -133,7 +148,7 @@ function fail(where: Where, key: string, message: string): never {
 }
 
 function mustBe(where: Where, key: string, type: string, value: unknown): never {
-	fail(where, key, `${key} must be ${type}, got ${shown(value)}. ${NEXT_EDIT} ${key} <value>.`);
+	fail(where, key, `${key} must be ${type}, got ${shown(value)}. ${nextEdit(key)}`);
 }
 
 function mustBeSecretRef(where: Where, key: string): never {
@@ -147,7 +162,7 @@ function mustBeSecretRef(where: Where, key: string): never {
 function checkStrings(where: Where, key: string, value: unknown): void {
 	if (typeof value === "string") {
 		if (value.includes("{{resolve:"))
-			fail(where, key, `${key} must not hold a {{resolve:...}} placeholder. ${NEXT_EDIT} ${key} <value>.`);
+			fail(where, key, `${key} must not hold a {{resolve:...}} placeholder. ${nextEdit(key)}`);
 		return;
 	}
 	if (Array.isArray(value)) {
@@ -156,7 +171,7 @@ function checkStrings(where: Where, key: string, value: unknown): void {
 	}
 	if (!isRecord(value)) return;
 	for (const [name, item] of Object.entries(value)) {
-		if (UNSAFE_KEYS.has(name)) fail(where, `${key}.${name}`, `${key}.${name} is not an allowed key. ${NEXT_EDIT} ${key} <value>.`);
+		if (UNSAFE_KEYS.has(name)) fail(where, `${key}.${name}`, `${key}.${name} is not an allowed key. ${nextEdit(key)}`);
 		checkStrings(where, `${key}.${name}`, item);
 	}
 }
@@ -208,6 +223,18 @@ function pwMode(where: Where, key: string, value: unknown): PwMode {
 	return value as PwMode;
 }
 
+function trayStyle(where: Where, key: string, value: unknown): TrayStyle {
+	if (value === undefined) return "dg";
+	if (!(TRAY_STYLES as readonly unknown[]).includes(value)) mustBe(where, key, "dg or system", value);
+	return value as TrayStyle;
+}
+
+function trayMotion(where: Where, key: string, value: unknown): TrayMotion {
+	if (value === undefined) return "full";
+	if (!(TRAY_MOTIONS as readonly unknown[]).includes(value)) mustBe(where, key, "full or still", value);
+	return value as TrayMotion;
+}
+
 const SITE_KEY_EXAMPLE = 'a site key such as "https://example.org"';
 const SITE_KEY_LIST = `a list of site keys such as "https://example.org"`;
 
@@ -229,7 +256,7 @@ function rejectRetiredBrowser(where: Where, value: unknown): void {
 
 function onlyKeys(where: Where, key: string, value: Table, allowed: readonly string[]): void {
 	for (const name of Object.keys(value))
-		if (!allowed.includes(name)) fail(where, `${key}.${name}`, `${key}.${name} is not a dg config key. ${NEXT_EDIT} ${key}.<key> <value>.`);
+		if (!allowed.includes(name)) fail(where, `${key}.${name}`, `${key}.${name} is not a dg config key. ${nextEdit(key, `${key}.<key>`)}`);
 }
 
 function plugin(where: Where, key: string, value: unknown): PluginEntry {
@@ -260,6 +287,8 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	}
 	const pw = table(where, "pw", root.pw);
 	onlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+	const tray = table(where, "tray", root.tray);
+	onlyKeys(where, "tray", tray, ["style", "motion"]);
 	const front = table(where, "front", root.front);
 	onlyKeys(where, "front", front, ["enabled"]);
 	const phone = table(where, "phone", root.phone);
@@ -286,10 +315,11 @@ export function validateDgToml(raw: unknown, where: Where): DgToml {
 	onlyKeys(where, "meta", meta, ["migrated"]);
 	return {
 		pw: { mode: pwMode(where, "pw.mode", pw.mode), phi_sites: siteKeys(where, "pw.phi_sites", pw.phi_sites) },
+		tray: { style: trayStyle(where, "tray.style", tray.style), motion: trayMotion(where, "tray.motion", tray.motion) },
 		front: { enabled: optionalBoolean(where, "front.enabled", front.enabled, true) },
 		phone: { native: optionalBoolean(where, "phone.native", phone.native, true) },
 		daemon: { native: optionalBoolean(where, "daemon.native", daemon.native, true) },
-		db: { migrate: optionalBoolean(where, "db.migrate", db.migrate, false) },
+		db: { migrate: optionalBoolean(where, "db.migrate", db.migrate, true) },
 		hooks,
 		install: { cli_only: optionalBoolean(where, "install.cli_only", install.cli_only, false) },
 		refs: { ...(defaultRepo === undefined ? {} : { default_repo: defaultRepo }), aliases: stringTable(where, "refs.aliases", refs.aliases) },
@@ -490,10 +520,35 @@ export function setting<T>(key: string, { flag, envVar, env = process.env }: Set
 
 export const DB_MIGRATE_ENV = "DG_DB_MIGRATE";
 
-/** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then false. */
+function isLink(path: string): boolean {
+	try {
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		return false;
+	}
+}
+
+function assertConfigLookup(file: string): void {
+	for (let probe = file; ; probe = dirname(probe)) {
+		try {
+			statSync(probe);
+			return;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if ((code !== "ENOENT" && code !== "ENOTDIR") || isLink(probe)) {
+				throw new DgCliError(`dg config: ${file} cannot be read (${code}). Next: fix the link or the folder permissions, or set ${DB_MIGRATE_ENV}.`);
+			}
+			if (dirname(probe) === probe) return;
+		}
+	}
+}
+
+/** The gate of the credential move into dg.db: DG_DB_MIGRATE, then `[db] migrate` of the config.toml of `paths`, then true. */
 export function dbMigrateEnabled(paths: DgPaths, env: Env = process.env): boolean {
 	const raw = env[DB_MIGRATE_ENV];
-	return raw === undefined ? readDgTomlFor(paths, { env }).db.migrate : (envValue(DB_MIGRATE_ENV, raw, false) as boolean);
+	if (raw !== undefined) return envValue(DB_MIGRATE_ENV, raw, true) as boolean;
+	assertConfigLookup(paths.configTomlPath);
+	return readDgTomlFor(paths, { env }).db.migrate;
 }
 
 /** The TOML text of `doc`. */

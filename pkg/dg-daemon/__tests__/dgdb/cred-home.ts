@@ -1,5 +1,5 @@
 import type { DgPaths } from "@dg/common/node";
-import type { AgeRunner } from "../../src/dgdb/age";
+import type { AgeOps } from "../../src/dgdb/age";
 import { dgDbPath, openDgDb, putMeta } from "../../src/dgdb/db";
 import type { IdentityStore } from "../../src/dgdb/identity";
 import type { StoreSeams } from "../../src/store";
@@ -20,8 +20,15 @@ export function makeLiveHome(paths: Pick<DgPaths, "stateDir">): void {
 	}
 }
 
-/** Seams whose age runner returns `dek` for every unwrap and whose identity is a placeholder. */
+/** An AgeOps that only unwraps; every other operation throws. */
+export function unwrapOnly(unwrap: AgeOps["unwrap"]): AgeOps {
+	const unsupported = async (): Promise<never> => {
+		throw new Error("this AgeOps only unwraps");
+	};
+	return { generateIdentity: unsupported, recipientOf: unsupported, wrap: unsupported, encryptFile: unsupported, decryptFile: unsupported, unwrap };
+}
+
+/** Seams whose age ops return `dek` for every unwrap and whose identity is a placeholder. */
 export function liveSeams(dek: Uint8Array, extra: CredentialSeams = {}): StoreSeams {
-	const age: AgeRunner = async () => ({ code: 0, stdout: dek, stderr: "" });
-	return { env: { DG_KEY_SOURCE: "file" }, credentials: { age, identity, ...extra } };
+	return { env: { DG_KEY_SOURCE: "file" }, credentials: { age: unwrapOnly(async () => dek), identity, ...extra } };
 }

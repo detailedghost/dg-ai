@@ -10,11 +10,13 @@
  * reusable harness.
  */
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
+import { spawnVerifyBrowser, type VerifyBrowser } from "./browser-guard";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
 export type OverlayState =
@@ -79,7 +81,8 @@ export function resolveBrowserBinary(): string {
  * logging dbus failures the whole way, so this is sized for the slowest machine
  * that still works rather than the fastest.
  */
-export const DEVTOOLS_URL_TIMEOUT_MS = 45000;
+export const DEVTOOLS_URL_TIMEOUT_MS =
+	process.platform === "win32" ? 120_000 : 45_000;
 
 const EXIT_GRACE_MS = 2000;
 const CDP_CONNECT_TIMEOUT_MS = 10000;
@@ -442,37 +445,34 @@ function extensionOriginOf(url: string): string {
 /** A cold-started, extension-loaded, throwaway-profile browser for one verify run. */
 export class DemoVerifyHarness {
 	private constructor(
-		private readonly proc: ReturnType<typeof Bun.spawn>,
+		private readonly browser: VerifyBrowser,
 		private readonly conn: CdpConnection,
-		private readonly profileDir: string,
 	) {}
 
 	static async launch(
 		extensionDir?: string,
 	): Promise<DemoVerifyHarness> {
 		const bin = resolveBrowserBinary();
-		const profileDir = mkdtempSync(join(tmpdir(), "dg-verify-profile-"));
-		// Bun.spawn (a bad binary throws ENOENT synchronously) is inside this try too,
-		// so profileDir is never orphaned regardless of where launch fails.
+		const profileDir = join(tmpdir(), `dg-verify-profile-${randomUUID()}`);
 		try {
-			const proc = Bun.spawn(
+			const browser = await spawnVerifyBrowser(
 				[
 					bin,
 					...browserArgs(profileDir, extensionDir, sandboxDisabled()),
 					...wslChromiumArgs(),
 					"about:blank",
 				],
-				{ stdout: "ignore", stderr: "pipe" },
+				profileDir,
 			);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
-					proc.stderr,
+					browser.stderr,
 					DEVTOOLS_URL_TIMEOUT_MS,
 				);
 				const conn = await CdpConnection.connect(wsUrl);
-				return new DemoVerifyHarness(proc, conn, profileDir);
+				return new DemoVerifyHarness(browser, conn);
 			} catch (err) {
-				proc.kill();
+				await browser.stop();
 				throw err;
 			}
 		} catch (err) {
@@ -483,8 +483,7 @@ export class DemoVerifyHarness {
 
 	async close(): Promise<void> {
 		this.conn.close();
-		await killAndWait(this.proc);
-		rmSync(this.profileDir, { recursive: true, force: true });
+		await this.browser.stop();
 	}
 
 	/**

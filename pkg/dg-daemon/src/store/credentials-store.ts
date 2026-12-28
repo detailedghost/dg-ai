@@ -28,7 +28,7 @@ import {
 	resolveSiblingDataKey,
 } from "../crypto/key-resolution";
 import { createKeychainBackendForPlatform } from "../crypto/keychain-backends";
-import { type AgeRunner, spawnAge } from "../dgdb/age";
+import { type AgeOps, ageOps } from "../dgdb/age";
 import { dgDbPath, migrateDomain, openDgDb } from "../dgdb/db";
 import { readDek } from "../dgdb/dek";
 import { CRED_CREDENTIALS_TABLE, CRED_DOMAIN, CRED_GRANTS_TABLE, CRED_STEPS, credLiveAt } from "../dgdb/domains/cred";
@@ -36,7 +36,7 @@ import { createIdentityStore, type IdentityStore } from "../dgdb/identity";
 import type { StoreSeams } from ".";
 
 export type CredentialSeams = {
-	age?: AgeRunner;
+	age?: AgeOps;
 	identity?: IdentityStore;
 	randomIv?: () => Buffer;
 	now?: () => Date;
@@ -190,7 +190,7 @@ export class CredentialStore {
 		try {
 			migrateDomain(db, CRED_DOMAIN, CRED_STEPS);
 			const identity = extra.identity ?? createIdentityStore(paths, { env: seams.env });
-			const dek = await readDek(db, extra.age ?? spawnAge, identity).catch((error: unknown) => {
+			const dek = await readDek(db, extra.age ?? ageOps, identity).catch((error: unknown) => {
 				throw new DgCliError(`cannot open the dg.db data key: ${describeError(error)}`);
 			});
 			return new CredentialStore(

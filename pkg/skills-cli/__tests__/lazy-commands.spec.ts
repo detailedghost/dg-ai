@@ -50,6 +50,7 @@ const GOLDEN_COMMANDS = [
 	"bg",
 	"stat",
 	"sniff",
+	"snipe",
 	"format",
 	"standup",
 	"clockout",
@@ -61,6 +62,7 @@ const GOLDEN_COMMANDS = [
 	"doctor",
 	"clean",
 	"backup",
+	"notices",
 	"completion",
 	"require-extension",
 ];

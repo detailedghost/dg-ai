@@ -26,6 +26,12 @@ const asyncRejection = async (run: () => Promise<unknown>): Promise<string> => {
 	throw new Error("expected the call to reject");
 };
 
+describe("identity.json after the age program is gone", () => {
+	it("holds only the data key texts, and none of the six runner keys", () => {
+		expect(Object.keys(fixture.age).sort()).toEqual(["noIdentity", "noWrappedKey", "wrongLength"]);
+	});
+});
+
 describe("identity read texts shared with C#", () => {
 	it("names a missing DG_AGE_IDENTITY file instead of showing raw ENOENT text", async () => {
 		const stateDir = makeTempDir("dg-idtext-");

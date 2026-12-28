@@ -1010,6 +1010,7 @@ An installed `dg` accepts `dg install --cli-only`. Add `--codex`
 | `runbook` | Yes — a `urlSink` sync needs the Atlassian MCP; the skill skips the sync without it |
 | `clockout` | Yes — needs a Clockify API key stored with `dg credentials set <credential-name>` and an authenticated `gh`; the calendar needs the extension |
 | `standup` | Yes — needs an authenticated `gh`; the calendar needs the extension, and Jira needs the Atlassian MCP |
+| `snipe` | Yes — needs the extension; a desktop notice needs `notify-send` on Linux, `osascript` on macOS or `powershell.exe` on WSL and Windows, and with none of them a run sends only the phone alert |
 | `worktree`, `spec`, `sdlc`, `assign`, `monolith`, `spring-break`, `review-loop`, `polish` | Yes — they call other skills and tools that must be available |
 | `land` | Yes — needs Git, an authenticated `gh` (GitHub) or `glab` (GitLab), and the selected review backend |
 | `jot`, `bg`, `cls`, `stat`, `sniff`, `find-work`, `doctor` | Yes — they call other skills and tools that must be available |

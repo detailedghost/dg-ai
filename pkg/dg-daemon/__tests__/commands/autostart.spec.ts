@@ -182,7 +182,7 @@ describe("dg autostart install", () => {
 			`"${join(paths.dataDir, "bin", "current", "dg")}" "daemon" "serve"`,
 		);
 		expect(execStart).not.toContain("dg.js");
-		expect(unit).toContain("RestartPreventExitStatus=3 78");
+		expect(unit).toContain("RestartPreventExitStatus=3 69 78");
 	});
 
 	it("installDaemonAutostart prints nothing and returns the kind", async () => {

@@ -9,11 +9,17 @@ namespace Dg.Core.Config;
 internal static partial class DgTomlValidator
 {
     private const string NextEdit = "run dg config edit, or dg config set";
+
+    private static string NextFor(string key, string? target = null) =>
+        key == "tray" || key.StartsWith("tray.", StringComparison.Ordinal)
+            ? "run dg config edit."
+            : $"{NextEdit} {target ?? key} <value>.";
     private const int PhiSitesMax = 256;
 
     private static readonly string[] Sections =
     [
         "pw",
+        "tray",
         "front",
         "phone",
         "daemon",
@@ -46,6 +52,8 @@ internal static partial class DgTomlValidator
         }
         var pw = Table(where, "pw", Get(root, "pw"));
         OnlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+        var tray = Table(where, "tray", Get(root, "tray"));
+        OnlyKeys(where, "tray", tray, ["style", "motion"]);
         var front = Table(where, "front", Get(root, "front"));
         OnlyKeys(where, "front", front, ["enabled"]);
         var phone = Table(where, "phone", Get(root, "phone"));
@@ -79,10 +87,12 @@ internal static partial class DgTomlValidator
         return new DgToml(
             ParsePwMode(where, "pw.mode", Get(pw, "mode")),
             SiteKeys(where, "pw.phi_sites", Get(pw, "phi_sites")),
+            ParseTrayStyle(where, "tray.style", Get(tray, "style")),
+            ParseTrayMotion(where, "tray.motion", Get(tray, "motion")),
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),
             OptionalBoolean(where, "phone.native", Get(phone, "native"), true),
             OptionalBoolean(where, "daemon.native", Get(daemon, "native"), true),
-            OptionalBoolean(where, "db.migrate", Get(db, "migrate"), false),
+            OptionalBoolean(where, "db.migrate", Get(db, "migrate"), true),
             hooks,
             OptionalBoolean(where, "install.cli_only", Get(install, "cli_only"), false),
             defaultRepo,
@@ -107,7 +117,7 @@ internal static partial class DgTomlValidator
             where,
             key,
             $"{key} must be {type}, got {Shown(value)}.",
-            $"{NextEdit} {key} <value>."
+            NextFor(key)
         );
 
     private static DgException MustBeSecretRef(Where where, string key) =>
@@ -134,7 +144,7 @@ internal static partial class DgTomlValidator
                         where,
                         key,
                         $"{key} must not hold a {{{{resolve:...}}}} placeholder.",
-                        $"{NextEdit} {key} <value>."
+                        NextFor(key)
                     );
                 break;
             case TomlTable table:
@@ -145,7 +155,7 @@ internal static partial class DgTomlValidator
                             where,
                             $"{key}.{name}",
                             $"{key}.{name} is not an allowed key.",
-                            $"{NextEdit} {key} <value>."
+                            NextFor(key)
                         );
                     CheckStrings(where, $"{key}.{name}", item);
                 }
@@ -235,6 +245,24 @@ internal static partial class DgTomlValidator
         }
     }
 
+    private static TrayStyle ParseTrayStyle(Where where, string key, object? value) =>
+        value switch
+        {
+            null => TrayStyle.Dg,
+            "dg" => TrayStyle.Dg,
+            "system" => TrayStyle.System,
+            _ => throw MustBe(where, key, "dg or system", value),
+        };
+
+    private static TrayMotion ParseTrayMotion(Where where, string key, object? value) =>
+        value switch
+        {
+            null => TrayMotion.Full,
+            "full" => TrayMotion.Full,
+            "still" => TrayMotion.Still,
+            _ => throw MustBe(where, key, "full or still", value),
+        };
+
     private static List<string> SiteKeys(Where where, string key, object? value)
     {
         List<string> sites = [];
@@ -271,7 +299,7 @@ internal static partial class DgTomlValidator
                     where,
                     $"{key}.{name}",
                     $"{key}.{name} is not a dg config key.",
-                    $"{NextEdit} {key}.<key> <value>."
+                    NextFor(key, $"{key}.<key>")
                 );
     }
 

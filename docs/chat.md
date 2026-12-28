@@ -40,7 +40,9 @@ Pairing the browser needs no code. Run `dg agent start`. It prints
 `Paired <identity> (<id8>) with the browser extension.` on stderr, or
 `No browser extension is connected. Install it with: dg install`. In the
 second case, run `dg install` and ask the human to load the extension
-once with **Load unpacked**. That is the only routine human step. Pass `--ext`
+once with **Load unpacked**. That is the only routine human step. If it is
+loaded already, the extension was slow to answer: try your command again. The
+session stays registered. Pass `--ext`
 to `dg agent start` or `dg overwatch open` to require the extension.
 `dg overwatch open --ext` makes the paired browser open `/board`. That
 command has no `--open` flag.

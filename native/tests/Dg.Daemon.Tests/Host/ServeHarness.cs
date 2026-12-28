@@ -43,6 +43,7 @@ public sealed class ServeHarness : IAsyncLifetime
             ["XDG_RUNTIME_DIR"] = Path.Combine(root, "run"),
             ["DG_PATH_FENCE"] = root,
             ["DG_KEY_SOURCE"] = "file",
+            ["DG_DB_MIGRATE"] = "0",
             ["DG_PORT"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["DG_DAEMON_NATIVE"] = native,
         };

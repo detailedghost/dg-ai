@@ -1,0 +1,1 @@
+dg config: config.toml:2: tray.style must not hold a {{resolve:...}} placeholder. Next: run dg config edit.

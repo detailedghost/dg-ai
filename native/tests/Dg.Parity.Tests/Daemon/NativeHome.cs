@@ -15,6 +15,8 @@ internal sealed class NativeHome : IDisposable
 
     public Dictionary<string, string?> Extra { get; } = new(StringComparer.Ordinal);
 
+    public bool GateUnpinned { get; set; }
+
     public NativeHome(bool withCore = true, bool unfenced = false)
     {
         Root = Directory.CreateTempSubdirectory("dg-native-home-").FullName;
@@ -94,6 +96,8 @@ internal sealed class NativeHome : IDisposable
             ["DOTNET_ROOT"] = FrontDoorHost.Shared.DotnetRoot,
             ["DOTNET_EnableDiagnostics"] = "0",
         };
+        if (!GateUnpinned)
+            env["DG_DB_MIGRATE"] = "0";
         if (!Unfenced)
             env["DG_PATH_FENCE"] = Root;
         foreach (var (key, value) in Extra)

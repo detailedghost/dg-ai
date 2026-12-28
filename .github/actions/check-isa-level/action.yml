@@ -1,0 +1,24 @@
+name: Check the ISA level of the front door
+description: Fail when the linux-x64 NativeAOT binary asks for a CPU above x86-64-v2, then run it on an emulated x86-64-v2 CPU.
+inputs:
+  binary:
+    description: Path to the linux-x64 dg binary that dotnet publish wrote.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Fail when the ELF note asks for more than x86-64-v2
+      shell: bash
+      env:
+        BINARY: ${{ inputs.binary }}
+      run: bun scripts/native-isa-level.ts "$BINARY" --max x86-64-v2
+
+    - name: Run the binary on an emulated x86-64-v2 CPU
+      shell: bash
+      env:
+        BINARY: ${{ inputs.binary }}
+      run: |
+        set -euo pipefail
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq qemu-user
+        qemu-x86_64 -cpu Nehalem "$BINARY" --version

@@ -109,7 +109,7 @@ export function perOsPaths(home: string): DgPaths {
 
 /** Child env with no `DG_HOME` and no `XDG_*`, so every path resolves from `HOME`. */
 export function spawnEnv(home: string): Record<string, string> {
-	const env: Record<string, string> = { HOME: home, DG_KEY_SOURCE: "file" };
+	const env: Record<string, string> = { HOME: home, DG_KEY_SOURCE: "file", DG_DB_MIGRATE: "0" };
 	Object.assign(env, fenceEnv());
 	if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
 	if (process.env.TMPDIR !== undefined) env.TMPDIR = process.env.TMPDIR;

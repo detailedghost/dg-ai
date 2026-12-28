@@ -13,6 +13,15 @@ internal static class KeychainTool
     }
 
     public static CaptureResult Run(string program, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> env, string? stdin = null) =>
+        Run(program, arguments, env, Timeout, stdin);
+
+    public static CaptureResult Run(
+        string program,
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<string, string?> env,
+        TimeSpan timeout,
+        string? stdin = null
+    ) =>
         ProcessLauncher.Capture(
             new ProcessStart(program, arguments)
             {
@@ -20,7 +29,7 @@ internal static class KeychainTool
                 Stdin = stdin is null ? StdinMode.Null : StdinMode.Text,
                 StdinText = stdin,
             },
-            Timeout
+            timeout
         );
 
     public static bool IsBase64Key(string text)

@@ -57,7 +57,7 @@
 	},
 	{
 		"name": "get-db-migrate-default",
-		"stdout": "false\n",
+		"stdout": "true\n",
 		"stderr": "",
 		"exit": 0,
 		"file": null
@@ -334,6 +334,97 @@
 		"stderr": "",
 		"exit": 0,
 		"file": "[plugins.x]\nfail_closed = true\n"
+	},
+	{
+		"name": "get-tray-style-default",
+		"stdout": "dg\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-tray-motion-default",
+		"stdout": "full\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-tray-style-system",
+		"stdout": "system\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[tray]\nstyle = \"system\"\n"
+	},
+	{
+		"name": "get-tray-motion-still",
+		"stdout": "still\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[tray]\nmotion = \"still\"\n"
+	},
+	{
+		"name": "get-tray-style-bad-value",
+		"stdout": "",
+		"stderr": "dg: dg config: <home>/config/config.toml:2: tray.style must be dg or system, got \"native\". Next: run dg config edit.\n",
+		"exit": 1,
+		"file": "[tray]\nstyle = \"native\"\n"
+	},
+	{
+		"name": "get-tray-color-unknown",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.color is not a dg config key. Next: see docs/config.md for the keys, or run dg config edit.\n",
+		"exit": 1,
+		"file": null
+	},
+	{
+		"name": "get-pw-mode-with-tray",
+		"stdout": "auto\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[tray]\nstyle = \"system\"\n"
+	},
+	{
+		"name": "set-tray-style-held",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.style cannot be set in this release. Next: update dg.\n",
+		"exit": 1,
+		"file": null
+	},
+	{
+		"name": "set-tray-motion-held",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.motion cannot be set in this release. Next: update dg.\n",
+		"exit": 1,
+		"file": null
+	},
+	{
+		"name": "set-tray-style-held-keeps-file",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.style cannot be set in this release. Next: update dg.\n",
+		"exit": 1,
+		"file": "[tray]\nstyle = \"system\"\n"
+	},
+	{
+		"name": "set-tray-style-held-no-value",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.style cannot be set in this release. Next: update dg.\n",
+		"exit": 1,
+		"file": null
+	},
+	{
+		"name": "set-tray-color-unknown",
+		"stdout": "",
+		"stderr": "dg: dg config: tray.color is not a dg config key. Next: see docs/config.md for the keys, or run dg config edit.\n",
+		"exit": 1,
+		"file": null
+	},
+	{
+		"name": "set-tray-section-alone",
+		"stdout": "",
+		"stderr": "dg: dg config: tray is not a dg config key. Next: see docs/config.md for the keys, or run dg config edit.\n",
+		"exit": 1,
+		"file": null
 	},
 	{
 		"name": "set-pw-phi-sites",

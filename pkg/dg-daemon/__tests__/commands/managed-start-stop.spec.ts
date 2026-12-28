@@ -57,6 +57,7 @@ beforeEach(() => {
 	setEnv("DG_HOME", join(root, "dg"));
 	setEnv("DG_PORT", String(allocatePort()));
 	setEnv("DG_KEY_SOURCE", "file");
+	setEnv("DG_DB_MIGRATE", "0");
 	setEnv("WSL_DISTRO_NAME", undefined);
 	setEnv("DG_WSL_NETWORKING_MODE", undefined);
 	paths = resolveDgPaths();

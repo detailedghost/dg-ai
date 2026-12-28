@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Dg.Core.Credentials;
@@ -63,7 +63,7 @@ public sealed class DgDbRealAgeTests : IDisposable
         Assert.Equal(AgeIdentitySource.File, identity!.Source);
         using var opened = Assert.IsType<DgDbOpened>(Db.Open(paths.DgDbPath, [])).Db;
 
-        using var dek = new DekUnwrap(new AgeRunner(env)).Unwrap(opened, identity.Value);
+        using var dek = new DekUnwrap(new AgeUnwrapper()).Unwrap(opened, identity.Value);
 
         Assert.Equal(home, Path.GetDirectoryName(paths.StateDir));
         Assert.Equal(32, dek.Bytes.Length);
@@ -85,44 +85,80 @@ public sealed class DgDbRealAgeTests : IDisposable
         Assert.Equal(AgeIdentitySource.Env, identity!.Source);
         using var opened = Assert.IsType<DgDbOpened>(Db.Open(paths.DgDbPath, [])).Db;
 
-        using var dek = new DekUnwrap(new AgeRunner(env)).Unwrap(opened, identity.Value);
+        using var dek = new DekUnwrap(new AgeUnwrapper()).Unwrap(opened, identity.Value);
 
         Assert.Equal(scriptId, dek.KeyId);
     }
 
-    [Fact]
-    public void Unwrap_ADifferentIdentityMadeAtTestTime_FailsWithTheFirstStderrLineAndNoBytes()
+    private static (string Identity, string Recipient) KeyPair(string age, IReadOnlyDictionary<string, string?> env)
     {
-        var age = RealAge.Require();
-        var (_, _, env) = MakeHome(age);
-        var paths = PathsFor(env, UserHome);
         var made = RealAge.Run(Path.Combine(age, "age-keygen"), ["-pq"], env);
         Assert.Equal(0, made.Code);
-        var other = made.Stdout.Split('\n').Single(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal)).Trim();
-        using var opened = Assert.IsType<DgDbOpened>(Db.Open(paths.DgDbPath, [])).Db;
+        var lines = made.Stdout.Split('\n');
+        var identity = lines.Single(line => line.StartsWith("AGE-SECRET-KEY-", StringComparison.Ordinal)).Trim();
+        var recipient = lines.Single(line => line.StartsWith("# public key: ", StringComparison.Ordinal))["# public key: ".Length..].Trim();
+        return (identity, recipient);
+    }
 
-        var thrown = Assert.Throws<AgeException>(() => new DekUnwrap(new AgeRunner(env)).Unwrap(opened, new Secret(other)));
-
-        Assert.StartsWith("age decrypt failed: ", thrown.Message, StringComparison.Ordinal);
-        Assert.True(thrown.Message.Length > "age decrypt failed: ".Length);
-        Assert.DoesNotContain('\n', thrown.Message);
-        Assert.DoesNotContain(other, thrown.Message, StringComparison.Ordinal);
+    private byte[] WrapWithRealAge(string age, IReadOnlyDictionary<string, string?> env, byte[] plain, params string[] recipients)
+    {
+        var recipientFile = Path.Combine(_root, "recipients.txt");
+        var plainFile = Path.Combine(_root, "plain.bin");
+        var wrappedFile = Path.Combine(_root, "wrapped.age");
+        File.WriteAllLines(recipientFile, recipients);
+        File.WriteAllBytes(plainFile, plain);
+        File.Delete(wrappedFile);
+        var made = RealAge.Run(Path.Combine(age, "age"), ["-e", "-R", recipientFile, "-o", wrappedFile, plainFile], env);
+        Assert.True(made.Code == 0, $"age -e exited {made.Code}: {made.Stderr}");
+        return File.ReadAllBytes(wrappedFile);
     }
 
     [Fact]
-    public void Unwrap_WrappedKeyThatIsNotAnAgeFile_FailsWithTheFirstStderrLineEvenWhenAgeNeverReadsStdin()
+    public void Unwrap_KeyWrappedByRealAgeToOneRecipient_OpensWithThatIdentityAndRefusesAnother()
+    {
+        var age = RealAge.Require();
+        var env = HomeEnv(age, Path.Combine(_root, "dg"));
+        var (identity, recipient) = KeyPair(age, env);
+        var (other, _) = KeyPair(age, env);
+        var plain = RandomNumberGenerator.GetBytes(32);
+        var wrapped = WrapWithRealAge(age, env, plain, recipient);
+        var unwrap = new DekUnwrap(new AgeUnwrapper());
+
+        using var dek = unwrap.Unwrap(wrapped, new Secret(identity));
+        var thrown = Assert.Throws<AgeException>(() => unwrap.Unwrap(wrapped, new Secret(other)));
+
+        Assert.Equal(plain, dek.Bytes.ToArray());
+        Assert.Equal("age decrypt failed: the age identity does not match any recipient", thrown.Message);
+    }
+
+    [Fact]
+    public void Unwrap_KeyWrappedByRealAgeToTwoRecipients_OpensWithTheSecondAndWithTheFirst()
+    {
+        var age = RealAge.Require();
+        var env = HomeEnv(age, Path.Combine(_root, "dg"));
+        var (first, firstRecipient) = KeyPair(age, env);
+        var (second, secondRecipient) = KeyPair(age, env);
+        var plain = RandomNumberGenerator.GetBytes(32);
+        var wrapped = WrapWithRealAge(age, env, plain, firstRecipient, secondRecipient);
+        var unwrap = new DekUnwrap(new AgeUnwrapper());
+
+        using var viaSecond = unwrap.Unwrap(wrapped, new Secret(second));
+        using var viaFirst = unwrap.Unwrap(wrapped, new Secret(first));
+
+        Assert.Equal(plain, viaSecond.Bytes.ToArray());
+        Assert.Equal(plain, viaFirst.Bytes.ToArray());
+    }
+
+    [Fact]
+    public void Unwrap_WrappedKeyThatIsNotAnAgeFile_FailsWithTheInvalidText()
     {
         var age = RealAge.Require();
         var (_, _, env) = MakeHome(age);
         var identity = ReaderFor(PathsFor(env, UserHome), env, UserHome).Require();
 
-        var unwrap = new DekUnwrap(new AgeRunner(env));
+        var thrown = Assert.Throws<AgeException>(() => new DekUnwrap(new AgeUnwrapper()).Unwrap(new byte[100_000], identity.Value));
 
-        var thrown = Assert.Throws<AgeException>(() => unwrap.Unwrap(new byte[100_000], identity.Value));
-
-        Assert.StartsWith("age decrypt failed: ", thrown.Message, StringComparison.Ordinal);
-        Assert.True(thrown.Message.Length > "age decrypt failed: ".Length);
-        Assert.DoesNotContain('\n', thrown.Message);
+        Assert.Equal("age decrypt failed: the age data is not valid", thrown.Message);
     }
 
     private sealed class NoKeychain : IKeychainBackend

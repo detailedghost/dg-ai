@@ -5,6 +5,7 @@ using Dg.Core.Abstractions;
 using Dg.Core.Daemon;
 using Dg.Core.Output;
 using Dg.Core.Paths;
+using Dg.Daemon.Store;
 using Dg.Daemon.Tests.Host;
 
 namespace Dg.Daemon.Tests.Serve;
@@ -13,9 +14,13 @@ internal sealed class FakeShutdownSignals : IShutdownSignals
 {
     private Action<string>? _handler;
 
+    public string? RaiseOnSubscribe { get; init; }
+
     public IDisposable Subscribe(Action<string> onSignal)
     {
         _handler = onSignal;
+        if (RaiseOnSubscribe is { } name)
+            onSignal(name);
         return new Subscription(this);
     }
 
@@ -32,7 +37,12 @@ internal sealed class ServeRun : IAsyncDisposable
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
     private readonly MemoryStream _stderr = new();
     private readonly CancellationTokenSource _stop = new();
-    private readonly ServeOptions _options;
+    private ServeOptions _options;
+
+    public void UseStore(StoreSeams store) => _options = _options with { Store = store };
+
+    public void UseKeychainRetryDelays(params TimeSpan[] delays) =>
+        _options = _options with { KeychainRetryDelays = delays };
 
     public ServeRun(
         string? port = null,
@@ -41,9 +51,11 @@ internal sealed class ServeRun : IAsyncDisposable
         Action<Dictionary<string, string?>>? tweak = null,
         bool start = true,
         ICoreRunner? runner = null,
-        bool unfenced = false
+        bool unfenced = false,
+        string? signalOnSubscribe = null
     )
     {
+        Signals = new FakeShutdownSignals { RaiseOnSubscribe = signalOnSubscribe };
         Port = int.TryParse(port, out var parsed) ? parsed : ServeHarness.FreePort();
         Env = ServeHarness.Env(Root, Port, "1");
         if (port is not null)
@@ -75,7 +87,7 @@ internal sealed class ServeRun : IAsyncDisposable
 
     public Dictionary<string, string?> Env { get; }
 
-    public FakeShutdownSignals Signals { get; } = new();
+    public FakeShutdownSignals Signals { get; }
 
     public Task<int> Exit { get; private set; } = Task.FromResult(-1);
 
@@ -171,7 +183,7 @@ internal sealed class StubHealthz : IDisposable
                 await stream.WriteAsync(reply, _stop.Token);
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException or InvalidOperationException) { }
     }
 
     public void Dispose()

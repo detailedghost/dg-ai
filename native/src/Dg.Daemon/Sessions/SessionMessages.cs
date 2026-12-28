@@ -48,4 +48,4 @@ public sealed record WhenOpen(IDaemonEffect? Effect, IDaemonMessage? Message = n
 
 public sealed record ActivityNoted : IDaemonMessage;
 
-public sealed record SessionCreated(string SessionId, long RequestId) : IDaemonMessage;
+public sealed record SessionCreated(string SessionId, long RequestId, bool WaitForExtension = false) : IDaemonMessage;
