@@ -107,6 +107,29 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await gate.captureRefusal("https://plain.test/")).toBeUndefined();
 	});
 
+	it("keeps each list that came while the old one could not be read, also from an earlier worker", async () => {
+		const session = area();
+		await gateOf(session).gate.noteConfigList({ sites: [], readable: true });
+		const get = session.get;
+		session.get = async () => Promise.reject(new Error("the storage is busy"));
+		for (const site of [PHI_SITE, OTHER_SITE]) await gateOf(session).gate.noteConfigList({ sites: [site], readable: true }).catch(() => undefined);
+		session.get = get;
+
+		for (const page of [PAGE, OTHER_PAGE]) expect(await gateOf(session).gate.captureRefusal(page)).toContain("is a PHI site");
+		await gateOf(session).gate.noteConfigList({ sites: [], readable: true });
+		expect(Object.fromEntries(session.held)).toEqual({ [CONFIG_LIST_KEY]: { readable: true, sites: expect.arrayContaining([PHI_SITE, OTHER_SITE]) } });
+	});
+
+	it("refuses every page after a restart when only a list beside the lost one is left", async () => {
+		const session = area();
+		await session.set({ "phiConfigListLate:earlier": { readable: true, sites: [PHI_SITE] } });
+
+		const { gate } = gateOf(session);
+
+		expect(await gate.captureRefusal(PAGE)).toContain("is a PHI site");
+		expect(await gate.captureRefusal("https://plain.test/")).toContain("cannot be checked");
+	});
+
 	it("keeps the sites that it knows when the storage neither reads nor writes for a moment", async () => {
 		const { gate, session } = gateOf();
 		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
@@ -196,7 +219,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		let answer: () => void = () => undefined;
 		session.get = async (keys) => {
 			const old = await get(keys);
-			if (Array.isArray(keys) && keys.includes(CONFIG_LIST_KEY)) await new Promise<void>((resolve) => (answer = resolve));
+			if (keys === null) await new Promise<void>((resolve) => (answer = resolve));
 			return old;
 		};
 		const refusal = gate.captureRefusal(PAGE);

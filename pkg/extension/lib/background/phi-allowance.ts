@@ -13,7 +13,7 @@ export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, typ
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
 export const CONFIG_LIST_KEY = "phiConfigList";
-const LATE_LIST_KEY = "phiConfigListLate";
+const LATE_LIST_PREFIX = "phiConfigListLate:";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
@@ -215,24 +215,28 @@ export function createPhiGate({
 		return { readable, sites: Array.isArray(sites) ? sites.filter((site): site is string => typeof site === "string") : [] };
 	};
 
-	async function storedLists(): Promise<{ held: ConfigList | undefined; late: boolean }> {
-		const stored = await storage.session.get([CONFIG_LIST_KEY, LATE_LIST_KEY]);
-		const held = listOf(stored[CONFIG_LIST_KEY]);
-		const late = listOf(stored[LATE_LIST_KEY]);
-		return { held: late ? joined(held, late) : held, late: late !== undefined };
-	}
+	/** One key for each worker, so the list of an earlier worker stays until it is joined. */
+	const lateKey = `${LATE_LIST_PREFIX}${crypto.randomUUID()}`;
 
-	const forgetStored = () => storage.session.remove([CONFIG_LIST_KEY, LATE_LIST_KEY]);
+	async function storedLists(): Promise<{ held: ConfigList | undefined; late: string[] }> {
+		const stored = await storage.session.get(null);
+		const late = Object.keys(stored).filter((key) => key.startsWith(LATE_LIST_PREFIX));
+		const main = listOf(stored[CONFIG_LIST_KEY]);
+		const beside = late.flatMap((key) => listOf(stored[key]) ?? []);
+		if (!main && beside.length === 0) return { held: undefined, late };
+		const lists = [...(main ? [main] : []), ...beside];
+		return { held: { readable: main !== undefined && lists.every(({ readable }) => readable), sites: [...new Set(lists.flatMap(({ sites }) => sites))] }, late };
+	}
 
 	/** Stores a list beside an old one that cannot be read now. When that fails too, every capture is refused until the next list. */
 	async function keepBeside(list: ConfigList): Promise<void> {
 		try {
-			await storage.session.set({ [LATE_LIST_KEY]: list });
+			await storage.session.set({ [lateKey]: list });
 		} catch {
 			arrived = { ...list, readable: false };
 			noteListUnknown();
 			changed();
-			await forgetStored();
+			await storage.session.remove([CONFIG_LIST_KEY, lateKey]);
 		}
 	}
 
@@ -253,8 +257,8 @@ export function createPhiGate({
 				});
 				const next = joined(held, arrived ?? given);
 				arrived = next;
-				if (!late && JSON.stringify(held) === JSON.stringify(next)) return;
-				await forgetStored();
+				if (late.length === 0 && JSON.stringify(held) === JSON.stringify(next)) return;
+				await storage.session.remove([CONFIG_LIST_KEY, ...late]);
 				await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			});
 		},

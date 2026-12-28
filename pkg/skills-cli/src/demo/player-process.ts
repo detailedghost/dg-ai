@@ -43,7 +43,7 @@ import {
 import { type DemoResult, writeResult } from "./result";
 import { clearOverlays, showCaption, THEME } from "./recorder/overlays";
 import { loadCompanion } from "../install/companion";
-import { trialProfile } from "./trial-profile";
+import { holdProfile } from "./trial-profile";
 
 export { VIEWPORT };
 
@@ -125,13 +125,11 @@ export async function launchLocal(
 ): Promise<PlayerSession> {
 	const { chromium } = await loadCompanion("pw");
 	const saved = job.profile ?? guardedDest("demo-profile", profileDir());
-	const trial = job.trial ? trialProfile(saved) : undefined;
-	const profile = trial?.path ?? saved;
-	ensurePrivateDir(profile);
+	const held = await holdProfile(saved, job.trial === true);
 	let current: BrowserContext | undefined;
 	return {
 		async open(record, state) {
-			current = await chromium.launchPersistentContext(profile, {
+			current = await chromium.launchPersistentContext(held.path, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
@@ -145,7 +143,7 @@ export async function launchLocal(
 		},
 		close: async (drop = false) => {
 			await current?.close().catch(() => undefined);
-			trial?.end(!drop);
+			await held.end(!drop);
 		},
 	};
 }

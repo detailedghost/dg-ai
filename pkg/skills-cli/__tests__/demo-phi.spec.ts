@@ -10,7 +10,7 @@ import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
-import { trialProfile } from "../src/demo/trial-profile";
+import { holdProfile } from "../src/demo/trial-profile";
 import { demoWorld, type DemoWorld } from "./demo-local-fixtures";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
 import { isolatedHome } from "./demo-run-fixtures";
@@ -272,46 +272,76 @@ describe("the profile copy of a run", () => {
 		return profile;
 	};
 	const cookies = (profile: string) => readFileSync(join(profile, "Default", "Cookies"), "utf8");
-	const names = () => readdirSync(dir).filter((name) => name.startsWith("demo-profile"));
+	const names = () => readdirSync(dir).filter((name) => name.includes("demo-profile"));
 
-	test.each([[true, "after"], [false, "before"]])("ends with keep %p and leaves one profile", (keep, held) => {
+	test.each([[true, "after"], [false, "before"]])("ends with keep %p and leaves one profile", async (keep, held) => {
 		const profile = seed();
-		const trial = trialProfile(profile);
+		const trial = await holdProfile(profile, true);
 		expect(cookies(trial.path)).toBe("before");
 		expect(existsSync(join(trial.path, "Default", "Cache"))).toBe(false);
 		writeFileSync(join(trial.path, "Default", "Cookies"), "after");
 		expect(cookies(profile)).toBe("before");
 
-		trial.end(keep);
+		await trial.end(keep);
 
 		expect(cookies(profile)).toBe(held);
 		expect(names()).toEqual(["demo-profile"]);
 	});
 
-	test("starts from an empty profile when there is none", () => {
-		const trial = trialProfile(join(dir, "demo-profile"));
+	test("is the profile itself when no site is listed", async () => {
+		const profile = seed();
+		const run = await holdProfile(profile, false);
+
+		expect(run.path).toBe(profile);
+		await run.end(false);
+		expect(cookies(profile)).toBe("before");
+		expect(names()).toEqual(["demo-profile"]);
+	});
+
+	test("starts from an empty profile when there is none", async () => {
+		const trial = await holdProfile(join(dir, "demo-profile"), true);
 
 		expect(readdirSync(trial.path)).toEqual([]);
-		trial.end(true);
+		await trial.end(true);
 	});
 
-	test("removes the copy that a killed run left, and leaves the copy of a live one", () => {
+	test("lets a second run start only after the first one ended, from the state that it kept", async () => {
 		const profile = seed();
-		const ended = Bun.spawnSync(["true"]).pid;
-		for (const pid of [ended, process.ppid]) mkdirSync(`${profile}-trial-${pid}`);
+		const first = await holdProfile(profile, true);
+		const second = holdProfile(profile, true);
+		writeFileSync(join(first.path, "Default", "Cookies"), "first");
+		await first.end(true);
 
-		trialProfile(profile).end(false);
+		const later = await second;
 
-		expect(names().sort()).toEqual(["demo-profile", `demo-profile-trial-${process.ppid}`]);
+		expect(cookies(later.path)).toBe("first");
+		await later.end(false);
 	});
 
-	test("takes the old profile back when a run was killed while it put the new one in place", () => {
-		const profile = seed();
-		const dead = `${profile}-trial-${Bun.spawnSync(["true"]).pid}`;
-		mkdirSync(dead);
-		renameSync(profile, join(dead, "old"));
+	test("refuses a second run while the first one goes on", async () => {
+		const first = await holdProfile(seed(), true);
 
-		trialProfile(profile).end(false);
+		await expect(holdProfile(join(dir, "demo-profile"), true)).rejects.toThrow("another demo uses the browser profile");
+
+		await first.end(false);
+	}, 15_000);
+
+	test("removes the copy that a killed run left, and no other folder", async () => {
+		const profile = seed();
+		mkdirSync(join(dir, ".demo-profile-trial", "copy"), { recursive: true });
+		mkdirSync(join(dir, "demo-profile-trial-backup"));
+
+		await (await holdProfile(profile, false)).end(false);
+
+		expect(names().sort()).toEqual(["demo-profile", "demo-profile-trial-backup"]);
+	});
+
+	test("takes the old profile back when a run was killed while it put the new one in place", async () => {
+		const profile = seed();
+		mkdirSync(join(dir, ".demo-profile-trial"));
+		renameSync(profile, join(dir, ".demo-profile-trial", "old"));
+
+		await (await holdProfile(profile, true)).end(false);
 
 		expect(cookies(profile)).toBe("before");
 	});
