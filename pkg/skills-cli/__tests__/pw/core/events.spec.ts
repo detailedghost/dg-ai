@@ -281,6 +281,63 @@ describe("downloads from a listed address", () => {
 	});
 });
 
+describe("a download that is being saved when its address joins the list", () => {
+	const begin = (saveAs: (target: string, canceled: Promise<void>) => Promise<void>) => {
+		const list = { on: false };
+		const { existing, events, asPage } = setup(scratch.dir, () => list.on);
+		const canceled = Promise.withResolvers<void>();
+		let cancels = 0;
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => {
+				cancels++;
+				canceled.resolve();
+			},
+			saveAs: (target: string) => saveAs(target, canceled.promise),
+		});
+		return { events, list, tab: asPage(existing), cancels: () => cancels };
+	};
+
+	test("is canceled at once", async () => {
+		const { events, list, tab, cancels } = begin(async (_target, canceled) => {
+			await canceled;
+			throw new Error("canceled");
+		});
+		list.on = true;
+		events.purgeDownloads();
+		expect(cancels()).toBe(1);
+		list.on = false;
+		await events.savesEnded();
+		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("leaves no file when it still ends after its address left the list again", async () => {
+		const { events, list, tab } = begin(async (target, canceled) => {
+			await canceled;
+			writeFileSync(target, "PHI");
+		});
+		list.on = true;
+		events.purgeDownloads();
+		list.on = false;
+		await events.savesEnded();
+		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("leaves no part of a file when the save failed", async () => {
+		const { events, list } = begin(async (target) => {
+			writeFileSync(target, "PH");
+			throw new Error("disk full");
+		});
+		await events.savesEnded();
+		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toHaveLength(1);
+		list.on = true;
+		events.purgeDownloads();
+		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+	});
+});
+
 describe("a download that changed after it was saved, when its address joins the list", () => {
 	const saveChart = async () => {
 		let on = false;

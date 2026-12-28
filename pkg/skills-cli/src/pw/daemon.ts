@@ -117,7 +117,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		if (request.method === "ping") {
 			const result = await enqueue(async () => {
 				const tab = page();
-				return pingReply(await prepareVerb(session, list), (sites) => pingText(tab, events.totals(tab), sites));
+				return pingReply(await prepareVerb(session, list), (sites) => pingText(tab, events.totals(tab), sites), events);
 			});
 			return { id: request.id, result };
 		}

@@ -496,7 +496,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
   `pw close` reads the list a last time and deletes a download, or a video that still
   runs, of a site that joined since the last check. When pw cannot delete such a
-  file, each reply and `pw close` name it, so the person can delete it. A download that changed
+  file, each reply and `pw close` name it, so the person can delete it. A download
+  that is still being saved is canceled, and its file goes also when its site leaves the list before the
+  save ends. A download that changed
   after it was saved can hold work of the person, so pw does not delete it: it takes away all access
   to the file (mode 000) while the browser runs and names it in the same way. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not

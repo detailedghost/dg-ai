@@ -100,7 +100,10 @@ function stateOf(file: string): FileState | undefined {
 	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
-type SavedDownload = { file: string; state: FileState | undefined; url: string; page: WeakRef<Page> };
+/** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. */
+type Incoming = { url: string; condemned: boolean; cancel(): Promise<void> };
+
+type SavedDownload = { file: string; state: FileState; url: string; page: WeakRef<Page>; condemned: boolean };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -116,6 +119,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	let saved: SavedDownload[] = [];
 	let undeleted: SavedDownload[] = [];
 	const saving = new Set<Promise<void>>();
+	const incoming = new Set<Incoming>();
 	const announced = new Set<string>();
 
 	const tabFor = (page: Page): Tab => {
@@ -157,8 +161,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
 			const now = stateOf(file);
-			const same = now !== undefined && now.identity === state?.identity;
-			if (same && now.content !== state?.content) {
+			const same = now !== undefined && now.identity === state.identity;
+			if (same && now.content !== state.content) {
 				chmodSync(file, 0);
 				push(tab.notices, changedNotice(file));
 				return false;
@@ -172,40 +176,50 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		}
 	};
 
+	const condemn = (download: SavedDownload | Incoming): boolean => (download.condemned ||= listed(download.url));
+
 	const purgeDownloads = (): void => {
-		const due = saved.filter((download) => undeleted.includes(download) || listed(download.url));
+		for (const download of incoming) if (condemn(download)) void download.cancel().catch(() => undefined);
+		const due = saved.filter(condemn);
 		undeleted = due.filter((download) => !discard(download));
-		saved = saved.filter((download) => !due.includes(download) || undeleted.includes(download));
+		saved = saved.filter((download) => !download.condemned || undeleted.includes(download));
 	};
 
 	const saveDownload = async (
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const tab = tabFor(page);
+		const note = (text: string): void => push(tabFor(page).notices, text);
 		const name = download.suggestedFilename();
+		const entry: Incoming = { url: download.url(), condemned: false, cancel: () => download.cancel() };
+		if (condemn(entry)) {
+			await download.cancel().catch(() => undefined);
+			note(BLOCKED_DOWNLOAD_NOTICE);
+			return;
+		}
+		incoming.add(entry);
+		let file: string | undefined;
+		let failure: unknown;
 		try {
-			if (listed(download.url())) {
-				await download.cancel().catch(() => undefined);
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-				return;
-			}
-			const file = resolveOutput(
+			file = resolveOutput(
 				outputDir,
 				timestampedName("download", safeExtension(name)),
 			);
 			await download.saveAs(file);
-			saved.push({ file, state: stateOf(file), url: download.url(), page: new WeakRef(page) });
 			noteSaved(file);
 			restrictFile(file);
-			if (listed(download.url())) return purgeDownloads();
-			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
-			push(
-				tab.notices,
-				listed(download.url()) ? BLOCKED_DOWNLOAD_NOTICE : `- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
-			);
+			failure = error;
 		}
+		incoming.delete(entry);
+		const state = file === undefined ? undefined : stateOf(file);
+		const listedNow = condemn(entry);
+		if (file !== undefined && state) saved.push({ file, state, url: entry.url, page: new WeakRef(page), condemned: listedNow });
+		if (listedNow) {
+			if (state) purgeDownloads();
+			else note(BLOCKED_DOWNLOAD_NOTICE);
+		} else if (failure === undefined) note(`- Downloaded ${name} to ${file}`);
+		else note(`- Download of ${name} failed: ${failure instanceof Error ? failure.message : String(failure)}`);
 	};
 
 	const track = (page: Page): void => {

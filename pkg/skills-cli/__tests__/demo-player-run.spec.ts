@@ -589,6 +589,26 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(result().video).toBeUndefined();
 	});
 
+	test("deletes the recording and writes its result also when the browser does not close", async () => {
+		const code = await runPlayer(job({ timeoutMin: 1 }), {
+			launch: async () => {
+				const session = await fakeBrowser({ dir, hang: true }).launch();
+				return {
+					open: async (...input) => Object.assign(await session.open(...input), { close: () => new Promise<void>(() => undefined) }),
+					close: () => new Promise<void>(() => undefined),
+				};
+			},
+			encode: fakeEncode().deps,
+			list: changing(() => ({ sites: listed })),
+			listPollMs: 20,
+			closeMs: 30,
+		});
+		expect(code).not.toBe(0);
+		expect(result()).toMatchObject({ outcome: "error", encoded: false });
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+		expect(logged()).toContain("did not close");
+	});
+
 	test("keeps recording when the list does not change", async () => {
 		const code = await runPlayer(job(), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps, list: { refresh: () => [], failure: () => undefined }, listPollMs: 20 });
 		expect(code).toBe(0);

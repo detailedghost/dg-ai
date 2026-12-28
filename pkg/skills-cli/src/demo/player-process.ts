@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { holdFor, phiHostListed, phiHostsMissing } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import {
 	ensurePrivateDir,
 	wslChromiumArgs,
@@ -75,12 +76,14 @@ export type PlayerHooks = {
 	encode?: EncodeDeps;
 	list?: { refresh(): readonly string[]; failure(): string | undefined };
 	listPollMs?: number;
+	closeMs?: number;
 };
 
 const OFFLINE_LINE =
 	"narration assets are not downloaded; running captions-only";
 const SETTLE_MS = 1_500;
 const LOGIN_SETTLE_MS = 15_000;
+const CLOSE_MS = 30_000;
 const PERSON_PROMPT = "Type it here, then continue.";
 
 export const contextOptions = (job: PlayerJob, record: boolean) => ({
@@ -495,9 +498,15 @@ export async function runPlayer(
 		});
 		return context;
 	};
+	const bounded = (work: Promise<void>): Promise<void> =>
+		withTimeout(
+			work.catch(() => undefined),
+			hooks.closeMs ?? CLOSE_MS,
+			() => console.log(`demo ${job.slug}: the browser did not close in time; it ends with this command`),
+		);
 	const close = async (context: BrowserContext): Promise<void> => {
 		closing.add(context);
-		await context.close().catch(() => undefined);
+		await bounded(context.close());
 	};
 	const freshPage = async (context: BrowserContext) => {
 		const initial = context.pages()[0];
@@ -602,7 +611,7 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	await session?.close().catch(() => undefined);
+	if (session) await bounded(session.close());
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
 

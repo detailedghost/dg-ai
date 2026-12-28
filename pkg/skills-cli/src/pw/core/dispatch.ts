@@ -165,12 +165,19 @@ function gateReason({ configError, clearError, blockError, phiSites, unguarded, 
 	return phiHostsMissing(launchSites, phiSites) ? STALE_ERROR : blockError;
 }
 
+type Announcer = Pick<Ctx["events"], "drainAnnouncements">;
+
+function withAnnouncements(events: Announcer, { text, exitCode }: Dispatched): Dispatched {
+	const announced = events.drainAnnouncements();
+	return { text: announced.length === 0 ? text : [text, "### Notice", ...announced].filter(Boolean).join("\n"), exitCode };
+}
+
 /** Runs the page read of the ping behind the same gate as a verb. */
-export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>): Promise<Dispatched> {
+export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>, events: Announcer): Promise<Dispatched> {
 	const refused = gateRefusal(gate);
 	const text = refused === undefined ? await read(gate.phiSites) : "";
 	const error = refused ?? staleAfterVerb(gate);
-	return error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 };
+	return withAnnouncements(events, error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 });
 }
 
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
@@ -200,9 +207,8 @@ function staleReason(options: VerbGate): string | undefined {
 
 /** Runs a verb and adds what waits for the person to know, also to a refusal. A raw reply cannot show that, so it waits. */
 export async function dispatch(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): Promise<Dispatched> {
-	const { text, exitCode } = await dispatchUnchanged(handler, spec, args, ctx, options);
-	const announced = options.raw ? [] : ctx.events.drainAnnouncements();
-	return { text: announced.length === 0 ? text : [text, "### Notice", ...announced].filter(Boolean).join("\n"), exitCode };
+	const reply = await dispatchUnchanged(handler, spec, args, ctx, options);
+	return options.raw ? reply : withAnnouncements(ctx.events, reply);
 }
 
 /** When the list changed while the verb ran, the reply is dropped, because the verb may have read a listed host. */

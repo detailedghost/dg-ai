@@ -46,7 +46,7 @@ import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
 import type { DaemonHandler } from "../../../src/pw/core/spec";
-import { argsFor, clientEnv, FakePage, fakeCtx, fakePhiList, gateOptions, useTempScratch } from "../../../src/pw/test-support";
+import { argsFor, clientEnv, FakePage, fakeCtx, fakeEvents, fakePhiList, gateOptions, useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 const sites = ["https://ehr.test"];
@@ -659,7 +659,7 @@ describe("the check before each verb", () => {
 		[{ launchSites: [] }, "close this browser and open it again"],
 	])("the ping reads no page and fails with %j", async (problem, text) => {
 		let read = false;
-		const out = await pingReply(options(problem), async () => ((read = true), "PHI-TITLE"));
+		const out = await pingReply(options(problem), async () => ((read = true), "PHI-TITLE"), fakeEvents());
 		expect(read).toBe(false);
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain(text);
@@ -667,10 +667,16 @@ describe("the check before each verb", () => {
 
 	test("the ping drops a page header when the list changed while it read, and gives it otherwise", async () => {
 		const read = async () => "PHI-TITLE";
-		const moved = await pingReply(options({ changed: () => true }), read);
+		const moved = await pingReply(options({ changed: () => true }), read, fakeEvents());
 		expect(moved).toMatchObject({ exitCode: 1 });
 		expect(moved.text).not.toContain("PHI-TITLE");
-		expect(await pingReply(options(), read)).toEqual({ text: "PHI-TITLE", exitCode: 0 });
+		expect(await pingReply(options(), read, fakeEvents())).toEqual({ text: "PHI-TITLE", exitCode: 0 });
+	});
+
+	test("the ping also shows a withheld login, with a page header and with a refusal", async () => {
+		const waiting = { drainAnnouncements: () => ["- [login withheld]"] };
+		for (const overrides of [{}, { blockError: "still open" }])
+			expect((await pingReply(options(overrides), async () => "HEADER", waiting)).text).toContain("login withheld");
 	});
 
 	test("tries a video that it could not delete again", async () => {
@@ -850,7 +856,7 @@ describe("a file of a listed site that pw could not delete", () => {
 		["an attached browser", { unguarded: true }],
 	])("is named when a verb and the ping are refused for %s", async (_name, problem) => {
 		const { out } = await refusesBeforeRunning(snapshotSpec, [], { ...problem, ...kept })();
-		const ping = await pingReply(options({ ...problem, ...kept }), async () => "PHI-TITLE");
+		const ping = await pingReply(options({ ...problem, ...kept }), async () => "PHI-TITLE", fakeEvents());
 		for (const { text } of [out, ping]) {
 			expect(text).toContain("/out/download-1.bin");
 			expect(text).toContain("Ask the person to look at it and delete it");
