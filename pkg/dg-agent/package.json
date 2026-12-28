@@ -1,6 +1,6 @@
 {
 	"name": "@dg/dg-agent",
-	"version": "10.3.0",
+	"version": "10.4.0",
 	"private": true,
 	"type": "module",
 	"description": "CLI an agent drives the dg-daemon with — chat, assets, and session lifecycle.",

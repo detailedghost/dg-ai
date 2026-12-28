@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.4.0 (2026-12-28)
+
+### Features
+
+- feat(sdlc): add a required cleanup step after the merge ([#354](https://github.com/detailedghost/dg-ai/pull/354))
+
 ## v10.3.0 (2026-12-28)
 
 ### Features
