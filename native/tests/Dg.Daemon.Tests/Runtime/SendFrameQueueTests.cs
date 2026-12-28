@@ -39,7 +39,7 @@ public sealed class SendFrameQueueTests : IDisposable
 
         public ValueTask CloseAsync(int code, string reason, CancellationToken ct) => ValueTask.CompletedTask;
 
-        public ValueTask<string?> ReceiveTextAsync(CancellationToken ct) => ValueTask.FromResult<string?>(null);
+        public ValueTask<byte[]?> ReceiveAsync(CancellationToken ct) => ValueTask.FromResult<byte[]?>(null);
     }
 
     private static SendFrame Frame(long socketId, string text) => new(socketId, System.Text.Encoding.UTF8.GetBytes(text));

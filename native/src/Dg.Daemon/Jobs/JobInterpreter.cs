@@ -36,7 +36,7 @@ public sealed record JobInterpreterSeams
 /// <summary>Owns the process, the pipes and the log file of each job and service child; launcher.ts and the supervisor run loop.</summary>
 public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpreter, IDisposable
 {
-    private const int ChunkBytes = 64 * 1024;
+    private const int ChunkBytes = 16 * 1024;
     private const long MaxGrantTokenBytes = 64 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -229,6 +229,8 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         {
             log?.Dispose();
             ProcessLauncher.KillTree(child.Pid, TimeSpan.Zero);
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             var reason = ErrorText.Describe(ex);
             return start.Service
