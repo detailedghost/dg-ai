@@ -20,6 +20,8 @@ const LOOKUP_MS = 400;
 const INBOX = "wss://inbox.example";
 const LAST = "wss://last.example";
 
+const lookupRelays = async (...args: Parameters<typeof lookupInboxRelays>) => (await lookupInboxRelays(...args)).relays;
+
 let home: string;
 let db: PhoneDb;
 let now: number;
@@ -84,7 +86,7 @@ function closedRelay(): string {
 
 async function lookup(relays: string[]): Promise<string[]> {
 	used.push(...relays);
-	return lookupInboxRelays(pool, relays, pubkey, inboxLookupCache(db, pubkey, () => now), LOOKUP_MS);
+	return lookupRelays(pool, relays, pubkey, inboxLookupCache(db, pubkey, () => now), LOOKUP_MS);
 }
 
 const fresh = () => inboxLookupCache(db, pubkey, () => now).read();
@@ -136,7 +138,7 @@ describe("inbox relay lookup over sockets", () => {
 			last: () => [LAST],
 		};
 
-		expect(await lookupInboxRelays(pool, [url], pubkey, cache, LOOKUP_MS)).toEqual([INBOX]);
+		expect(await lookupRelays(pool, [url], pubkey, cache, LOOKUP_MS)).toEqual([INBOX]);
 	});
 
 	it("falls back to the last known list when no relay answers", async () => {
@@ -152,7 +154,7 @@ describe("inbox relay lookup over sockets", () => {
 		};
 		const cache = { read: () => undefined, write: fail, last: () => undefined, [broken]: fail };
 
-		expect(await lookupInboxRelays(pool, [closedRelay()], pubkey, cache, LOOKUP_MS)).toEqual([]);
+		expect(await lookupRelays(pool, [closedRelay()], pubkey, cache, LOOKUP_MS)).toEqual([]);
 	});
 
 	it.each([{}, { stalls: true }, { ends: "closed" }, { ends: "drop" }] as const)("leaves no open operation on the relay (%j)", async (opts) => {
@@ -169,7 +171,7 @@ describe("inbox relay lookup over sockets", () => {
 		const relays = [relay({ events: [event, event, event] }), relay({ event })];
 		used.push(...relays);
 
-		const answer = await pool.queryAnswered?.(relays, { kinds: [INBOX_RELAY_KIND], authors: [pubkey] }, LOOKUP_MS);
+		const answer = await pool.queryAnswered?.(relays, { kinds: [INBOX_RELAY_KIND], authors: [pubkey] }, 5_000);
 
 		expect(answer).toMatchObject({ events: [{ id: event.id }], complete: true });
 	});

@@ -111,7 +111,8 @@ public sealed class SendRelaysTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(SendFixtures.Strings(row.GetProperty("result")), actual);
+        Assert.Equal(SendFixtures.Strings(row.GetProperty("result")), actual.Relays);
+        Assert.Equal(row.GetProperty("current").GetBoolean(), actual.Current);
         Assert.Equal(row.GetProperty("queries").GetArrayLength(), pool.Queries.Count);
         foreach (var (query, relays, filter) in row.GetProperty("queries").EnumerateArray().Zip(pool.Queries, pool.Filters))
         {
@@ -144,7 +145,7 @@ public sealed class SendRelaysTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Empty(actual);
+        Assert.Empty(actual.Relays);
         Assert.Null(db.GetJson("inbox_relays"));
     }
 
@@ -233,6 +234,31 @@ public sealed class SendRelaysTests
     }
 
     [Theory]
+    [InlineData(5, new[] { "wss://last.example", "wss://card.example" })]
+    [InlineData(86_400, new[] { "wss://card.example" })]
+    public async Task OutgoingAsync_NoRelayAnswers_OnlyACurrentListCountsAsReadByTheRecipient(long age, string[] recipient)
+    {
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var pubkey = new string('a', 64);
+        db.WriteInboxRelayCache(pubkey, ["wss://last.example"], TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() - age);
+
+        var outgoing = await SendRelays.OutgoingAsync(
+            new ScriptedPool(TimeProvider.System) { QueryMode = "partial" },
+            db,
+            ["wss://card.example"],
+            ["wss://own.example"],
+            pubkey,
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(["wss://last.example", "wss://card.example", "wss://own.example"], outgoing.Relays);
+        Assert.Equal(recipient, outgoing.Recipient);
+    }
+
+    [Theory]
     [InlineData("partial", false)]
     [InlineData("throw", false)]
     [InlineData(null, false)]
@@ -263,23 +289,25 @@ public sealed class SendRelaysTests
         Assert.Single(pool.Queries);
     }
 
-    private static ValueTask<IReadOnlyList<string>> LookupAsync(
+    private static async Task<IReadOnlyList<string>> LookupAsync(
         IRelayPool pool,
         IReadOnlyList<string> relays,
         string pubkey,
         PhoneDb db,
         long now
     ) =>
-        SendRelays.LookupInboxAsync(
-            pool,
-            relays,
-            pubkey,
-            db,
-            now,
-            TimeSpan.FromSeconds(1),
-            TimeProvider.System,
-            TestContext.Current.CancellationToken
-        );
+        (
+            await SendRelays.LookupInboxAsync(
+                pool,
+                relays,
+                pubkey,
+                db,
+                now,
+                TimeSpan.FromSeconds(1),
+                TimeProvider.System,
+                TestContext.Current.CancellationToken
+            )
+        ).Relays;
 
     private static long PhoneFixtureNow()
     {

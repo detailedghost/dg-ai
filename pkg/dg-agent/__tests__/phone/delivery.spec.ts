@@ -56,6 +56,8 @@ const OWN = "wss://own.example";
 const INBOX = "wss://inbox.example";
 const NOW = Math.floor(Date.now() / 1000);
 
+const lookupRelays = async (...args: Parameters<typeof lookupInboxRelays>) => (await lookupInboxRelays(...args)).relays;
+
 function identity() {
 	const sk = generateSecretKey();
 	return { sk, pub: getPublicKey(sk) };
@@ -447,8 +449,8 @@ describe("lookupInboxRelays", () => {
 			},
 		};
 
-		const first = await lookupInboxRelays(pool, [OWN], pubkey, cache, 50);
-		const second = await lookupInboxRelays(pool, [OWN], pubkey, cache, 50);
+		const first = await lookupRelays(pool, [OWN], pubkey, cache, 50);
+		const second = await lookupRelays(pool, [OWN], pubkey, cache, 50);
 
 		expect(first).toEqual([INBOX, "wss://also.example"]);
 		expect(second).toEqual(first);
@@ -479,13 +481,13 @@ describe("lookupInboxRelays", () => {
 		};
 		const started = Date.now();
 
-		const missed = await lookupInboxRelays(hanging, [OWN], pubkey, cache, 30);
+		const missed = await lookupRelays(hanging, [OWN], pubkey, cache, 30);
 
 		expect(missed).toEqual([]);
 		expect(saved).toBeUndefined();
 		expect(Date.now() - started).toBeLessThan(INBOX_RELAY_LOOKUP_MS);
 		expect(reads).toBe(1);
-		await lookupInboxRelays(hanging, [OWN], pubkey, cache, 30);
+		await lookupRelays(hanging, [OWN], pubkey, cache, 30);
 		expect(reads).toBe(2);
 
 		const empty = scriptedPool({});
@@ -496,8 +498,8 @@ describe("lookupInboxRelays", () => {
 				emptySaved = relays;
 			},
 		};
-		expect(await lookupInboxRelays(empty.pool, [OWN], pubkey, caching, 30)).toEqual([]);
-		expect(await lookupInboxRelays(empty.pool, [OWN], pubkey, caching, 30)).toEqual([]);
+		expect(await lookupRelays(empty.pool, [OWN], pubkey, caching, 30)).toEqual([]);
+		expect(await lookupRelays(empty.pool, [OWN], pubkey, caching, 30)).toEqual([]);
 		expect(empty.queries.filter((filter) => filter.kinds?.includes(INBOX_RELAY_KIND))).toHaveLength(1);
 	});
 
@@ -524,7 +526,7 @@ describe("lookupInboxRelays", () => {
 			},
 		};
 
-		const relays = await lookupInboxRelays(pool, [OWN], pubkey, { read: () => undefined, write: () => {} }, 50);
+		const relays = await lookupRelays(pool, [OWN], pubkey, { read: () => undefined, write: () => {} }, 50);
 
 		expect(relays).toEqual([INBOX]);
 	});
@@ -545,9 +547,9 @@ describe("lookupInboxRelays", () => {
 		};
 		const cache = { read: () => [INBOX], write: () => {} };
 
-		expect(await lookupInboxRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([INBOX]);
-		expect(await lookupInboxRelays(pool, [], "ab".repeat(32), { read: () => undefined, write: () => {} }, 50)).toEqual([]);
-		expect(await lookupInboxRelays(pool, [OWN], "", { read: () => undefined, write: () => {} }, 50)).toEqual([]);
+		expect(await lookupRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([INBOX]);
+		expect(await lookupRelays(pool, [], "ab".repeat(32), { read: () => undefined, write: () => {} }, 50)).toEqual([]);
+		expect(await lookupRelays(pool, [OWN], "", { read: () => undefined, write: () => {} }, 50)).toEqual([]);
 		expect(queries).toBe(0);
 	});
 
@@ -573,9 +575,9 @@ describe("lookupInboxRelays", () => {
 			},
 		};
 
-		expect(await lookupInboxRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([]);
+		expect(await lookupRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([]);
 		expect(saved).toBeUndefined();
-		expect(await lookupInboxRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([]);
+		expect(await lookupRelays(pool, [OWN], "ab".repeat(32), cache, 50)).toEqual([]);
 		expect(reads).toBe(2);
 	});
 
@@ -595,7 +597,7 @@ describe("lookupInboxRelays", () => {
 			},
 		};
 
-		expect(await lookupInboxRelays(pool, [OWN], pubkey, { read: () => undefined, write: () => {} }, 40)).toEqual([INBOX]);
+		expect(await lookupRelays(pool, [OWN], pubkey, { read: () => undefined, write: () => {} }, 40)).toEqual([INBOX]);
 	});
 });
 
@@ -777,6 +779,20 @@ describe("phoneSay and phoneAccept delivery", () => {
 		expect(firstQueries).toBe(1);
 		expect(script.queries.filter((filter) => filter.kinds?.includes(INBOX_RELAY_KIND))).toHaveLength(1);
 		expect(d.db.recentMessages(10).map((row) => row.text).sort()).toEqual(["again", "hello"]);
+	});
+
+	it("does not end the wait early for an OK from an outdated inbox list", async () => {
+		const script = scriptedPool({ [CARD]: "slow" }, { delayMs: 1_500 });
+		script.pool.queryAnswered = async () => ({ events: [], complete: false });
+		const out: string[] = [];
+		const d = deps(script.pool, out);
+		const contact = identity();
+		addContact(d.db, { npub: nip19.npubEncode(contact.pub), handle: "ada", relays: [CARD], keyId: numberKeyId(d.db), addedAt: NOW, via: "accept" });
+		writeInboxRelayCache(d.db, contact.pub, [INBOX], NOW - 86_400);
+
+		await phoneSay("+ada", "hello", d);
+
+		expect(parseNdjson(out)[0]).toMatchObject({ relays_ok: [INBOX, CARD, OWN], relays_unconfirmed: [] });
 	});
 
 	it("sends on the card and our relays when kind 10050 is absent", async () => {

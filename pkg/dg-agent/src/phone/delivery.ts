@@ -134,6 +134,9 @@ function tryReadCache(read: (() => string[] | undefined) | undefined): string[] 
 	}
 }
 
+/** `current` is false for a list past its cache time, which the recipient may no longer read. */
+export type InboxLookup = { relays: string[]; current: boolean };
+
 /** Time a pool gets past the lookup bound to hand over what it has. */
 const LOOKUP_HANDOVER_MS = 250;
 
@@ -165,22 +168,23 @@ export async function lookupInboxRelays(
 	pubkey: string,
 	cache: InboxLookupCache,
 	timeoutMs = INBOX_RELAY_LOOKUP_MS,
-): Promise<string[]> {
+): Promise<InboxLookup> {
 	const cached = tryReadCache(cache.read);
-	if (cached) return cached;
-	if (relays.length === 0 || pubkey.length === 0) return [];
+	if (cached) return { relays: cached, current: true };
+	if (relays.length === 0 || pubkey.length === 0) return { relays: [], current: true };
+	const lastKnown = () => ({ relays: tryReadCache(cache.last) ?? [], current: false });
 	try {
 		const { events, complete } = await queryInbox(pool, relays, pubkey, timeoutMs);
 		const trusted = events.filter((event) => event.kind === INBOX_RELAY_KIND && event.pubkey === pubkey && verifyEvent(event));
 		const newest = [...trusted].sort((a, b) => b.created_at - a.created_at)[0];
 		const found = newest ? relaysFromInboxEvent(newest) : [];
-		if (found.length === 0 && !complete) return tryReadCache(cache.last) ?? [];
+		if (found.length === 0 && !complete) return lastKnown();
 		try {
 			cache.write(found, complete);
 		} catch {}
-		return found;
+		return { relays: found, current: true };
 	} catch {
-		return tryReadCache(cache.last) ?? [];
+		return lastKnown();
 	}
 }
 

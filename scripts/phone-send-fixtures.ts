@@ -311,7 +311,8 @@ async function lookupVectors() {
 				events: stored,
 				pooled: item.pool ?? null,
 				cacheBefore,
-				result,
+				result: result.relays,
+				current: result.current,
 				queries,
 				cacheAfter: cacheText(db),
 			};

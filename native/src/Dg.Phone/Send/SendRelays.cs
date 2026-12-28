@@ -10,6 +10,9 @@ internal sealed record OutgoingRelays(
     IReadOnlyList<string> Recipient
 );
 
+/// <summary>Current is false for a list past its cache time, which the recipient may no longer read.</summary>
+internal readonly record struct InboxLookup(IReadOnlyList<string> Relays, bool Current);
+
 internal static class SendRelays
 {
     public const int MaxPublishRelays = 10;
@@ -73,7 +76,7 @@ internal static class SendRelays
         return relays;
     }
 
-    public static async ValueTask<IReadOnlyList<string>> LookupInboxAsync(
+    public static async ValueTask<InboxLookup> LookupInboxAsync(
         IRelayPool pool,
         IReadOnlyList<string> relays,
         string pubkey,
@@ -85,9 +88,9 @@ internal static class SendRelays
     )
     {
         if (TryReadCache(db, pubkey, now, InboxCacheSeconds) is { } cached)
-            return cached;
+            return new(cached, Current: true);
         if (relays.Count == 0 || pubkey.Length == 0)
-            return [];
+            return new([], Current: true);
         using var query = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
@@ -128,7 +131,7 @@ internal static class SendRelays
                 );
             }
             catch (Microsoft.Data.Sqlite.SqliteException) { }
-            return list;
+            return new(list, Current: true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -144,8 +147,8 @@ internal static class SendRelays
         }
     }
 
-    private static IReadOnlyList<string> LastKnown(PhoneDb db, string pubkey, long now) =>
-        TryReadCache(db, pubkey, now, long.MaxValue) ?? [];
+    private static InboxLookup LastKnown(PhoneDb db, string pubkey, long now) =>
+        new(TryReadCache(db, pubkey, now, long.MaxValue) ?? [], Current: false);
 
     /// <summary>The cache only helps a send, so a database fault counts as no entry.</summary>
     private static IReadOnlyList<string>? TryReadCache(PhoneDb db, string pubkey, long now, long ttlSeconds)
@@ -183,8 +186,8 @@ internal static class SendRelays
                 cancellationToken
             )
             .ConfigureAwait(false);
-        var relays = PublishRelaySet(inbox, card, own);
-        var theirs = PublishRelaySet(inbox, card, []);
+        var relays = PublishRelaySet(inbox.Relays, card, own);
+        var theirs = PublishRelaySet(inbox.Current ? inbox.Relays : [], card, []);
         List<string> recipient = [];
         foreach (var relay in relays)
         {

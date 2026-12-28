@@ -333,9 +333,9 @@ async function outgoingRelays(
 		inboxLookupCache(deps.db, pubkey, deps.now),
 		timeoutMs,
 	);
-	const relays = publishRelaySet({ inbox, card: cardRelays, own });
-	// Relays the recipient reads: its inbox list and its card. Only their OK may end a first-OK send early.
-	const theirs = new Set(publishRelaySet({ inbox, card: cardRelays, own: [] }));
+	const relays = publishRelaySet({ inbox: inbox.relays, card: cardRelays, own });
+	// Relays the recipient reads: its current inbox list and its card. Only their OK may end a first-OK send early.
+	const theirs = new Set(publishRelaySet({ inbox: inbox.current ? inbox.relays : [], card: cardRelays, own: [] }));
 	return { relays, queried, recipient: relays.filter((relay) => theirs.has(relay)) };
 }
 
