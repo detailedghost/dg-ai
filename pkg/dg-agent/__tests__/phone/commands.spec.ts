@@ -406,6 +406,20 @@ describe("accept", () => {
 		expect(new Set(pool.events.map((event) => event.id)).size).toBe(2);
 	});
 
+	it("restarts a stale listener after an accept when the reader of the output is gone", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		writeFileSync(listenerPidPath(peer.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const closed = { ...peer, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await expect(phoneAccept(card, "hi", closed)).rejects.toThrow("broken pipe");
+
+		expect(killed).toEqual([process.ppid]);
+	});
+
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
 		const owner = deps(freshHome());
 		await phoneNumber({}, owner);
@@ -933,7 +947,7 @@ describe("text", () => {
 		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
 	});
 
-	it.each(["+velora", "#all"])("stops no listener when the reader of the output is gone (%s)", async (target) => {
+	it.each(["+velora", "#all"])("restarts a stale listener when the reader of the output is gone (%s)", async (target) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		addTestContact(d.db);
@@ -944,8 +958,29 @@ describe("text", () => {
 
 		await expect(phoneSay(target, "hello", closed)).rejects.toThrow("broken pipe");
 
-		expect(killed).toEqual([]);
+		expect(killed).toEqual([process.ppid]);
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("leaves a stale listener alone until the result is printed", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const steps: string[] = [];
+		const slow = {
+			...d,
+			write: async () => {
+				await Bun.sleep(30);
+				steps.push("printed");
+			},
+			kill: () => void steps.push("stopped"),
+			isOurListener: () => true,
+		};
+
+		await phoneSay("+velora", "hello", slow);
+
+		expect(steps).toEqual(["printed", "stopped"]);
 	});
 
 	it("fails on an unknown handle", async () => {

@@ -232,6 +232,14 @@ async function restartStaleListener(deps: PhoneDeps, opts: { spawn: boolean }): 
 	deps.spawnListener(deps.listenerArgv(onMessageArgvFor(saved?.onMessage)), listenerLogPath(deps.paths));
 }
 
+/** Waits for the steps after a send, then restarts a stale listener also when one of them failed, such as a print to a closed output. */
+async function finishSend(deps: PhoneDeps, saved: boolean, steps: Promise<unknown>[]): Promise<void> {
+	const done = await Promise.allSettled(steps);
+	if (saved) done.push(...(await Promise.allSettled([restartStaleListener(deps, { spawn: true })])));
+	const failed = done.find((step) => step.status === "rejected");
+	if (failed) throw failed.reason;
+}
+
 /** The CLI entry point. `db` opens on first use, so a read-only command can look at `paths` without creating `phone.db`. */
 function defaultDeps(session?: string): PhoneDeps {
 	const paths = resolveDgPaths();
@@ -286,6 +294,11 @@ function defaultOpenCloseDeps(session?: string): OpenCloseDeps {
 
 function printJson(deps: PhoneDeps, value: unknown): unknown {
 	return deps.write(`${JSON.stringify(value)}\n`);
+}
+
+/** A write that throws at once becomes a rejected promise, as a write that fails later. */
+async function printResult(deps: PhoneDeps, value: unknown): Promise<void> {
+	await printJson(deps, value);
 }
 
 function confirmMsFor(deps: PhoneDeps): number {
@@ -474,17 +487,14 @@ export async function phoneAccept(
 			text: words,
 			call: 1,
 		});
-		const print = async () => printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
+		const printed = printResult(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
 		const keep = async () => {
 			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
 			else if (saved) noteAccepted(deps, handle);
 		};
 		const share = async () => announceRoster(deps, card.npub).catch(() => undefined);
-		const steps = await Promise.allSettled([print(), keep(), share()]);
-		const failed = steps.find((step) => step.status === "rejected");
-		if (failed) throw failed.reason;
+		await finishSend(deps, saved, [printed, keep(), share()]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
-		await restartStaleListener(deps, { spawn: true });
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
 	}
@@ -907,14 +917,12 @@ async function phoneSayThread(
 			delivered: false,
 		};
 		if (!threadSendSucceeded(delivered.members)) {
-			if (kept) await printJson(deps, payload);
+			if (kept) await finishSend(deps, saved, [printResult(deps, payload)]);
 			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
-			else if (kept) await restartStaleListener(deps, { spawn: true });
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
-		await printJson(deps, payload);
+		await finishSend(deps, saved, [printResult(deps, payload)]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
-		await restartStaleListener(deps, { spawn: true });
 	} finally {
 		closeRelayPool(pool, relaysUsed);
 	}
@@ -952,9 +960,8 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			throw err;
 		}
 		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
-		await printJson(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false });
+		await finishSend(deps, saved, [printResult(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
-		await restartStaleListener(deps, { spawn: true });
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
 	}
