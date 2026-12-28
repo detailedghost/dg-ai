@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, realpathSync } from "node:fs";
 import { join, sep } from "node:path";
-import { sharedLogin } from "../pw/core/cookies";
+import { sharedLogin } from "./phi-cookie";
 import { profileFolders } from "./stored-pages";
 
 const STORES = [join("Network", "Cookies"), "Cookies"];

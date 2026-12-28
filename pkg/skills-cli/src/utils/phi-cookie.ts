@@ -10,3 +10,7 @@ export function phiCookieListed({ domain, url }: { domain?: string; url?: string
 		return true;
 	}
 }
+
+/** True for a parent-domain cookie of a listed host: the browser sends it to unlisted siblings and `document.cookie` shows it there. A host-only cookie of a parent host never goes to the listed host. */
+export const sharedLogin = (cookie: { domain: string }, sites: readonly string[]): boolean =>
+	cookie.domain.startsWith(".") && phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
