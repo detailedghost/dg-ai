@@ -1,5 +1,15 @@
 # Changelog
 
+## v10.3.0 (2026-12-28)
+
+### Features
+
+- feat(extension): add an Allow read-only card to the site prompt ([#352](https://github.com/detailedghost/dg-ai/pull/352))
+
+### Fixes
+
+- fix(skills-cli): guard the verify browser on Windows and prove it on macOS ([#353](https://github.com/detailedghost/dg-ai/pull/353))
+
 ## v10.2.1 (2026-12-27)
 
 ### Fixes
