@@ -166,12 +166,16 @@ function runnable(path: string): boolean {
 	}
 }
 
+/** A relative PATH folder before the launcher can hold another one in the folder of the app. */
 const launcherLives = (command: unknown, env: HookEnv): boolean => {
 	const launcher = typeof command === "string" ? ownedLauncher(command) : undefined;
 	if (launcher === undefined) return false;
 	if (isAbsolute(launcher)) return runnable(launcher);
-	const folders = (env["PATH"] ?? "").split(delimiter).filter((folder) => isAbsolute(folder));
-	return basename(launcher) === launcher && Bun.which(launcher, { PATH: folders.join(delimiter) }) !== null;
+	if (basename(launcher) !== launcher) return false;
+	const deciding = (env["PATH"] ?? "")
+		.split(delimiter)
+		.find((folder) => !isAbsolute(folder) || Bun.which(launcher, { PATH: folder }) !== null);
+	return deciding !== undefined && isAbsolute(deciding);
 };
 
 const runsAlways = (entry: JsonObject): boolean =>
@@ -248,17 +252,24 @@ function withoutAskRule(file: string, doc: JsonObject): JsonObject {
 
 type Layer = JsonObject | "absent" | "unreadable";
 
+function isLink(path: string): boolean {
+	try {
+		return lstatSync(path).isSymbolicLink();
+	} catch {
+		return false;
+	}
+}
+
 /** A symlink to nothing, at the path or at a folder above it, is a layer that dg cannot read. */
 function endsInDeadLink(path: string): boolean {
-	const found = lstatSync(path, { throwIfNoEntry: false });
-	if (found) return found.isSymbolicLink() && !existsSync(path);
+	if (isLink(path)) return !existsSync(path);
+	if (existsSync(path)) return false;
 	return dirname(path) !== path && endsInDeadLink(dirname(path));
 }
 
 function failedLayer(error: unknown, path: string): "absent" | "unreadable" {
-	const code = (error as NodeJS.ErrnoException).code;
-	if (code === "ENOTDIR") return "absent";
-	return code === "ENOENT" && !endsInDeadLink(path) ? "absent" : "unreadable";
+	const notFound = ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+	return notFound && !existsSync(path) && !endsInDeadLink(path) ? "absent" : "unreadable";
 }
 
 function readLayer(file: string, parse: (text: string) => unknown): Layer {
@@ -603,10 +614,11 @@ const QWEN_FOLDERS = [
 	"QWEN_CODE_SYSTEM_DEFAULTS_PATH",
 ] as const;
 
-/** A core list without the shell tool leaves nothing for the hook to see. */
-function qwenDropsShell(layer: Layer): boolean {
+/** A core list without the shell tool leaves nothing for the hook to see; a variable can be that tool. */
+function qwenCoreFindings(layer: Layer): Finding[] {
 	const core = typeof layer === "string" ? [] : listOf(asObject(layer.tools)?.core);
-	return core.length > 0 && !core.some((rule) => namesShellTool(rule, QWEN_SHELL));
+	if (core.length === 0 || core.some((rule) => namesShellTool(rule, QWEN_SHELL))) return [];
+	return core.some((rule) => String(rule).includes("$")) ? [{ unknown: "tools.core" }] : ["off"];
 }
 
 function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
@@ -638,13 +650,13 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 				if (
 					QWEN_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, QWEN_SWITCHES) ||
-					layers.some(qwenDropsShell) ||
 					!hasEntry(file, user, def, io.env, QWEN_ENTRY)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Qwen Code", [
 					...findingsIn([user], qwenForm(def.id)),
 					...findingsIn(others, qwenForm()),
+					...layers.flatMap(qwenCoreFindings),
 					...denyFindings(layers, qwenDenyRules, QWEN_SHELL, request),
 				]);
 			} catch {

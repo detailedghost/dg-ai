@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import {
 	type AppPromptAdapter,
 	appPromptAdapters,
@@ -118,6 +118,7 @@ describe("a setting that dg does not know is unverified and named", () => {
 		["qwen", { tools: { exclude: ["${TOOL}"] } }, "permissions.deny"],
 		["qwen", { tools: { disabled: ["read_$KIND"] } }, "permissions.deny"],
 		["qwen", { tools: { mode: "code_mode" } }, "tools.mode"],
+		["qwen", { tools: { core: ["read_file", "$SHELL_TOOL"] } }, "tools.core"],
 		["qwen", { tools: { approvalMode: "someNewMode" } }, "tools.approvalMode"],
 		["qwen", { security: { folderTrust: { enabled: true } } }, "security.folderTrust"],
 		["qwen", { hooks: { PreToolUse: group("shell", "guard") } }, "hooks.PreToolUse"],
@@ -178,6 +179,35 @@ describe("settings of a known harmless form stay ready", () => {
 	];
 	test.each(CASES)("%s with %j", async (app, doc) => {
 		expect(await stateWith(app, doc)).toEqual({ kind: "ready" });
+	});
+});
+
+describe("a folder of managed settings that is not a folder", () => {
+	const managed = () => join(world.home, "sysroot", "etc", "claude-code");
+
+	test.each(["file", "link to a file"])("gives missing for a %s", async (kind) => {
+		await adapter("claude").add(world.launcher);
+		const at = join(managed(), "managed-settings.d");
+		const file = world.seed(kind === "file" ? at : join(world.home, "other"), "x");
+		if (kind !== "file") {
+			mkdirSync(managed(), { recursive: true });
+			symlinkSync(file, at);
+		}
+		expect(adapter("claude").state().kind).toBe("missing");
+	});
+
+	test("stays ready when a file stands in place of the folder above it", async () => {
+		await adapter("claude").add(world.launcher);
+		world.seed(managed(), "x");
+		expect(adapter("claude").state().kind).toBe("ready");
+	});
+
+	test.each(["settings file", "folder"])("gives missing for a %s that links to a path below a file", async (what) => {
+		await adapter("claude").add(world.launcher);
+		const link = what === "folder" ? dirname(projectFile("claude")) : projectFile("claude");
+		mkdirSync(dirname(link), { recursive: true });
+		symlinkSync(join(world.seed(join(world.home, "other"), "x"), "y"), link);
+		expect(adapter("claude").state().kind).toBe("missing");
 	});
 });
 
@@ -449,6 +479,9 @@ describe("owned entries", () => {
 		expect(kindWith({ PATH: folder })).toBe(active);
 		expect(kindWith({ PATH: join(world.home, "empty") })).toBe("missing");
 		expect(kindWith({ PATH: relative(process.cwd(), folder) })).toBe("missing");
+		for (const first of ["bin", ".", ""])
+			expect(kindWith({ PATH: `${first}${delimiter}${folder}` })).toBe("missing");
+		expect(kindWith({ PATH: `${folder}${delimiter}bin` })).toBe(active);
 		expect(kindWith({})).toBe("missing");
 	});
 
