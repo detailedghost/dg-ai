@@ -110,7 +110,10 @@ function clipTitle(title: string): string {
 	if (title.length <= NOTIFY_MAX_TITLE_CHARS) return title;
 	const last = title.charCodeAt(NOTIFY_MAX_TITLE_CHARS - 1);
 	const highSurrogate = last >= 0xd800 && last <= 0xdbff;
-	return title.slice(0, highSurrogate ? NOTIFY_MAX_TITLE_CHARS - 1 : NOTIFY_MAX_TITLE_CHARS);
+	return title.slice(
+		0,
+		highSurrogate ? NOTIFY_MAX_TITLE_CHARS - 1 : NOTIFY_MAX_TITLE_CHARS,
+	);
 }
 
 function notifyBody(name: string, titles: string[]): string {
@@ -311,7 +314,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 	}
 
 	function warnOnce(parsed: ParsedJob & { ok: false }): void {
-		const key = `${parsed.name}:${parsed.error}`;
+		const key = `${parsed.name}:${parsed.error.replace(/ has no run after \S+$/, "")}`;
 		if (warned.has(key)) return;
 		warned.add(key);
 		logger.warn(
