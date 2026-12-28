@@ -59,7 +59,7 @@ import type { ChatStore } from "../store";
 import type { CredentialStore } from "../store/credentials-store";
 import { readEnvNumber } from "../utils/env";
 import { type AttachLimiter, createAttachLimiter } from "./attach-limiter";
-import { readCappedBody, refuse } from "./capped-body";
+import { readCappedBody, readJsonObject, refuse } from "./capped-body";
 import {
 	abortPendingWork,
 	type ConnectionManager,
@@ -777,6 +777,8 @@ async function handleOwnerCodeMint(
 	return pairJson({ code: codes.mint(record.sessionId) });
 }
 
+const CHAT_EXCHANGE_BODY_CAP = 1024;
+
 async function handleChatCodeExchange(
 	req: Request,
 	deps: HttpServerDeps,
@@ -789,12 +791,10 @@ async function handleChatCodeExchange(
 		return refuse("refused", 400);
 	}
 	if (!limiter.allow("exchange")) return refuse("too many requests", 429);
-	let code: unknown;
-	try {
-		code = ((await req.json()) as { code?: unknown }).code;
-	} catch {
-		return refuse("invalid JSON body", 400);
-	}
+	const body = await readJsonObject(req, CHAT_EXCHANGE_BODY_CAP);
+	if (body === "too-large") return refuse("body too large", 413);
+	if (body === undefined) return refuse("invalid JSON body", 400);
+	const code = body.code;
 	if (typeof code !== "string" || code.length === 0) {
 		return refuse("refused: body must carry a code", 400);
 	}

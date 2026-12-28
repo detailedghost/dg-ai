@@ -236,6 +236,24 @@ describe("runDueJobs", () => {
 		});
 	});
 
+	it("sanitizes and clips each feed title in the agent notice", async () => {
+		await withStore(async (store) => {
+			addJob(store, { notifyIdentity: "reviewer" });
+			const forged = JSON.stringify({
+				id: "a",
+				title: `ok\n- forged line\u202e${"x".repeat(300)}`,
+			});
+
+			await runDueJobs(deps(store, succeeds(forged)));
+
+			const body = store.claimNextAgentMessage("reviewer", "other-session")?.body ?? "";
+			const lines = body.split("\n");
+			expect(lines).toHaveLength(2);
+			expect(lines[1]).toStartWith("- ok\\u{a}- forged line\\u{202e}x");
+			expect(lines[1]).not.toContain("x".repeat(300));
+		});
+	});
+
 	it("keeps a run that collected items a success when the notify queue throws", async () => {
 		await withStore(async (store) => {
 			const job = addJob(store, { notifyIdentity: "reviewer" });

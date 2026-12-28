@@ -274,6 +274,38 @@ describe("pw --ext credential save through the daemon", () => {
 		);
 	});
 
+	it("answers once the child exits even when a detached grandchild keeps its stdout open", async () => {
+		const { cli, cliFrames, socket, extensionFrames, bootstrap } = await boot();
+		const store = storeFrame(bootstrap);
+		send(socket, store);
+		await find(extensionFrames, "pw-ext-credential-stored", store.requestId);
+		allow([execAllowlistLine(Bun.which("sh") as string, undefined, true)]);
+		const frame = execFrame(["sh", "-c", "setsid sleep 30 & echo $!"]);
+		const requestId = frame.requestId;
+		send(cli, frame);
+		let pid = Number.NaN;
+		try {
+			const line = await waitForValue(
+				() => cliFrames.find((raw) => (raw as Frame).type === "cli-credentials-exec-output" && (raw as Frame).requestId === requestId) as Frame | undefined,
+				5000,
+				"grandchild pid",
+			);
+			pid = Number(String(line.data).trim());
+			const done = await waitForValue(
+				() => cliFrames.find((raw) => (raw as Frame).type === "cli-credentials-result" && (raw as Frame).requestId === requestId) as Frame | undefined,
+				6000,
+				"exec result",
+			);
+			expect(done).toMatchObject({ ok: true, value: { exitCode: 0 } });
+		} finally {
+			if (Number.isInteger(pid)) {
+				try {
+					process.kill(pid, "SIGKILL");
+				} catch {}
+			}
+		}
+	}, 15_000);
+
 	it("refuses exec of pw/ values with no allowlist, when not listed, and for a listed shell, with no value in any frame", async () => {
 		const { cli, cliFrames, socket, extensionFrames, bootstrap } = await boot();
 		const store = storeFrame(bootstrap);

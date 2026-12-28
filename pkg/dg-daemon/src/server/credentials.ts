@@ -11,6 +11,7 @@ import {
 	SECRET_CODE_KEY,
 	SECRET_PAGE_PATH,
 	validateCredentialGrantPrefix,
+	wait,
 } from "@dg/common";
 import { createScrubber } from "@dg/common/node";
 import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -305,7 +306,7 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 		setTimeout(() => group("SIGKILL"), KILL_GRACE_MS).unref?.();
 	};
 	requester.data.closeWaiters.add(kill);
-	const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
+	const pump = async (reader: ReadableStreamDefaultReader<Uint8Array>, name: "stdout" | "stderr") => {
 		const scrubber = createScrubber(values);
 		const decoder = new TextDecoder();
 		const emit = (data: string) =>
@@ -321,16 +322,25 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 						}),
 					)
 				: Promise.resolve();
-		for await (const chunk of stream) await emit(scrubber.push(decoder.decode(chunk, { stream: true })));
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			await emit(scrubber.push(decoder.decode(value, { stream: true })));
+		}
 		await emit(scrubber.push(decoder.decode()) + scrubber.flush());
 	};
+	const readers = [
+		(child.stdout as ReadableStream<Uint8Array>).getReader(),
+		(child.stderr as ReadableStream<Uint8Array>).getReader(),
+	];
 	try {
-		await Promise.all([
-			pump(child.stdout as ReadableStream<Uint8Array>, "stdout"),
-			pump(child.stderr as ReadableStream<Uint8Array>, "stderr"),
-		]);
-		return { ok: true, value: { exitCode: await child.exited } };
+		const pumped = Promise.all([pump(readers[0], "stdout"), pump(readers[1], "stderr")]);
+		pumped.catch(() => undefined);
+		const exitCode = await child.exited;
+		await Promise.race([pumped, wait(KILL_GRACE_MS)]);
+		return { ok: true, value: { exitCode } };
 	} finally {
+		await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)));
 		requester.data.closeWaiters.delete(kill);
 		kill();
 		cleanup();
