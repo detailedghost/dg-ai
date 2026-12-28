@@ -332,6 +332,13 @@ describe("a recording that is running", () => {
 			await flush();
 		};
 
+		const visitPlain = async (gate: ReturnType<typeof harness>["gate"]) => {
+			watchRecordingForPhi(gate);
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+			expect(aborted()).toHaveLength(0);
+		};
+
 		it("is dropped when that allowance ends, though the tab left the page", async () => {
 			const { gate, allowances } = harness();
 			take();
@@ -356,6 +363,17 @@ describe("a recording that is running", () => {
 			await flush();
 
 			expect(aborted()[0]?.reason).toContain("ended");
+		});
+
+		it("is dropped when config.toml was unreadable for a moment before the check", async () => {
+			const { gate } = harness();
+			take();
+			await visitPlain(gate);
+
+			await Promise.all([gate.noteConfigList({ sites: [], readable: false }), gate.noteConfigList({ sites: [], readable: true })]);
+			await flush();
+
+			expect(aborted()[0]?.reason).toContain("config.toml");
 		});
 
 		it("is dropped when that allowance ends after the frame left the page", async () => {

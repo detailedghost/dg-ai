@@ -18,6 +18,8 @@ const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot b
 
 const DAEMON_FIRST = "The list comes with a dg session. Start the dg daemon and a dg session, for example with dg chat start, wait until the popup shows the session as connected, then try again.";
 
+const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
+
 type ConfigList = { readable: boolean; sites: string[] };
 
 const phiRefusal = (origin: string): string =>
@@ -195,6 +197,10 @@ export function createPhiGate({
 
 	/** Every list that this worker got. It counts from the moment it arrives, whatever the storage holds. */
 	let arrived: ConfigList | undefined;
+	let listUnknownAt = 0;
+	const noteListUnknown = () => {
+		listUnknownAt = ++ends;
+	};
 	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
 
 	async function configList(): Promise<ConfigList | undefined> {
@@ -217,11 +223,13 @@ export function createPhiGate({
 			const given = joined(arrived, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
 			const news = JSON.stringify(given) !== JSON.stringify(arrived);
 			arrived = given;
+			if (!given.readable) noteListUnknown();
 			if (news) changed();
 			return enqueue(async () => {
 				const held = await storedList().catch(async (error: unknown) => {
 					await storage.session.remove(CONFIG_LIST_KEY);
 					arrived = undefined;
+					noteListUnknown();
 					changed();
 					throw error;
 				});
@@ -287,6 +295,7 @@ export function createPhiGate({
 			const since = seen instanceof SeenOrigins ? seen.since : 0;
 			for (const origin of seen) {
 				if (allowances.endedSince(origin, "capture", since)) return `The PHI allowance for ${origin} ended during the capture, so nothing was kept.`;
+				if (listUnknownAt > since && (await allowances.levelOf(origin)) === undefined) return LIST_WAS_UNKNOWN;
 				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, pass);
 				if (refusal) return `The capture showed ${origin} before. ${refusal}`;
 			}
@@ -348,18 +357,18 @@ export function registerPhiAllowance({
 			return undefined;
 		}
 		const turn = type === PHI_ALLOWANCE_MSG.set ? allowances.begin() : undefined;
+		const shown = typeof origin === "string" ? originOf(origin) : undefined;
+		const off = type === PHI_ALLOWANCE_MSG.set && choice === "off";
 		void (async () => {
+			if (off && shown !== undefined) await allowances.clearSite(shown);
 			const url = await tabUrl(tabId);
 			if (type === PHI_ALLOWANCE_MSG.set) {
-				const shown = typeof origin === "string" ? originOf(origin) : undefined;
-				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && choice !== "off")) return { ok: false };
+				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && !off)) return { ok: false };
 				const live = originOf(url);
 				if (url !== undefined && live === shown) {
-					if (!(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
+					if (!off && !(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
 					return { ok: true, view: await gate.viewOf(url) };
 				}
-				const off = choice === "off";
-				if (off) await allowances.clearSite(shown);
 				const outcome = off ? `The allowance for ${shown} is off.` : "Nothing was allowed.";
 				return { ok: off, reason: `The tab now shows ${live ?? "another page"}, not ${shown}. ${outcome}`, view: await gate.viewOf(url) };
 			}

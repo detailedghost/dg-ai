@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate, SeenOrigins } from "@/lib/background/phi-allowance";
 
 const PHI_SITE = "https://phi.test";
 const OTHER_SITE = "https://clinic.test";
@@ -332,5 +332,62 @@ describe("the top frame of the list is judged as well as the address of the tab"
 		await allowances.set(PAGE, "capture");
 
 		expect(await gate.tabRefusal({ id: 1, url: PAGE })).toBeUndefined();
+	});
+});
+
+describe("a capture that ran while the PHI list was unknown", () => {
+	const TAB = { id: 1, url: "https://plain.test/" };
+	const framed = (session: ReturnType<typeof area> = area()) => {
+		const allowances = createPhiAllowances({ storage: { session } });
+		const frames = { webNavigation: { getAllFrames: async () => [{ frameId: 0, parentFrameId: -1, url: TAB.url }] } };
+		return { allowances, gate: createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances, storage: { session }, frames }) };
+	};
+	const blink = async (gate: ReturnType<typeof framed>["gate"]) => {
+		await gate.noteConfigList({ sites: [], readable: false });
+		await gate.noteConfigList({ sites: [], readable: true });
+	};
+
+	it("is refused after the list is readable again", async () => {
+		const { gate } = framed();
+		await gate.noteConfigList({ sites: [], readable: true });
+		const seen = new SeenOrigins();
+		expect(await gate.tabRefusal(TAB, seen)).toBeUndefined();
+
+		await blink(gate);
+
+		expect(await gate.tabRefusal(TAB, seen)).toContain("config.toml");
+	});
+
+	it("is kept when it began after the list was readable again", async () => {
+		const { gate } = framed();
+		await blink(gate);
+
+		expect(await gate.tabRefusal(TAB, new SeenOrigins())).toBeUndefined();
+	});
+
+	it("is kept on a page with an allowance", async () => {
+		const { gate, allowances } = framed();
+		await gate.noteConfigList({ sites: [], readable: true });
+		await allowances.set(TAB.url, "capture");
+		const seen = new SeenOrigins();
+
+		await blink(gate);
+
+		expect(await gate.tabRefusal(TAB, seen)).toBeUndefined();
+	});
+
+	it("is refused after a stored list that could not be read was dropped", async () => {
+		const session = area();
+		let fail = false;
+		const flaky = { ...session, get: async (keys: string | string[] | null) => (fail && keys === CONFIG_LIST_KEY ? Promise.reject(new Error("read")) : session.get(keys)) };
+		const { gate } = framed(flaky);
+		await gate.noteConfigList({ sites: [], readable: true });
+		const seen = new SeenOrigins();
+		fail = true;
+		await gate.noteConfigList({ sites: [], readable: true }).catch(() => undefined);
+		fail = false;
+		await gate.noteConfigList({ sites: [], readable: true });
+
+		expect(await gate.tabRefusal(TAB, seen)).toContain("could not be checked");
 	});
 });

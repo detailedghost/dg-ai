@@ -47,7 +47,8 @@ function popup(shownUrl = `${SHOWN}/chart/1`) {
 		held = new Promise((resolve) => (release = resolve));
 		return () => release();
 	};
-	return { allowances, send, hold, moveTo: (next: string | undefined) => void (url = next) };
+	const free = () => void (held = Promise.resolve());
+	return { allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -72,6 +73,21 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect((await choice)?.ok).toBe(false);
 		await off;
 		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it.each([["still shows the site", `${SHOWN}/chart/1`], ["moved to another site", `${OTHER}/chart/42`]])("keeps a newer choice when an older Off is slow and the tab %s", async (_, address) => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "capture");
+		const release = h.hold();
+		const off = h.send(give("off", SHOWN));
+		h.free();
+		const choice = h.send(give("all", SHOWN));
+		expect((await choice)?.ok).toBe(true);
+		h.moveTo(address);
+		release();
+
+		expect((await off)?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
 	});
 
 	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
