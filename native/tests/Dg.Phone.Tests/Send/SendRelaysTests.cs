@@ -233,10 +233,49 @@ public sealed class SendRelaysTests
         Assert.Null(db.ReadInboxRelayCache(pubkey, now, SendRelays.InboxCacheSeconds));
     }
 
+    [Fact]
+    public async Task OutgoingAsync_OutdatedListFillsTheLimit_KeepsEachCardAndOwnRelay()
+    {
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var pubkey = new string('a', 64);
+        string[] last = [.. Enumerable.Range(0, 10).Select(index => $"wss://last{index}.example")];
+        string[] card = ["wss://card.example", "wss://card2.example"];
+        string[] own = ["wss://own.example", "wss://own2.example"];
+        db.WriteInboxRelayCache(pubkey, last, TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() - 86_400);
+
+        var outgoing = await SendRelays.OutgoingAsync(
+            new ScriptedPool(TimeProvider.System) { QueryMode = "partial" },
+            db,
+            card,
+            own,
+            pubkey,
+            TimeSpan.FromSeconds(1),
+            TimeProvider.System,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(SendRelays.MaxPublishRelays, outgoing.Relays.Count);
+        Assert.Equal([.. outgoing.Queried, .. last.Take(6)], outgoing.Relays);
+        Assert.Equal(card, outgoing.Recipient);
+    }
+
     [Theory]
-    [InlineData(5, new[] { "wss://last.example", "wss://card.example" })]
-    [InlineData(86_400, new[] { "wss://card.example" })]
-    public async Task OutgoingAsync_NoRelayAnswers_OnlyACurrentListCountsAsReadByTheRecipient(long age, string[] recipient)
+    [InlineData(
+        5,
+        new[] { "wss://last.example", "wss://card.example", "wss://own.example" },
+        new[] { "wss://last.example", "wss://card.example" }
+    )]
+    [InlineData(
+        86_400,
+        new[] { "wss://card.example", "wss://own.example", "wss://last.example" },
+        new[] { "wss://card.example" }
+    )]
+    public async Task OutgoingAsync_NoRelayAnswers_OnlyACurrentListCountsAsReadByTheRecipient(
+        long age,
+        string[] relays,
+        string[] recipient
+    )
     {
         using var harness = new PhoneDbHarness();
         using var db = harness.Open();
@@ -254,7 +293,7 @@ public sealed class SendRelaysTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(["wss://last.example", "wss://card.example", "wss://own.example"], outgoing.Relays);
+        Assert.Equal(relays, outgoing.Relays);
         Assert.Equal(recipient, outgoing.Recipient);
     }
 

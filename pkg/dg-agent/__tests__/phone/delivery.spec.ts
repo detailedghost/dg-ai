@@ -792,7 +792,23 @@ describe("phoneSay and phoneAccept delivery", () => {
 
 		await phoneSay("+ada", "hello", d);
 
-		expect(parseNdjson(out)[0]).toMatchObject({ relays_ok: [INBOX, CARD, OWN], relays_unconfirmed: [] });
+		expect(parseNdjson(out)[0]).toMatchObject({ relays_ok: [CARD, OWN, INBOX], relays_unconfirmed: [] });
+	});
+
+	it("keeps each card relay when an outdated inbox list fills the limit", async () => {
+		const last = Array.from({ length: MAX_PUBLISH_RELAYS }, (_, index) => `wss://last${index}.example`);
+		const secondCard = "wss://card2.example";
+		const script = scriptedPool({});
+		script.pool.queryAnswered = async () => ({ events: [], complete: false });
+		const out: string[] = [];
+		const d = deps(script.pool, out);
+		const contact = identity();
+		addContact(d.db, { npub: nip19.npubEncode(contact.pub), handle: "ada", relays: [CARD, secondCard], keyId: numberKeyId(d.db), addedAt: NOW, via: "accept" });
+		writeInboxRelayCache(d.db, contact.pub, last, NOW - 86_400);
+
+		await phoneSay("+ada", "hello", d);
+
+		expect(parseNdjson(out)[0]).toMatchObject({ relays_ok: [CARD, OWN, secondCard, ...last.slice(0, MAX_PUBLISH_RELAYS - 3)] });
 	});
 
 	it("sends on the card and our relays when kind 10050 is absent", async () => {

@@ -97,6 +97,11 @@ export function publishRelaySet(input: { inbox: string[]; card: string[]; own: s
 	return out;
 }
 
+/** An outdated list only fills the places that the card and our own relays leave free. */
+export function addOutdatedRelays(relays: string[], outdated: string[]): string[] {
+	return [...new Set([...relays, ...canonicalList(outdated)])].slice(0, MAX_PUBLISH_RELAYS);
+}
+
 /** Relay URLs from one kind 10050 event. Tags other than `relay` are ignored. */
 export function relaysFromInboxEvent(event: NostrEvent): string[] {
 	const relays: string[] = [];

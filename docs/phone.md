@@ -98,8 +98,10 @@ and kind. It waits at most 2 seconds. When every relay answered, the answer,
 including an empty one, is reused for 10 minutes. When a relay did not
 answer, a list from another relay is still used, and it is reused for 1
 minute. With no list and a relay that did not answer, the last known list is
-used, of any age, and nothing is cached. The send always goes to the card
-relays and our own relays too. Two relay URLs that differ only by a query string stay different,
+used, of any age, and nothing is cached. Such an old list only fills the
+places that the card relays and our own relays leave free, and its OK does not
+end the wait early. The send always goes to the card relays and our own relays
+too. Two relay URLs that differ only by a query string stay different,
 and a fragment is ignored. Sockets opened for that lookup are closed with
 the publish sockets, including a card relay the cap of 10 left out of the send.
 

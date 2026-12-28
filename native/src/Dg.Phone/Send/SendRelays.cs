@@ -186,7 +186,9 @@ internal static class SendRelays
                 cancellationToken
             )
             .ConfigureAwait(false);
-        var relays = PublishRelaySet(inbox.Relays, card, own);
+        var relays = inbox.Current
+            ? PublishRelaySet(inbox.Relays, card, own)
+            : AddOutdated(queried, inbox.Relays);
         var theirs = PublishRelaySet(inbox.Current ? inbox.Relays : [], card, []);
         List<string> recipient = [];
         foreach (var relay in relays)
@@ -195,6 +197,18 @@ internal static class SendRelays
                 recipient.Add(relay);
         }
         return new OutgoingRelays(relays, queried, recipient);
+    }
+
+    /// <summary>An outdated list only fills the places that the card and our own relays leave free.</summary>
+    private static List<string> AddOutdated(List<string> relays, IReadOnlyList<string> outdated)
+    {
+        List<string> result = [.. relays];
+        foreach (var url in CanonicalList(outdated, RelayCanon.CanonicalWss))
+        {
+            if (result.Count < MaxPublishRelays && !result.Contains(url))
+                result.Add(url);
+        }
+        return result;
     }
 
     private static List<string> CanonicalList(
