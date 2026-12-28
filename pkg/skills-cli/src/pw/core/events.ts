@@ -153,7 +153,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	const showsListed = (page: Page): boolean => page.frames().some((frame) => listed(frame.url()));
 
 	const record = (page: Page, reported: ConsoleEntry, source: string): void => {
-		if (showsListed(page) || redactListed(source, listed) !== source) return;
+		if (showsListed(page) || namesListed(source, listed)) return;
 		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);

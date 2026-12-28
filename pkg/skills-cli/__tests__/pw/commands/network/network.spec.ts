@@ -100,12 +100,12 @@ describe("the cookie header of a request", () => {
 
 describe("a listed address in the headers or the body of an unlisted request", () => {
 	test("is hidden, also when it is percent-encoded", async () => {
-		const sent = fake({ url: "https://a.test/x", type: "fetch", status: 200, body: "next=https%3A%2F%2Fehr.test%2Fchart%2Fjane&b=1 https://b.test/ok", headers: { referer: "https://a.test/go?next=https://ehr.test/chart/jane" } });
+		const sent = fake({ url: "https://a.test/x", type: "fetch", status: 200, body: "next=https%3A%2F%2Fehr.test%2Fchart%2Fjane&name=O'Connor jane", headers: { referer: "https://a.test/go?next=https://ehr.test/chart/jane" } });
 		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [sent] });
 		const { result } = await handler({ ...ctx, phiSites: ["https://ehr.test"] }, argsFor(spec, "--request-headers", "--request-body"));
 		expect(result).not.toContain("jane");
-		expect(result).toContain("https://b.test/ok");
 		expect(result).toContain("https://a.test/x");
+		expect(result).toContain("Request body: (hidden: PHI site)");
 	});
 });
 

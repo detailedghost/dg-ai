@@ -21,27 +21,31 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 	}
 }
 
-const unescaped = (text: string): string => text.replace(/%(?:25)*([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
+const ESCAPE = /(?:%(?:25)*|\\u00|\\x)([2-7][0-9a-f])/gi;
+
+const unescaped = (text: string): string => text.replace(ESCAPE, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
 
 const HOST_NAME = /\[[0-9a-f:.]+\]|[^\s/\\?#&;,=@:'"<>(){}|!$*+^`~[\]]+/gi;
 const DOTTED = /[.%\u0080-\uffff]|^\[/;
-const HOST_END = /[/\\?#&;,='"<>(){}|]/;
+const AUTHORITY_END = /[/\\?#\s"<>]/;
 
-/** True when an address holds the name of a host that `listed` names: its own, that of a redirect target, or a bare name in its path or query. A name without a dot counts only behind `//`, because it can be a plain word. */
-export function namesListed(address: string, listed: (url: string) => boolean): boolean {
-	if (listed(address)) return true;
-	let plain = address;
+/** True when a text, such as an address or a console line, holds the name of a host that `listed` names, anywhere and also escaped. A name without a dot counts only behind `//`, because it can be a plain word. */
+export function namesListed(text: string, listed: (url: string) => boolean): boolean {
+	if (listed(text)) return true;
+	let plain = text;
 	for (let depth = 0; depth < 3; depth++) plain = unescaped(plain);
-	plain = plain.replaceAll("\\/", "/");
 	const names = (plain.match(HOST_NAME) ?? []).filter((name) => DOTTED.test(name));
-	const hosts = plain.split("//").slice(1).map((rest) => rest.split(HOST_END, 1)[0] ?? "");
+	const hosts = plain
+		.replaceAll("\\/", "/")
+		.split("//")
+		.slice(1)
+		.flatMap((rest) => (rest.split(AUTHORITY_END, 1)[0] ?? "").split("@"))
+		.map((part) => part.match(HOST_NAME)?.[0] ?? "");
 	return [...names, ...hosts].some((host) => host !== "" && listed(`https://${host}`));
 }
 
-const ADDRESS = /(?:\b[a-z][a-z0-9+.-]{0,30}:)?(?:\\?(?:\/|%(?:25)*2f)){2}[^\s'"<>`]+/gi;
-
-/** The text with each address hidden that is listed or holds a listed one. */
-export const redactListed = (text: string, listed: (url: string) => boolean): string => text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address));
+/** The text, or a fixed one when it names a listed host. It hides the whole text, because nothing in a text says where an address ends. */
+export const redactListed = (text: string, listed: (url: string) => boolean): string => (namesListed(text, listed) ? `(${PHI_HIDDEN})` : text);
 
 /** Stands in for the address of a page of the browser itself. */
 export const BROWSER_PAGE_LABEL = "a browser page";

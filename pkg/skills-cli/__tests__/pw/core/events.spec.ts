@@ -468,17 +468,29 @@ describe("an announcement", () => {
 });
 
 describe("a console line that names a listed address", () => {
-	test("hides the address when the line comes, and an older line when its address joins the list", () => {
-		let hosts = ["ehr.test"];
-		const { existing, events, asPage } = setup(scratch.dir, (url) => hosts.includes(new URL(url).hostname));
-		existing.log("error", "WebSocket connection to 'wss://ehr.test/live?name=jane' failed; see https://ok.test/help");
+	test("is hidden in full when it comes, and an older line when its address joins the list", () => {
+		let hosts = ["https://ehr.test"];
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, hosts) !== undefined);
+		existing.log("error", "WebSocket connection to 'wss://ehr.test/live?name=jane' failed");
 		existing.log("error", "Access to fetch at 'https://late.test/a?name=joan' was blocked");
-		hosts = ["late.test"];
-		const text = [events.console(asPage(existing)), events.drain(asPage(existing))].map((entries) => entries.map((entry) => entry.text).join("\n"));
-		for (const shown of text) {
-			expect(shown).toContain("https://ok.test/help");
-			expect(shown).not.toMatch(/jane|joan/);
-		}
+		existing.log("error", "see https://ok.test/help");
+		hosts = ["https://late.test"];
+		for (const entries of [events.console(asPage(existing)), events.drain(asPage(existing))])
+			expect(entries.map((entry) => entry.text)).toEqual([`(${PHI_HIDDEN})`, `(${PHI_HIDDEN})`, "see https://ok.test/help"]);
+	});
+
+	test.each([
+		"https://ehr.test/patients/O'Connor/123",
+		'https://ehr.test/find?name="Jane Doe"',
+		"https://ehr.test/find?name=<jane>`doe`",
+		"https://ehr.test/a\npatient jane",
+		"ehr.test/chart/jane",
+		"https:\\u002F\\u002Fehr.test\\u002Fjane",
+		"https:\\x2f\\x2fehr.test\\x2fjane",
+	])("shows no part of %j", (text) => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
+		existing.log("log", `open ${text} now`);
+		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN})`);
 	});
 });
 
@@ -503,13 +515,14 @@ describe("a listed address inside another address of a console line", () => {
 	])("hides %s", (address) => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
 		existing.log("error", `Blocked ${address} here`);
-		expect(events.console(asPage(existing))[0]?.text).toBe(`Blocked (${PHI_HIDDEN}) here`);
+		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN})`);
 	});
 
 	test("hides a listed name without a dot and a listed IPv6 address before another parameter", () => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://charts", "https://[::2]"]) !== undefined);
-		existing.log("error", "https://ok.test/?next=https%3A%2F%2Fcharts&patient=jane https://ok.test/?next=https://[::2]&patient=joan https://ok.test/charts/today");
-		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN}) (${PHI_HIDDEN}) https://ok.test/charts/today`);
+		const lines = ["https://ok.test/?next=https%3A%2F%2Fcharts&patient=jane", "https://ok.test/?next=https://user:word@charts,jane", "open https://charts jane", "https://ok.test/?next=https://[::2]&patient=joan"];
+		for (const line of [...lines, "https://ok.test/charts/today"]) existing.log("error", line);
+		expect(events.console(asPage(existing)).map((entry) => entry.text)).toEqual([...lines.map(() => `(${PHI_HIDDEN})`), "https://ok.test/charts/today"]);
 	});
 
 	test("reads a long line with many words in a short time", () => {
@@ -517,7 +530,7 @@ describe("a listed address inside another address of a console line", () => {
 		const words = "test-".repeat(100_000);
 		const start = performance.now();
 		existing.log("log", `${words} https://ehr.test/jane`);
-		expect(events.console(asPage(existing))[0]?.text).toBe(`${words} (${PHI_HIDDEN})`);
+		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN})`);
 		expect(performance.now() - start).toBeLessThan(2_000);
 	});
 
