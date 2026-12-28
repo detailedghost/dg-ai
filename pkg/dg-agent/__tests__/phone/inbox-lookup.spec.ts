@@ -98,6 +98,15 @@ describe("inbox relay lookup over sockets", () => {
 		expect(fresh()).toEqual([INBOX]);
 	});
 
+	it("takes the lowest event id of two lists with the same time, in either order", async () => {
+		const lists = [list(INBOX, 100), list(LAST, 100)];
+		const lowest = lists[0]!.id < lists[1]!.id ? INBOX : LAST;
+		for (const events of [lists, [...lists].reverse()]) {
+			now += INBOX_RELAY_CACHE_SECONDS;
+			expect(await lookup([relay({ events })])).toEqual([lowest]);
+		}
+	});
+
 	it("uses the list of a fast relay when another relay does not answer in time, and keeps it for a short time", async () => {
 		expect(await lookup([relay({ event: list(INBOX, 100) }), relay({ stalls: true })])).toEqual([INBOX]);
 		now += INBOX_RELAY_PARTIAL_CACHE_SECONDS - 1;

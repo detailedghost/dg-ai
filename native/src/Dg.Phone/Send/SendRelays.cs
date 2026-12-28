@@ -115,7 +115,7 @@ internal static class SendRelays
                     found.Kind == InboxKind
                     && string.Equals(found.Pubkey, pubkey, StringComparison.Ordinal)
                     && EventSignature.IsValid(found)
-                    && (newest is null || found.CreatedAt > newest.CreatedAt)
+                    && (newest is null || Replaces(found, newest))
                 )
                     newest = found;
             }
@@ -146,6 +146,10 @@ internal static class SendRelays
             await query.CancelAsync().ConfigureAwait(false);
         }
     }
+
+    private static bool Replaces(NostrEvent found, NostrEvent kept) =>
+        found.CreatedAt > kept.CreatedAt
+        || (found.CreatedAt == kept.CreatedAt && string.CompareOrdinal(found.Id, kept.Id) < 0);
 
     private static InboxLookup LastKnown(PhoneDb db, string pubkey, long now) =>
         new(TryReadCache(db, pubkey, now, long.MaxValue) ?? [], Current: false);

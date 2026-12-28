@@ -120,16 +120,16 @@ function fixtureDaemon(store: Map<string, string>) {
 	return { requests, stop: () => server.stop(true) };
 }
 
-describe("a daemon with process id 1", () => {
-	const claimPidOne = (instanceId: string) => {
+describe("the identity check of a daemon", () => {
+	const claim = (pid: number, instanceId: string) => {
 		const handle = readPidFile(paths)!;
-		writePidFileAtomic(paths, { ...handle, pid: 1, instanceId });
+		writePidFileAtomic(paths, { ...handle, pid, instanceId });
 	};
 
-	it("serves a grant when its health answer names the recorded instance", async () => {
+	it.each([1, process.pid])("serves a grant when the health answer of process id %d names the recorded instance", async (pid) => {
 		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
 		writeCredentialGrantToken(paths, "consumer", grantToken);
-		claimPidOne("fixture-credentials-daemon");
+		claim(pid, "fixture-credentials-daemon");
 		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
 		try {
 			expect((await client.get("consumer/key"))?.value).toBe("value");
@@ -139,10 +139,10 @@ describe("a daemon with process id 1", () => {
 		}
 	});
 
-	it("gets no grant token and no session when the health answer names another instance", async () => {
+	it.each([1, process.pid])("gives process id %d no grant token and no session when its health answer names another instance", async (pid) => {
 		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
 		writeCredentialGrantToken(paths, "consumer", grantToken);
-		claimPidOne("another-instance");
+		claim(pid, "another-instance");
 		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
 		try {
 			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");

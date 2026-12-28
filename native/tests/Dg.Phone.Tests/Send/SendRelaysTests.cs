@@ -124,6 +124,26 @@ public sealed class SendRelaysTests
         Assert.Equal(row.GetProperty("cacheAfter").GetString(), db.GetJson("inbox_relays"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LookupInboxAsync_TwoListsWithTheSameTime_TakesTheLowestEventId(bool lowestFirst)
+    {
+        var recipient = TestKeys.New("lookup-tie");
+        var first = SendFixtures.InboxList(recipient, 100, "wss://one.example");
+        var second = SendFixtures.InboxList(recipient, 100, "wss://two.example");
+        var (lowest, highest) = string.CompareOrdinal(first.Id, second.Id) < 0 ? (first, second) : (second, first);
+        var pool = new ScriptedPool(TimeProvider.System);
+        pool.Events.Add(lowestFirst ? lowest : highest);
+        pool.Events.Add(lowestFirst ? highest : lowest);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+
+        var actual = await LookupAsync(pool, ["wss://relay.example"], recipient.Pub, db, PhoneFixtureNow());
+
+        Assert.Equal(SendRelays.RelaysFromInboxEvent(lowest), actual);
+    }
+
     [Fact]
     public async Task LookupInboxAsync_EveryRelayUnreachable_DoesNotCacheTheEmptyAnswer()
     {
