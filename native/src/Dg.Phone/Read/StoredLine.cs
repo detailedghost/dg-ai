@@ -11,6 +11,9 @@ internal sealed class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string>
 {
     private const int LabelChars = 16;
     private const int HandleChars = 8;
+    private string? _ownName;
+
+    private string OwnName => _ownName ??= PhoneStore.ResolvedSelfName(db);
 
     public string Build(MessageRow row, LineFields fields)
     {
@@ -52,7 +55,8 @@ internal sealed class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string>
     {
         var thread = db.GetThread(threadId)?.Handle ?? $"#{threadId[..Math.Min(HandleChars, threadId.Length)]}";
         var contact = PhoneStore.FindContactByNpub(db, row.Sender);
-        var label = ExtHandle(SenderLabel(row.Sender, contact?.Handle, self.GetValueOrDefault(row.Sender)), row.PeerExt);
+        var own = self.GetValueOrDefault(row.Sender) ?? (row.Direction == "out" ? OwnName : null);
+        var label = ExtHandle(SenderLabel(row.Sender, contact?.Handle, own), row.PeerExt);
         builder.Append(",\"thread\":");
         EventId.AppendString(builder, thread);
         builder.Append(",\"handle\":");

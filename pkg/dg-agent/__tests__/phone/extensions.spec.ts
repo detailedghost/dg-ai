@@ -20,7 +20,7 @@ import {
 	registerPhoneCommands,
 } from "../../src/phone/commands";
 import { PhoneDb } from "../../src/phone/db";
-import { addContact, numberKeyId, selfExtension, splitTarget } from "../../src/phone/store";
+import { addContact, numberKeyId, resolvedSelfName, selfExtension, splitTarget } from "../../src/phone/store";
 import { FROM_EXT_TAG, EXT_TAG, rumorBody } from "../../src/phone/thread";
 import { createFakePool, type FakePool, makeHomeTracker, makePhoneDeps, parseNdjson } from "./fake-pool";
 
@@ -434,6 +434,16 @@ describe("reading by extension", () => {
 			["from-kit", true],
 			["from-merc", true],
 		]);
+	});
+
+	it("names this machine as the sender of a room message when its key is in the credential store", async () => {
+		const me = nip19.npubEncode(getPublicKey(generateSecretKey()));
+		d.db.insertThread({ id: "t-ops", handle: "#ops", subject: "ops", key_id: numberKeyId(d.db), created_at: NOW, via: "new" });
+		d.db.addMessage({ id: "from-kit", ts: NOW - 2, sender: me, contact: me, text: "hi", direction: "out", call: 0, thread_id: "t-ops", peer_ext: "kit" });
+
+		phoneInbox({ handle: "#ops", as: "merc" }, d);
+
+		expect(printed()).toMatchObject([{ handle: `+${resolvedSelfName(d.db)}/kit`, line: `[#ops] +${resolvedSelfName(d.db)}/kit: hi` }]);
 	});
 
 	it("does not end watch --until-message on a room message of another agent", async () => {

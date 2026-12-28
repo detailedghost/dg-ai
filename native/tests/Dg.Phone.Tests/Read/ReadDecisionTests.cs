@@ -56,6 +56,17 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_LocalRoomRowWithTheKeyInTheStore_NamesThisMachineAsTheSender()
+    {
+        _rig.Db.InsertThread(new ThreadRow("t-local", "#local", "s", "default", PhoneDbHarness.Start, "new"));
+        _rig.Db.AddMessage(new MessageWrite("local", "out", PhoneDbHarness.Start - 5, "npub1notafilekeyatall", "npub1notafilekeyatall", "hi", 0, ThreadId: "t-local", PeerExt: "kit"));
+
+        var run = await _rig.RunAsync(_rig.Seams(), ["messages", "#local", "--as", "merc"]);
+
+        Assert.Contains($"\"handle\":\"+{PhoneStore.ResolvedSelfName(_rig.Db)}/kit\"", run.Stdout);
+    }
+
+    [Fact]
     public async Task Unread_RoomOutRowOfAnotherExtension_PrintsOnceForTheOtherAgentAndMarksItRead()
     {
         SeedRoom();

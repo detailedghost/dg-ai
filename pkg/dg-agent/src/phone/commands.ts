@@ -596,7 +596,7 @@ function storedRow(
 		const thread = deps.db.getThread(row.thread_id);
 		const threadHandle = thread?.handle ?? `#${row.thread_id.slice(0, 8)}`;
 		const contact = findContactByNpub(deps.db, row.sender);
-		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender)), row.peer_ext);
+		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender) ?? (row.direction === "out" ? resolvedSelfName(deps.db) : undefined)), row.peer_ext);
 		return {
 			id: row.id,
 			ts: row.ts,

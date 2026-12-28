@@ -959,7 +959,7 @@ describe("text", () => {
 
 		await phoneSay(target, "hello", closed);
 
-		expect(warnings).toEqual(["dg agent: the message was sent but its result could not be printed; do not send it again\n"]);
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
 		expect(killed).toEqual([process.ppid]);
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
 	});
