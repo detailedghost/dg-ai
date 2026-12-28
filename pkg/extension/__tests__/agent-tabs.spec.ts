@@ -518,6 +518,18 @@ describe("agent tabs open", () => {
 		);
 	});
 
+	it("restores saved records without reading every stored value", async () => {
+		const { fake, agentTabs, open } = setup();
+		const first = await open();
+		fake.reload();
+		await fake.api.storage.local?.set({ "webmcpScriptCode:big": "x".repeat(1000) });
+		const get = fake.api.storage.local?.get as unknown as { mock: { calls: unknown[][] }; mockClear(): void };
+		get.mockClear();
+
+		expect(await agentTabs.restore()).toEqual([first.tabId]);
+		expect(get.mock.calls.some(([keys]) => keys === null || keys === undefined)).toBe(false);
+	});
+
 	it("drops a saved record whose group is gone when it restores", async () => {
 		const { fake, agentTabs, open } = setup();
 		const first = await open();

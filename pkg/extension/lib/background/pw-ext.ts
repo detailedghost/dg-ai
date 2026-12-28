@@ -2288,6 +2288,7 @@ export function createPwExtHandler({
 			}
 			case "dialog": {
 				if (request.answer === undefined) {
+					await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 					const state = await dialogs(tab, { kind: "read", markSeen: true }, { unmasked, secrets });
 					const last = state.dialogs.at(-1);
 					return shown(
@@ -3019,6 +3020,7 @@ export function createPwExtHandler({
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);
 			if (live.url !== tab.url) throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
+			request = { ...request, tabId: tab.id };
 			if (request.trusted === true) {
 				tab.signal = signal;
 				tab.sessionId = context.sessionId;

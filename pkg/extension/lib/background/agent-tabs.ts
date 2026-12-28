@@ -9,7 +9,7 @@ import {
 import { browser } from "wxt/browser";
 import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
-import { createSessionControl, ENDED_MESSAGE, stopExpired } from "./session-control";
+import { createSessionControl, ENDED_MESSAGE, readLocalByPrefix, stopExpired } from "./session-control";
 import { isOwnPageSender } from "./popup-sender";
 import { allowedPage, mailbox } from "./tab-guards";
 
@@ -317,10 +317,7 @@ export function createAgentTabs({
 	}
 
 	async function persisted(): Promise<SavedRecord[]> {
-		const stored = (await storage.local?.get(null)) ?? {};
-		return Object.entries(stored)
-			.filter(([key]) => key.startsWith(PERSIST_PREFIX))
-			.map(([, record]) => record as SavedRecord);
+		return (await readLocalByPrefix(storage.local, PERSIST_PREFIX)).map(([, record]) => record as SavedRecord);
 	}
 
 	async function drop(sessionId: string): Promise<void> {
@@ -387,14 +384,7 @@ export function createAgentTabs({
 	}
 
 	async function parkedGroups(): Promise<ParkedGroup[]> {
-		const local = storage.local;
-		if (!local) return [];
-		const keys = (await local.getKeys?.())?.filter((key) => key.startsWith(PARKED_PREFIX));
-		if (keys?.length === 0) return [];
-		const stored = await local.get(keys ?? null);
-		return Object.entries(stored)
-			.filter(([key]) => key.startsWith(PARKED_PREFIX))
-			.map(([, parked]) => parked as ParkedGroup);
+		return (await readLocalByPrefix(storage.local, PARKED_PREFIX)).map(([, parked]) => parked as ParkedGroup);
 	}
 
 	async function park(
