@@ -330,7 +330,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			late = fault.name === "stock" ? "not-released" : fault.reason;
 			const early = EARLY_READS_MS[reads];
 			const next = early === undefined ? started + READ_GAP_MS + (2 * (deps.random ?? Math.random)() - 1) * READ_JITTER_MS : Math.max(started + 1_000, at.getTime() + early);
-			await deps.sleep(Math.max(0, next - time()));
+			await deps.sleep(Math.max(0, Math.min(next, end ?? next) - time()));
 		}
 	};
 	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearPage` stops. */
@@ -413,7 +413,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			wanted: review.item.text,
 		};
 	};
-	/** Reads the order until two whole reads after each other show the same at one address and pass each check, and no confirmation shows after them. A fault counts when it is still there at the last read. */
+	/** Reads the order until two whole reads after each other show the same at one address and pass each check, and no confirmation shows after them. The last look at the tab comes after all reads, because a reply has the address from before its read. A fault counts when it is still there at the last read. */
 	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
 		let before: string | undefined;
 		let steady: OrderFacts | undefined;
@@ -426,6 +426,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			steady = shown !== undefined && shown === before ? facts : undefined;
 			if (steady && !faultOf(ORDER_CHECKS, steady)) {
 				await clearCheckout();
+				await look();
+				if (strange !== undefined) throw new Elsewhere(strange);
 				if (calm()) return steady;
 				steady = undefined;
 				before = undefined;

@@ -19,6 +19,7 @@ let clock: FakeClock;
 let fake: FakeExt;
 let texts: string[];
 let logs: string[];
+let jitter: number;
 
 function arm(state: Partial<ShopState> = {}): void {
 	fake?.dispose();
@@ -37,6 +38,7 @@ beforeEach(async () => {
 	clock = fakeClock();
 	texts = [];
 	logs = [];
+	jitter = 0.5;
 	arm();
 	await use(directRecipe());
 });
@@ -61,7 +63,7 @@ async function run(extra: Record<string, unknown> = {}, before: Hook = () => {},
 		log: (line) => void logs.push(line),
 		now: clock.now,
 		sleep: clock.sleep,
-		random: () => 0.5,
+		random: () => jitter,
 		assertExtension: () => {},
 		ext: {
 			...fake.deps,
@@ -223,6 +225,24 @@ describe("the Shop Pay page", () => {
 		const { result } = await run();
 		expect(result).toMatchObject({ reason: "item-not-confirmed", checkout: { item: null, quantity: 1 } });
 		expect(JSON.stringify([result, logs, texts])).not.toContain("Example Street");
+	});
+
+	test.each([
+		[`${PAY_PAGE}/thank-you`, { status: "stopped", reason: "already-ordered" }],
+		[`${PAY_ORIGIN}/orders`, { status: "at-review", reason: "page-changed" }],
+	])("a tab that goes to %s during the last read is not called an order that is not placed", async (address, end) => {
+		let reads = 0;
+		expect((await run({}, () => {}, (verb) => void (verb !== "tabs" && reads++))).result.reason).toBe("pay-by-hand");
+		arm();
+		let left = reads;
+		const { result } = await run({ allowRepeat: true }, () => {}, (verb) => {
+			if (verb === "tabs" || --left !== 0) return;
+			fake.movePath(address);
+			fake.add('<p id="confirmation"></p>');
+		});
+		expect(left).toBeLessThanOrEqual(0);
+		expect(result).toMatchObject(end);
+		expect(result.message).not.toContain("NOT placed");
 	});
 
 	test("a page that shows a confirmation is not called an order that is not placed", async () => {
@@ -953,6 +973,14 @@ describe("a timed run", () => {
 		arm({ variantsAt: DROP + 200_000 });
 		expect((await run({ at: AT })).result).toMatchObject({ status: "stopped", reason: "not-released" });
 		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a watch that has no more read before its end does not wait longer", async () => {
+		arm({ variantsAt: DROP + 200_000 });
+		jitter = 1;
+		const { result } = await run({ at: AT });
+		expect(result.reason).toBe("not-released");
+		expect(Date.parse(result.endedAt) - DROP).toBeLessThanOrEqual(120_100);
 	});
 
 	test("a watch that ends while the record is saved opens no link and lifts the record", async () => {
