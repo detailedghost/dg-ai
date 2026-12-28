@@ -28,11 +28,13 @@ public sealed partial class InboxPipeline
             own.Add(new GateContact(npub, "", key.Id));
             ownNpubs.Add(npub);
         }
-        return _db.Transaction(() =>
-            message.Thread is { } thread
-                ? AdmitThreadMessage(message, thread, own, ownNpubs)
-                : AdmitDirectMessage(message, newContact, reaccept)
-        );
+        AdmitStore Admit() =>
+            _db.Transaction(() =>
+                message.Thread is { } thread
+                    ? AdmitThreadMessage(message, thread, own, ownNpubs)
+                    : AdmitDirectMessage(message, newContact, reaccept)
+            );
+        return message.Phi && message.Image is null ? _options.PhiVault.WriteLocked(Admit) : Admit();
     }
 
     private AdmitStore AdmitThreadMessage(
@@ -175,7 +177,7 @@ public sealed partial class InboxPipeline
 
     private void HoldThread(HeldThread held, long receivedAt)
     {
-        _db.PruneMessages();
+        _db.PruneHeldThreads();
         var hadNotice = _db.ReadHeldNotice() is not null;
         var inserted = _db.InsertPending(
             new PendingThreadWrite(
