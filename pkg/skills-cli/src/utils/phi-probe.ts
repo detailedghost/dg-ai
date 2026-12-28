@@ -1,6 +1,6 @@
 import { phiListedHosts, phiSpellings } from "@dg/common";
 import type { BrowserContext, Request } from "playwright-core";
-import { CANARY_HOST, isAddress } from "./phi-block";
+import { canaryHost, isAddress } from "./phi-block";
 
 const PROBE_TIMEOUT_MS = 8_000;
 const PROBE_BATCH = 32;
@@ -35,7 +35,7 @@ export function probeTargets(sites: readonly string[], nonce: string): { targets
 	const targets = phiListedHosts(sites).flatMap((host) =>
 		probeNames(host, nonce).flatMap(({ name, port, path }) => (["http", "https"] as const).map((scheme) => ({ host, url: `${scheme}://${name}${port}${path}` }))),
 	);
-	return { targets, canary: `http://${CANARY_HOST}/` };
+	return { targets, canary: `http://${canaryHost(sites)}/` };
 }
 
 /** Throws when a probe of a listed host did not end in a name error (a proxy or a PAC file took it), or when the canary did not meet the closed port that the flag maps it to (no flag, or no proof of it). */

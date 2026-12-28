@@ -7,7 +7,8 @@ import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { holdProfile } from "../../../src/utils/profile-lock";
-import { phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
+import { phiHostListed } from "@dg/common";
+import { canaryHost, phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
 import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
@@ -50,6 +51,21 @@ describe("the environment of a browser that dg starts", () => {
 		const env = { http_proxy: "http://p:1" };
 		expect(phiBlock([], env)).toEqual({ sites: [], args: [], env });
 		expect(phiLaunchArgs([])).toEqual([]);
+	});
+});
+
+describe("the name that proves the launch flag", () => {
+	test.each([
+		[["https://ehr.test"]],
+		[["https://invalid"]],
+		[["https://dg-flag-canary.invalid"]],
+		[["https://invalid", "https://test", "https://example", "https://dg-flag-canary"]],
+	])("is outside the list %j, and the flag, the proxy skips and the probe share it", (listed) => {
+		const name = canaryHost(listed);
+		expect(phiHostListed(name, listed)).toBe(false);
+		expect(phiLaunchArgs(listed)[0]).toEndWith(`,MAP ${name} 127.0.0.1:1`);
+		expect(phiLaunchEnv(listed, { http_proxy: "http://p:1" })["no_proxy"]).toEndWith(`,${name}`);
+		expect(probeTargets(listed, "n1").canary).toBe(`http://${name}/`);
 	});
 });
 

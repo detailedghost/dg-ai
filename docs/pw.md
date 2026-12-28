@@ -481,8 +481,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   browser is not in place, every verb but `close` is refused. `state-save`,
   `state-load`, `cookie-list` and `cookie-get` show no Playwright code while the
   list is not empty, because that code has no filter. The recorder and
-  `ssms` hold their profile, so a second one does not delete the stores of a live
-  browser; it stops and says that the profile is in use. Edge is reported to serve that page
+  `ssms` hold their profile, and so does each `pw` browser with a profile, so none of
+  them deletes the stores of a live browser. A second one stops and says that the
+  profile is in use. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

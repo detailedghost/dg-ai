@@ -146,15 +146,21 @@ export async function launchLocal(
 	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
 	ensurePrivateDir(profile);
 	const releaseProfile = await holdProfile(profile);
-	let current: BrowserContext | undefined;
+	let launching: Promise<BrowserContext> | undefined;
+	let gone: Promise<void> | undefined;
+	let ended = false;
+	const assertRunning = (): void => {
+		if (ended) throw new Error("the run was stopped");
+	};
 	const caches: FreshCache[] = [];
 	return {
 		async open(record, state) {
+			assertRunning();
 			const block = phiBlock(job.phiSites);
 			if (block.sites.length > 0) forgetStoredPages(profile);
 			const cache = freshCache(block.sites);
 			caches.push(cache);
-			current = await chromium.launchPersistentContext(profile, {
+			launching = chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
@@ -167,7 +173,10 @@ export async function launchLocal(
 				cache.remove();
 				throw error;
 			});
+			const current = await launching;
+			gone = new Promise((resolve) => current.once("close", () => resolve()));
 			try {
+				assertRunning();
 				await proveBlock(current, block.sites);
 				await clearSharedLogins(current, block.sites);
 				if (state) await restoreState(current, state, block.sites);
@@ -179,7 +188,10 @@ export async function launchLocal(
 			return current;
 		},
 		close: async () => {
-			await current?.close().catch(() => undefined);
+			ended = true;
+			const context = await launching?.catch(() => undefined);
+			await context?.close().catch(() => undefined);
+			await gone;
 			for (const cache of caches.splice(0)) cache.remove();
 			await releaseProfile();
 		},

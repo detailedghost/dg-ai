@@ -110,6 +110,15 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			return { port: server.port as number, seen, stop: () => void server.stop(true) };
 		};
 
+		test.each(["https://invalid", "https://dg-flag-canary.invalid"])("a browser starts with %s on the list", async (site) => {
+			const r = await rig([site]);
+			try {
+				expect(await r.run("goto", `${ok()}/x`)).not.toMatch(/error/i);
+			} finally {
+				await r.close();
+			}
+		}, 60_000);
+
 		test("fails when the browser runs without the launch flag", async () => {
 			const browser = await chromium.launch({ executablePath: executablePath as string });
 			try {

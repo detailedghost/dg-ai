@@ -218,7 +218,13 @@ export async function start(
 	let closeBrowser: () => Promise<void>;
 	if (spec.profileDir) {
 		const { freshCache } = await import("../../utils/stored-pages");
-		const cache = chromiumBased ? freshCache(sites) : freshCache([]);
+		const { holdProfile } = await import("../../utils/profile-lock");
+		const releaseProfile = await holdProfile(spec.profileDir);
+		const cache = freshCache(chromiumBased ? sites : []);
+		const letGo = async (): Promise<void> => {
+			cache.remove();
+			await releaseProfile();
+		};
 		try {
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
@@ -226,10 +232,10 @@ export async function start(
 				...viewport,
 			});
 		} catch (error) {
-			cache.remove();
+			await letGo();
 			throw error;
 		}
-		closeBrowser = () => context.close().finally(cache.remove);
+		closeBrowser = () => context.close().finally(letGo);
 	} else {
 		const browser = await type.launch(launchOptions);
 		try {

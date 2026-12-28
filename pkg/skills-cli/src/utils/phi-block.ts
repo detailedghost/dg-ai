@@ -3,8 +3,17 @@ import type { TourScript } from "@dg/common";
 
 const PROXY_VARIABLES = new Set(["http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "socks_server", "auto_proxy"]);
 
-export const CANARY_HOST = "dg-flag-canary.invalid";
-const CANARY_RULE = `MAP ${CANARY_HOST} 127.0.0.1:1`;
+const CANARY_ENDINGS = [".invalid", ".test", ".example", ""];
+
+/** The name that proves the flag: a reserved one that no entry of the list covers, because a listed name gets no answer. */
+export function canaryHost(sites: readonly string[]): string {
+	for (const ending of CANARY_ENDINGS)
+		for (let count = 0; count <= sites.length; count++) {
+			const name = `dg-flag-canary${count || ""}${ending}`;
+			if (!phiHostListed(name, sites)) return name;
+		}
+	throw new Error("[pw] phi_sites leaves no name free that can prove the block.");
+}
 
 export type PhiBlock = { sites: readonly string[]; args: string[]; env: Record<string, string> };
 
@@ -13,7 +22,7 @@ export const LIST_CHANGED_ERROR =
 
 export function phiLaunchArgs(sites: readonly string[]): string[] {
 	const rules = phiHostRules(sites);
-	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, CANARY_RULE].join(",")}`] : [];
+	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost(sites)} 127.0.0.1:1`].join(",")}`] : [];
 }
 
 const hasProxy = (env: NodeJS.ProcessEnv): boolean =>
@@ -27,7 +36,7 @@ export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = 
 		return host.startsWith("[") || isAddress(host) ? forms : forms.flatMap((form) => [form, `.${form}`]);
 	});
 	const existing = [env["no_proxy"], env["NO_PROXY"]].filter(Boolean);
-	const merged = [...existing, ...skipped, CANARY_HOST].join(",");
+	const merged = [...existing, ...skipped, canaryHost(sites)].join(",");
 	return { ...env, no_proxy: merged, NO_PROXY: merged };
 }
 

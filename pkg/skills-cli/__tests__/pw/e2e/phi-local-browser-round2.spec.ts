@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { launchLocal } from "../../../src/demo/player-process";
+import { holdProfile } from "../../../src/utils/profile-lock";
 import { savePlan } from "../../../src/demo/plan-file";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { proveBlock } from "../../../src/utils/phi-probe";
@@ -362,6 +363,36 @@ describe.skipIf(executablePath === undefined)("round 2 of the PHI block in dg's 
 				{ slug: "x", planPath: "x", dir: path.join(root, `e-dir${counter++}`), startUrl: `${open()}/x`, script: { title: "x", startUrl: `${open()}/x`, steps: [] } as never, profile, phiSites },
 				{ mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
 			);
+
+		const running = (profile: string): boolean => Bun.spawnSync(["pgrep", "-f", `user-data-dir=${profile}`]).exitCode === 0;
+
+		test("holds its profile until a browser that was still starting is gone", async () => {
+			const profile = path.join(root, `e-prof${counter++}`);
+			const player = await recorder(profile, [listed()]);
+			const opening = player.open(false).then(() => "open", () => "stopped");
+			await player.close();
+			expect(running(profile)).toBe(false);
+			expect(await opening).toBe("stopped");
+			await expect(player.open(false)).rejects.toThrow(/stopped/);
+			await (await holdProfile(profile))();
+		}, 90_000);
+
+		test("a pw browser holds its profile, so the recorder does not start on it, and lets it go at close", async () => {
+			const profile = path.join(root, `e-prof${counter++}`);
+			const r = await openRig(root, counter++, [listed()], { executable: executablePath as string, profile });
+			try {
+				await expect(recorder(profile, [listed()])).rejects.toThrow(/in use/);
+			} finally {
+				await r.close();
+			}
+			await (await recorder(profile, [listed()])).close();
+		}, 90_000);
+
+		test("a pw browser that does not start lets its profile go", async () => {
+			const profile = path.join(root, `e-prof${counter++}`);
+			await expect(openRig(root, counter++, [], { executable: "/bin/false", profile })).rejects.toThrow();
+			await (await holdProfile(profile))();
+		}, 90_000);
 
 		for (const target of ["/cached", "/pg"]) {
 			test(`${target} that the profile stored is not served after the site is listed`, async () => {
