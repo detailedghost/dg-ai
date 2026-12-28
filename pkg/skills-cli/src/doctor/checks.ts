@@ -208,6 +208,15 @@ export function toolCheck(
 	};
 }
 
+/** Warns when no desktop notice tool exists on this platform. */
+export function noticeToolCheck(why: string): DoctorCheck {
+	return anyToolCheck(
+		"tool-notice",
+		["notify-send", "osascript", "powershell.exe"].map((tool) => ({ tool })),
+		{ required: false, why },
+	);
+}
+
 export function anyToolCheck(
 	id: string,
 	specs: ToolSpec[],
