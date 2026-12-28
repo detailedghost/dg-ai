@@ -81,6 +81,8 @@ export type Ctx = {
 	phiSites: readonly string[];
 	/** The listed origin or the browser page label of a page that the command used since it began, or undefined. */
 	listedSince?(): string | undefined;
+	/** True when the list changed, or could not be read, since the command began. */
+	listMoved?(): boolean;
 };
 
 export type SnapshotRequest = {

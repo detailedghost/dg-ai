@@ -223,7 +223,7 @@ async function dispatchVerb(
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
-	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin };
+	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleAfterVerb(options) !== undefined };
 	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
 	let running = false;
 	let replied = false;

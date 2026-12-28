@@ -473,7 +473,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that started before a site joined is discarded as above, and `tracing-stop`
   then says so, as it does after a clear of a shared login. A trace or a video
   that does not stop is tried again each second, and no file is saved meanwhile. Any
-  change of the list, or a read of it that fails, discards both. A
+  change of the list, or a read of it that fails, discards both. `network` leaves out
+  each request to a listed host, and a console line hides an address on one. A
   verb that ran while the list changed in any way, or while the list could not be
   read for a moment, gives no reply; run it again. When the list changes during the
   check before a verb, the check runs again first. While the request block of the

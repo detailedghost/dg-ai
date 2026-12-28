@@ -8,6 +8,7 @@ import type {
 	Page,
 	Request,
 } from "playwright-core";
+import { PHI_HIDDEN } from "@dg/common";
 import { noteSaved, restrictFile } from "./files";
 import { resolveOutput, timestampedName } from "./response";
 
@@ -85,6 +86,8 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
+const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>`]+/gi;
+
 function identityOf(file: string): string | undefined {
 	const stats = statSync(file, { throwIfNoEntry: false });
 	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
@@ -97,7 +100,7 @@ const undeletedNotice = (file: string): string =>
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
-/** Records what each page reports and saves its downloads, but none from an address that `listed` names. */
+/** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. */
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let saved: SavedDownload[] = [];
@@ -119,7 +122,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		return tab;
 	};
 
-	const record = (page: Page, entry: ConsoleEntry): void => {
+	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: text.replace(ADDRESS, (address) => (listed(address) ? `(${PHI_HIDDEN})` : address)) });
+
+	const record = (page: Page, reported: ConsoleEntry): void => {
+		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);
 		push(tab.retained, entry);
@@ -186,7 +192,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			record(page, { type: "error", text: error.message }),
 		);
 		page.on("request", (request) => {
-			if (request.serviceWorker()) return;
+			if (request.serviceWorker() || listed(request.url())) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
 			push(tab.requests, request);
@@ -215,13 +221,13 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const tab = tabFor(page);
 			const entries = tab.pending;
 			tab.pending = [];
-			return entries;
+			return entries.map(redacted);
 		},
 		totals(page) {
 			const { errors, warnings } = tabFor(page);
 			return { errors, warnings };
 		},
-		console: (page) => [...tabFor(page).retained],
+		console: (page) => tabFor(page).retained.map(redacted),
 		clearConsole(page) {
 			const tab = tabFor(page);
 			tab.retained = [];
@@ -229,7 +235,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.errors = 0;
 			tab.warnings = 0;
 		},
-		requests: (page) => [...tabFor(page).requests],
+		requests: (page) => tabFor(page).requests.filter((request) => !listed(request.url())),
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},

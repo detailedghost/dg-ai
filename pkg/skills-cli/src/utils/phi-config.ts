@@ -29,11 +29,14 @@ export function configPhiList(
 	let readAt = now();
 	let failure: string | undefined;
 	let changes = 0;
+	let present = exists();
 	const refresh = (): readonly string[] => {
 		const before = JSON.stringify([sites, failure]);
 		try {
 			const next = read();
-			if (next.length === 0 && sites.length > 0 && !exists()) throw new Error("the file is gone");
+			const here = exists();
+			if (!here && (present || (next.length === 0 && sites.length > 0))) throw new Error("the file is gone");
+			present = here;
 			sites = next;
 			failure = undefined;
 		} catch (error) {

@@ -21,6 +21,7 @@ class FakeTab extends EventEmitter {
 	readonly request = (navigation: boolean, id: string) =>
 		this.emit("request", {
 			id,
+			url: () => `https://ok.test/${id}`,
 			isNavigationRequest: () => navigation,
 			serviceWorker: () => null,
 			frame: () => this.main,
@@ -269,6 +270,41 @@ describe("downloads from a listed address", () => {
 		events.purgeDownloads();
 		expect(existsSync(file)).toBe(false);
 		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+});
+
+describe("a request to a listed address", () => {
+	test("is not in the request log, and an older one leaves it when its address joins the list", () => {
+		const context = new EventEmitter() as EventEmitter & { pages(): Page[] };
+		const tab = new FakeTab();
+		context.pages = () => [tab as unknown as Page];
+		let hosts = ["ehr.test"];
+		const events = attach(context as unknown as BrowserContext, scratch.dir, (url) => hosts.includes(new URL(url).hostname));
+		const send = (url: string) => tab.emit("request", { url: () => url, isNavigationRequest: () => false, serviceWorker: () => null, frame: () => tab.main });
+		const seen = () => events.requests(tab as unknown as Page).map((request) => request.url());
+		send("https://ehr.test/chart?name=jane");
+		send("https://late.test/a");
+		send("https://ok.test/b");
+		expect(seen()).toEqual(["https://late.test/a", "https://ok.test/b"]);
+		hosts = [];
+		expect(seen()).toEqual(["https://late.test/a", "https://ok.test/b"]);
+		hosts = ["late.test"];
+		expect(seen()).toEqual(["https://ok.test/b"]);
+	});
+});
+
+describe("a console line that names a listed address", () => {
+	test("hides the address when the line comes, and an older line when its address joins the list", () => {
+		let hosts = ["ehr.test"];
+		const { existing, events, asPage } = setup(scratch.dir, (url) => hosts.includes(new URL(url).hostname));
+		existing.log("error", "WebSocket connection to 'wss://ehr.test/live?name=jane' failed; see https://ok.test/help");
+		existing.log("error", "Access to fetch at 'https://late.test/a?name=joan' was blocked");
+		hosts = ["late.test"];
+		const text = [events.console(asPage(existing)), events.drain(asPage(existing))].map((entries) => entries.map((entry) => entry.text).join("\n"));
+		for (const shown of text) {
+			expect(shown).toContain("https://ok.test/help");
+			expect(shown).not.toMatch(/jane|joan/);
+		}
 	});
 });
 

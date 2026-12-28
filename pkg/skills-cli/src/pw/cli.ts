@@ -51,7 +51,7 @@ function configuredMode(verb: string | undefined): PwMode | undefined {
 	try {
 		return readDgToml(process.env).pw.mode;
 	} catch (error) {
-		if (verb === "close" && error instanceof DgCliError) return undefined;
+		if (verb === "close") return undefined;
 		throw error;
 	}
 }

@@ -435,6 +435,29 @@ describe("the list in a running browser", () => {
 		expect(list.failure()).toBeUndefined();
 	});
 
+	test("a file that is gone counts as a failed read also when its list was empty", () => {
+		let present = true;
+		const list = configPhiList(() => [], () => 0, () => present);
+		present = false;
+		list.refresh();
+		expect(list.failure()).toContain("the file is gone");
+		list.refresh();
+		expect(list.failure()).toContain("the file is gone");
+		present = true;
+		list.refresh();
+		expect(list.failure()).toBeUndefined();
+	});
+
+	test("a file that appears later and goes again counts as a failed read", () => {
+		let present = false;
+		const list = configPhiList(() => [], () => 0, () => present);
+		present = true;
+		list.refresh();
+		present = false;
+		list.refresh();
+		expect(list.failure()).toContain("the file is gone");
+	});
+
 	test("a missing file reads as an empty list while no list was ever set", () => {
 		const list = configPhiList(() => [], () => 0, () => false);
 		expect(list.refresh()).toEqual([]);
@@ -483,7 +506,7 @@ describe("the check before each verb", () => {
 		expect(text).toContain("config.toml changes all the time");
 	});
 
-	const withTraceStop = (session: Session, stop: () => Promise<void>): void => {
+	const withTraceStop = (session: Session, stop: (saving?: { path: string }) => Promise<void>): void => {
 		Object.defineProperty(session.ctx.context, "tracing", { value: { start: async () => undefined, stop } });
 	};
 
@@ -567,6 +590,28 @@ describe("the check before each verb", () => {
 		await prepareVerb(session, moving);
 		expect(session.ctx.state).toMatchObject({ tracing: false, traceDiscarded: true });
 		expect(session.ctx.state.video).toBeUndefined();
+	});
+
+	test.each(["tracing-stop", "video-stop"] as const)("%s saves no file when the list changed while it stopped the recording", async (verb) => {
+		const session = sessionWith();
+		let current: readonly string[] = [];
+		const moving = fakePhiList(() => current);
+		const stop = async (saving?: { path: string }) => {
+			if (saving) writeFileSync(saving.path, "PHI-TRACE");
+			current = sites;
+		};
+		withTraceStop(session, stop);
+		const gate = await prepareVerb(session, moving);
+		const recording = path.join(scratch.dir, ".pw-s", "v.webm");
+		mkdirSync(path.dirname(recording), { recursive: true });
+		writeFileSync(recording, "PHI-PIXELS");
+		session.ctx.state.tracing = true;
+		session.ctx.state.video = { page: { screencast: { stop } } as never, file: path.join(scratch.dir, "v.webm"), recording };
+		const [handler, spec] = verb === "video-stop" ? [videoStop, videoStopSpec] : [tracingStop, tracingStopSpec];
+		const out = await dispatch(handler, spec, argsFor(spec), session.ctx, options({ ...gate }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("saved");
+		expect(readdirSync(scratch.dir)).toEqual(verb === "video-stop" ? [] : [".pw-s"]);
 	});
 
 	test.each([

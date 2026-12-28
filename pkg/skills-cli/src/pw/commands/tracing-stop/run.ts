@@ -13,7 +13,7 @@ const tracingStop: DaemonHandler = async (ctx) => {
 	await publishPrivate(file, async (staging) => {
 		await ctx.context.tracing.stop({ path: staging });
 		ctx.state.tracing = false;
-		if (ctx.state.traceDiscarded) throw new Error(TRACE_DISCARDED_ERROR);
+		if (ctx.state.traceDiscarded || ctx.listMoved?.()) throw new Error(TRACE_DISCARDED_ERROR);
 	});
 	return {
 		result: `- [Trace](${file})`,
