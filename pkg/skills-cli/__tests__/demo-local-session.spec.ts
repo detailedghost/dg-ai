@@ -72,4 +72,34 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 			await session.close();
 		}
 	});
+
+	test("keeps a sign-in in the profile after a kept run and none after a dropped run", async () => {
+		const origin = `http://127.0.0.1:${server.port}`;
+		const job: PlayerJob = {
+			slug: "s",
+			planPath: join(dir, "p.md"),
+			dir,
+			startUrl: `${origin}/`,
+			script: { startUrl: `${origin}/`, steps: [{ body: "a" }] },
+			profile: join(dir, "kept-profile"),
+			trial: true,
+			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
+		};
+		const titleAfter = async (path: string, drop: boolean): Promise<string> => {
+			const session = await openSession(job);
+			try {
+				const page = await (await session.open(false)).newPage();
+				await page.goto(`${origin}/${path}`);
+				await page.goto(`${origin}/whoami`);
+				return await page.title();
+			} finally {
+				await session.close(drop);
+			}
+		};
+
+		expect(await titleAfter("login", true)).toBe("sid=abc|t1");
+		expect(await titleAfter("whoami", true)).toBe("|null");
+		await titleAfter("login", false);
+		expect(await titleAfter("whoami", false)).toContain("|t1");
+	});
 });

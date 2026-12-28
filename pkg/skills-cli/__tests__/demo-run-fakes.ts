@@ -162,7 +162,7 @@ export function fakeBrowser(options: FakeOptions) {
 
 	const session: PlayerSession = {
 		open: async (record, state) => newContext(record, state),
-		close: async () => void log.push("session closed"),
+		close: async (drop) => void log.push(drop ? "session dropped" : "session closed"),
 	};
 
 	return {

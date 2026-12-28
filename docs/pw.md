@@ -435,7 +435,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     no site, and frames are applied in the order they arrive.
   - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
     start, steps or setup touch a site in `pw.phi_sites`, and drops a run that
-    reaches one. `dg proto --ext` has no check of its own: the extension
+    reaches one. The demo profile keeps nothing of a dropped run.
+    `dg proto --ext` has no check of its own: the extension
     decides, and an allowance from the popup reaches a site from the list.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
   never open the popup. On a site that is not allowed yet, they refuse. Run a

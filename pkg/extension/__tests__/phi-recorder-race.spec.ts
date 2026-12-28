@@ -391,6 +391,75 @@ describe("the origins that a take shows before its capture is live", () => {
 	});
 });
 
+describe("a check that ends after its take", () => {
+	const late = () => {
+		const { gate } = harness();
+		let answer: (refusal: string) => void = () => undefined;
+		const slow = { ...gate, captureRefusal: () => new Promise<string>((resolve) => (answer = resolve)) };
+		storageData = { demo_active_recording: { tabId: TAB, hideBody: false, takeId: "first" } };
+		return { slow, end: () => answer("The page is PHI.") };
+	};
+	const retry = () => void (storageData = { demo_active_recording: { tabId: TAB, hideBody: false, takeId: "second" } });
+
+	it("leaves the next take of the same tab alone", async () => {
+		const { slow, end } = late();
+		watchRecordingForPhi(slow);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/a` });
+		await flush();
+		retry();
+		end();
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
+	it("drops its own take", async () => {
+		const { slow, end } = late();
+		watchRecordingForPhi(slow);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PHI}/a` });
+		await flush();
+		end();
+		await flush();
+
+		expect(aborted()).toMatchObject([{ takeId: "first" }]);
+	});
+
+	it("does not replace the origins that the next take showed", async () => {
+		const { gate } = harness();
+		const session = area();
+		(globalThis as any).chrome.storage.session = session;
+		let answer: () => void = () => undefined;
+		const slow = { ...gate, captureRefusal: () => new Promise<undefined>((resolve) => (answer = () => resolve(undefined))) };
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(slow);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PLAIN}/a` });
+		await flush();
+		await startVideoRecording(TAB, script, readConfig, new Set([PHI]));
+		answer();
+		await flush();
+
+		const { takeId } = storageData.demo_active_recording as { takeId: string };
+		expect((await session.get("demo_shown_origins")).demo_shown_origins).toEqual({ takeId, origins: [PHI] });
+	});
+
+	it("does not stop the next take when it fails", async () => {
+		const { gate } = harness();
+		await startVideoRecording(TAB, script, readConfig);
+		watchRecordingForPhi(gate);
+		let fail: () => void = () => undefined;
+		const get = (globalThis as any).chrome.storage.local.get;
+		(globalThis as any).chrome.storage.local.get = () => new Promise((_, reject) => (fail = () => reject(new Error("the storage is busy"))));
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PLAIN}/a` });
+		(globalThis as any).chrome.storage.local.get = get;
+		await startVideoRecording(TAB, script, readConfig);
+		fail();
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+		expect(await keepRefusal(TAB, (storageData.demo_active_recording as { takeId: string }).takeId, gate)).toBeUndefined();
+	});
+});
+
 describe("the background answers if a take may be written to disk", () => {
 	const ask = async (tabId = TAB, gate: ReturnType<typeof harness>["gate"] | undefined = harness().gate) => {
 		let reply: unknown;

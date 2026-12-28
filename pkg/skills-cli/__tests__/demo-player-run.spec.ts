@@ -248,7 +248,7 @@ describe("runPlayer failures and stops", () => {
 		expect(result().outcome).toBe("stopped");
 		await late;
 		expect(browser.opens).toEqual([]);
-		expect(browser.log).toEqual(["session closed"]);
+		expect(browser.log).toEqual(["session dropped"]);
 	});
 
 	test("closing the browser mid-run ends as stopped", async () => {

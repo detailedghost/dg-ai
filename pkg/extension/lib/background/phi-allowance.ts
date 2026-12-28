@@ -13,6 +13,7 @@ export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, typ
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
 export const CONFIG_LIST_KEY = "phiConfigList";
+const LATE_LIST_KEY = "phiConfigListLate";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
@@ -204,15 +205,35 @@ export function createPhiGate({
 	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
 
 	async function configList(): Promise<ConfigList | undefined> {
-		const held = await storedList();
+		const { held } = await storedLists();
 		return arrived ? joined(held, arrived) : held;
 	}
 
-	async function storedList(): Promise<ConfigList | undefined> {
-		const held = (await storage.session.get(CONFIG_LIST_KEY))[CONFIG_LIST_KEY] as { readable?: unknown; sites?: unknown } | undefined;
-		if (!held || typeof held.readable !== "boolean") return undefined;
-		const sites = Array.isArray(held.sites) ? held.sites.filter((site): site is string => typeof site === "string") : [];
-		return { readable: held.readable, sites };
+	const listOf = (value: unknown): ConfigList | undefined => {
+		const { readable, sites } = (value ?? {}) as { readable?: unknown; sites?: unknown };
+		if (typeof readable !== "boolean") return undefined;
+		return { readable, sites: Array.isArray(sites) ? sites.filter((site): site is string => typeof site === "string") : [] };
+	};
+
+	async function storedLists(): Promise<{ held: ConfigList | undefined; late: boolean }> {
+		const stored = await storage.session.get([CONFIG_LIST_KEY, LATE_LIST_KEY]);
+		const held = listOf(stored[CONFIG_LIST_KEY]);
+		const late = listOf(stored[LATE_LIST_KEY]);
+		return { held: late ? joined(held, late) : held, late: late !== undefined };
+	}
+
+	const forgetStored = () => storage.session.remove([CONFIG_LIST_KEY, LATE_LIST_KEY]);
+
+	/** Stores a list beside an old one that cannot be read now. When that fails too, every capture is refused until the next list. */
+	async function keepBeside(list: ConfigList): Promise<void> {
+		try {
+			await storage.session.set({ [LATE_LIST_KEY]: list });
+		} catch {
+			arrived = { ...list, readable: false };
+			noteListUnknown();
+			changed();
+			await forgetStored();
+		}
 	}
 
 	const enqueue = createRejectingQueue();
@@ -226,17 +247,14 @@ export function createPhiGate({
 			if (!given.readable) noteListUnknown();
 			if (news) changed();
 			return enqueue(async () => {
-				const held = await storedList().catch(async (error: unknown) => {
-					await storage.session.remove(CONFIG_LIST_KEY);
-					arrived = undefined;
-					noteListUnknown();
-					changed();
+				const { held, late } = await storedLists().catch(async (error: unknown) => {
+					await keepBeside(arrived ?? given);
 					throw error;
 				});
 				const next = joined(held, arrived ?? given);
 				arrived = next;
-				if (JSON.stringify(held) === JSON.stringify(next)) return;
-				await storage.session.remove(CONFIG_LIST_KEY);
+				if (!late && JSON.stringify(held) === JSON.stringify(next)) return;
+				await forgetStored();
 				await storage.session.set({ [CONFIG_LIST_KEY]: next });
 			});
 		},

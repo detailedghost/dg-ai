@@ -43,6 +43,7 @@ import {
 import { type DemoResult, writeResult } from "./result";
 import { clearOverlays, showCaption, THEME } from "./recorder/overlays";
 import { loadCompanion } from "../install/companion";
+import { trialProfile } from "./trial-profile";
 
 export { VIEWPORT };
 
@@ -50,7 +51,8 @@ export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 export type PlayerSession = {
 	open(record: boolean, state?: StorageState): Promise<BrowserContext>;
-	close(): Promise<void>;
+	/** With drop, the profile keeps nothing of this run. */
+	close(drop?: boolean): Promise<void>;
 };
 
 type LocalPlan = Extract<BrowserPlan, { mode: "local" }>;
@@ -122,7 +124,9 @@ export async function launchLocal(
 	plan: LocalPlan,
 ): Promise<PlayerSession> {
 	const { chromium } = await loadCompanion("pw");
-	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
+	const saved = job.profile ?? guardedDest("demo-profile", profileDir());
+	const trial = job.trial ? trialProfile(saved) : undefined;
+	const profile = trial?.path ?? saved;
 	ensurePrivateDir(profile);
 	let current: BrowserContext | undefined;
 	return {
@@ -139,8 +143,9 @@ export async function launchLocal(
 			if (state) await restoreState(current, state);
 			return current;
 		},
-		close: async () => {
+		close: async (drop = false) => {
 			await current?.close().catch(() => undefined);
+			trial?.end(!drop);
 		},
 	};
 }
@@ -428,6 +433,12 @@ export async function runPlayer(
 		});
 		return context;
 	};
+	const visits: Array<() => string | undefined> = [];
+	const watch = (context: BrowserContext, sites: readonly string[]) => {
+		const reached = watchForListed(context, sites, refuse);
+		visits.push(reached);
+		return reached;
+	};
 	const refuse = (url: string): void => stop(new DemoPhiRefusedError(url));
 	const close = async (context: BrowserContext): Promise<void> => {
 		closing.add(context);
@@ -449,9 +460,9 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
-		const launched = await (hooks.launch ?? openSession)(job);
+		const launched = await (hooks.launch ?? openSession)({ ...job, trial: sites.length > 0 });
 		if (cancelled) {
-			await launched.close().catch(() => undefined);
+			await launched.close(true).catch(() => undefined);
 			return;
 		}
 		session = launched;
@@ -461,7 +472,7 @@ export async function runPlayer(
 		let tab: TabStorage | undefined;
 		if (setup && !setup.includeInTour && setup.steps.length > 0) {
 			const context = await open(false);
-			const reached = watchForListed(context, sites, refuse);
+			const reached = watch(context, sites);
 			const { page } = await freshPage(context);
 			await recordTour(
 				page,
@@ -488,7 +499,7 @@ export async function runPlayer(
 		}
 
 		const context = await open(true, state);
-		const reached = watchForListed(context, sites, refuse);
+		const reached = watch(context, sites);
 		if (tab && tab.items.length > 0) await context.addInitScript(seedTabStorage, tab);
 		const texts = steps.map(({ step }) => step.body);
 		const clips = job.narration ? await narrate(job, context, texts, hooks) : undefined;
@@ -552,7 +563,8 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	await session?.close().catch(() => undefined);
+	const drop = winner instanceof DemoPhiRefusedError || visits.some((reached) => reached() !== undefined);
+	await session?.close(drop).catch(() => undefined);
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
 

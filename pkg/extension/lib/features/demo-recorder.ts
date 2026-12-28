@@ -64,9 +64,12 @@ async function storedOrigins(takeId: string): Promise<Set<string>> {
 	return new Set(held?.takeId === takeId ? held.origins : []);
 }
 
-function shownOrigins({ takeId }: ActiveRecording): Promise<Set<string>> {
-	if (takeId === undefined) return Promise.resolve(new Set());
-	if (shown?.takeId !== takeId) shown = { takeId, origins: storedOrigins(takeId) };
+async function shownOrigins({ takeId }: ActiveRecording): Promise<Set<string>> {
+	if (takeId === undefined) return new Set();
+	if (shown?.takeId !== takeId) {
+		if (((await getActive())?.takeId ?? takeId) !== takeId) return storedOrigins(takeId);
+		if (shown?.takeId !== takeId) shown = { takeId, origins: storedOrigins(takeId) };
+	}
 	return shown.origins;
 }
 
@@ -81,7 +84,7 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 		if (visited) origins.add(visited);
 		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
 		const refusal = await gate.tabRefusal(tab, origins);
-		if (!refusal && origins.size !== known) await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId: active.takeId, origins: [...origins] } });
+		if (!refusal && origins.size !== known && (await getActive())?.takeId === active.takeId) await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId: active.takeId, origins: [...origins] } });
 		return refusal;
 	} catch {
 		return GATE_UNREADABLE;
@@ -93,14 +96,16 @@ const checks = new Set<Promise<void>>();
 /** True when a check of the running take failed, so nobody knows what the take showed. */
 let checkFailed = false;
 
-async function dropUnchecked(): Promise<void> {
+async function dropUnchecked(takeId: string | undefined): Promise<void> {
+	if (takeId !== undefined && shown?.takeId !== takeId) return;
 	checkFailed = true;
 	await sendToOffscreen({ type: MSG.abortRecording, reason: GATE_UNREADABLE, takeId: shown?.takeId }).catch(() => {});
 }
 
 /** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
 function track(check: Promise<void>): void {
-	const tracked: Promise<void> = check.catch(dropUnchecked).finally(() => checks.delete(tracked));
+	const takeId = shown?.takeId;
+	const tracked: Promise<void> = check.catch(() => dropUnchecked(takeId)).finally(() => checks.delete(tracked));
 	checks.add(tracked);
 }
 
@@ -307,10 +312,10 @@ export async function startVideoRecording(
 
 let refused: { takeId: string; reason: string } | undefined;
 
-/** Drops the take of the active recording, keeping no frame, and tells its tab why. */
-export async function discardLiveRecording(tabId: number, reason: string): Promise<void> {
+/** Drops this take while it is still the active one, keeping no frame, and tells its tab why. */
+async function discardLiveRecording({ tabId, takeId }: ActiveRecording, reason: string): Promise<void> {
 	const active = await getActive();
-	if (active?.tabId !== tabId) return;
+	if (active?.tabId !== tabId || active.takeId !== takeId) return;
 	if (active.takeId !== undefined) refused = { takeId: active.takeId, reason };
 	try {
 		await sendToOffscreen({ type: MSG.abortRecording, reason, takeId: active.takeId });
@@ -326,7 +331,7 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 		const active = await getActive();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
 		const refusal = await takeRefusal(gate, active, eventUrl);
-		if (refusal) await discardLiveRecording(active.tabId, refusal);
+		if (refusal) await discardLiveRecording(active, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
 		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url));
@@ -342,7 +347,7 @@ export async function handleRecordingReady(durations: number[], gate?: RecorderG
 	if (gate) {
 		const refusal = await takeRefusal(gate, active);
 		if (refusal) {
-			await discardLiveRecording(active.tabId, refusal);
+			await discardLiveRecording(active, refusal);
 			return;
 		}
 	}
@@ -379,7 +384,7 @@ export async function handleClearForCapture(gate?: RecorderGate): Promise<void> 
 	const active = await getActive();
 	if (active?.tabId == null) return;
 	const refusal = gate && (await takeRefusal(gate, active));
-	if (refusal) return discardLiveRecording(active.tabId, refusal);
+	if (refusal) return discardLiveRecording(active, refusal);
 	notifyTab(active.tabId, { type: MSG.videoClearUi });
 }
 

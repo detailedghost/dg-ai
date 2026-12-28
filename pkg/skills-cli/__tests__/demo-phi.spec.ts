@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
@@ -10,6 +10,7 @@ import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
+import { trialProfile } from "../src/demo/trial-profile";
 import { demoWorld, type DemoWorld } from "./demo-local-fixtures";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
 import { isolatedHome } from "./demo-run-fixtures";
@@ -188,6 +189,29 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(result().error).toContain("phi_sites");
 	});
 
+	test.each([
+		["the setup reaches a listed page", { clickPasses: { "#login": [`${LISTED}/login`, START] } }],
+		["the setup reaches a listed page as it closes", { setupClosePasses: `${LISTED}/late` }],
+		["the tour reaches a listed page", { clickPasses: { "#go": [`${LISTED}/embed`] } }],
+	])("lets the profile keep nothing of a run when %s", async (_, moves) => {
+		const browser = fakeBrowser({ dir, ...moves });
+		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };
+
+		await runPlayer(job({ script: { ...job().script, setup } }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+
+		expect(browser.log.at(-1)).toBe("session dropped");
+	});
+
+	test.each([[SITES, true], [[], false]])("works on a copy of the profile only when sites are listed (%p)", async (sites, trial) => {
+		const browser = fakeBrowser({ dir });
+		const jobs: PlayerJob[] = [];
+
+		await runPlayer(job(), { launch: async (given) => (jobs.push(given), browser.session), encode: fakeEncode().deps, phiSites: () => sites });
+
+		expect(jobs.map((given) => given.trial)).toEqual([trial]);
+		expect(browser.log.at(-1)).toBe("session closed");
+	});
+
 	test("reads the listed sites itself, whatever the job says", async () => {
 		const config = resolveDgPaths().configTomlPath;
 		mkdirSync(dirname(config), { recursive: true });
@@ -236,5 +260,59 @@ describe("a local recording that reaches a PHI site", () => {
 
 		expect(await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => [] } as never)).toBe(0);
 		expect(result().outcome).toBe("done");
+	});
+});
+
+describe("the profile copy of a run", () => {
+	const seed = (): string => {
+		const profile = join(dir, "demo-profile");
+		mkdirSync(join(profile, "Default", "Cache"), { recursive: true });
+		writeFileSync(join(profile, "Default", "Cookies"), "before");
+		writeFileSync(join(profile, "Default", "Cache", "page"), "page");
+		return profile;
+	};
+	const cookies = (profile: string) => readFileSync(join(profile, "Default", "Cookies"), "utf8");
+	const names = () => readdirSync(dir).filter((name) => name.startsWith("demo-profile"));
+
+	test.each([[true, "after"], [false, "before"]])("ends with keep %p and leaves one profile", (keep, held) => {
+		const profile = seed();
+		const trial = trialProfile(profile);
+		expect(cookies(trial.path)).toBe("before");
+		expect(existsSync(join(trial.path, "Default", "Cache"))).toBe(false);
+		writeFileSync(join(trial.path, "Default", "Cookies"), "after");
+		expect(cookies(profile)).toBe("before");
+
+		trial.end(keep);
+
+		expect(cookies(profile)).toBe(held);
+		expect(names()).toEqual(["demo-profile"]);
+	});
+
+	test("starts from an empty profile when there is none", () => {
+		const trial = trialProfile(join(dir, "demo-profile"));
+
+		expect(readdirSync(trial.path)).toEqual([]);
+		trial.end(true);
+	});
+
+	test("removes the copy that a killed run left, and leaves the copy of a live one", () => {
+		const profile = seed();
+		const ended = Bun.spawnSync(["true"]).pid;
+		for (const pid of [ended, process.ppid]) mkdirSync(`${profile}-trial-${pid}`);
+
+		trialProfile(profile).end(false);
+
+		expect(names().sort()).toEqual(["demo-profile", `demo-profile-trial-${process.ppid}`]);
+	});
+
+	test("takes the old profile back when a run was killed while it put the new one in place", () => {
+		const profile = seed();
+		const dead = `${profile}-trial-${Bun.spawnSync(["true"]).pid}`;
+		mkdirSync(dead);
+		renameSync(profile, join(dead, "old"));
+
+		trialProfile(profile).end(false);
+
+		expect(cookies(profile)).toBe("before");
 	});
 });

@@ -15,6 +15,8 @@ export type PlayerJob = {
 	out?: string;
 	timeoutMin?: number;
 	profile?: string;
+	/** The run works on a copy of the profile, which a refused run throws away. */
+	trial?: boolean;
 	narration?: boolean;
 };
 
