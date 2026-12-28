@@ -6,12 +6,13 @@ import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
+import { configFile } from "../../../src/utils/phi-config";
 import { holdProfile } from "../../../src/utils/profile-lock";
 import { phiHostListed } from "@dg/common";
 import { canaryHost, phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
 import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
-import { OLD_DAEMON_ERROR } from "../../../src/pw/core/client";
+import { OLD_DAEMON_ERROR, OTHER_CONFIG_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
 import { BLOCKED_ERROR, blockedNotice, CLEAR_ERROR, CUT_ERROR, installPhiGuard, ROUTE_ERROR, SHARED_LOGIN_NOTICE, LIST_GREW_ERROR, NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, UNGUARDED_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, browserInternal } from "../../../src/pw/core/phi";
@@ -143,7 +144,14 @@ describe("a session of a daemon that has no PHI guard", () => {
 	});
 
 	test("a daemon with the current guard version always runs", () => {
-		expect(guardRefusal({ name: "s", guard: GUARD_VERSION }, list(["https://ehr.test"]))).toBeUndefined();
+		expect(guardRefusal({ name: "s", guard: GUARD_VERSION, config: configFile() }, list(["https://ehr.test"]))).toBeUndefined();
+	});
+
+	test.each([undefined, "/other/config.toml"])("a daemon that enforces the config %p is refused while the list here is not empty or broken", (config) => {
+		const record = { name: "s", guard: GUARD_VERSION, ...(config ? { config } : {}) };
+		expect(guardRefusal(record, list(["https://ehr.test"]))).toBe(OTHER_CONFIG_ERROR("s"));
+		expect(guardRefusal(record, () => { throw new Error("broken"); })).toBe(OTHER_CONFIG_ERROR("s"));
+		expect(guardRefusal(record, list([]))).toBeUndefined();
 	});
 });
 
@@ -364,6 +372,7 @@ describe("the texts of the PHI block", () => {
 		RUN_CODE_ERROR,
 		NO_BLOCK_ENGINE_ERROR,
 		OLD_DAEMON_ERROR("s"),
+		OTHER_CONFIG_ERROR("s"),
 		phiPlanRefusal({ startUrl: "https://ehr.test/", steps: [] }, ["https://ehr.test"]) ?? "",
 		phiPlanRefusal({ startUrl: "https://ok.test/", steps: [{ selector: "a", title: "a", body: "b", navigate: "chrome://history" }] }, ["https://ehr.test"]) ?? "",
 	];
@@ -439,15 +448,31 @@ describe("forgetStoredPages", () => {
 		}
 	});
 
-	test("also cleans a profile folder that is a link", () => {
+	test("also cleans a profile folder that is a link inside the profile", () => {
 		const dir = mkdtempSync(path.join(tmpdir(), "fsp-"));
 		try {
 			mkdirSync(path.join(dir, "real", "Service Worker"), { recursive: true });
-			mkdirSync(path.join(dir, "profile"));
-			symlinkSync(path.join(dir, "real"), path.join(dir, "profile", "Default"));
-			forgetStoredPages(path.join(dir, "profile"));
+			symlinkSync(path.join(dir, "real"), path.join(dir, "Default"));
+			forgetStoredPages(dir);
 			expect(existsSync(path.join(dir, "real", "Service Worker"))).toBe(false);
 			expect(existsSync(path.join(dir, "real"))).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("fails and deletes nothing when a profile folder is a link to another profile", () => {
+		const dir = mkdtempSync(path.join(tmpdir(), "fsp-"));
+		try {
+			for (const folder of ["other/Default", "profile/Default", "profile-2/Default"]) mkdirSync(path.join(dir, folder, "Service Worker"), { recursive: true });
+			for (const target of ["other", "profile-2"]) {
+				const link = path.join(dir, "profile", "Profile 1");
+				rmSync(link, { force: true });
+				symlinkSync(path.join(dir, target, "Default"), link);
+				expect(() => forgetStoredPages(path.join(dir, "profile"))).toThrow(/outside that profile/);
+				expect(existsSync(path.join(dir, target, "Default", "Service Worker"))).toBe(true);
+			}
+			expect(existsSync(path.join(dir, "profile", "Default", "Service Worker"))).toBe(true);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

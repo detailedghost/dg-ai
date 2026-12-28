@@ -17,7 +17,8 @@ export type PhiList = {
 
 const MESSAGE_MAX = 200;
 
-const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
+/** The config.toml whose list this process enforces. */
+export const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
 
 /** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(

@@ -17,6 +17,7 @@ import {
 } from "../pw/core/browser";
 import { timestampedName } from "../pw/core/response";
 import { exePath } from "../pw/core/windows";
+import type { PhiList } from "../utils/phi-config";
 import type { TourScript } from "../utils/plan-format";
 import { demosDir, demosWriteDir } from "./paths";
 import { loadScript, savePlan } from "./plan-file";
@@ -30,7 +31,7 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { playbackSteps } from "./recorder/drive";
-import { playerPid } from "./result";
+import { playerPid, writeResult } from "./result";
 
 export type LocalDeps = {
 	isWSL(): boolean;
@@ -256,9 +257,21 @@ export async function playLocal(
 	return 0;
 }
 
-/** Plays a job. The list comes from the caller, which read config.toml, and a list or a profile in the job is dropped. */
-export async function servePlayer(json: string, phiSites: readonly string[], list?: { refresh(): readonly string[]; failure(): string | undefined }): Promise<number> {
-	const { runPlayer } = await import("./player-process");
+/** Plays a job. The list comes from the reader of the caller, and a list or a profile in the job is dropped. A list or a plan that cannot be read is the result of the run. */
+export async function servePlayer(json: string, readList: () => PhiList): Promise<number> {
 	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
-	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites }, { list });
+	const startedAt = new Date().toISOString();
+	let list: PhiList;
+	let script: TourScript;
+	try {
+		list = readList();
+		script = await loadScript(argv.planPath);
+	} catch (cause) {
+		const error = cause instanceof Error ? cause.message : String(cause);
+		console.error(`demo ${argv.slug}: ${error}`);
+		writeResult({ slug: argv.slug, outcome: "error", mode: "video", steps: 0, encoded: false, audio: "none", plan: argv.planPath, startedAt, endedAt: new Date().toISOString(), error }, argv.dir);
+		return 1;
+	}
+	const { runPlayer } = await import("./player-process");
+	return runPlayer({ ...argv, script, phiSites: list.get() }, { list });
 }

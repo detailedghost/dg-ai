@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { servePlayer } from "../src/demo/local";
+import { fakePhiList } from "../src/pw/test-support";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -513,6 +515,24 @@ describe("runPlayer narration", () => {
 	});
 });
 
+
+describe("servePlayer", () => {
+	const argv = (planPath: string) => JSON.stringify({ ...job(), slug: "given", planPath, dir });
+	const recorded = () => JSON.parse(readFileSync(join(dir, "given.result.json"), "utf8"));
+
+	test("records a list that cannot be read at the start as the result of the run", async () => {
+		const code = await servePlayer(argv("plan.json"), () => {
+			throw new Error("config.toml: bad toml at line 3");
+		});
+		expect(code).toBe(1);
+		expect(recorded()).toMatchObject({ slug: "given", outcome: "error", error: "config.toml: bad toml at line 3" });
+	});
+
+	test("records a plan that cannot be read as the result of the run", async () => {
+		expect(await servePlayer(argv(join(dir, "gone.json")), () => fakePhiList(() => []))).toBe(1);
+		expect(recorded()).toMatchObject({ outcome: "error" });
+	});
+});
 
 describe("runPlayer and a list that changes during the recording", () => {
 	const listed = ["https://ehr.example.org"];

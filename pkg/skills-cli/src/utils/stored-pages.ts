@@ -1,10 +1,10 @@
-import { lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 const STORED_PAGES = ["Cache", "Code Cache", "Service Worker", "Shared Dictionary"];
 
-/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. It throws when it cannot tell what the profile holds. */
+/** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. It throws when it cannot tell what the profile holds, or when a profile folder is a link to a place outside the profile, which another browser can use. */
 export function forgetStoredPages(profileDir: string): void {
 	let entries: string[];
 	try {
@@ -13,6 +13,10 @@ export function forgetStoredPages(profileDir: string): void {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
 		throw error;
 	}
+	const root = realpathSync(profileDir);
+	for (const entry of entries)
+		if (!realpathSync(join(profileDir, entry)).startsWith(`${root}${sep}`))
+			throw new Error(`The folder ${entry} of the browser profile ${profileDir} is a link to a place outside that profile, so dg does not start a browser on it while [pw] phi_sites is not empty. Next: use a profile without such a link.`);
 	for (const entry of entries) for (const name of STORED_PAGES) rmSync(join(profileDir, entry, name), { recursive: true, force: true });
 }
 

@@ -22,6 +22,7 @@ import {
 	write,
 } from "./core/registry";
 import { pingText } from "./core/phi";
+import { configFile } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
@@ -128,7 +129,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
+		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

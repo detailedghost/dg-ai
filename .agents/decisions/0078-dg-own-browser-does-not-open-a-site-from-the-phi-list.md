@@ -10,7 +10,7 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - Start a pw session through `openSession`, and run each verb through `prepareVerb`, so the daemon and the tests share one assembly. Do not call `start` and `attach` by hand in new code. A launcher of a persistent profile calls `holdProfile` first and lets go after the browser ended.
 - The session keeps the hosts the flag holds. A live list with a host they do not cover (`phiHostsMissing`) refuses every verb but `close` (client-side verbs are not routed). A new host never gets a "takes effect within a second" claim.
 - A proxy from the environment skips every listed host through `no_proxy`. Any other proxy fails the start through the probe. Do not use `--proxy-bypass-list` or `--host-rules` for this: they do nothing here.
-- A daemon record without `GUARD_VERSION` is refused by the CLI while the list is not empty. Change `GUARD_VERSION` when the guard gains a check that an old daemon lacks.
+- A daemon record without `GUARD_VERSION`, or with another `config` path than the caller, is refused by the CLI while the list is not empty. Change `GUARD_VERSION` when the guard gains a check that an old daemon lacks.
 - A browser that dg cannot guard (`attach`, Firefox, WebKit) refuses to start while the list is not empty, and `dispatch` refuses every verb when `unguarded` and the list grows.
 - `run-code` is refused while the list is not empty. A verb that returns cookies or a state file filters with `visibleCookies` or `visibleState`, and gives its code through `unfilteredCode`. A route handler that calls `route.fetch` must abort a listed address first, because that request leaves from dg.
 - An agent route goes through `addRoute`, which sends a listed request on to the abort.

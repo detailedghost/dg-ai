@@ -42,6 +42,8 @@ export type SessionRecord = {
 	winPid?: number;
 	launchSites?: readonly string[];
 	guard?: number;
+	/** The config.toml whose PHI list the daemon enforces. */
+	config?: string;
 	startedAt: string;
 };
 
