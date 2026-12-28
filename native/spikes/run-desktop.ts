@@ -324,7 +324,8 @@ async function main(out: string): Promise<void> {
 				await step(ctx, "gone", gone);
 				if (headlessEnabled) await step(ctx, "headless", headless);
 			}
-			if (ctx.stopped) result(ctx, `Spike: stop ${ctx.stopped}`);
+			if (ctx.stopped?.startsWith("S-")) result(ctx, `Spike: stop ${ctx.stopped}`);
+			else if (ctx.stopped) console.error(`run stopped, no result line written: ${ctx.stopped}`);
 		}
 	} catch (error) {
 		console.error(`FAILED: ${error}`);
@@ -363,7 +364,7 @@ async function step(ctx: Ctx, id: string, fn: (ctx: Ctx) => Promise<string | voi
 async function preflight(ctx: Ctx): Promise<string> {
 	if (!process.env.WAYLAND_DISPLAY || !process.env.HYPRLAND_INSTANCE_SIGNATURE) throw new Error("no Hyprland Wayland session in this environment");
 	if (!existsSync(ctx.bin)) throw new Error(`desktop binary missing: ${ctx.bin}`);
-	for (const tool of ["hyprctl", "grim", "busctl", "systemctl", "loginctl"]) if (run(["which", tool]).code !== 0) throw new Error(`${tool} is not installed`);
+	for (const tool of ["hyprctl", "grim", "busctl", "systemctl", "loginctl", "systemd-inhibit"]) if (run(["which", tool]).code !== 0) throw new Error(`${tool} is not installed`);
 	const state = sessionState();
 	if (state.locked) throw new Error("the session is locked");
 	if (state.dpmsOff) throw new Error("a display is off");
