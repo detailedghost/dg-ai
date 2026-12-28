@@ -116,11 +116,6 @@ internal sealed class KeyEnsurer(
         try
         {
             var held = await vault.GetAsync(name, cancellationToken);
-            if (!created && held is not null && !HoldsSameKey(held, secret) && UnfinishedKey(id, held) is not null)
-            {
-                await vault.DeleteAsync(name, cancellationToken);
-                held = null;
-            }
             if (held is not null && !HoldsSameKey(held, secret))
             {
                 if (PhoneStore.TakeKeyConflictWarning(db, id))
@@ -160,19 +155,13 @@ internal sealed class KeyEnsurer(
             $"phone: the dg credential store did not take the key, so it stays in the phone database: {e.Message}"
         );
 
+    /// <summary>The held secret when an earlier call made it and stopped before it saved a key row.</summary>
     private async ValueTask<byte[]?> ResumeAsync(string id, CancellationToken cancellationToken)
     {
-        if (PhoneStore.ReadUnfinishedKey(db, id) is null)
-            return null;
-        return await vault.GetAsync(KeyStore.CredentialName(id), cancellationToken) is { } held
-            ? UnfinishedKey(id, held)
-            : null;
-    }
-
-    /// <summary>The held secret when an earlier call made it and stopped before it saved a key row.</summary>
-    private byte[]? UnfinishedKey(string id, string held)
-    {
-        if (PhoneStore.ReadUnfinishedKey(db, id) is not { } pending)
+        if (
+            PhoneStore.ReadUnfinishedKey(db, id) is not { } pending
+            || await vault.GetAsync(KeyStore.CredentialName(id), cancellationToken) is not { } held
+        )
             return null;
         try
         {

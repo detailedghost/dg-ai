@@ -321,24 +321,23 @@ describe("ensureKey", () => {
 		expect(calls.filter((call) => /^(set|delete)/.test(call))).toEqual([]);
 	});
 
-	it("replaces the unused stored key of a killed process with the file key made after it", async () => {
+	it("never removes the stored key of a killed process when a file key was made after it", async () => {
 		const stored = killAfterStoreWrite();
 		const file = await ensureKey(deps(), "default");
 		expect(file.mode).toBe("file");
 
 		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
 		try {
-			const moved = await ensureKey(deps({ session: true }), "default");
+			const kept = await ensureKey(deps({ session: true }), "default");
 
-			expect(moved.mode).toBe("store");
-			expect(Buffer.from(moved.sk).equals(Buffer.from(file.sk))).toBe(true);
-			expect(stderr.mock.calls).toEqual([]);
+			expect(kept.mode).toBe("file");
+			expect(Buffer.from(kept.sk).equals(Buffer.from(file.sk))).toBe(true);
+			expect(stderr.mock.calls).toHaveLength(1);
 		} finally {
 			stderr.mockRestore();
 		}
-		expect(store.get(KEY_NAME)).toBe(nip19.nsecEncode(file.sk));
-		expect(store.get(KEY_NAME)).not.toBe(stored);
-		expect(db.get("key_store_pending:default")).toBeUndefined();
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.filter((call) => /^(set|delete)/.test(call))).toEqual([]);
 	});
 
 	it("keeps a stored key readable when its unfinished mark cannot be cleared", async () => {

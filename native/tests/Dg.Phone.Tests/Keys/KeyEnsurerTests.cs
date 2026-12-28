@@ -465,7 +465,7 @@ public sealed class KeyEnsurerTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureAsync_FileKeyMadeAfterACanceledCall_ReplacesTheUnusedStoredKey()
+    public async Task EnsureAsync_FileKeyMadeAfterACanceledCall_NeverRemovesTheStoredKey()
     {
         var stored = await CancelAfterStoreWriteAsync();
         _vault.Session = false;
@@ -475,10 +475,11 @@ public sealed class KeyEnsurerTests : IDisposable
         await _ensurer.EnsureAsync(Id, TestContext.Current.CancellationToken);
 
         Assert.NotEqual(stored, file);
-        Assert.Equal(file, _vault.Values[Name]);
-        Assert.Equal(1, _db.GetKey(Id)!.InStore);
-        Assert.Empty(_errors);
-        Assert.Null(_db.GetJson("key_store_pending:" + Id));
+        Assert.Equal(stored, _vault.Values[Name]);
+        Assert.Equal(file, _db.GetKey(Id)!.Nsec);
+        Assert.Equal(0, _db.GetKey(Id)!.InStore);
+        Assert.DoesNotContain(_vault.Calls, static call => call.StartsWith("delete", StringComparison.Ordinal));
+        Assert.Single(_errors);
     }
 
     [Fact]
