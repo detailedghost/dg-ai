@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE } from "./challenge";
 import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
@@ -6,7 +7,7 @@ import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type S
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
 import { type DirectRecipe, PROMPT_CHECK, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
 import {
-	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
+	LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
 	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
 } from "./run";
 import type { OrderRecord } from "./store";
@@ -25,7 +26,7 @@ const READ_JITTER_MS = 1_000;
 const NO_START_PAGE = "snipe: the start page of Shop Pay did not show, so its site question can come later";
 const PROMPTS = 'input[type="password"], input[autocomplete~="one-time-code" i], input[name*="otp" i], input[id*="otp" i]';
 
-/** The order that the Shop Pay page showed. `variant` is the one that `--item` names. */
+/** The order that the Shop Pay page showed. `item` is null for another text than the one of the recipe, because it can be a private one. `variant` is the one that `--item` names. */
 export type OrderReport = { item: string | null; quantity: number | null; variant: string };
 export type ShopPayResult = RunResult & { checkout: OrderReport | null; message: string };
 export type ShopPayOptions = Omit<RunOptions, "find" | "allowRepeat"> & { variant: string; orderKey: string };
@@ -443,7 +444,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		await drawn();
 		const facts = await steadyOrder();
 		if (!facts) return { status: "at-review", reason: "page-changed" };
-		report = { item: facts.item ?? null, quantity: facts.quantity ?? null, variant: identity.variant };
+		report = { item: fitsText(facts.item, facts.wanted) ? (facts.item as string) : null, quantity: facts.quantity ?? null, variant: identity.variant };
 		for (const step of orderSteps) {
 			const ok = step.name === "item" ? fitsText(facts.item, facts.wanted) : step.name === "quantity" ? facts.quantity === 1 : !facts.missing?.includes(step.name);
 			step.result = ok ? "done" : "failed";

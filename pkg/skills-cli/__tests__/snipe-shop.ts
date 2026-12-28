@@ -31,6 +31,8 @@ export type ShopState = {
 	variantsAt: number;
 	productStatus: number;
 	productNote: string;
+	/** The web page that comes in place of the product file. */
+	productPage: string | undefined;
 	cartFile: number;
 	checkoutTo: string;
 	payTo: string;
@@ -82,6 +84,7 @@ export function newShopState(overrides: Partial<ShopState> = {}): ShopState {
 		variantsAt: 0,
 		productStatus: 200,
 		productNote: "",
+		productPage: undefined,
 		cartFile: 200,
 		checkoutTo: "https://shop.app/checkout/7/cn/example1",
 		payTo: `${SHOP_ORIGIN}/checkouts/cn/example1/thank-you`,
@@ -175,6 +178,7 @@ export function shopFetch(request: ShopRequest, state: ShopState): ShopResponse 
 			return redirect(open ? state.checkoutTo : "/cart");
 		}
 		if (path === "/cart.js") return { status: state.cartFile, json: JSON.stringify({ token: "example", item_count: state.cart, items: [] }) };
+		if (path === "/products/item-a.js" && state.productPage !== undefined) return { status: state.productStatus, html: state.productPage };
 		if (path === "/products/item-a.js")
 			return {
 				status: request.now < state.releaseAt ? 404 : state.productStatus,

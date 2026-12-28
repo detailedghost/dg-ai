@@ -218,6 +218,13 @@ describe("the Shop Pay page", () => {
 		expect(texts).toEqual([`snipe fake-shop: stopped (${reason}).${OPEN_CHECKOUT}`]);
 	});
 
+	test("the text of a line that is not the item does not go into the result", async () => {
+		arm({ pay: { lines: ["Example Person, 1 Example Street"] } });
+		const { result } = await run();
+		expect(result).toMatchObject({ reason: "item-not-confirmed", checkout: { item: null, quantity: 1 } });
+		expect(JSON.stringify([result, logs, texts])).not.toContain("Example Street");
+	});
+
 	test("a page that shows a confirmation is not called an order that is not placed", async () => {
 		arm({ pay: { extra: '<p id="confirmation"></p>' } });
 		const { result } = await run();
@@ -929,6 +936,16 @@ describe("a timed run", () => {
 	test("a product file that never answers in the watch ends as product-not-known", async () => {
 		const { result } = await run({ at: AT }, () => void (clock.now().getTime() >= DROP && (fake.state.productStatus = 503)));
 		expect(result).toMatchObject({ status: "stopped", reason: "product-not-known" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a challenge page in place of the product file ends the watch at once", async () => {
+		const { result } = await run({ at: AT }, () => {
+			if (clock.now().getTime() >= DROP) Object.assign(fake.state, { productStatus: 503, productPage: "<title>Just a moment...</title>" });
+		});
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		const start = DROP - Date.parse("2027-01-15T12:00:00Z");
+		expect(fake.requests().filter(({ at, request }) => at >= start && String(request.url).includes("/products/item-a.js?"))).toHaveLength(1);
 		expect(linkOpens()).toEqual([]);
 	});
 

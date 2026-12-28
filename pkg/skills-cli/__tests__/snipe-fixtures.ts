@@ -441,7 +441,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
 				const text = response.json ?? response.html ?? "";
 				const body = text.length > 8000 ? `${text.slice(0, 8000).replace(/\S+$/, "")}[redacted]…` : text;
-				return good([...pageLines(), "### Fetch", `- 12:00:00 fetch GET ${target.href} → ${response.status}`, `  response body: application/json, ${text.length} bytes`, `    ${body}`].join("\n"));
+				return good([...pageLines(), "### Fetch", `- 12:00:00 fetch GET ${target.href} → ${response.status}`, `  response body: ${response.json === undefined ? "text/html" : "application/json"}, ${text.length} bytes`, `    ${body}`].join("\n"));
 			}
 			case "reload":
 				navigate(url);

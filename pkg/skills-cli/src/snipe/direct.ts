@@ -1,5 +1,8 @@
+import { isChallengePage } from "./challenge";
+
 const PRODUCT_PATH = /^(\/[a-z]{2,3}(?:-[a-z0-9]{2,4})?)?(?:\/collections\/[^/]+)?\/products\/([A-Za-z0-9%_-]+)\/?$/i;
 const CHECKOUT_ID = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/checkouts?(?:\/\d+)?(\/cn\/[A-Za-z0-9_-]{8,})(?:\/|$)/i;
+const FILE_TYPE = /json|javascript/i;
 const FETCH_STATUS = /^- .* → (\d{1,3}|failed|pending)$/;
 
 export const SHOP_PAY_ORIGIN = "https://shop.app";
@@ -44,7 +47,8 @@ const parse = (body: string): Record<string, unknown> | undefined => {
 	}
 };
 
-const isLimited = (status: string | undefined): boolean => status === "429" || status === "430";
+/** True when the shop refuses the request, or gives a bot check or a queue in place of the file. */
+const isLimited = ({ status, type, body }: ReturnType<typeof reply>): boolean => ["403", "429", "430"].includes(status ?? "") || (!FILE_TYPE.test(type) && isChallengePage(body));
 
 const isListed = (value: unknown): value is { id: number; available: boolean } =>
 	typeof value === "object" && value !== null && "id" in value && typeof value.id === "number" && "available" in value && typeof value.available === "boolean";
@@ -81,10 +85,11 @@ function cutList(body: string): { entries: unknown[]; ended: boolean } {
 
 /** Reads one variant in a `fetch --values` reply of the product file. */
 export function readVariant(text: string, variant: string): VariantState {
-	const { status, type, body } = reply(text);
-	if (isLimited(status)) return "limited";
+	const file = reply(text);
+	const { status, type, body } = file;
+	if (isLimited(file)) return "limited";
 	if (status === "404") return "unavailable";
-	if (status !== "200" || !/json|javascript/.test(type)) return "no-answer";
+	if (status !== "200" || !FILE_TYPE.test(type)) return "no-answer";
 	const cut = body.endsWith("…");
 	const list = parse(body)?.variants;
 	const { entries, ended } = cut ? cutList(body) : { entries: Array.isArray(list) ? list : [], ended: true };
@@ -96,8 +101,9 @@ export function readVariant(text: string, variant: string): VariantState {
 
 /** Reads a `fetch --values` reply of the cart. */
 export function readCart(text: string): CartState {
-	const { status, body } = reply(text);
-	if (isLimited(status)) return "limited";
+	const file = reply(text);
+	const { status, body } = file;
+	if (isLimited(file)) return "limited";
 	const items = status === "200" ? parse(body)?.item_count : undefined;
 	return typeof items === "number" ? (items === 0 ? "empty" : "full") : "unknown";
 }

@@ -147,7 +147,7 @@ A run that stops prints `status` and `reason`, sends one alert and leaves the pa
 
 ### `challenge`
 
-The page is a bot check, a queue or a rate limit. Finish by hand in the open tab. Never retry in a loop.
+The page, or the answer of the shop to a read of the cart or the product, is a bot check, a queue, a rate limit or a refusal (`403`). Finish by hand in the open tab. Never retry in a loop.
 
 ### `blocked`
 
@@ -187,7 +187,7 @@ The checkout link opened, but Shop Pay did not show a checkout within 15 s. The 
 
 ### `item-not-confirmed`
 
-The order line on Shop Pay is not equal to `review.item.text`, or there is more than one line. Compare the line with the item that you want. Change the text only when it is the right item.
+The order line on Shop Pay is not equal to `review.item.text`, or there is more than one line. The result gives no text of another line, because it can be private. Compare the line in the browser with the item that you want. Change the text only when it is the right item.
 
 ### `cart-not-empty`
 
