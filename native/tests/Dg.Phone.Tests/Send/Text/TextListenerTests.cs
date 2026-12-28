@@ -463,6 +463,47 @@ public sealed class TextListenerTests
         Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM saved WHERE text = 'hi'")[0]["n"]);
     }
 
+    private sealed class ClosedStream : MemoryStream
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("Broken pipe");
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Broken pipe");
+    }
+
+    [Theory]
+    [InlineData("+velora")]
+    [InlineData("#ops")]
+    public async Task Run_TheOutputIsClosed_KeepsTheRowAndSaysNotToSendAgain(string target)
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddGroup("#ops", "s", rig.AddContact("velora", PeerSecret, "wss://a.example"));
+        using var closed = new ClosedStream();
+
+        var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), closed, [target, "hi"]);
+
+        Assert.Equal((1, "dg agent: the message was sent but its result could not be printed; do not send it again\n"), (run.Exit, run.Stderr));
+        Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
+    }
+
+    [Fact]
+    public async Task Run_TheOutputIsClosedAndAMemberIsBehind_ReportsBothOnStderr()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        var a = rig.AddContact("velora", PeerSecret, "wss://a.example");
+        var b = rig.AddContact("tamsin", System.Security.Cryptography.SHA256.HashData("text:behind"u8), "wss://b.example");
+        rig.AddGroup("#ops", "s", a, b);
+        using var closed = new ClosedStream();
+        var pool = new ScriptedPool(TimeProvider.System) { Accepts = relay => relay == "wss://a.example" };
+
+        var run = await rig.RunAsync(rig.Seams(pool), closed, ["#ops", "hi"]);
+
+        Assert.Equal(1, run.Exit);
+        Assert.Contains("its result could not be printed", run.Stderr);
+        Assert.Contains("members behind: +tamsin", run.Stderr);
+    }
+
     [Fact]
     public async Task Run_SavingFailsAndAMemberIsBehind_ReportsBothOnStderr()
     {

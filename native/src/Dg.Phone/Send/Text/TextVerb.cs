@@ -13,6 +13,7 @@ using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Relay;
 using Dg.Phone.Send.Routes;
+using Dg.Phone.Read;
 using Dg.Phone.Store;
 using Microsoft.Data.Sqlite;
 
@@ -154,8 +155,8 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
             .Append(SettingsJson.Quote(wrap.Id!));
         AppendReport(json, report);
         json.Append(",\"delivered\":false,\"via\":").Append(SettingsJson.Quote(outcome.Via)).Append('}');
-        Print(run, json.ToString());
-        return saved ? 0 : SaveFailed(run);
+        var printed = Print(run, json.ToString());
+        return saved ? printed : SaveFailed(run);
     }
 
     private async ValueTask<int> SendRoomAsync(
@@ -260,8 +261,8 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
                 behind.Count > 0 ? $"members behind: {string.Join(", ", behind)}" : FormatBehind(members, behind)
             );
         }
-        Print(run, json.ToString());
-        return saved ? 0 : SaveFailed(run);
+        var printed = Print(run, json.ToString());
+        return saved ? printed : SaveFailed(run);
     }
 
     private static bool TrySave(PhoneDb db, MessageWrite row)
@@ -291,10 +292,19 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
 
     private long Now() => seams.Time.GetUtcNow().ToUnixTimeSeconds();
 
-    private static void Print(PhoneRun run, string json)
+    private static int Print(PhoneRun run, string json)
     {
-        run.Output.WriteLine(json);
-        run.Output.Flush();
+        try
+        {
+            ReadHost.Write(run, json + "\n");
+            return 0;
+        }
+        catch (IOException)
+        {
+            run.Error.WriteLine("dg agent: the message was sent but its result could not be printed; do not send it again");
+            run.Error.Flush();
+            return 1;
+        }
     }
 
     private static string Rejected(PublishReport report) =>

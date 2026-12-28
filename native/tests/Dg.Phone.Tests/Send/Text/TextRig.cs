@@ -104,7 +104,9 @@ internal sealed class TextRig : IDisposable
             Verdict = verdict,
         };
 
-    public async Task<TextRun> RunAsync(TextSeams seams, params string[] argv)
+    public Task<TextRun> RunAsync(TextSeams seams, params string[] argv) => RunAsync(seams, null, argv);
+
+    public async Task<TextRun> RunAsync(TextSeams seams, Stream? output, string[] argv)
     {
         Dictionary<string, OptionValue> options = new(StringComparer.Ordinal);
         List<string> arguments = [];
@@ -124,7 +126,7 @@ internal sealed class TextRig : IDisposable
         using var stderr = new MemoryStream();
         var matched = new CliResult.Matched(["phone", "text"], arguments, options, argv, -1);
         var exit = await new TextVerb(seams).RunAsync(
-            new PhoneRun(matched, new PhoneHome(Paths, Env), new OutputWriter(stdout), new OutputWriter(stderr), Version),
+            new PhoneRun(matched, new PhoneHome(Paths, Env), new OutputWriter(output ?? stdout), new OutputWriter(stderr), Version),
             TestContext.Current.CancellationToken
         );
         return new TextRun(exit, Encoding.UTF8.GetString(stdout.ToArray()), Encoding.UTF8.GetString(stderr.ToArray()));
