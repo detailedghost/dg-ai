@@ -7,11 +7,22 @@ public sealed partial class PhoneDb
     private const long TmpGraceSeconds = 60;
     private const long VaultViewGraceSeconds = 60 * 60;
     private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+    private const long InsertPruneSeconds = 60;
+
+    private long? _lastPrune;
+
+    private void PruneMessagesThrottled()
+    {
+        if (_lastPrune is { } last && Now >= last && Now - last < InsertPruneSeconds)
+            return;
+        PruneMessages();
+    }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void PruneMessages()
     {
         var now = Now;
+        _lastPrune = now;
         var cutoff = now - MessageTtlSeconds;
         var phiCutoff = now - PhiTtlSeconds;
         var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");

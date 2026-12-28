@@ -14,7 +14,7 @@ public sealed partial class PhoneDb
     public bool AddMessage(MessageWrite message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        PruneMessages();
+        PruneMessagesThrottled();
         if (message.Ts < Now - MessageTtlSeconds || ExpiredId(message.Id))
             return false;
         var changes = Run(

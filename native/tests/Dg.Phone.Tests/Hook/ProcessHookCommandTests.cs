@@ -48,6 +48,21 @@ public sealed class ProcessHookCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_BackgroundChildHoldingStdout_ClosesThePipeOnReturn()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "sh scripts");
+        var marker = Path.Combine(_dir, "wrote");
+
+        await _command.RunAsync(
+            new HookTarget(["sh", "-c", "(sleep 1; echo late || exit; echo yes > \"$0\") & exit 0", marker], 5000),
+            "{}"
+        );
+        await Task.Delay(2000, TestContext.Current.CancellationToken);
+
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
     public async Task RunAsync_ProgramMissing_ReturnsFalse()
     {
         Assert.False(await _command.RunAsync(new HookTarget(["dg-no-such-program-xyz"], 5000), "{}"));
