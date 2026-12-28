@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PHI_HIDDEN } from "@dg/common";
 import type { BrowserContext, Page } from "playwright-core";
@@ -281,6 +281,47 @@ describe("downloads from a listed address", () => {
 	});
 });
 
+describe("a download that changed after it was saved, when its address joins the list", () => {
+	const saveChart = async () => {
+		let on = false;
+		const { existing, events, asPage } = setup(scratch.dir, () => on);
+		let file = "";
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => undefined,
+			saveAs: async (target: string) => {
+				file = target;
+				writeFileSync(target, "PHI");
+			},
+		});
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		return { events, file, tab: asPage(existing), list: (state: boolean) => void (on = state) };
+	};
+
+	test.each(["my own notes", "own"])("stays without any access and is named until it is gone (%s)", async (text) => {
+		const { events, file, tab, list } = await saveChart();
+		writeFileSync(file, text);
+		list(true);
+		events.purgeDownloads();
+		events.purgeDownloads();
+		expect(statSync(file).mode & 0o777).toBe(0);
+		expect(events.undeleted()).toEqual([file]);
+		const notices = events.drainNotices(tab);
+		expect(notices).toHaveLength(1);
+		expect(notices[0]).toMatch(/changed after it was saved/);
+		expect(notices[0]).toContain(file);
+		chmodSync(file, 0o600);
+		expect(readFileSync(file, "utf8")).toBe(text);
+		list(false);
+		events.purgeDownloads();
+		expect(statSync(file).mode & 0o777).toBe(0);
+		rmSync(file);
+		events.purgeDownloads();
+		expect(events.undeleted()).toEqual([]);
+	});
+});
+
 describe("a request to a listed address", () => {
 	test("is not in the request log, and an older one leaves it when its address joins the list", () => {
 		const context = new EventEmitter() as EventEmitter & { pages(): Page[] };
@@ -384,6 +425,15 @@ describe("a listed address inside another address of a console line", () => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://charts", "https://[::2]"]) !== undefined);
 		existing.log("error", "https://ok.test/?next=https%3A%2F%2Fcharts&patient=jane https://ok.test/?next=https://[::2]&patient=joan https://ok.test/charts/today");
 		expect(events.console(asPage(existing))[0]?.text).toBe(`(${PHI_HIDDEN}) (${PHI_HIDDEN}) https://ok.test/charts/today`);
+	});
+
+	test("reads a long line with many words in a short time", () => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
+		const words = "test-".repeat(100_000);
+		const start = performance.now();
+		existing.log("log", `${words} https://ehr.test/jane`);
+		expect(events.console(asPage(existing))[0]?.text).toBe(`${words} (${PHI_HIDDEN})`);
+		expect(performance.now() - start).toBeLessThan(2_000);
 	});
 
 	test("keeps a request with such an address out of the request log", () => {

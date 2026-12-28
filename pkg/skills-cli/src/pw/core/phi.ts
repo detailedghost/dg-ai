@@ -38,7 +38,7 @@ export function namesListed(address: string, listed: (url: string) => boolean): 
 	return [...names, ...hosts].some((host) => host !== "" && listed(`https://${host}`));
 }
 
-const ADDRESS = /(?:\b[a-z][a-z0-9+.-]*:)?(?:\\?(?:\/|%(?:25)*2f)){2}[^\s'"<>`]+/gi;
+const ADDRESS = /(?:\b[a-z][a-z0-9+.-]{0,30}:)?(?:\\?(?:\/|%(?:25)*2f)){2}[^\s'"<>`]+/gi;
 
 /** The text with each address hidden that is listed or holds a listed one. */
 export const redactListed = (text: string, listed: (url: string) => boolean): string => text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address));

@@ -56,7 +56,7 @@ export const NEW_TAB_ERROR =
 
 /** The end of a refusal that names each file which pw could not delete, or an empty text. */
 export const undeletedNote = (files: readonly string[]): string =>
-	files.length === 0 ? "" : ` pw could not delete a file that can hold a page of a site in [pw] phi_sites: ${files.join(", ")}. Ask the person to delete it.`;
+	files.length === 0 ? "" : ` pw could not delete a file that can hold a page of a site in [pw] phi_sites: ${files.join(", ")}. Ask the person to look at it and delete it.`;
 
 export const UNGUARDED_ERROR =
 	"This browser cannot be kept off the sites in [pw] phi_sites (it is attached, or it is Firefox or WebKit), so pw runs nothing in it while the list is not empty. Next: open a Chromium browser with dg.";

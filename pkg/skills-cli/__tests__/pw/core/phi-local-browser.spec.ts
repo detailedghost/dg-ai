@@ -833,7 +833,7 @@ describe("a file of a listed site that pw could not delete", () => {
 		try {
 			const out = await dispatch(handler, spec, argsFor(spec), session.ctx, options({ ...gate }));
 			expect(out.text).toContain(path.join(folder, ".pw-"));
-			expect(out.text).toContain("Ask the person to delete it");
+			expect(out.text).toContain("Ask the person to look at it and delete it");
 		} finally {
 			chmodSync(folder, 0o700);
 			for (const name of readdirSync(folder)) chmodSync(path.join(folder, name), 0o700);
@@ -853,7 +853,7 @@ describe("a file of a listed site that pw could not delete", () => {
 		const ping = await pingReply(options({ ...problem, ...kept }), async () => "PHI-TITLE");
 		for (const { text } of [out, ping]) {
 			expect(text).toContain("/out/download-1.bin");
-			expect(text).toContain("Ask the person to delete it");
+			expect(text).toContain("Ask the person to look at it and delete it");
 		}
 	});
 

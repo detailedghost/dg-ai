@@ -1,4 +1,4 @@
-import { rmSync, statSync } from "node:fs";
+import { chmodSync, rmSync, statSync } from "node:fs";
 import type {
 	BrowserContext,
 	ConsoleMessage,
@@ -93,15 +93,20 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
-function identityOf(file: string): string | undefined {
+type FileState = { identity: string; content: string };
+
+function stateOf(file: string): FileState | undefined {
 	const stats = statSync(file, { throwIfNoEntry: false });
-	return stats && `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`;
+	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
-type SavedDownload = { file: string; identity: string | undefined; url: string; page: WeakRef<Page> };
+type SavedDownload = { file: string; state: FileState | undefined; url: string; page: WeakRef<Page> };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
+
+const changedNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
@@ -145,13 +150,20 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
-	const discard = ({ file, identity, page }: SavedDownload): boolean => {
+	const discard = ({ file, state, page }: SavedDownload): boolean => {
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
-			if (identityOf(file) === identity) rmSync(file, { force: true });
+			const now = stateOf(file);
+			const same = now !== undefined && now.identity === state?.identity;
+			if (same && now.content !== state?.content) {
+				chmodSync(file, 0);
+				push(tab.notices, changedNotice(file));
+				return false;
+			}
+			if (same) rmSync(file, { force: true });
 			push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 			return true;
 		} catch {
@@ -183,7 +195,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				timestampedName("download", safeExtension(name)),
 			);
 			await download.saveAs(file);
-			saved.push({ file, identity: identityOf(file), url: download.url(), page: new WeakRef(page) });
+			saved.push({ file, state: stateOf(file), url: download.url(), page: new WeakRef(page) });
 			noteSaved(file);
 			restrictFile(file);
 			if (listed(download.url())) return purgeDownloads();
