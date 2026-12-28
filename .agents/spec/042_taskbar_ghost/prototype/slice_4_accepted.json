@@ -1,0 +1,3361 @@
+{
+  "version": 1,
+  "name": "ghost-menu",
+  "chain": "ghost-menu",
+  "mode": "local",
+  "variant": "A",
+  "label": "Three icons on every line",
+  "round": 1,
+  "notes": "instead of system style, we'll go to the settings page. What does open board do? this looks great",
+  "final": true,
+  "source": "browser",
+  "at": "2026-12-26T16:20:31.004Z",
+  "url": null,
+  "root": "[data-verify-root=\"ghost-menu\"]",
+  "fingerprint": {
+    "version": 1,
+    "root": "[data-verify-root=\"ghost-menu\"]",
+    "readings": [
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 1019
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 151,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 420,
+              "y": 151,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 530,
+              "y": 151,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 633,
+              "y": 151,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 190,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 399,
+              "y": 190,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 420,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 497,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 391,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 437,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 483,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 529,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 1082,
+              "y": 576,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 1249,
+              "y": 576,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 1019
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 151,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 420,
+              "y": 151,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 530,
+              "y": 151,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 633,
+              "y": 151,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 190,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 399,
+              "y": 190,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 344,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 420,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 497,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 391,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 437,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 483,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 1082,
+              "y": 529,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1308,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1340,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 1372,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 1082,
+              "y": 576,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 1249,
+              "y": 576,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "tablet",
+        "width": 768,
+        "height": 1024,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 768,
+          "h": 1019
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 151,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 151,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 260,
+              "y": 151,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 363,
+              "y": 151,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 190,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 129,
+              "y": 190,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 227,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 391,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 437,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 483,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 529,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 410,
+              "y": 576,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 577,
+              "y": 576,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "tablet",
+        "width": 768,
+        "height": 1024,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 768,
+          "h": 1019
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 151,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 151,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 260,
+              "y": 151,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 363,
+              "y": 151,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 190,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 129,
+              "y": 190,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 227,
+              "y": 230,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 349,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 391,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 401,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 437,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 447,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 483,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 493,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 410,
+              "y": 529,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 636,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 668,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 700,
+              "y": 539,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 410,
+              "y": 576,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 577,
+              "y": 576,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 1095
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 191,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 191,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 260,
+              "y": 191,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 16,
+              "y": 227,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 266,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 129,
+              "y": 266,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 227,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 467,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 513,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 559,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 605,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 32,
+              "y": 652,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 199,
+              "y": 652,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 1095
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "DeeGee",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 191,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 1,
+            "role": "button",
+            "name": "System: Linux",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 191,
+              "w": 104,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 2,
+            "role": "button",
+            "name": "System: Mac",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(4)",
+            "box": {
+              "x": 260,
+              "y": 191,
+              "w": 97,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 3,
+            "role": "button",
+            "name": "System: Windows",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(4) > button:nth-child(5)",
+            "box": {
+              "x": 16,
+              "y": 227,
+              "w": 125,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 4,
+            "role": "button",
+            "name": "Dark",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 266,
+              "w": 49,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 5,
+            "role": "button",
+            "name": "Light",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(5) > button:nth-child(3)",
+            "box": {
+              "x": 129,
+              "y": 266,
+              "w": 50,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 6,
+            "role": "button",
+            "name": "Running",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(2)",
+            "box": {
+              "x": 74,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 7,
+            "role": "button",
+            "name": "Stopped",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(3)",
+            "box": {
+              "x": 150,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 8,
+            "role": "button",
+            "name": "Problem",
+            "testid": null,
+            "path": "div:nth-child(1) > div:nth-child(6) > button:nth-child(4)",
+            "box": {
+              "x": 227,
+              "y": 306,
+              "w": 70,
+              "h": 30
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 9,
+            "role": "button",
+            "name": "Start DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 10,
+            "role": "button",
+            "name": "Stop DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 11,
+            "role": "button",
+            "name": "Restart DeeGee",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 425,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 12,
+            "role": "button",
+            "name": "nightly-backuprunning",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 467,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 13,
+            "role": "button",
+            "name": "Start nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 14,
+            "role": "button",
+            "name": "Stop nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 15,
+            "role": "button",
+            "name": "Restart nightly-backup",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 477,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 16,
+            "role": "button",
+            "name": "mail-syncwaiting",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 513,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 17,
+            "role": "button",
+            "name": "Start mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 18,
+            "role": "button",
+            "name": "Stop mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 19,
+            "role": "button",
+            "name": "Restart mail-sync",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 523,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 20,
+            "role": "button",
+            "name": "report-buildstopped",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 559,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 21,
+            "role": "button",
+            "name": "Start report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 22,
+            "role": "button",
+            "name": "Stop report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 23,
+            "role": "button",
+            "name": "Restart report-build",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 569,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 24,
+            "role": "button",
+            "name": "feed-watchfailed",
+            "testid": null,
+            "path": "button.name",
+            "box": {
+              "x": 32,
+              "y": 605,
+              "w": 224,
+              "h": 45
+            },
+            "band": "middle",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 25,
+            "role": "button",
+            "name": "Start feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 258,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 26,
+            "role": "button",
+            "name": "Stop feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 290,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 27,
+            "role": "button",
+            "name": "Restart feed-watch",
+            "testid": null,
+            "path": "button.ic",
+            "box": {
+              "x": 322,
+              "y": 615,
+              "w": 32,
+              "h": 26
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 28,
+            "role": "button",
+            "name": "Open board",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(1)",
+            "box": {
+              "x": 32,
+              "y": 652,
+              "w": 167,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          },
+          {
+            "i": 29,
+            "role": "button",
+            "name": "System style",
+            "testid": null,
+            "path": "div:nth-child(2) > div:nth-child(2) > footer:nth-child(3) > button:nth-child(2)",
+            "box": {
+              "x": 199,
+              "y": 652,
+              "w": 169,
+              "h": 36
+            },
+            "band": "middle",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      }
+    ]
+  },
+  "skipped": null,
+  "shots": "accepted/",
+  "history": [
+    {
+      "round": 1,
+      "variant": "A",
+      "notes": "instead of system style, we'll go to the settings page. What does open board do? this looks great",
+      "at": "2026-12-26T16:20:31.004Z"
+    }
+  ]
+}

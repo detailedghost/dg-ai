@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "name": "ghost-animations",
+  "chain": "ghost-animations",
+  "mode": "local",
+  "variant": "E",
+  "label": "Scared, see-through red",
+  "round": 1,
+  "notes": "",
+  "final": true,
+  "source": "browser",
+  "at": "2026-12-26T16:19:25.814Z",
+  "url": null,
+  "root": "[data-verify-root=\"ghost-animations\"]",
+  "fingerprint": {
+    "version": 1,
+    "root": "[data-verify-root=\"ghost-animations\"]",
+    "readings": [
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 260,
+          "y": 0,
+          "w": 920,
+          "h": 863
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 219,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "desktop",
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 260,
+          "y": 0,
+          "w": 920,
+          "h": 863
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 219,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "left",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "tablet",
+        "width": 768,
+        "height": 1024,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 768,
+          "h": 863
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 219,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "tablet",
+        "width": 768,
+        "height": 1024,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 768,
+          "h": 863
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 219,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "center",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "theme": "light",
+        "themeApplied": "light",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 1318
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 269,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      },
+      {
+        "viewport": "mobile",
+        "width": 390,
+        "height": 844,
+        "theme": "dark",
+        "themeApplied": "dark",
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 1318
+        },
+        "controls": [
+          {
+            "i": 0,
+            "role": "button",
+            "name": "Play it again",
+            "testid": null,
+            "path": "button.r",
+            "box": {
+              "x": 214,
+              "y": 269,
+              "w": 115,
+              "h": 41
+            },
+            "band": "top",
+            "hband": "right",
+            "visible": true,
+            "occluded": false,
+            "occluder": null
+          }
+        ]
+      }
+    ]
+  },
+  "skipped": null,
+  "shots": "accepted/",
+  "history": [
+    {
+      "round": 1,
+      "variant": "E",
+      "notes": "",
+      "at": "2026-12-26T16:19:25.814Z"
+    }
+  ]
+}
