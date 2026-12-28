@@ -91,7 +91,7 @@ A deny rule gives `missing` when the rules of all layers together are sure to co
 What the marker proves: the hook saw this exact command. It does not prove that the person approved it.
 The hook runs before the app asks, so a No at the prompt leaves a marker that stays valid for 10
 minutes (`APP_PROMPT_MARKER_MAX_AGE_MS`). The same command in a form that no hook sees passes the check in
-that time. So this method does not stop an agent that works against the person. It is off by default.
+that time. The hook removes markers older than that when it writes a new one. So this method does not stop an agent that works against the person. It is off by default.
 
 ## Strip AI co-authors
 

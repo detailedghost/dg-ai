@@ -24,6 +24,7 @@ internal sealed partial class PwRemoteApproveHook(
         "Run exactly: dg pw --ext remote-approve <site> <code>, with nothing else in the command.";
 
     private const string MarkerPrefix = "pw-remote-approve.";
+    private static readonly TimeSpan MarkerMaxAge = TimeSpan.FromMinutes(10);
 
     /// <summary>Other white space at an end is part of an argument for the shell.</summary>
     private static readonly char[] ShellBlanks = [' ', '\t', '\n'];
@@ -81,10 +82,26 @@ internal sealed partial class PwRemoteApproveHook(
                     .Replace("\\", "", StringComparison.Ordinal)
             );
 
+    private static void RemoveExpiredMarkers(string folder)
+    {
+        try
+        {
+            var oldest = DateTime.UtcNow - MarkerMaxAge;
+            foreach (var file in Directory.EnumerateFiles(folder, MarkerPrefix + "*"))
+            {
+                if (File.GetLastWriteTimeUtc(file) < oldest)
+                    File.Delete(file);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     private void WriteMarker(string site, string code)
     {
         var name = MarkerPrefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{site}\n{code}")));
-        var target = Path.Combine(host.ScratchDirectory(), name);
+        var folder = host.ScratchDirectory();
+        RemoveExpiredMarkers(folder);
+        var target = Path.Combine(folder, name);
         var temp = $"{target}.{Environment.ProcessId}.{Guid.NewGuid()}.tmp";
         var json = $$"""{"app":"{{app}}","site":"{{site}}","code":"{{code}}"}""";
         try

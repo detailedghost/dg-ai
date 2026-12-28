@@ -45,7 +45,7 @@ public sealed class PrParityTests
     }
 
     [Fact]
-    public async Task Run_PlainForm_WritesMarkerWithMode0600()
+    public async Task Run_PlainForm_WritesMarkerWithMode0600AndRemovesExpiredOnes()
     {
         if (OperatingSystem.IsWindows())
             return;
@@ -59,6 +59,13 @@ public sealed class PrParityTests
                 ["AI_SCRATCH_DIR"] = scratch,
                 ["DG_PATH_FENCE"] = root,
             };
+            var hooks = Directory.CreateDirectory(Path.Combine(scratch, "hooks")).FullName;
+            File.SetUnixFileMode(hooks, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var (file, minutes) in new[] { ("pw-remote-approve.old", 11), ("pw-remote-approve.new", 9), ("other.old", 11) })
+            {
+                File.WriteAllText(Path.Combine(hooks, file), "{}");
+                File.SetLastWriteTimeUtc(Path.Combine(hooks, file), DateTime.UtcNow.AddMinutes(-minutes));
+            }
             var host = new PrHookHost(env, new StringWriter(), new StringWriter());
             var engine = new HookEngine(PwRemoteApproveRegistration.Create(host), new StringWriter(), new StringWriter());
             using var stdin = new MemoryStream(
@@ -70,7 +77,11 @@ public sealed class PrParityTests
             var exit = await engine.RunAsync("pw-remote-approve-claude", [], stdin, CancellationToken.None);
 
             Assert.Equal(0, exit);
-            var marker = Assert.Single(Directory.GetFiles(Path.Combine(scratch, "hooks")));
+            var names = Directory.GetFiles(hooks).Select(Path.GetFileName).ToArray();
+            Assert.DoesNotContain("pw-remote-approve.old", names);
+            Assert.Contains("pw-remote-approve.new", names);
+            Assert.Contains("other.old", names);
+            var marker = Assert.Single(Directory.GetFiles(hooks), static file => Path.GetFileName(file).Length > 60);
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(marker));
         }
         finally

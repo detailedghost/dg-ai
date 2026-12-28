@@ -14,7 +14,7 @@ import {
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { realpathOrSelf, writeTarget } from "@dg/common/node";
-import { markerName } from "./defs/pw-remote-approve";
+import { APP_PROMPT_MARKER_MAX_AGE_MS, markerName } from "./defs/pw-remote-approve";
 import { HOOKS } from "./manifest";
 import { hooksScratchDir } from "./run";
 import { claudeDir, hookGroupsWriter, ownedHookEntries } from "./settings/claude";
@@ -89,7 +89,7 @@ export type AppPromptReady =
 
 export class AppPromptRefused extends Error {}
 
-export const APP_PROMPT_MARKER_MAX_AGE_MS = 600000;
+export { APP_PROMPT_MARKER_MAX_AGE_MS };
 
 export const NO_PROMPT_TEXT =
 	"This command did not pass an installed approval prompt. Use the link from remote-ask.";
@@ -260,16 +260,17 @@ function isLink(path: string): boolean {
 	}
 }
 
-/** A symlink to nothing, at the path or at a folder above it, is a layer that dg cannot read. */
-function endsInDeadLink(path: string): boolean {
-	if (isLink(path)) return !existsSync(path);
-	if (existsSync(path)) return false;
-	return dirname(path) !== path && endsInDeadLink(dirname(path));
+/** A symlink to nothing at the path, or anything but a folder above it, is a layer that dg cannot read. */
+function isBlocked(path: string): boolean {
+	if (isLink(path) && !existsSync(path)) return true;
+	const parent = dirname(path);
+	if (parent === path) return false;
+	return existsSync(parent) ? !statSync(parent).isDirectory() : isBlocked(parent);
 }
 
 function failedLayer(error: unknown, path: string): "absent" | "unreadable" {
 	const notFound = ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
-	return notFound && !existsSync(path) && !endsInDeadLink(path) ? "absent" : "unreadable";
+	return notFound && !existsSync(path) && !isBlocked(path) ? "absent" : "unreadable";
 }
 
 function readLayer(file: string, parse: (text: string) => unknown): Layer {

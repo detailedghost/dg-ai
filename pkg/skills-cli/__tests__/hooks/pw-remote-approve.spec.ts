@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { askJson } from "../../src/hooks/io";
 import {
@@ -216,6 +216,19 @@ describe("marker", () => {
 			site: SITE,
 			code: CODE,
 		});
+	});
+
+	test("a new marker removes only the markers older than ten minutes", async () => {
+		await world.run(ID("claude"), bashInput(PLAIN));
+		const dir = join(world.scratch, "hooks");
+		for (const [name, minutes] of [["pw-remote-approve.old", 11], ["pw-remote-approve.new", 9], ["other.old", 11]] as const) {
+			writeFileSync(join(dir, name), "{}");
+			const at = Date.now() / 1000 - minutes * 60;
+			utimesSync(join(dir, name), at, at);
+		}
+		await world.run(ID("claude"), bashInput(PLAIN));
+		expect(readdirSync(dir)).not.toContain("pw-remote-approve.old");
+		expect(readdirSync(dir)).toEqual(expect.arrayContaining(["pw-remote-approve.new", "other.old"]));
 	});
 
 	test("the site text is hashed as typed", async () => {

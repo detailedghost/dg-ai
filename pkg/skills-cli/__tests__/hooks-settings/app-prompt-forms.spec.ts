@@ -196,10 +196,10 @@ describe("a folder of managed settings that is not a folder", () => {
 		expect(adapter("claude").state().kind).toBe("missing");
 	});
 
-	test("stays ready when a file stands in place of the folder above it", async () => {
+	test("gives missing when a file stands in place of the folder above it", async () => {
 		await adapter("claude").add(world.launcher);
 		world.seed(managed(), "x");
-		expect(adapter("claude").state().kind).toBe("ready");
+		expect(adapter("claude").state().kind).toBe("missing");
 	});
 
 	test.each(["settings file", "folder"])("gives missing for a %s that links to a path below a file", async (what) => {

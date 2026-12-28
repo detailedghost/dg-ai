@@ -111,6 +111,11 @@ describe("claude layers", () => {
 		},
 	);
 
+	test("a file in place of the project settings folder gives missing", () => {
+		put(join(project, ".claude"), "");
+		expect(kindOf("claude")).toBe("missing");
+	});
+
 	test("an entry set to ready by a harmless layer stays ready", () => {
 		put(join(project, ".claude", "settings.json"), { permissions: { defaultMode: "acceptEdits" }, disableAllHooks: false });
 		expect(kindOf("claude")).toBe("ready");
