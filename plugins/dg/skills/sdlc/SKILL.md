@@ -63,10 +63,9 @@ Follow steps strictly in order. NEVER skip a gate condition. A run is not done b
 
 ## Ephemeral spec (the input bridge)
 
-`/dg:sdlc` takes a bare brief, but the slice-wave workflow reads each slice's agents out of `slices[]` frontmatter, so the picks have to land on disk — which is why step 3 needs `/dg:assign`'s spec-annotation mode, not a bare recommendation. Step 2 synthesizes a throwaway spec at `$(dg stash -s sdlc <slug>.md)` carrying just enough structure for those tools to bite on. It is scratch, never a deliverable:
+`/dg:sdlc` takes a bare brief, but the slice-wave workflow reads each slice's agents out of `slices[]` frontmatter, so the picks have to land on disk — which is why step 3 needs `/dg:assign`'s spec-annotation mode, not a bare recommendation. Step 2 synthesizes a throwaway spec at `$(dg stash -s sdlc <slug>.md)` carrying just enough structure for those tools to bite on. It is scratch, never a deliverable, and step 9 deletes it:
 
 - NEVER write it into `.agents/spec/` (durable specs stay `/dg:spec`'s job) or anywhere inside an installed skills directory.
-- Step 9 deletes it.
 
 ## General rules
 
