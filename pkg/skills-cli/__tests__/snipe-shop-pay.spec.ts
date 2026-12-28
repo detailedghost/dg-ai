@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DgCliError, PW_EXT_MAX_TARGET_BYTES } from "@dg/common";
+import { DgCliError, PW_EXT_MAX_TARGET_BYTES, PW_EXT_RELAY } from "@dg/common";
 import { runSnipe } from "../src/snipe";
 import { LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } from "../src/snipe/checks";
 import { DIRECT_VERBS, createDriver } from "../src/snipe/driver";
@@ -123,6 +123,16 @@ describe("a run to the Shop Pay review", () => {
 		let saved: string[] = [];
 		await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && (saved = states())));
 		expect(saved).toEqual(["handed-off"]);
+	});
+
+	test("the largest recipe keeps half of the requests that the browser relay takes free for other agents", async () => {
+		const recipe = directRecipe({ stopIf: [1, 2, 3, 4].map((part) => ({ name: `stop ${part}`, target: `#stop-${part}` })) });
+		recipe.review.ready.push(...[1, 2, 3, 4].map((part) => ({ name: `card ${part}`, target: "#pay-card" })));
+		await use(recipe);
+		let [open, most] = [0, 0];
+		const { result } = await run({}, () => void (most = Math.max(most, ++open)), () => void (open -= 1));
+		expect(result.reason).toBe("pay-by-hand");
+		expect(most).toBeLessThanOrEqual(PW_EXT_RELAY.caps.pending / 2);
 	});
 
 	test("each request names the tab of the run when another tab is selected", async () => {
@@ -1139,6 +1149,11 @@ describe("refusals before the browser", () => {
 
 });
 
+test("an item text of 80 characters is the longest one", () => {
+	const text = "a ".repeat(40).trim().padEnd(80, "b");
+	expect(parseRecipe(directRecipe({}, { item: { target: ".pay-line", text } }))).toMatchObject({ review: { item: { text } } });
+});
+
 test("another text keeps the proof, and another target does not", () => {
 	const other = directRecipe({}, { item: { target: ".pay-line", text: "item b" } });
 	expect(recipeHash(other)).toBe(recipeHash(directRecipe()));
@@ -1159,6 +1174,7 @@ test.each<[string, (recipe: Record<string, any>) => void]>([
 	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "skateboard deck")],
 	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "Item A [redacted]")],
 	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "Item A Extra…")],
+	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "a".repeat(81))],
 	...["item", "quantity", "sign-in or code", "card"].map((name): [string, (recipe: Record<string, any>) => void] => [
 		`recipe.review.ready has the name ${name} two times, or dg uses it for another check`, (recipe) => void recipe.review.ready.push({ name, target: "#more" }),
 	]),

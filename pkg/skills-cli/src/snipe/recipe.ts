@@ -50,7 +50,7 @@ export type Recipe = {
 
 export const SHOP_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, value: 200, terms: 12, source: 200 };
+const LIMITS = { origins: 4, pages: 12, pageSteps: 40, signIn: 8, stopIf: 4, ready: 6, value: 200, terms: 12, source: 200, label: 80 };
 const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
@@ -247,7 +247,7 @@ function directReview(value: unknown): DirectRecipe["review"] {
 	actsOnBotCheck("review.item.target", goal);
 	const wanted = text(line.text, "review.item.text");
 	if (plainText(wanted) === "") fail("review.item.text", "needs a letter or a digit");
-	if (!isShown(wanted)) fail("review.item.text", "has a part that the browser hides or cuts. dg cannot check it.");
+	if (!isShown(wanted) || wanted.replace(/\s+/g, " ").trim().length > LIMITS.label) fail("review.item.text", "has a part that the browser hides or cuts. dg cannot check it.");
 	textTarget(base.total.target, "review.total.target");
 	return { ...base, ready, quantity: textTarget(quantity, "review.quantity"), item: { target: textTarget(goal, "review.item.target"), text: wanted } };
 }

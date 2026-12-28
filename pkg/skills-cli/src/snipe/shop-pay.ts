@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PW_EXT_RELAY } from "@dg/common";
 import { type Fault, LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf, isOneUnit } from "./checks";
 import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
@@ -14,6 +15,8 @@ import { amountToMinor, formatAmount, parseTotal } from "./total";
 
 /** How long the answer of one look at the tab list serves the page reads after it. */
 export const TAB_CHECK_MS = 100;
+/** All agents share the requests that the relay takes. A run uses half of them: these reads and one look at the tab list. */
+const MAX_READS = PW_EXT_RELAY.caps.pending / 2 - 1;
 const APPROVAL_MS = 75_000;
 const DRAW_MS = 8_000;
 const ORDER_POLL_MS = 500;
@@ -138,8 +141,21 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		sends += 1;
 		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
 	};
+	let freeReads = MAX_READS;
+	const queue: (() => void)[] = [];
+	const inTurn = async <T>(work: () => Promise<T>): Promise<T> => {
+		if (freeReads > 0) freeReads -= 1;
+		else await new Promise<void>((start) => queue.push(start));
+		try {
+			return await work();
+		} finally {
+			const next = queue.shift();
+			if (next) next();
+			else freeReads += 1;
+		}
+	};
 	/** The only way to read a page: the tab list must show a page of the run just before it, and no answer before it a challenge page. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. An answer from another page than the last look saw makes a new look. */
-	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
+	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => inTurn(async () => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
 			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
@@ -160,7 +176,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			pageChanges += 1;
 			await deps.sleep(POLL_MS);
 		}
-	};
+	});
 	const pageText = async (verb: "current" | "count" | "selection", args: string[] = []): Promise<string> => {
 		const reply = await toPage(verb, args);
 		if (reply.class !== "ok") throw stopFor(reply);
