@@ -44,7 +44,7 @@ public sealed class PhoneTextEndToEndTests
 
             var run = await home.TextWithClosedStdoutAsync(Version, "+alice", "hi");
 
-            Assert.Equal("", run.Stderr);
+            Assert.Equal("dg agent: the message was sent but its result could not be printed; do not send it again", run.Stderr.Trim());
             Assert.Equal(0, run.Exit);
             Assert.False(File.Exists(home.Sandbox.CoreLog), "the front door ran dg-core");
         }

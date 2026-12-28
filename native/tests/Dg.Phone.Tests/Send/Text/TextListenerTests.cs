@@ -473,7 +473,7 @@ public sealed class TextListenerTests
     [Theory]
     [InlineData("+velora")]
     [InlineData("#ops")]
-    public async Task Run_TheOutputIsClosed_KeepsTheRowAndSaysNotToSendAgain(string target)
+    public async Task Run_TheOutputIsClosed_KeepsTheRowExitsZeroAndSaysNotToSendAgain(string target)
     {
         using var rig = new TextRig();
         rig.SetRelays("wss://own.example");
@@ -482,7 +482,7 @@ public sealed class TextListenerTests
 
         var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), closed, [target, "hi"]);
 
-        Assert.Equal((1, "dg agent: the message was sent but its result could not be printed; do not send it again\n"), (run.Exit, run.Stderr));
+        Assert.Equal((0, "dg agent: the message was sent but its result could not be printed; do not send it again\n"), (run.Exit, run.Stderr));
         Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
     }
 
