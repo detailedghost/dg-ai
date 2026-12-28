@@ -9,8 +9,9 @@ import {
 	PW_EXT_READ_VERBS,
 	PW_EXT_WRITE_VERBS,
 } from "@dg/common";
-import { execAllowlistLine } from "@dg/common/node";
+import { execAllowlistLine, resolveDgPaths } from "@dg/common/node";
 import { sealedPath } from "../../src/server/credentials";
+import { clearPinnedOrigin } from "../../src/server/origin";
 import {
 	cleanupDgHome,
 	closeSockets,
@@ -489,6 +490,15 @@ describe("pw --ext credential save through the daemon", () => {
 			ok: false,
 			error: "No credential named pw/live.com/none.",
 		});
+	});
+
+	it("gives an open extension socket no credential access after the pinned origin is cleared", async () => {
+		const { socket, extensionFrames, dgHome: home } = await boot();
+		clearPinnedOrigin(resolveDgPaths({ env: { DG_HOME: home } }));
+		const requestId = randomUUID();
+		send(socket, { type: "cli-credentials-request", requestId, operation: "list" });
+		const answer = await find(extensionFrames, "cli-credentials-result", requestId);
+		expect(answer.ok).toBe(false);
 	});
 
 	it("does not let the extension read a saved value back", async () => {

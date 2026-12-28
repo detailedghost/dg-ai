@@ -52,7 +52,7 @@ import {
 	DEFAULT_ARCHIVE_TTL_MS,
 	WAL_CHECKPOINT_PAGE_THRESHOLD,
 } from "../session/archive";
-import { SESSION_MAX_ACTIVE_DEFAULT } from "../session/limits";
+import { sessionCapacityRefusal } from "../session/limits";
 import { projectLocalSessions } from "../session/local-sessions";
 import type { CreateSessionInput, SessionRegistry } from "../session/registry";
 import type { ChatStore } from "../store";
@@ -588,18 +588,8 @@ const EXTENSION_LINK_WAIT_DEFAULT_MS = 5000;
 const EXTENSION_LINK_WAIT_MAX_MS = 60_000;
 
 function requireSessionCapacity(deps: HttpServerDeps): Response | undefined {
-	const maxSessions = readEnvNumber(
-		process.env,
-		"DG_MAX_SESSIONS",
-		SESSION_MAX_ACTIVE_DEFAULT,
-	);
-	if (deps.registry.activeCount() >= maxSessions) {
-		return new Response(
-			`refused: daemon already holds the maximum of ${maxSessions} active sessions`,
-			{ status: 429 },
-		);
-	}
-	return undefined;
+	const refusal = sessionCapacityRefusal(deps.registry.activeCount());
+	return refusal === undefined ? undefined : new Response(refusal, { status: 429 });
 }
 
 async function createSessionResponse(

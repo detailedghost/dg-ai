@@ -81,6 +81,7 @@ function resolveAccess(
 	if (requester.data.localPage) return undefined;
 	if (isExtensionPeer(requester))
 		return { scope: "prefix", prefix: EXTENSION_CREDENTIAL_PREFIX };
+	if (requester.data.kind !== "cli") return undefined;
 	return deps.registry.get(sessionId)?.state === "active"
 		? { scope: "session" }
 		: undefined;
