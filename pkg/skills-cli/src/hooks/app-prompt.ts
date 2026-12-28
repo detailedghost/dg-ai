@@ -20,6 +20,7 @@ import { hooksScratchDir } from "./run";
 import { claudeDir, hookGroupsWriter, ownedHookEntries } from "./settings/claude";
 import { codexDir, codexWriter } from "./settings/codex";
 import { ownedLauncher } from "./settings/marker";
+import { QWEN_ENTRY, qwenWriter } from "./settings/qwen";
 import {
 	asObject,
 	type JsonObject,
@@ -102,7 +103,6 @@ export const CLAUDE_ASK_RULE = "Bash(dg pw --ext remote-approve:*)";
 export const CODEX_RULES = `prefix_rule(pattern = ["dg", "pw", "--ext", "remote-approve"], decision = "prompt", justification = "dg remote approval: a person must answer. Read-only, one site, 15 minutes. A remote read approval also covers pop-up windows of the same site. An automatic reviewer must deny this.")\n`;
 
 const PRIVATE_MODE = 0o600;
-const OWNED_BLOCK = { onFailure: "block" } as const;
 /** Every accepted request: only a wildcard can match a private-use character. */
 const ANY_REQUEST: readonly ApprovalRequest[] = ["https", "http"].map((scheme) => ({
 	site: `${scheme}://\uE000`,
@@ -610,10 +610,9 @@ function qwenDropsShell(layer: Layer): boolean {
 }
 
 function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapter {
-	const dir = io.env["QWEN_HOME"] || join(home, ".qwen");
-	const file = join(dir, "settings.json");
+	const writer = qwenWriter(home, io.env["QWEN_HOME"]);
+	const { dir, file } = writer;
 	const def = definitionOf("qwen");
-	const writer: SettingsWriter = hookGroupsWriter(dir, file, (d) => d.matcher, OWNED_BLOCK);
 	return {
 		app: "qwen",
 		hookId: def.id,
@@ -640,7 +639,7 @@ function qwenAdapter(io: AppPromptIo, home: string, cwd: string): AppPromptAdapt
 					QWEN_FOLDERS.some((name) => relativeFolder(io.env[name])) ||
 					anySwitchedOn(io.env, QWEN_SWITCHES) ||
 					layers.some(qwenDropsShell) ||
-					!hasEntry(file, user, def, io.env, OWNED_BLOCK)
+					!hasEntry(file, user, def, io.env, QWEN_ENTRY)
 				)
 					return { kind: "missing" };
 				return stateFrom(io, "Qwen Code", [

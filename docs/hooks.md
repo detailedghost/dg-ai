@@ -78,7 +78,7 @@ Limits:
 An adapter reports ready only when each setting in the files that dg reads has a form that dg knows to be harmless. The harmless forms are in `pkg/skills-cli/src/hooks/settings/known-forms.ts`. All other cases are not ready:
 
 - `missing`: a switch that turns off hooks or prompts has any value but its harmless one (also `"true"`, `1` or `null`), a rule list is not a list of strings, or a file that exists cannot be read or parsed or is not a regular file, or a symlink in its path leads to nothing. For Claude Code this includes a `.git` file that names a git folder that dg cannot read. A file that does not exist is fine, because hooks and prompts are on by default.
-- `unverified`: dg found a setting that it does not know, or that can stop the prompt in a way that dg cannot see. `enable` and the approval check name these settings in a warning. This is common and does not mean that the prompt is broken. It happens for `env` values, enabled plugins, a sandbox, an unknown key, and a hook that is not built into dg (also a dg plugin hook) that runs on the shell tool before the command or answers a permission request.
+- `unverified`: dg found a setting that it does not know, or that can stop the prompt in a way that dg cannot see. `enable` and the approval check name these settings in a warning. This is common and does not mean that the prompt is broken. It happens for `env` values, enabled plugins, a sandbox, an unknown key, an unknown hook event, hook type or hook field, a `ConfigChange` or `PreSkillShellCommand` hook, and a hook that is not built into dg (also a dg plugin hook) that runs on the shell tool before the command or answers a permission request.
 
 A deny rule gives `missing` when the rules of all layers together are sure to cover every approval command. A rule that can cover some approvals, and a rule that dg cannot read, such as `Bash(timeout:5)` or a Qwen Code rule with a `$NAME` variable, give `unverified`. When dg checks one approval, only the rules that cover that command, or that dg cannot read, count. A folder or settings path variable with a relative path gives `missing`, and `enable` and `disable` stop before they write when it moves a config folder. `enable` exits 1 with "written but not active" when the state is `missing`. Layers that dg reads: the user folder, the project folders from the working directory up to the git root (with a symlink, also from the real folder), and the system or managed files.
 
@@ -166,8 +166,9 @@ matters to you.
 
 ## Doctor
 
-`dg doctor hooks` checks that the skill files exist, that each
-runtime's settings parse, that no owned entry points at a missing `dg`,
+`dg doctor hooks` checks that the skill files exist, that the settings of each
+runtime and of Qwen Code parse (for Claude Code also the file in the folder that
+`CLAUDE_CONFIG_DIR` selects), that no owned entry points at a missing `dg`,
 and that allow rules cover `dg hooks status`, `list` and `disable`.
 It warns when a broader rule also allows `hooks enable`, because Claude then
 stops asking before it enables a hook.

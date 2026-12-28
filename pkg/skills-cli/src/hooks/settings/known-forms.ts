@@ -69,7 +69,15 @@ const envBlock =
 		anySwitchedOn(asObject(value) ?? {}, switches) ? OFF : noEntries(value, name);
 
 const DECIDING_EVENTS = new Set(["PreToolUse", "PermissionRequest"]);
-const GROUP_FIELDS = new Set(["matcher", "hooks", "description"]);
+/** ConfigChange and PreSkillShellCommand are left out: they can block a settings reload or a command. */
+const QUIET_EVENTS = new Set(
+	"CwdChanged DirectoryAdded Elicitation ElicitationResult FileChanged InstructionsLoaded Interrupt MessageDisplay Notification PermissionDenied PostCompact PostModelSwitch PostToolBatch PostToolUse PostToolUseFailure PreCompact PreModelSwitch SessionDelete SessionEnd SessionStart Setup Stop StopFailure SubagentStart SubagentStop TaskCompleted TaskCreated TeammateIdle TodoCompleted TodoCreated UserPromptExpansion UserPromptSubmit WorktreeCreate WorktreeRemove".split(" "),
+);
+const GROUP_FIELDS = new Set(["matcher", "hooks", "description", "sequential"]);
+const ENTRY_TYPES = new Set<unknown>(["agent", "command", "http", "mcp_tool", "prompt"]);
+const ENTRY_FIELDS = new Set(
+	"allowedEnvVars args async asyncRewake command description enabled env headers if input model name onFailure once prompt server shell statusMessage timeout tool type url".split(" "),
+);
 const BUILT_IN_FIELDS = new Set(["type", "command", "timeout", "statusMessage", "description"]);
 
 /** A built-in dg hook leaves the approval command alone; another id can be a plugin of someone else. */
@@ -94,6 +102,11 @@ const missesShell = (matcher: unknown): boolean =>
 	typeof matcher === "string" &&
 	matcher.split(/\||, ?/).every((name) => OTHER_TOOLS.has(name) || /^mcp__\w+$/.test(name));
 
+const isKnownEntry = (entry: JsonObject | undefined): entry is JsonObject =>
+	entry !== undefined &&
+	ENTRY_TYPES.has(entry.type) &&
+	Object.keys(entry).every((key) => ENTRY_FIELDS.has(key));
+
 /** A hook of someone else on the shell tool can block the command or answer the prompt. */
 function harmlessGroup(
 	event: string,
@@ -102,14 +115,14 @@ function harmlessGroup(
 ): boolean {
 	const group = asObject(value);
 	if (!group || !Array.isArray(group.hooks)) return false;
+	if (!Object.keys(group).every((key) => GROUP_FIELDS.has(key))) return false;
 	const entries = group.hooks.map(asObject);
-	if (entries.includes(undefined)) return false;
-	if (!DECIDING_EVENTS.has(event) || missesShell(group.matcher)) return true;
+	if (!entries.every(isKnownEntry)) return false;
+	if (QUIET_EVENTS.has(event)) return true;
 	return (
-		Object.keys(group).every((key) => GROUP_FIELDS.has(key)) &&
-		entries.every(
-			(entry) => entry !== undefined && (hasId(entry, checkedId) || isBuiltIn(event, entry)),
-		)
+		DECIDING_EVENTS.has(event) &&
+		(missesShell(group.matcher) ||
+			entries.every((entry) => hasId(entry, checkedId) || isBuiltIn(event, entry)))
 	);
 }
 
@@ -192,11 +205,39 @@ export const qwenForm = (checkedId?: string): Form => table({
 		() => OFF,
 	),
 	env: envBlock(QWEN_SWITCHES),
-	security: table({ auth: formOf((value) => asObject(value) !== undefined, unknown) }),
+	security: table({
+		auth: table({ ...each(text, "selectedType enforcedType apiKey baseUrl"), useExternal: boolean }),
+	}),
 	model: table(each(text, "name reasoningEffort")),
 	$version: number,
 	...each(text, "$schema fastModel plansDirectory"),
-	...each(formOf((value) => asObject(value) !== undefined, unknown), "general ide modelProviders output privacy telemetry ui"),
+	modelProviders: formOf((value) => asObject(value) !== undefined, unknown),
+	general: table({
+		...each(text, "preferredEditor outputStyle defaultFileEncoding language outputLanguage displayLanguage"),
+		...each(
+			boolean,
+			"vimMode enableAutoUpdate batchAutoCollect showSessionRecap terminalBell preventSystemSleep chatRecording",
+		),
+		...each(number, "sessionRecapAwayThresholdMinutes cleanupPeriodDays"),
+		gitCoAuthor: table(each(boolean, "commit pr")),
+	}),
+	ide: table(each(boolean, "enabled hasSeenNudge")),
+	output: table({ format: text, showTimestamps: boolean }),
+	privacy: table({ usageStatisticsEnabled: boolean }),
+	telemetry: table({
+		...each(text, "target otlpEndpoint otlpProtocol userId outfile"),
+		...each(boolean, "enabled logPrompts includeSensitiveSpanAttributes"),
+		sensitiveSpanAttributeMaxLength: number,
+	}),
+	ui: table({
+		...each(text, "theme customBannerTitle customBannerSubtitle renderMode"),
+		...each(
+			boolean,
+			"hideWindowTitle hideTips hideBanner showLineNumbers showCitations compactMode showToolCallDetails showToolCallArgs enableWelcomeBack showResponseTokensPerSecond showModelChannels showModelHealth enableFollowupSuggestions enableCacheSharing enableSpeculation showStatusInTitle disableWorkflowKeywordTrigger enableUserFeedback compactInline useTerminalBuffer showScrollbar mouseTracking arrowKeysScrollTranscript hideBuiltinWorktreeIndicator",
+		),
+		...each(number, "shellOutputMaxLines followupSuggestionCount"),
+		accessibility: table(each(boolean, "enableLoadingPhrases screenReader")),
+	}),
 });
 
 const mustBeTrue = must(oneOf(true));

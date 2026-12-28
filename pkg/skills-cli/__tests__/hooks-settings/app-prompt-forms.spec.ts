@@ -121,6 +121,18 @@ describe("a setting that dg does not know is unverified and named", () => {
 		["qwen", { tools: { approvalMode: "someNewMode" } }, "tools.approvalMode"],
 		["qwen", { security: { folderTrust: { enabled: true } } }, "security.folderTrust"],
 		["qwen", { hooks: { PreToolUse: group("shell", "guard") } }, "hooks.PreToolUse"],
+		["claude", { hooks: { SomeNewEvent: group(undefined, "guard") } }, "hooks.SomeNewEvent"],
+		["claude", { hooks: { ConfigChange: group(undefined, "guard") } }, "hooks.ConfigChange"],
+		["claude", { hooks: { PreSkillShellCommand: group(undefined, "guard") } }, "hooks.PreSkillShellCommand"],
+		["claude", { hooks: { Stop: [{ hooks: [], someNewField: true }] } }, "hooks.Stop"],
+		["claude", { hooks: { Stop: [{ hooks: [{ type: "someNewType" }] }] } }, "hooks.Stop"],
+		["claude", { hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "x", someNewField: true }] }] } }, "hooks.PreToolUse"],
+		["qwen", { hooks: { SomeNewEvent: group(undefined, "guard") } }, "hooks.SomeNewEvent"],
+		["qwen", { ui: { allowedApprovalModes: ["plan"] } }, "ui.allowedApprovalModes"],
+		["qwen", { security: { auth: { someNewKey: true } } }, "security.auth.someNewKey"],
+		...["general", "ide", "output", "privacy", "telemetry", "ui"].map(
+			(section): [string, object, string] => ["qwen", { [section]: { someNewKey: true } }, `${section}.someNewKey`],
+		),
 	];
 	test.each(CASES)("%s with %j", async (app, doc, name) => {
 		expect(await stateWith(app, doc)).toEqual({
@@ -160,6 +172,9 @@ describe("settings of a known harmless form stay ready", () => {
 		["qwen", { $version: 3, tools: { approvalMode: "yolo" }, model: { name: "m" } }],
 		["qwen", { hooks: { disabled: ["my-hook", "v1:Stop:*:0123456789abcdef"] } }],
 		["qwen", { security: { auth: { selectedType: "x" } }, ui: { theme: "x" } }],
+		["qwen", { general: { vimMode: true, gitCoAuthor: { commit: false } }, telemetry: { enabled: false } }],
+		["qwen", { hooks: { SessionDelete: [{ sequential: true, hooks: [{ type: "http", url: "https://example.org", name: "x" }] }] } }],
+		["claude", { hooks: { SessionStart: group("startup", "guard"), PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "x", async: true }] }] } }],
 	];
 	test.each(CASES)("%s with %j", async (app, doc) => {
 		expect(await stateWith(app, doc)).toEqual({ kind: "ready" });

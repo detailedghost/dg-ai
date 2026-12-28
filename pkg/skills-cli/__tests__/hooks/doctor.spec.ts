@@ -19,7 +19,7 @@ function newWorld() {
 	return world;
 }
 
-const RUNTIME_IDS = ["settings-claude", "settings-codex", "settings-opencode"];
+const RUNTIME_IDS = ["settings-claude", "settings-codex", "settings-opencode", "settings-qwen"];
 
 function setup(env: NodeJS.ProcessEnv = { PATH: "" }) {
 	const world = newWorld();
@@ -71,7 +71,7 @@ const missing = (world: ReturnType<typeof settingsWorld>) =>
 	join(world.dgHome, "gone", "dg");
 
 describe("hooksChecks order", () => {
-	test("lists skill files, the three settings checks, stale entries, the allow rule and the strip setting", () => {
+	test("lists skill files, the settings checks, stale entries, the allow rule and the strip setting", () => {
 		expect(hooksChecks.map((c) => c.id)).toEqual([
 			"skill-files",
 			...RUNTIME_IDS,
@@ -95,6 +95,26 @@ describe("settings checks", () => {
 		const result = await run("settings-claude");
 		expect(result.status).toBe("warn");
 		expect(result.fix).toContain(world.paths.claude);
+	});
+
+	test("settings-claude names the unreadable file in the folder that CLAUDE_CONFIG_DIR selects", async () => {
+		const other = join(newWorld().home, "profile");
+		const { world, run } = setup({ PATH: "", CLAUDE_CONFIG_DIR: other });
+		world.seed(world.paths.claude, {});
+		const file = world.seed(join(other, "settings.json"), "{ not json");
+		expect((await run("stale-entries")).detail).toContain("claude");
+		const result = await run("settings-claude");
+		expect(result.status).toBe("warn");
+		expect(result.fix).toContain(file);
+	});
+
+	test("settings-qwen names an unreadable settings file", async () => {
+		const { world, run } = setup();
+		const file = world.seed(join(world.home, ".qwen", "settings.json"), "{ not json");
+		expect((await run("stale-entries")).detail).toContain("qwen");
+		const result = await run("settings-qwen");
+		expect(result.status).toBe("warn");
+		expect(result.fix).toContain(file);
 	});
 
 	test("settings-opencode warns when dg-hooks.js lacks the generated header", async () => {
@@ -139,6 +159,28 @@ describe("stale-entries", () => {
 		expect(result.detail).toContain(`claude:format,${APP_PROMPT}`);
 		const fix = (result.fix ?? "").split(";")[0]?.replace(/^dg hooks /, "").split(" ") ?? [];
 		expect((await world.cli(fix, { env: { CLAUDE_CONFIG_DIR: other } })).code).toBe(0);
+		expect((await run("stale-entries")).status).toBe("ok");
+	});
+
+	test.each(["default", "QWEN_HOME"])("finds a stale qwen app prompt entry in the %s folder", async (place) => {
+		const other = join(newWorld().home, "qwen");
+		const env: Record<string, string> = place === "QWEN_HOME" ? { QWEN_HOME: other } : {};
+		const { world, run } = setup({ PATH: "", ...env });
+		const dir = env["QWEN_HOME"] ?? join(world.home, ".qwen");
+		const command = ownedCommand(missing(world), "pw-remote-approve-qwen");
+		world.seed(join(dir, "settings.json"), {
+			hooks: {
+				PreToolUse: [
+					{ matcher: "run_shell_command", hooks: [{ type: "command", command, onFailure: "block" }] },
+				],
+			},
+		});
+		const result = await run("stale-entries");
+		expect(result.status).toBe("warn");
+		expect(result.detail).toContain("qwen:pw-remote-approve-qwen");
+		const fix = (result.fix ?? "").split(";")[0] ?? "";
+		expect(fix).toBe("dg hooks disable pw-remote-approve-qwen");
+		expect((await world.cli(fix.replace(/^dg hooks /, "").split(" "), { env })).code).toBe(0);
 		expect((await run("stale-entries")).status).toBe("ok");
 	});
 

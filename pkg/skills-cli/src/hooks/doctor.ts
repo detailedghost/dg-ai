@@ -16,31 +16,40 @@ import { HOOKS, isAppPromptHook } from "./manifest";
 import { claudeDir, claudeWriter, hookGroupsWriter } from "./settings/claude";
 import { codexWriter } from "./settings/codex";
 import { opencodeWriter } from "./settings/opencode";
-import { type OwnedEntry, ownedEntries } from "./settings/owned";
-import type { HookRuntime, SettingsWriter } from "./types";
+import { type HookPlace, type OwnedEntry, ownedEntries } from "./settings/owned";
+import { qwenWriter } from "./settings/qwen";
+import type { SettingsWriter } from "./types";
 
-const RUNTIMES: readonly HookRuntime[] = ["claude", "codex", "opencode"];
+const PLACES: readonly HookPlace[] = ["claude", "codex", "opencode", "qwen"];
 
-function writerFor(runtime: HookRuntime, ctx: DoctorContext): SettingsWriter {
-	if (runtime === "claude") return claudeWriter(ctx.home);
-	if (runtime === "codex") return codexWriter(ctx.home, ctx.env.CODEX_HOME);
+function writerFor(place: HookPlace, ctx: DoctorContext): SettingsWriter {
+	if (place === "claude") return claudeWriter(ctx.home);
+	if (place === "codex") return codexWriter(ctx.home, ctx.env.CODEX_HOME);
+	if (place === "qwen") return qwenWriter(ctx.home, ctx.env.QWEN_HOME);
 	return opencodeWriter(ctx.home, "dg", ctx.env.XDG_CONFIG_HOME);
+}
+
+function selectedClaudeWriter(ctx: DoctorContext): SettingsWriter {
+	const dir = claudeDir(ctx.home, ctx.env.CLAUDE_CONFIG_DIR);
+	return hookGroupsWriter(dir, join(dir, "settings.json"));
 }
 
 const isAppPrompt = ({ id }: OwnedEntry): boolean =>
 	HOOKS.some((def) => def.id === id && isAppPromptHook(def));
 
 /** The entries that `dg hooks disable` changes: CLAUDE_CONFIG_DIR moves only the app prompt hooks. */
-function entriesFor(runtime: HookRuntime, ctx: DoctorContext): OwnedEntry[] {
-	const entries = ownedEntries(runtime, writerFor(runtime, ctx));
-	if (runtime !== "claude") return entries;
-	const dir = claudeDir(ctx.home, ctx.env.CLAUDE_CONFIG_DIR);
-	const selected = hookGroupsWriter(dir, join(dir, "settings.json"));
+function entriesFor(place: HookPlace, ctx: DoctorContext): OwnedEntry[] {
+	const entries = ownedEntries(place, writerFor(place, ctx));
+	if (place === "qwen") return entries.filter(isAppPrompt);
+	if (place !== "claude") return entries;
 	return [
 		...entries.filter((entry) => !isAppPrompt(entry)),
-		...ownedEntries(runtime, selected).filter(isAppPrompt),
+		...ownedEntries(place, selectedClaudeWriter(ctx)).filter(isAppPrompt),
 	];
 }
+
+const disableCommand = (place: HookPlace, ids: readonly string[]): string =>
+	`dg hooks disable ${ids.join(" ")}${place === "qwen" ? "" : ` --runtime ${place}`}`;
 
 function resolves(launcher: string, ctx: DoctorContext): boolean {
 	return isAbsolute(launcher) || win32.isAbsolute(launcher)
@@ -86,21 +95,23 @@ const hooksAllowRuleCheck: DoctorCheck = {
 	},
 };
 
-function settingsCheck(runtime: HookRuntime): DoctorCheck {
+function settingsCheck(place: HookPlace): DoctorCheck {
 	return {
-		id: `settings-${runtime}`,
+		id: `settings-${place}`,
 		run(ctx) {
-			const writer = writerFor(runtime, ctx);
-			try {
-				writer.check();
-				ownedEntries(runtime, writer);
-			} catch (error) {
-				return warn(
-					error instanceof Error ? error.message : String(error),
-					`fix or move aside ${writer.file}`,
-				);
-			}
-			return ok(`${runtime} hook settings are readable`);
+			const writers = [writerFor(place, ctx)];
+			if (place === "claude") writers.push(selectedClaudeWriter(ctx));
+			for (const writer of writers)
+				try {
+					writer.check();
+					ownedEntries(place, writer);
+				} catch (error) {
+					return warn(
+						error instanceof Error ? error.message : String(error),
+						`fix or move aside ${writer.file}`,
+					);
+				}
+			return ok(`${place} hook settings are readable`);
 		},
 	};
 }
@@ -108,15 +119,15 @@ function settingsCheck(runtime: HookRuntime): DoctorCheck {
 const staleEntriesCheck: DoctorCheck = {
 	id: "stale-entries",
 	run(ctx) {
-		const stale = new Map<HookRuntime, string[]>();
-		const unreadable: HookRuntime[] = [];
-		for (const runtime of RUNTIMES) {
+		const stale = new Map<HookPlace, string[]>();
+		const unreadable: HookPlace[] = [];
+		for (const place of PLACES) {
 			try {
-				for (const entry of entriesFor(runtime, ctx))
+				for (const entry of entriesFor(place, ctx))
 					if (!resolves(entry.launcher, ctx))
-						stale.set(runtime, [...(stale.get(runtime) ?? []), entry.id]);
+						stale.set(place, [...(stale.get(place) ?? []), entry.id]);
 			} catch {
-				unreadable.push(runtime);
+				unreadable.push(place);
 			}
 		}
 		if (unreadable.length === 0 && stale.size === 0)
@@ -125,14 +136,11 @@ const staleEntriesCheck: DoctorCheck = {
 		const fixes: string[] = [];
 		if (stale.size > 0) {
 			const summary = [...stale]
-				.map(([runtime, ids]) => `${runtime}:${ids.join(",")}`)
+				.map(([place, ids]) => `${place}:${ids.join(",")}`)
 				.join(" ");
 			details.push(`dg hook entries point at a missing dg: ${summary}`);
 			fixes.push(
-				...[...stale].map(
-					([runtime, ids]) =>
-						`dg hooks disable ${ids.join(" ")} --runtime ${runtime}`,
-				),
+				...[...stale].map(([place, ids]) => disableCommand(place, ids)),
 			);
 		}
 		if (unreadable.length > 0) {
@@ -163,7 +171,7 @@ const stripSettingCheck: DoctorCheck = {
 
 export const hooksChecks: DoctorCheck[] = [
 	skillFilesCheck(["hooks"]),
-	...RUNTIMES.map(settingsCheck),
+	...PLACES.map(settingsCheck),
 	staleEntriesCheck,
 	hooksAllowRuleCheck,
 	stripSettingCheck,
