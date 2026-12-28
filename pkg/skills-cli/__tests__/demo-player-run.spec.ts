@@ -609,6 +609,32 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(logged()).toContain("did not close");
 	});
 
+	test.each([
+		["does not end", () => new Promise<void>(() => undefined)],
+		["fails", async () => Promise.reject(new Error("stuck"))],
+	])("records nothing when the close of the setup browser %s", async (_name, close) => {
+		const browser = fakeBrowser({ dir });
+		const opened: boolean[] = [];
+		const code = await runPlayer(job({ script: script({ setup: { includeInTour: false, steps: [{ body: "Sign in", advance: 0 }] } }) }), {
+			launch: async () => {
+				const session = await browser.launch();
+				return {
+					...session,
+					open: async (record, state) => {
+						opened.push(record);
+						return Object.assign(await session.open(record, state), { close });
+					},
+				};
+			},
+			encode: fakeEncode().deps,
+			closeMs: 30,
+		});
+		expect(code).toBe(1);
+		expect(opened).toEqual([false]);
+		expect(result()).toMatchObject({ outcome: "error" });
+		expect(result().error).toContain("did not close");
+	});
+
 	test("keeps recording when the list does not change", async () => {
 		const code = await runPlayer(job(), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps, list: { refresh: () => [], failure: () => undefined }, listPollMs: 20 });
 		expect(code).toBe(0);

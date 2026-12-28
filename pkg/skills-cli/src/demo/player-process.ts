@@ -84,6 +84,7 @@ const OFFLINE_LINE =
 const SETTLE_MS = 1_500;
 const LOGIN_SETTLE_MS = 15_000;
 const CLOSE_MS = 30_000;
+const NOT_CLOSED_ERROR = "the browser of the demo did not close, so the recording stopped. Next: close that browser, then run this again.";
 const PERSON_PROMPT = "Type it here, then continue.";
 
 export const contextOptions = (job: PlayerJob, record: boolean) => ({
@@ -152,6 +153,7 @@ export async function launchLocal(
 	const releaseProfile = await holdProfile(profile);
 	let launching: Promise<BrowserContext> | undefined;
 	let gone: Promise<void> | undefined;
+	let live = false;
 	let ended = false;
 	const assertRunning = (): void => {
 		if (ended) throw new Error("the run was stopped");
@@ -160,6 +162,7 @@ export async function launchLocal(
 	return {
 		async open(record, state) {
 			assertRunning();
+			if (live) throw new Error(NOT_CLOSED_ERROR);
 			const block = phiBlock(job.phiSites);
 			if (block.sites.length > 0) forgetStoredPages(profile);
 			forgetSharedLogins(profile, block.sites);
@@ -179,7 +182,13 @@ export async function launchLocal(
 				throw error;
 			});
 			const current = await launching;
-			gone = new Promise((resolve) => current.once("close", () => resolve()));
+			live = true;
+			gone = new Promise((resolve) =>
+				current.once("close", () => {
+					live = false;
+					resolve();
+				}),
+			);
 			try {
 				assertRunning();
 				await proveBlock(current, block.sites);
@@ -498,15 +507,21 @@ export async function runPlayer(
 		});
 		return context;
 	};
-	const bounded = (work: Promise<void>): Promise<void> =>
-		withTimeout(
-			work.catch(() => undefined),
+	const closes = async (work: Promise<void>): Promise<boolean> => {
+		const closed = await withTimeout(
+			work.then(() => true, () => false),
 			hooks.closeMs ?? CLOSE_MS,
-			() => console.log(`demo ${job.slug}: the browser did not close in time; it ends with this command`),
+			() => false,
 		);
-	const close = async (context: BrowserContext): Promise<void> => {
+		if (!closed) console.log(`demo ${job.slug}: the browser did not close; it ends with this command`);
+		return closed;
+	};
+	const close = (context: BrowserContext): Promise<boolean> => {
 		closing.add(context);
-		await bounded(context.close());
+		return closes(context.close());
+	};
+	const closeOrFail = async (context: BrowserContext): Promise<void> => {
+		if (!(await close(context))) throw new Error(NOT_CLOSED_ERROR);
 	};
 	const freshPage = async (context: BrowserContext) => {
 		const initial = context.pages()[0];
@@ -550,7 +565,7 @@ export async function runPlayer(
 			);
 			state = await context.storageState({ indexedDB: true });
 			tab = await page.evaluate(readTabStorage).catch(() => undefined);
-			await close(context);
+			await closeOrFail(context);
 		}
 
 		const context = await open(true, state);
@@ -569,7 +584,7 @@ export async function runPlayer(
 		});
 		startOffsetMs = result.startMs;
 		const video = live.video();
-		await close(context);
+		await closeOrFail(context);
 		if (cancelled) return;
 		const webm = video ? await video.path().catch(() => undefined) : undefined;
 		if (!webm) throw new Error("no video was written: the browser could not record this run");
@@ -611,7 +626,7 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	if (session) await bounded(session.close());
+	if (session) await closes(session.close());
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
 

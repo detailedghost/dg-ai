@@ -100,16 +100,25 @@ function stateOf(file: string): FileState | undefined {
 	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
+/** The state of a file after its save, "unknown" when it cannot be read, or undefined when there is no file. */
+function savedState(file: string): SavedDownload["state"] | undefined {
+	try {
+		return stateOf(file);
+	} catch {
+		return "unknown";
+	}
+}
+
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. */
 type Incoming = { url: string; condemned: boolean; cancel(): Promise<void> };
 
-type SavedDownload = { file: string; state: FileState; url: string; page: WeakRef<Page>; condemned: boolean };
+type SavedDownload = { file: string; state: FileState | "unknown"; url: string; page: WeakRef<Page>; condemned: boolean };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
 
 const changedNotice = (file: string): string =>
-	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, or could not be checked then, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
@@ -161,8 +170,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
 			const now = stateOf(file);
-			const same = now !== undefined && now.identity === state.identity;
-			if (same && now.content !== state.content) {
+			const same = now !== undefined && (state === "unknown" || now.identity === state.identity);
+			if (same && (state === "unknown" || now.content !== state.content)) {
 				chmodSync(file, 0);
 				push(tab.notices, changedNotice(file));
 				return false;
@@ -212,7 +221,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			failure = error;
 		}
 		incoming.delete(entry);
-		const state = file === undefined ? undefined : stateOf(file);
+		const state = file === undefined ? undefined : savedState(file);
 		const listedNow = condemn(entry);
 		if (file !== undefined && state) saved.push({ file, state, url: entry.url, page: new WeakRef(page), condemned: listedNow });
 		if (listedNow) {

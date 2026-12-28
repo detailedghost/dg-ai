@@ -315,6 +315,24 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			}
 		}, 60_000);
 
+		test("the recorder does not touch its profile while its last browser is still open", async () => {
+			const profile = path.join(root, `pr${counter++}`);
+			const player = await configured(() => launchLocal(job(profile), { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" }));
+			const context = await configured(() => player.open(false));
+			const stored = path.join(profile, "Default", "Service Worker", "kept");
+			mkdirSync(path.dirname(stored), { recursive: true });
+			writeFileSync(stored, "x");
+			try {
+				await expect(configured(() => player.open(true))).rejects.toThrow(/did not close/);
+				expect(existsSync(stored)).toBe(true);
+				await context.close();
+				await configured(() => player.open(true));
+				expect(existsSync(stored)).toBe(false);
+			} finally {
+				await player.close();
+			}
+		}, 60_000);
+
 		test("a capture does not load a listed loopback site", async () => {
 			sites.reset();
 			const site = `http://localhost:${sites.listedPort}`;

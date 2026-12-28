@@ -325,6 +325,34 @@ describe("a download that is being saved when its address joins the list", () =>
 		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
 	});
 
+	test("is tried again and named when its file cannot be checked after the save", async () => {
+		const folder = path.join(scratch.dir, "out");
+		let on = false;
+		const { existing, events } = setup(folder, () => on);
+		let file = "";
+		existing.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "http://ehr.test/chart.pdf",
+			cancel: async () => undefined,
+			saveAs: async (target: string) => {
+				file = target;
+				writeFileSync(target, "PHI");
+				chmodSync(folder, 0);
+			},
+		});
+		try {
+			await events.savesEnded();
+			on = true;
+			events.purgeDownloads();
+			expect(events.undeleted()).toEqual([file]);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+		events.purgeDownloads();
+		expect(statSync(file).mode & 0o777).toBe(0);
+		expect(events.undeleted()).toEqual([file]);
+	});
+
 	test("leaves no part of a file when the save failed", async () => {
 		const { events, list } = begin(async (target) => {
 			writeFileSync(target, "PH");

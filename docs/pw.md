@@ -499,7 +499,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   file, each reply and `pw close` name it, so the person can delete it. A download
   that is still being saved is canceled, and its file goes also when its site leaves the list before the
   save ends. A download that changed
-  after it was saved can hold work of the person, so pw does not delete it: it takes away all access
+  after it was saved, or that pw could not check then, can hold work of the person, so pw does not delete it: it takes away all access
   to the file (mode 000) while the browser runs and names it in the same way. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
