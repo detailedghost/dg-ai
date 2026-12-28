@@ -169,6 +169,12 @@ describe("a command that holds the verb", () => {
 	});
 });
 
+test("a long run of blanks inside the command is refused in bounded time", async () => {
+	const start = performance.now();
+	await blocked("claude", `echo remote-approve${" ".repeat(100_000)}x`);
+	expect(performance.now() - start).toBeLessThan(1000);
+});
+
 describe("a command without the verb", () => {
 	test.each([
 		"dg pw --ext snapshot",
