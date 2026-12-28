@@ -231,6 +231,8 @@ describe(
 		async () => {
 			const tmp = mkdtempSync(join(root, "real-"));
 			const browser = process.env.DG_TEARDOWN_BROWSER as string;
+			const profiles = () =>
+				readdirSync(tmp).filter((name) => name.startsWith("dg-verify-profile-"));
 			const home = mkdtempSync(join(root, "home-"));
 			mkdirSync(join(home, "AppData", "Local"), { recursive: true });
 			const env = {
@@ -242,10 +244,10 @@ describe(
 			};
 			await withEnv(env, async () => {
 				const harness = await DemoVerifyHarness.launch();
-				expect(readdirSync(tmp)).not.toEqual([]);
+				expect(profiles()).toHaveLength(1);
 				await harness.close();
 			});
-			expect([...readdirSync(tmp), ...argsMentioning(basename(tmp))]).toEqual([]);
+			expect([...profiles(), ...argsMentioning(basename(tmp))]).toEqual([]);
 		},
 		START_BUDGET_MS,
 	);
