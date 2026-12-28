@@ -19,7 +19,7 @@ import { DgCliError } from "../errors";
 import { CliClient, resolveCliSession } from "./cli-client";
 import { readCredentialGrantToken } from "./credential-grants";
 import type { DgPaths } from "./dg-paths";
-import { isDaemonLive, readTrustedPidFile } from "./pidfile";
+import { isDaemonLive, isTrustedDaemon, readPidFile } from "./pidfile";
 
 export const DG_DAEMON_START_COMMAND = "dg agent start";
 const CREDENTIALS_REQUEST_TIMEOUT_MS = 10_000;
@@ -113,8 +113,8 @@ export function createCredentialClient(
 	};
 	const connect = () =>
 		(connection ??= (async () => {
-			const handle = await readTrustedPidFile(options.paths);
-			if (!handle) throw new DaemonNotRunningError();
+			const handle = readPidFile(options.paths);
+			if (!handle || !(await isTrustedDaemon(handle))) throw new DaemonNotRunningError();
 			const grant = loadGrant();
 			const session = grant
 				? { port: handle.port, sessionId: "", token: "" }

@@ -531,7 +531,7 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.StartsWith("dg agent: ", result.Stderr, StringComparison.Ordinal);
     }
 
-    private ReadSeams LockedAfterOpen(ReadSeams seams, PhoneDb other)
+    private ReadSeams LockedAfterOpen(ReadSeams seams, PhoneDb other, Action? onLocked = null)
     {
         LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "aa11")]));
         return new ReadSeams
@@ -543,6 +543,7 @@ public sealed class ReadDecisionTests : IDisposable
             Keys = (_, _) =>
             {
                 PhoneDbHarness.Seed(other, "BEGIN IMMEDIATE");
+                onLocked?.Invoke();
                 return new FixedKeys(new KeyEntry("default", "aa11", new byte[32]));
             },
         };
@@ -577,6 +578,30 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Equal(0, result.Exit);
         Assert.Equal(["m1"], Ids(result));
         Assert.Equal(WatchLoop.TickMs, _rig.ClockMs);
+    }
+
+    [Fact]
+    public async Task Watch_WriterReleasesTheLockWithinATick_CountsTheWaitTowardTheBound()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        Task? release = null;
+        var seams = LockedAfterOpen(
+            _rig.Seams(),
+            other,
+            () => release = Task.Run(async () =>
+            {
+                await Task.Delay(150);
+                PhoneDbHarness.Seed(other, "ROLLBACK");
+            })
+        );
+
+        var result = await _rig.RunAsync(seams, ["watch", "--for", "1"]);
+
+        await release!;
+        Assert.Equal(["m1"], Ids(result));
+        Assert.True(_rig.ClockMs < 950, $"watch --for 1 slept for {_rig.ClockMs} ms after a wait for the lock");
     }
 
     [Fact]

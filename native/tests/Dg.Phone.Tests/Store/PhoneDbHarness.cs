@@ -8,7 +8,11 @@ internal sealed class MutableTime(long seconds) : TimeProvider
 {
     public long Seconds { get; set; } = seconds;
 
+    public bool FreezeTimestamp { get; set; }
+
     public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(Seconds);
+
+    public override long GetTimestamp() => FreezeTimestamp ? 0 : base.GetTimestamp();
 }
 
 internal sealed class PhoneDbHarness : IDisposable

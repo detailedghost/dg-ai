@@ -10,7 +10,7 @@ import { DgCliError, describeError } from "../errors";
 import { noteSecret } from "../redact";
 import { readOwnerToken } from "./owner-token";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
-import { loopbackHostHeader, readTrustedPidFile, requireMatchingProtocol } from "./pidfile";
+import { isTrustedDaemon, loopbackHostHeader, readPidFile, requireMatchingProtocol } from "./pidfile";
 import {
 	findSessionByRef,
 	readSessionFiles,
@@ -99,13 +99,15 @@ export async function resolveCliSession(
 	paths: DgPaths = resolveDgPaths(),
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<ResolvedSession & { agentIdentity: string; friendlyName?: string }> {
-	const handle = await readTrustedPidFile(paths);
-	if (!handle) throw new DgCliError("no live dg daemon pid file was found");
+	const handle = readPidFile(paths);
+	const noDaemon = "no live dg daemon pid file was found";
+	if (!handle) throw new DgCliError(noDaemon);
 	requireMatchingProtocol(
 		handle,
 		'Run "dg install" so both binaries come from the same release, ' +
 			`then stop the daemon (pid ${handle.pid}) once nothing depends on it.`,
 	);
+	if (!(await isTrustedDaemon(handle))) throw new DgCliError(noDaemon);
 
 	let records: SessionTokenRecord[] = [];
 	try {

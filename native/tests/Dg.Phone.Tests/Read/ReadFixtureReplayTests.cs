@@ -32,6 +32,7 @@ public sealed class ReadFixtureReplayTests
             using var other = rig.OtherConnection();
             foreach (var statement in run.GetProperty("presql").EnumerateArray())
                 PhoneDbHarness.Seed(rig.Db, statement.GetString()!);
+            rig.Time.FreezeTimestamp = true;
             var seams = rig.Seams(elapsed =>
             {
                 while (added < inserts.Count && inserts[added].GetProperty("atMs").GetDouble() <= elapsed)

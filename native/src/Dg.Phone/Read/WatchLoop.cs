@@ -51,13 +51,10 @@ internal sealed class WatchLoop(
             }
             if (remainingMs <= 0)
                 return;
-            if (retry)
-            {
-                sleptMs += seams.Time.GetElapsedTime(started).TotalMilliseconds;
-                remainingMs = RemainingMs();
-                if (remainingMs <= 0)
-                    continue;
-            }
+            sleptMs += seams.Time.GetElapsedTime(started).TotalMilliseconds;
+            remainingMs = RemainingMs();
+            if (remainingMs <= 0)
+                continue;
             var waitMs = Math.Min(TickMs, remainingMs);
             started = seams.Time.GetTimestamp();
             var tick = seams.Sleep(TimeSpan.FromMilliseconds(waitMs), ct);
@@ -92,7 +89,7 @@ internal sealed class WatchLoop(
                 }
             }
             await tick.ConfigureAwait(false);
-            sleptMs += waitMs;
+            sleptMs += Math.Max(waitMs, seams.Time.GetElapsedTime(started).TotalMilliseconds);
             sinceFullMs += waitMs;
             var next = db.DataVersion();
             read = retry || next != version || sinceFullMs >= fullGapMs;
@@ -124,6 +121,7 @@ internal sealed class WatchLoop(
 
     private bool PrintUnread(TimeSpan lockWait)
     {
+        var started = seams.Time.GetTimestamp();
         Prune(lockWait);
         var any = false;
         foreach (var row in db.UnreadFor(ext))
@@ -137,7 +135,13 @@ internal sealed class WatchLoop(
         if (!any)
             return false;
         var line = lines();
-        var taken = db.TakeUnreadFor(ext, _skip, row => line.Build(row, Fields) + "\n", lockWait);
+        var leftWait = lockWait - seams.Time.GetElapsedTime(started);
+        var taken = db.TakeUnreadFor(
+            ext,
+            _skip,
+            row => line.Build(row, Fields) + "\n",
+            leftWait > TimeSpan.Zero ? leftWait : TimeSpan.Zero
+        );
         ReadHost.PrintTaken(write, db, ext, taken, seams.ReleaseWait);
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }

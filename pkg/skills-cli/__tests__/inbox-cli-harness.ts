@@ -1,5 +1,6 @@
 import {
 	CHAT_CODE_PATH,
+	CHAT_HEALTH_PATH,
 	CHAT_PROTOCOL_VERSION,
 	CLI_SESSION_ID_HEADER,
 	CLI_SESSION_TOKEN_HEADER,
@@ -126,6 +127,8 @@ export function inboxDaemonFixture(
 		hostname: "127.0.0.1",
 		port: 0,
 		async fetch(request, server) {
+			if (new URL(request.url).pathname === CHAT_HEALTH_PATH)
+				return Response.json({ instanceId: "fixture-inbox-daemon" });
 			if (new URL(request.url).pathname === CHAT_CODE_PATH) {
 				const body = (await request.json()) as { sessionId?: unknown };
 				mints.push({
