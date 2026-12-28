@@ -97,16 +97,19 @@ const checks = new Set<Promise<void>>();
 /** True when a check of the running take failed, so nobody knows what the take showed. */
 let checkFailed = false;
 
-async function dropUnchecked(takeId: string | undefined): Promise<void> {
-	if (takeId !== undefined && shown?.takeId !== takeId) return;
+/** Counts the takes that this worker started. A check that is older than the newest take says nothing about it. */
+let started = 0;
+
+async function dropUnchecked(since: number): Promise<void> {
+	if (since !== started) return;
 	checkFailed = true;
 	await sendToOffscreen({ type: MSG.abortRecording, reason: GATE_UNREADABLE, takeId: shown?.takeId }).catch(() => {});
 }
 
 /** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
 function track(check: Promise<void>): void {
-	const takeId = shown?.takeId;
-	const tracked: Promise<void> = check.catch(() => dropUnchecked(takeId)).finally(() => checks.delete(tracked));
+	const since = started;
+	const tracked: Promise<void> = check.catch(() => dropUnchecked(since)).finally(() => checks.delete(tracked));
 	checks.add(tracked);
 }
 
@@ -275,6 +278,7 @@ export async function startVideoRecording(
 	const { voice, narration, videoQuality } = await readConfig();
 	const takeId = crypto.randomUUID();
 	checkFailed = false;
+	started++;
 	shown = { takeId, origins: Promise.resolve(seen) };
 	await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId, origins: [...seen] } });
 	await chrome.storage.local.set({

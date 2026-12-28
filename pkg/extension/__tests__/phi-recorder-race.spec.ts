@@ -424,6 +424,24 @@ describe("a check that ends after its take", () => {
 		expect(aborted()).toMatchObject([{ takeId: "first" }]);
 	});
 
+	it("leaves the first take of a new worker alone when a check from before it fails", async () => {
+		const fresh: typeof import("@/lib/features/demo-recorder") = await import(`@/lib/features/demo-recorder?worker=${crypto.randomUUID()}`);
+		const { gate } = harness();
+		(globalThis as any).chrome.storage.session = area();
+		fresh.watchRecordingForPhi(gate);
+		const { get } = chrome.storage.local;
+		let fail: () => void = () => undefined;
+		Object.assign(chrome.storage.local, { get: () => new Promise((_, reject) => (fail = () => reject(new Error("the storage is busy")))) });
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: `${PLAIN}/a` });
+		Object.assign(chrome.storage.local, { get });
+
+		await fresh.startVideoRecording(TAB, script, readConfig);
+		fail();
+		await flush();
+
+		expect(aborted()).toHaveLength(0);
+	});
+
 	it("does not replace the origins that the next take showed", async () => {
 		const { gate } = harness();
 		const session = area();
