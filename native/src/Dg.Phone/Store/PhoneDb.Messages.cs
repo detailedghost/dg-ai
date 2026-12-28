@@ -192,6 +192,13 @@ public sealed partial class PhoneDb
         Run("DELETE FROM early_receipts WHERE id = $id", ("$id", id));
     }
 
+    /// <summary>True when AddMessage would refuse this id and time: too old, stored already, or expired.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KnownOrStale(string id, long ts) =>
+        ts < Now - MessageTtlSeconds
+        || Exists("SELECT 1 FROM messages WHERE id = $id", ("$id", id))
+        || ExpiredId(id);
+
     private bool ExpiredId(string id) =>
         Exists(
             "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now",

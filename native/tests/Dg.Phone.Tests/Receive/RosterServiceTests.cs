@@ -1,3 +1,4 @@
+using Dg.Phone.Crypto;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Relay;
@@ -346,6 +347,31 @@ public sealed class RosterServiceTests : IDisposable
 
         Assert.Single(_rig.Opened(box, NostrKinds.Roster));
         Assert.Single(_rig.Pool.Events);
+    }
+
+    [Fact]
+    public async Task LocalRosterAsync_KeyHeldByTheListener_DoesNotLoadItAgain()
+    {
+        var mine = LiveAgent();
+        var secret = _rig.KeySource.Ensure("agent-kit").Secret;
+        var held = new KeyEntry("agent-kit", Convert.ToHexStringLower(Schnorr.GetPublicKey(secret)), secret);
+        var service = new RosterService(
+            new RosterOptions
+            {
+                Db = _rig.Db,
+                Time = _rig.Time,
+                Keys = _rig.KeySource,
+                CreatePool = () => _rig.Pool,
+                Discovery = _rig.Discovery,
+                HeldKeys = () => [held],
+            }
+        );
+        var before = _rig.KeySource.Loads;
+
+        var agents = await service.LocalRosterAsync(CancellationToken.None);
+
+        Assert.Equal([mine], agents);
+        Assert.Equal(before, _rig.KeySource.Loads);
     }
 
     [Fact]

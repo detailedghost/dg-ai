@@ -304,24 +304,34 @@ public sealed class RosterService
         foreach (var agent in AgentNames.ForRoster(discovered, RosterDocument.Limit, Now()))
             wanted.Add(agent.Handle);
         List<RosterAgent> agents = [];
+        var held = _options.HeldKeys?.Invoke() ?? [];
         foreach (var row in _db.ListIdentities())
         {
             if (!wanted.Contains(row.Handle) || !HandleRules.IsHandle(row.Handle))
                 continue;
-            if (await _options.Keys.LoadAsync(row.KeyId, cancellationToken) is not { } loaded)
+            string npub;
+            if (HeldPub(held, row.KeyId) is { } pub)
+                npub = Nip19.EncodeNpub(Convert.FromHexString(pub));
+            else if (await _options.Keys.LoadAsync(row.KeyId, cancellationToken) is { } loaded)
+                npub = Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret));
+            else
                 continue;
-            agents.Add(
-                new RosterAgent(
-                    row.Handle,
-                    Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret)),
-                    AgentRuntimes.Known(row.Runtime)
-                )
-            );
+            agents.Add(new RosterAgent(row.Handle, npub, AgentRuntimes.Known(row.Runtime)));
         }
         var canonical = RosterDocument.Canonical(agents);
         return canonical.Count > RosterDocument.Limit
             ? canonical.GetRange(0, RosterDocument.Limit)
             : canonical;
+    }
+
+    private static string? HeldPub(IReadOnlyList<KeyEntry> held, string keyId)
+    {
+        foreach (var key in held)
+        {
+            if (string.Equals(key.Id, keyId, StringComparison.Ordinal))
+                return key.Pub;
+        }
+        return null;
     }
 
     private long Now() => _options.Time.GetUtcNow().ToUnixTimeSeconds();
