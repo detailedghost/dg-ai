@@ -274,7 +274,7 @@ describe("pw --ext credential save through the daemon", () => {
 		);
 	});
 
-	it("answers once the child exits even when a detached grandchild keeps its stdout open", async () => {
+	it.skipIf(!Bun.which("setsid"))("answers once the child exits even when a detached grandchild keeps its stdout open", async () => {
 		const { cli, cliFrames, socket, extensionFrames, bootstrap } = await boot();
 		const store = storeFrame(bootstrap);
 		send(socket, store);

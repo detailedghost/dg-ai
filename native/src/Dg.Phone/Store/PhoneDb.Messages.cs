@@ -73,10 +73,12 @@ public sealed partial class PhoneDb
     {
         using var command = Command(
             $"""
-            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id LIMIT 1
+            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT ({ExpiredMessages}) AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id LIMIT 1
             """,
             ("$cap", cap),
-            ("$sender", SystemSender)
+            ("$sender", SystemSender),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadMessage(reader) : null;
@@ -87,10 +89,12 @@ public sealed partial class PhoneDb
     {
         using var command = Command(
             $"""
-            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id
+            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT ({ExpiredMessages}) AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id
             """,
             ("$cap", cap),
-            ("$sender", SystemSender)
+            ("$sender", SystemSender),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
         using var reader = command.ExecuteReader();
         List<MessageRow> rows = [];

@@ -113,9 +113,13 @@ public sealed class RosterService
             return;
         if (PhoneStore.FindContactByNpub(_db, sender) is null)
         {
-            if (!(await CachedOwnNpubsAsync(cancellationToken)).Contains(sender))
+            if ((await CachedOwnNpubsAsync(cancellationToken)).Contains(sender))
+                return;
+            if (PhoneStore.FindContactByNpub(_db, sender) is null)
+            {
                 _db.HoldRoster(sender, RosterDocument.Serialize(parsed.Agents), parsed.Intent.ToTag());
-            return;
+                return;
+            }
         }
         var own = await OwnNpubsAsync(cancellationToken);
         if (own.Contains(sender))
