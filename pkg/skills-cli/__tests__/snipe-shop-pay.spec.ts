@@ -255,6 +255,18 @@ describe("the Shop Pay page", () => {
 		expect(result.message).not.toContain("NOT placed");
 	});
 
+	test.each([DIRECT_ITEM, `${PAY_ORIGIN}/`, `${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`])("a PHI site at %s stops the run before any read of its page", async (page) => {
+		let flagged = false;
+		const read: string[] = [];
+		const { result } = await run({}, (verb) => void (flagged && read.push(verb)), (verb, url) => {
+			if ((verb !== "open" && verb !== "new") || url !== page) return;
+			flagged = true;
+			fake.phi();
+		});
+		expect(result).toMatchObject({ status: "stopped", reason: "phi-site" });
+		expect(new Set(read)).toEqual(new Set(["tabs", "selection"]));
+	});
+
 	test("a page that shows a confirmation is not called an order that is not placed", async () => {
 		arm({ pay: { extra: '<p id="confirmation"></p>' } });
 		const { result } = await run();
@@ -981,6 +993,20 @@ describe("a timed run", () => {
 		expect(result.reason).toBe("pay-by-hand");
 	});
 
+	test.each([['<div class="g-recaptcha"></div>', "challenge"], ['<div id="security-code"></div>', "blocked"]])("%s that shows between two reads of the product stops the run before the next request to the shop", async (extra, reason) => {
+		arm({ variantsAt: DROP + 200_000 });
+		let [reads, shown] = [0, false];
+		const { result } = await run({ at: AT }, (verb) => {
+			if (verb === "fetch" && shown) reads += 1;
+			if (shown || clock.now().getTime() < DROP + 2_000) return;
+			shown = true;
+			fake.add(extra);
+		});
+		expect(shown).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(reads).toBe(0);
+	});
+
 	test("a web page in place of the product file ends the watch at once", async () => {
 		const { result } = await run({ at: AT }, () => {
 			if (clock.now().getTime() >= DROP) Object.assign(fake.state, { productStatus: 200, productPage: '<title>Shop</title><form id = "challenge-form"></form>' });
@@ -1102,17 +1128,29 @@ describe("a timed run", () => {
 
 	test("an answer from another page than the one of the last look makes dg look again before it reads more", async () => {
 		const notes = "https://notes.example.test/";
-		let [used, selections] = [false, 0];
+		let [used, reads] = [false, 0];
 		const { result } = await run({}, (verb) => {
-			if (fake.url() === notes && verb === "selection") selections += 1;
-			if (used || fake.url() !== DIRECT_ITEM || verb !== "current") return;
+			if (fake.url() === notes && verb !== "tabs") reads += 1;
+			if (used || fake.url() !== DIRECT_ITEM || verb !== "selection") return;
 			used = true;
 			fake.leave(notes);
 		});
 		expect(used).toBe(true);
-		expect(selections).toBe(0);
+		expect(reads).toBe(0);
 		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
 		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a PHI check that another page answers does not count for the item page", async () => {
+		let used = false;
+		const { result } = await run({}, (verb) => {
+			if (used || fake.url() !== DIRECT_ITEM || verb !== "selection") return;
+			used = true;
+			fake.leave("https://notes.example.test/");
+		}, (verb) => void (verb === "selection" && fake.url() !== DIRECT_ITEM && fake.leave(DIRECT_ITEM)));
+		expect(used).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
+		expect(fake.verbs()).not.toContain("count");
 	});
 
 	test("a challenge page in place of the start page of Shop Pay stops the run", async () => {

@@ -147,7 +147,7 @@ A run that stops prints `status` and `reason`, sends one alert and leaves the pa
 
 ### `challenge`
 
-The page is a bot check, a queue or a rate limit. In a `direct` run, the shop can also refuse a read of the cart or the product (`403`), or give a web page in place of the file. dg does not look what that page is, so an error page of a busy shop counts too. Only a `404` page does not count. Finish by hand in the open tab. Never retry in a loop.
+The page is a bot check, a queue or a rate limit. In a `direct` run, the shop can also refuse a read of the cart or the product (`403`), or give a web page in place of the file. dg does not check what that page is, so an error page of a busy shop counts too. Only a `404` page does not count. Finish by hand in the open tab. Never retry in a loop.
 
 ### `blocked`
 
