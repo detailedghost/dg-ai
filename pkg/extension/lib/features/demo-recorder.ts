@@ -29,6 +29,7 @@ import {
 	getRecording,
 	hasRecording,
 	pruneStaleRecordings,
+	releaseTake,
 	removeRecording,
 	removeTake,
 } from "@/utils/recording-db";
@@ -427,6 +428,8 @@ export async function relayCaptureCleared(): Promise<void> {
 	}
 }
 
+const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a refused recording could not be deleted; it cannot be opened", err);
+
 /**
  * The recorder finished: free the slot and put the recording in front of the user.
  *
@@ -441,13 +444,13 @@ export async function handleRecordingSaved(
 ): Promise<void> {
 	const active = await getActive();
 	if (take?.takeId !== undefined && active?.takeId !== take.takeId) {
-		if (saved && take.tabId !== undefined) await removeTake(take.tabId, take.takeId).catch(() => {});
+		if (saved && take.tabId !== undefined) await removeTake(take.tabId, take.takeId).catch(logNotDeleted);
 		return;
 	}
 	const tabId = active?.tabId ?? null;
 	if (saved && gate && active && tabId != null) {
 		const refusal = await finalRefusal(gate, active);
-		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(() => {});
+		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(logNotDeleted);
 		if ((await getActive())?.takeId !== active.takeId) return;
 		if (refusal) {
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });
@@ -465,6 +468,15 @@ export async function handleRecordingSaved(
 		// An abort tore its own stream down and left the document healthy — keep it warm.
 		await releaseSlot(active);
 		return;
+	}
+	if (tabId != null) {
+		try {
+			await releaseTake(tabId, take?.takeId);
+		} catch (err) {
+			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
+			await releaseSlot(active);
+			return;
+		}
 	}
 	void pruneStaleRecordings();
 	await releaseSlot(active);

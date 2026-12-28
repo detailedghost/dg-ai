@@ -73,8 +73,28 @@ export async function pinSessionStorage(storage: AccessiblePort): Promise<void> 
 	await storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 }
 
+/** A mark in storage.local, with no site name, that says that what storage.session holds under this name does not count. It covers a storage.session that takes no change. */
+function createDoubt(storage: Pick<AgentTabsStorage, "local">, name: string) {
+	const key = `phiStoredDoubt:${name}`;
+	let known: boolean | undefined;
+	const held = async (): Promise<boolean> => (known ??= storage.local !== undefined && (await storage.local.get(key))[key] !== undefined);
+	return {
+		held,
+		async set(): Promise<void> {
+			known = true;
+			await storage.local?.set({ [key]: true });
+		},
+		async clear(): Promise<void> {
+			if (!(await held())) return;
+			await storage.local?.remove(key);
+			known = false;
+		},
+	};
+}
+
 /** Allowances live in storage.session only: memory, not disk, cleared by a browser restart or an extension reload. */
-export function createPhiAllowances({ storage }: { storage: { session: SessionArea } }) {
+export function createPhiAllowances({ storage }: { storage: { session: SessionArea; local?: AgentTabsStorage["local"] } }) {
+	const doubt = createDoubt(storage, "allowances");
 	const listeners = new Set<() => void>();
 	const changed = () => {
 		for (const listener of listeners) {
@@ -100,19 +120,31 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 
 	async function readAll(): Promise<{ live: Allowances; origins: string[] }> {
 		const held = Object.entries(((await storage.session.get(ALLOWANCES_KEY))[ALLOWANCES_KEY] ?? {}) as Record<string, unknown>);
-		const live = held.filter((entry): entry is [string, PhiAllowanceLevel] => (entry[1] === "capture" || entry[1] === "all") && isLive(entry[0], entry[1]));
+		const doubted = await doubt.held();
+		const live = held.filter((entry): entry is [string, PhiAllowanceLevel] => !doubted && (entry[1] === "capture" || entry[1] === "all") && isLive(entry[0], entry[1]));
 		return { live: Object.fromEntries(live), origins: held.map(([origin]) => origin) };
 	}
 
 	/** Deletes the one record of all allowances. An empty record does the same when the storage cannot remove it. */
-	const wipe = () => storage.session.remove(ALLOWANCES_KEY).catch(() => storage.session.set({ [ALLOWANCES_KEY]: {} }));
+	async function wipe(): Promise<void> {
+		try {
+			await storage.session.remove(ALLOWANCES_KEY).catch(() => storage.session.set({ [ALLOWANCES_KEY]: {} }));
+		} catch (error) {
+			await doubt.set();
+			throw error;
+		}
+		await doubt.clear();
+	}
 
 	/** Stores what is still live, with this change. False when the storage failed, and then every allowance ends. */
 	async function store(change: Allowances = {}): Promise<boolean> {
 		try {
 			const next = { ...(await readAll()).live, ...change };
 			if (Object.keys(next).length === 0) await wipe();
-			else await storage.session.set({ [ALLOWANCES_KEY]: next });
+			else {
+				await storage.session.set({ [ALLOWANCES_KEY]: next });
+				await doubt.clear();
+			}
 			return true;
 		} catch {
 			allEndedAt = endsUnknownAt = ++ends;
@@ -236,9 +268,10 @@ export function createPhiGate({
 }: {
 	siteAllow: SiteMarks;
 	allowances: AllowanceReader;
-	storage: { session: SessionArea };
+	storage: { session: SessionArea; local?: AgentTabsStorage["local"] };
 	frames?: FramesApi;
 }) {
+	const doubt = createDoubt(storage, "list");
 	const listeners = new Set<() => void>();
 	const changed = () => {
 		for (const listener of listeners) {
@@ -265,7 +298,7 @@ export function createPhiGate({
 		const sites = lists.flat().filter((site): site is string => typeof site === "string");
 		const readable = all[CONFIG_READABLE_KEY];
 		const whole = keys.length > 0 && sites.length === lists.flat().length;
-		return { readable: typeof readable === "boolean" ? readable && whole : undefined, sites: union(sites), keys };
+		return { readable: typeof readable === "boolean" && !(await doubt.held()) ? readable && whole : undefined, sites: union(sites), keys };
 	}
 
 	async function configList(pass: CapturePass = {}): Promise<Omit<StoredPhiList, "keys">> {
@@ -293,11 +326,18 @@ export function createPhiGate({
 				const next: ConfigList = { readable, sites: union(held?.sites ?? [], sites) };
 				arrived = next;
 				if (held?.keys.length === 1 && held.readable === readable && held.sites.length === next.sites.length) return;
-				await storage.session.remove(CONFIG_READABLE_KEY).catch(() => undefined);
-				await storage.session.set({ [sitesKey]: next.sites, [CONFIG_READABLE_KEY]: readable }).catch((error: unknown) => {
+				const dropped = await storage.session.remove(CONFIG_READABLE_KEY).then(
+					() => true,
+					() => false,
+				);
+				try {
+					await storage.session.set({ [sitesKey]: next.sites, [CONFIG_READABLE_KEY]: readable });
+				} catch (error) {
 					noteListUnknown();
+					if (!dropped) await doubt.set();
 					throw error;
-				});
+				}
+				await doubt.clear();
 				const older = held?.keys.filter((key) => key !== sitesKey) ?? [];
 				if (older.length > 0) await storage.session.remove(older);
 			});

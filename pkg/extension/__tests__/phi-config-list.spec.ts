@@ -116,6 +116,28 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await next.captureRefusal("https://plain.test/")).toBeUndefined();
 	});
 
+	it("refuses every page after a worker restart when the storage took no change at all, until a list is kept", async () => {
+		const session = area();
+		const local = area();
+		const worker = () => createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances: createPhiAllowances({ storage: { session } }), storage: { session, local } });
+		const gate = worker();
+		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
+		const { set, remove } = session;
+		const dead = async () => Promise.reject(new Error("the storage is dead"));
+		Object.assign(session, { set: dead, remove: dead });
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true }).catch(() => undefined);
+		Object.assign(session, { set, remove });
+
+		expect(await worker().captureRefusal(PAGE)).toContain("has not sent its PHI site list");
+		expect(await worker().captureRefusal(OTHER_PAGE)).toContain("is a PHI site");
+		expect(JSON.stringify([...local.held])).not.toContain("test");
+		await worker().noteConfigList({ sites: [PHI_SITE], readable: true });
+
+		expect(await worker().captureRefusal("https://plain.test/")).toBeUndefined();
+		expect(await worker().captureRefusal(PAGE)).toContain("is a PHI site");
+		expect(local.held.size).toBe(0);
+	});
+
 	it("keeps the old list and the new one when the old one cannot be read while the new one arrives", async () => {
 		const session = area();
 		await gateOf(session).gate.noteConfigList({ sites: [OTHER_SITE], readable: true });

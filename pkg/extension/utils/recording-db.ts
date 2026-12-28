@@ -23,6 +23,8 @@ export type RecordingEntry = {
 	slug: string;
 	planMarkdown: string;
 	createdAt: number;
+	/** Set until the last PHI check let the take go. No reader gets such an entry. */
+	unreleased?: true;
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -77,7 +79,10 @@ export async function getRecording(
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readonly");
 		const req = tx.objectStore(STORE).get(tabId);
-		req.onsuccess = () => resolve(req.result as RecordingEntry | undefined);
+		req.onsuccess = () => {
+			const entry = req.result as RecordingEntry | undefined;
+			resolve(entry?.unreleased ? undefined : entry);
+		};
 		req.onerror = () => reject(req.error);
 		bindTxLifecycle(db, tx, reject);
 	});
@@ -119,6 +124,23 @@ export async function removeTake(tabId: number, takeId: string): Promise<void> {
 		const req = store.get(tabId);
 		req.onsuccess = () => {
 			if ((req.result as RecordingEntry | undefined)?.takeId === takeId) store.delete(tabId);
+		};
+		bindTxLifecycle(db, tx, reject, resolve);
+	});
+}
+
+/** Lets readers get the stored recording of the tab, only when it belongs to this take. */
+export async function releaseTake(tabId: number, takeId: string | undefined): Promise<void> {
+	const db = await openDb();
+	return new Promise((resolve, reject) => {
+		const tx = db.transaction(STORE, "readwrite");
+		const store = tx.objectStore(STORE);
+		const req = store.get(tabId);
+		req.onsuccess = () => {
+			const entry = req.result as RecordingEntry | undefined;
+			if (!entry?.unreleased || entry.takeId !== takeId) return;
+			const { unreleased: _, ...released } = entry;
+			store.put(released);
 		};
 		bindTxLifecycle(db, tx, reject, resolve);
 	});

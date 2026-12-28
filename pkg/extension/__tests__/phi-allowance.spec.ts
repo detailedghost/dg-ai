@@ -79,18 +79,18 @@ describe("the PHI allowance store", () => {
 		expect(await h.allowances.levelOf("http://chart.phi.test/")).toBeUndefined();
 	});
 
-	it("writes to storage.session only and never touches storage.local", async () => {
+	it("writes to storage.session only and never to storage.local", async () => {
 		const session = area();
-		const touched: string[] = [];
-		const local = new Proxy({}, { get: (_, name) => (touched.push(String(name)), () => undefined) });
-		const allowances = createPhiAllowances({ storage: { session, local } as never });
+		const written: unknown[] = [];
+		const local = { ...area(), set: async (items: unknown) => void written.push(items) };
+		const allowances = createPhiAllowances({ storage: { session, local } });
 		await allowances.set(SITE, "all");
 		await allowances.levelOf(SITE);
 		await allowances.all();
 		await allowances.clearSite(SITE);
 		await allowances.clearAll();
 
-		expect(touched).toEqual([]);
+		expect(written).toEqual([]);
 		await allowances.set(SITE, "capture");
 		expect([...session.held.keys()]).toEqual(["phiAllowances"]);
 	});
@@ -164,6 +164,25 @@ describe("an allowance ends when the storage cannot remove it", () => {
 		expect(await allowances.levelOf(SITE)).toBeUndefined();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(session.held.size).toBe(0);
+	});
+
+	it.each(["clearAll", "clearSite"] as const)("%s ends it for a worker that starts right after, also when the storage takes no change", async (clear) => {
+		const { session, fail, heal } = broken(["set", "remove"]);
+		const local = area();
+		const worker = () => createPhiAllowances({ storage: { session, local } });
+		const allowances = worker();
+		await allowances.set(SITE, "all");
+		fail();
+		await allowances[clear](SITE).catch(() => undefined);
+		heal();
+
+		expect(await worker().levelOf(SITE)).toBeUndefined();
+		expect(JSON.stringify([...local.held])).not.toContain("phi.test");
+		const next = worker();
+		expect(await next.set(SITE, "capture")).toBe(true);
+		expect(await next.levelOf(SITE)).toBe("capture");
+		expect(await worker().levelOf(SITE)).toBe("capture");
+		expect(local.held.size).toBe(0);
 	});
 
 	it.each([[["get"]], [["get", "set", "remove"]]] as const)("ends the allowance of every site when one site ends while %p fails", async (names) => {

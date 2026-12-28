@@ -86,11 +86,37 @@ describe("the on-page PHI allowance note", () => {
 
 	it("puts a note in the page and takes it out again", () => {
 		const window = new Window();
-		(globalThis as any).document = window.document;
-		phiAllowanceBadge("PHI is okay here: everything");
+		Object.assign(globalThis, { document: window.document, location: { origin: PHI } });
+		phiAllowanceBadge("PHI is okay here: everything", PHI);
 		expect(window.document.getElementById("__dgPhiAllowance")).not.toBeNull();
-		phiAllowanceBadge(null);
+		phiAllowanceBadge("PHI is okay here: everything", "https://other.test");
+		expect(window.document.getElementById("__dgPhiAllowance")).toBeNull();
+		phiAllowanceBadge("PHI is okay here: everything", PHI);
+		phiAllowanceBadge(null, PHI);
 		expect(window.document.getElementById("__dgPhiAllowance")).toBeNull();
 		Reflect.deleteProperty(globalThis, "document");
+		Reflect.deleteProperty(globalThis, "location");
+	});
+
+	it("lets only the newest paint of a tab reach the page", async () => {
+		const answers: ((level: "all" | undefined) => void)[] = [];
+		const texts: unknown[] = [];
+		let updated!: (tabId: number, change: { status?: string }, tab: { url?: string }) => void;
+		registerPhiIndicator({
+			api: {
+				tabs: { query: async () => [{ id: 1, url: PHI }], onUpdated: { addListener: (fn) => (updated = fn) }, onRemoved: { addListener: () => {} } },
+				scripting: { executeScript: async ({ args }) => void texts.push(args[0]) },
+			},
+			allowances: { storedOrigins: async () => [PHI], levelOf: () => new Promise((resolve) => answers.push(resolve)), onChange: () => {} },
+		});
+		updated(1, { status: "complete" }, { url: PHI });
+		updated(1, { status: "complete" }, { url: PHI });
+		await flush();
+		answers[1]?.(undefined);
+		await flush();
+		answers[0]?.("all");
+		await flush();
+
+		expect(texts).toEqual([null]);
 	});
 });

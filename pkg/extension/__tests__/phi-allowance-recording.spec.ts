@@ -5,7 +5,7 @@ import { createRecordingRouter, maybeStartRecording } from "@/lib/background/rec
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { handleRecordingSaved, watchRecordingForPhi } from "@/lib/features/demo-recorder";
-import { hasRecording, saveRecording } from "@/utils/recording-db";
+import { getRecording, hasRecording, saveRecording } from "@/utils/recording-db";
 import { MSG as CHAT_MSG } from "@dg/pages/chat-messages";
 
 const TAB = 42;
@@ -87,6 +87,37 @@ beforeEach(() => {
 			sendMessage: mock(async (msg: (typeof runtimeMessages)[number]) => void runtimeMessages.push(msg)),
 		},
 	};
+});
+
+describe("a stored video that waits for the last PHI check", () => {
+	const store = () => saveRecording({ tabId: TAB, takeId: "take-1", slug: "s", planMarkdown: "", blob: new Blob(["v"]), createdAt: Date.now(), unreleased: true });
+	const report = (gate: ReturnType<typeof harness>["gate"]) => handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "take-1" });
+
+	it("can be read only after the check let it go", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, takeId: "take-1" };
+		await store();
+		expect(await getRecording(TAB)).toBeUndefined();
+
+		await report(gate);
+
+		expect((await getRecording(TAB))?.takeId).toBe("take-1");
+	});
+
+	it("cannot be read when the check refuses it and it cannot be deleted", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, takeId: "take-1" };
+		await store();
+		tabUrl = `${PHI}/chart`;
+		const real = indexedDB;
+		Object.assign(globalThis, { indexedDB: { open: () => { throw new Error("the disk is full"); } } });
+		await report(gate);
+		Object.assign(globalThis, { indexedDB: real });
+
+		expect(await hasRecording(TAB)).toBe(true);
+		expect(await getRecording(TAB)).toBeUndefined();
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
+	});
 });
 
 describe("recording a PHI site", () => {
