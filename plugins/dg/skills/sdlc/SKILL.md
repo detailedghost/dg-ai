@@ -33,7 +33,7 @@ If a step fails, run dg doctor adr assign batch-open pw chain proxy spec stash v
 
 `WORKTREE_MODE = NOT(NO_WORKTREE)`. Worktree is the default, matching `/dg:spec`.
 
-Steps 5–6 gate the code, step 8 opens a **draft** PR/MR, and the human reviews it on the provider after the run ends — `/dg:address` collects the comments in a later session. Step 8 creates the PR/MR through `dg vcs-provider`, so a GitLab remote gets an MR without a second code path.
+Steps 5–6 gate the code, step 8 opens a **draft** PR/MR, and the human reviews it on the provider — `/dg:address` collects the comments in a later session. Step 8 uses `dg vcs-provider`, so GitLab gets an MR.
 
 ## Pipeline
 
@@ -47,8 +47,9 @@ Steps 5–6 gate the code, step 8 opens a **draft** PR/MR, and the human reviews
 | 6 | Test-name gate, then docs (lore); commit docs | references/finish.md |
 | 7 | Human review moves to the PR/MR — no blocking gate | references/finish.md |
 | 8 | Push + `dg vcs-provider create-pr` (always draft) | references/finish.md |
+| 9 | **Cleanup (required)**, once the PR/MR is merged or closed | references/cleanup.md |
 
-Follow steps strictly in order. NEVER skip a gate condition.
+Follow steps strictly in order. NEVER skip a gate condition. A run is not done before step 9 is.
 
 ## Reference files (lazy-load)
 
@@ -62,10 +63,9 @@ Follow steps strictly in order. NEVER skip a gate condition.
 
 ## Ephemeral spec (the input bridge)
 
-`/dg:sdlc` takes a bare brief, but the slice-wave workflow reads each slice's agents out of `slices[]` frontmatter, so the picks have to land on disk — which is why step 3 needs `/dg:assign`'s spec-annotation mode, not a bare recommendation. Step 2 synthesizes a throwaway spec at `$(dg stash -s sdlc <slug>.md)` carrying just enough structure for those tools to bite on. It is scratch, never a deliverable:
+`/dg:sdlc` takes a bare brief, but the slice-wave workflow reads each slice's agents out of `slices[]` frontmatter, so the picks have to land on disk — which is why step 3 needs `/dg:assign`'s spec-annotation mode, not a bare recommendation. Step 2 synthesizes a throwaway spec at `$(dg stash -s sdlc <slug>.md)` carrying just enough structure for those tools to bite on. It is scratch, never a deliverable, and step 9 deletes it:
 
 - NEVER write it into `.agents/spec/` (durable specs stay `/dg:spec`'s job) or anywhere inside an installed skills directory.
-- No cleanup step needed — `/cleanup`'s 30-day state TTL walker prunes it when stale.
 
 ## General rules
 

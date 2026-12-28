@@ -173,6 +173,7 @@ export const INSTALLED_SKILL_FILES = [
 	"runbook/references/template.md",
 	"sdlc/SKILL.md",
 	"sdlc/references/agents.md",
+	"sdlc/references/cleanup.md",
 	"sdlc/references/engineering.md",
 	"sdlc/references/finish.md",
 	"sdlc/references/pr-body-style.md",
