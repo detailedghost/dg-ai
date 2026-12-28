@@ -233,7 +233,7 @@ export function createPhiGate({
 		try {
 			await storage.session.set({ [lateKey]: list });
 		} catch {
-			arrived = { ...list, readable: false };
+			if (arrived === list) arrived = { ...list, readable: false };
 			noteListUnknown();
 			changed();
 			await storage.session.remove([CONFIG_LIST_KEY, lateKey]);

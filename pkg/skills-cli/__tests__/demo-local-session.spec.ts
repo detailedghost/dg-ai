@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlayerJob } from "../src/demo/player-job";
@@ -101,5 +101,31 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 		expect(await titleAfter("whoami", true)).toBe("|null");
 		await titleAfter("login", false);
 		expect(await titleAfter("whoami", false)).toContain("|t1");
+	});
+
+	test("ends a browser that still starts before it gives the profile free", async () => {
+		const profile = join(dir, "slow-profile");
+		const session = await openSession({
+			slug: "s",
+			planPath: join(dir, "p.md"),
+			dir,
+			startUrl: "http://127.0.0.1/",
+			script: { startUrl: "http://127.0.0.1/", steps: [{ body: "a" }] },
+			profile,
+			trial: true,
+			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
+		});
+		let started = false;
+		const opening = session.open(false).then(
+			() => void (started = true),
+			() => void (started = true),
+		);
+
+		await session.close(true);
+
+		expect(started).toBe(true);
+		await opening;
+		expect(existsSync(join(dir, ".slow-profile-trial"))).toBe(false);
+		await expect(session.open(false)).rejects.toThrow("stopped");
 	});
 });

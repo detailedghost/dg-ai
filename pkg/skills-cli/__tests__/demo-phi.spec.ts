@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
@@ -271,6 +271,13 @@ describe("the profile copy of a run", () => {
 		writeFileSync(join(profile, "Default", "Cache", "page"), "page");
 		return profile;
 	};
+	const work = () => join(dir, ".demo-profile-trial");
+	const killed = async (profile: string) => {
+		const run = await holdProfile(profile, true);
+		renameSync(work(), join(dir, "left"));
+		await run.end(false);
+		renameSync(join(dir, "left"), work());
+	};
 	const cookies = (profile: string) => readFileSync(join(profile, "Default", "Cookies"), "utf8");
 	const names = () => readdirSync(dir).filter((name) => name.includes("demo-profile"));
 
@@ -328,7 +335,7 @@ describe("the profile copy of a run", () => {
 
 	test("removes the copy that a killed run left, and no other folder", async () => {
 		const profile = seed();
-		mkdirSync(join(dir, ".demo-profile-trial", "copy"), { recursive: true });
+		await killed(profile);
 		mkdirSync(join(dir, "demo-profile-trial-backup"));
 
 		await (await holdProfile(profile, false)).end(false);
@@ -336,9 +343,71 @@ describe("the profile copy of a run", () => {
 		expect(names().sort()).toEqual(["demo-profile", "demo-profile-trial-backup"]);
 	});
 
+	test("never deletes a folder of that name that dg did not make", async () => {
+		const profile = seed();
+		mkdirSync(work());
+		writeFileSync(join(work(), "mine"), "mine");
+
+		await (await holdProfile(profile, false)).end(false);
+		await expect(holdProfile(profile, true)).rejects.toThrow(work());
+
+		expect(readFileSync(join(work(), "mine"), "utf8")).toBe("mine");
+		await (await holdProfile(profile, false)).end(false);
+	});
+
+	test.skipIf(process.platform === "win32")("leaves the mode of the parent folder alone", async () => {
+		const profile = seed();
+		chmodSync(dir, 0o755);
+
+		await (await holdProfile(profile, true)).end(true);
+
+		expect(statSync(dir).mode & 0o777).toBe(0o755);
+		expect(statSync(profile).mode & 0o777).toBe(0o700);
+	});
+
+	test.skipIf(process.platform === "win32")("keeps a profile that is a link to a folder", async () => {
+		const profile = seed();
+		const link = join(dir, "linked");
+		symlinkSync(profile, link);
+		const run = await holdProfile(link, true);
+		writeFileSync(join(run.path, "Default", "Cookies"), "after");
+
+		await run.end(true);
+
+		expect(cookies(profile)).toBe("after");
+		expect(cookies(link)).toBe("after");
+	});
+
+	test("puts the old profile back when the copy cannot take its place, and frees the lock", async () => {
+		const profile = seed();
+		const run = await holdProfile(profile, true);
+		rmSync(run.path, { recursive: true });
+
+		await expect(run.end(true)).rejects.toThrow();
+
+		expect(cookies(profile)).toBe("before");
+		expect(names()).toEqual(["demo-profile"]);
+	});
+
+	test("keeps the old profile when it can neither be replaced nor put back", async () => {
+		const profile = seed();
+		const run = await holdProfile(profile, true);
+		let moves = 0;
+		const move: typeof renameSync = (from, to) => {
+			if (++moves > 1) throw new Error("the disk is busy");
+			renameSync(from, to);
+		};
+
+		await expect(run.end(true, move)).rejects.toThrow("busy");
+		expect(existsSync(profile)).toBe(false);
+
+		await (await holdProfile(profile, false)).end(false);
+		expect(cookies(profile)).toBe("before");
+	});
+
 	test("takes the old profile back when a run was killed while it put the new one in place", async () => {
 		const profile = seed();
-		mkdirSync(join(dir, ".demo-profile-trial"));
+		await killed(profile);
 		renameSync(profile, join(dir, ".demo-profile-trial", "old"));
 
 		await (await holdProfile(profile, true)).end(false);

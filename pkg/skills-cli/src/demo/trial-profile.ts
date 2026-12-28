@@ -1,12 +1,11 @@
-import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ensurePrivateDir, withFileLock } from "@dg/common/node";
 
-const LEFT_OUT = /^(?:Singleton.*|.*Cache|.*_cache)$/;
+const MARKER = ".dg-demo-trial";
+const LEFT_OUT = /^(?:Singleton.*|(?:Code |GPU|Shader|GrShader|GraphiteDawn|Dawn\w+)?Cache|\w+_crx_cache)$/;
 
-const remove = (path: string): void => rmSync(path, { recursive: true, force: true });
-
-export type HeldProfile = { path: string; end(keep: boolean): Promise<void> };
+export type HeldProfile = { path: string; end(keep: boolean, move?: typeof renameSync): Promise<void> };
 
 /** Holds a lock beside the profile until the returned release runs. */
 async function lockProfile(profile: string): Promise<() => Promise<void>> {
@@ -27,41 +26,55 @@ async function lockProfile(profile: string): Promise<() => Promise<void>> {
 }
 
 /** Holds the profile for one run. A trial run gets a copy, and the profile takes its state only when the run ends with keep. */
-export async function holdProfile(profile: string, trial: boolean): Promise<HeldProfile> {
-	ensurePrivateDir(dirname(profile));
+export async function holdProfile(given: string, trial: boolean): Promise<HeldProfile> {
+	mkdirSync(dirname(given), { recursive: true, mode: 0o700 });
+	const profile = existsSync(given) ? realpathSync(given) : given;
 	const release = await lockProfile(profile);
 	const work = join(dirname(profile), `.${basename(profile)}-trial`);
+	const marker = join(work, MARKER);
 	const copy = join(work, "copy");
 	const old = join(work, "old");
+	const clear = (): void => {
+		for (const path of [copy, old, work]) rmSync(path, { recursive: true, force: true });
+	};
 	try {
-		if (!existsSync(profile) && existsSync(old)) renameSync(old, profile);
-		remove(work);
+		const foreign = existsSync(work) && !existsSync(marker) && readdirSync(work).length > 0;
+		if (foreign && trial) throw new Error(`dg did not make the folder ${work}, and it needs that name; move the folder, then run this again`);
+		if (!foreign) {
+			if (!existsSync(profile) && existsSync(old)) renameSync(old, profile);
+			clear();
+		}
 		ensurePrivateDir(profile);
 		if (trial) {
 			ensurePrivateDir(work);
+			writeFileSync(marker, "");
 			cpSync(profile, copy, { recursive: true, filter: (source) => source === profile || !LEFT_OUT.test(basename(source)) });
+			ensurePrivateDir(copy);
 		}
 	} catch (error) {
 		await release();
 		throw error;
 	}
-	const promote = (): void => {
-		renameSync(profile, old);
+	const promote = (move: typeof renameSync): void => {
+		move(profile, old);
 		try {
-			renameSync(copy, profile);
+			move(copy, profile);
 		} catch (error) {
-			renameSync(old, profile);
+			move(old, profile);
 			throw error;
 		}
 	};
 	return {
 		path: trial ? copy : profile,
-		async end(keep) {
+		async end(keep, move = renameSync) {
 			try {
-				if (trial && keep) promote();
+				if (trial && keep) promote(move);
 			} finally {
-				if (trial) remove(work);
-				await release();
+				try {
+					if (trial && existsSync(profile)) clear();
+				} finally {
+					await release();
+				}
 			}
 		},
 	};

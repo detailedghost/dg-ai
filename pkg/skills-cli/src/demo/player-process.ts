@@ -126,10 +126,12 @@ export async function launchLocal(
 	const { chromium } = await loadCompanion("pw");
 	const saved = job.profile ?? guardedDest("demo-profile", profileDir());
 	const held = await holdProfile(saved, job.trial === true);
-	let current: BrowserContext | undefined;
+	let launching: Promise<BrowserContext> | undefined;
+	let ended = false;
 	return {
 		async open(record, state) {
-			current = await chromium.launchPersistentContext(held.path, {
+			if (ended) throw new Error("the run was stopped");
+			launching = chromium.launchPersistentContext(held.path, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
@@ -138,10 +140,13 @@ export async function launchLocal(
 				viewport: VIEWPORT,
 				...contextOptions(job, record),
 			});
+			const current = await launching;
 			if (state) await restoreState(current, state);
 			return current;
 		},
 		close: async (drop = false) => {
+			ended = true;
+			const current = await launching?.catch(() => undefined);
 			await current?.close().catch(() => undefined);
 			await held.end(!drop);
 		},

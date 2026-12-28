@@ -120,6 +120,29 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(Object.fromEntries(session.held)).toEqual({ [CONFIG_LIST_KEY]: { readable: true, sites: expect.arrayContaining([PHI_SITE, OTHER_SITE]) } });
 	});
 
+	it("keeps a newer list that arrives while the write beside the old one fails", async () => {
+		const { gate, session } = gateOf();
+		await gate.noteConfigList({ sites: [], readable: true });
+		const { get, set } = session;
+		let fail: () => void = () => undefined;
+		const first = async () => {
+			await new Promise<void>((resolve) => (fail = resolve));
+			Object.assign(session, { get, set });
+			throw new Error("the storage is busy");
+		};
+		Object.assign(session, { get: async () => Promise.reject(new Error("the storage is busy")), set: first });
+		const older = gate.noteConfigList({ sites: [OTHER_SITE], readable: true }).catch(() => undefined);
+		await new Promise((resolve) => setTimeout(resolve, 1));
+		const newer = gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		fail();
+		await Promise.all([older, newer]);
+
+		for (const worker of [gate, gateOf(session).gate]) {
+			for (const page of [PAGE, OTHER_PAGE]) expect(await worker.captureRefusal(page)).toContain("is a PHI site");
+			expect(await worker.captureRefusal("https://plain.test/")).toBeUndefined();
+		}
+	});
+
 	it("refuses every page after a restart when only a list beside the lost one is left", async () => {
 		const session = area();
 		await session.set({ "phiConfigListLate:earlier": { readable: true, sites: [PHI_SITE] } });
