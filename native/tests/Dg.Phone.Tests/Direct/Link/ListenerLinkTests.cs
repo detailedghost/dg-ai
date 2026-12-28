@@ -1136,7 +1136,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         for (var minute = 0; minute < 5; minute++)
         {
             var now = ListenerRig.Start + minute * 60;
-            for (var i = 0; i < 10; i++)
+            for (var i = 0; i < RateWindow.MinuteCap; i++)
+            {
                 LinkWire.Send(
                     _pool,
                     peer,
@@ -1144,8 +1145,9 @@ public sealed class ListenerLinkTests : IAsyncLifetime
                     Body(DirectOp.Offer, NewSid(), Certificate().Fingerprint) with { Exp = now + 400 + i },
                     now
                 );
-            var expected = Math.Min(RateWindow.HourCap, (minute + 1) * RateWindow.MinuteCap);
-            await LinkHost.UntilAsync(() => Answers() >= expected, $"{expected} answers");
+                var expected = Math.Min(RateWindow.HourCap, minute * RateWindow.MinuteCap + i + 1);
+                await LinkHost.UntilAsync(() => Answers() >= expected, $"{expected} answers");
+            }
             _a.Rig.Time.Advance(TimeSpan.FromMinutes(1));
             await Task.Delay(50, Token);
         }
