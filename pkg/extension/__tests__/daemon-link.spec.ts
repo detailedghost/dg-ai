@@ -2062,10 +2062,17 @@ test("Revoke removes a grant though the allowances cannot be cleared, and report
 	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
 	Object.assign(api.storage.session, session);
 	await settle();
-	sessionData["phiAllowance:https://chart.phi.test"] = "all";
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
 	session.remove.mockImplementation(async (key: string | string[]) => {
-		if (Array.isArray(key)) throw new Error("storage is unavailable");
-		delete sessionData[key];
+		if (key === "phiAllowances") throw new Error("storage is unavailable");
+		for (const name of [key].flat()) delete sessionData[name];
+	});
+	const { set } = session;
+	Object.assign(api.storage.session, {
+		set: async (items: Record<string, unknown>) => {
+			if ("phiAllowances" in items) throw new Error("storage is unavailable");
+			await set(items);
+		},
 	});
 	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
 
@@ -2155,7 +2162,7 @@ test("a session end drops its Web MCP session grants and keeps remembered grants
 
 test("a session disconnect from the popup ends every PHI allowance", async () => {
 	const { sessionData, session } = webMcpStores();
-	sessionData["phiAllowance:https://chart.phi.test"] = "all";
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
 	const local = makeLocalArea(storedPairings(FIRST));
 	const { ask, api } = bootWithStored([], { local });
 	Object.assign(api.storage.session, session);
@@ -2163,7 +2170,7 @@ test("a session disconnect from the popup ends every PHI allowance", async () =>
 	await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
 	await settle();
 
-	expect(sessionData["phiAllowance:https://chart.phi.test"]).toBeUndefined();
+	expect(sessionData.phiAllowances).toBeUndefined();
 });
 
 test("adopt writes no key until a session-list confirms the session", async () => {

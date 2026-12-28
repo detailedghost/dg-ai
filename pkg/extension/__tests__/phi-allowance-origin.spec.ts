@@ -90,6 +90,30 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
 	});
 
+	it("keeps a newer Everything when an older choice for recording is slow", async () => {
+		const h = popup();
+		const release = h.hold();
+		const older = h.send(give("capture", SHOWN));
+		h.free();
+		expect((await h.send(give("all", SHOWN)))?.ok).toBe(true);
+		release();
+
+		expect((await older)?.ok).toBe(false);
+		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it("ends Everything when the choice for recording became stale by a choice for another site", async () => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+		const release = h.hold();
+		const older = h.send(give("capture", SHOWN));
+		await h.allowances.set(OTHER, "capture");
+		release();
+
+		expect((await older)?.ok).toBe(false);
+		expect(await h.allowances.all()).toEqual({ [OTHER]: "capture" });
+	});
+
 	it.each([["for another site", give("capture", OTHER)], ["that is refused", give("all")]])("does not stay when a choice %s comes while it is written", async (_, next) => {
 		const h = popup();
 		let write: () => void = () => undefined;

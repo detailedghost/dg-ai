@@ -273,7 +273,9 @@ describe("dg proto --ext on a PHI site", () => {
 		const pending = h.start();
 		await flush();
 
+		Object.assign(h.api.tabs, { get: async () => (await flush(), { id: h.TAB, url: h.state.url }) });
 		await Promise.all([h.allowances.set(PHI, "off"), h.allowances.set(PHI, "capture")]);
+		await flush();
 		await flush();
 
 		expect(refused(await pending).error).toContain("ended");

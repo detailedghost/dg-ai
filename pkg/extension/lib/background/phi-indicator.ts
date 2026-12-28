@@ -30,11 +30,11 @@ type IndicatorApi = {
 };
 
 /** Keeps the on-page note in step with the allowances, in every tab of an allowed origin. */
-export function registerPhiIndicator({ api, allowances }: { api: IndicatorApi; allowances: Pick<PhiAllowances, "all" | "levelOf" | "onChange"> }): void {
+export function registerPhiIndicator({ api, allowances }: { api: IndicatorApi; allowances: Pick<PhiAllowances, "storedOrigins" | "levelOf" | "onChange"> }): void {
 	const shown = new Set<number>();
-	const restored = Promise.all([allowances.all(), api.tabs.query({})])
-		.then(([levels, tabs]) => {
-			for (const { id, url } of tabs) if (id !== undefined && levels[originOf(url) ?? ""]) shown.add(id);
+	const restored = Promise.all([allowances.storedOrigins(), api.tabs.query({})])
+		.then(([origins, tabs]) => {
+			for (const { id, url } of tabs) if (id !== undefined && origins.includes(originOf(url) ?? "")) shown.add(id);
 		})
 		.catch(() => undefined);
 	const paint = async (tabId: number, url: string | undefined): Promise<void> => {

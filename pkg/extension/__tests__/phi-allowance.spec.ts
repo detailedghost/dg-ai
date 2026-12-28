@@ -92,7 +92,7 @@ describe("the PHI allowance store", () => {
 
 		expect(touched).toEqual([]);
 		await allowances.set(SITE, "capture");
-		expect([...session.held.keys()]).toEqual([`phiAllowance:${SITE}`]);
+		expect([...session.held.keys()]).toEqual(["phiAllowances"]);
 	});
 
 	it("reads no allowance when the read fails", async () => {
@@ -124,9 +124,12 @@ describe("an allowance ends when the storage cannot remove it", () => {
 
 	it.each([
 		["clearAll", ["remove"]],
+		["clearAll", ["get"]],
 		["clearAll", ["get", "remove"]],
 		["clearSite", ["remove"]],
-	] as const)("%s ends it when %p fails, tells the listeners and removes it later", async (clear, names) => {
+		["clearSite", ["get"]],
+		["clearSite", ["get", "remove"]],
+	] as const)("%s ends it when %p fails, also for a worker that starts right after", async (clear, names) => {
 		const { session, fail, heal } = broken(names);
 		const allowances = createPhiAllowances({ storage: { session } });
 		await allowances.set(SITE, "all");
@@ -135,15 +138,58 @@ describe("an allowance ends when the storage cannot remove it", () => {
 		allowances.onChange(() => void told++);
 		fail();
 
-		await expect(allowances[clear](SITE)).rejects.toThrow("busy");
+		await allowances[clear](SITE);
 		heal();
 
 		expect(told).toBe(1);
 		expect(allowances.endedSince(SITE, "all", since)).toBe(true);
 		expect(await allowances.all()).toEqual({});
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({});
+	});
+
+	it.each([
+		["clearAll", ["set", "remove"]],
+		["clearAll", ["get", "set", "remove"]],
+		["clearSite", ["set", "remove"]],
+		["clearSite", ["get", "set", "remove"]],
+	] as const)("%s reports it when %p fails, ends it at once and removes it later", async (clear, names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+
+		await expect(allowances[clear](SITE)).rejects.toThrow("busy");
+		heal();
+
 		expect(await allowances.levelOf(SITE)).toBeUndefined();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(session.held.size).toBe(0);
+	});
+
+	it.each([[["get"]], [["get", "set", "remove"]]] as const)("ends the allowance of every site when one site ends while %p fails", async (names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		await allowances.set("https://b.test", "capture");
+		const since = allowanceMoment();
+		fail();
+
+		await allowances.clearSite(SITE).catch(() => undefined);
+		heal();
+
+		expect(allowances.endedSince("https://b.test", "capture", since)).toBe(true);
+		expect(await allowances.all()).toEqual({});
+	});
+
+	it("keeps the allowance of another site when one site ends", async () => {
+		const { session } = broken([]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		await allowances.set("https://b.test", "capture");
+
+		await allowances.clearSite(SITE);
+
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({ "https://b.test": "capture" });
 	});
 
 	it("ends Everything when the smaller choice cannot be stored", async () => {
@@ -152,14 +198,15 @@ describe("an allowance ends when the storage cannot remove it", () => {
 		await allowances.set(SITE, "all");
 		fail();
 
-		await expect(allowances.set(SITE, "capture")).rejects.toThrow("busy");
+		expect(await allowances.set(SITE, "capture")).toBe(false);
 		heal();
 
 		expect(await allowances.levelOf(SITE)).toBeUndefined();
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({});
 	});
 
 	it("keeps a new allowance that the person gives after the failed end", async () => {
-		const { session, fail, heal } = broken(["remove"]);
+		const { session, fail, heal } = broken(["set", "remove"]);
 		const allowances = createPhiAllowances({ storage: { session } });
 		await allowances.set(SITE, "all");
 		fail();

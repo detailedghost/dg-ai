@@ -433,6 +433,26 @@ describe("the top frame of the list is judged as well as the address of the tab"
 	});
 });
 
+describe("a tab with many frames", () => {
+	it("reads the stored list once for each check of the tab", async () => {
+		const session = area();
+		let reads = 0;
+		const get = session.get;
+		session.get = async (keys) => {
+			if (keys === null) reads++;
+			return get(keys);
+		};
+		const allFrames = Array.from({ length: 20 }, (_, i) => ({ frameId: i, parentFrameId: i === 0 ? -1 : 0, url: `https://frame${i}.test/` }));
+		const allowances = createPhiAllowances({ storage: { session } });
+		const gate = createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances, storage: { session }, frames: { webNavigation: { getAllFrames: async () => allFrames } } });
+		await gate.noteConfigList({ sites: [], readable: true });
+		reads = 0;
+
+		expect(await gate.tabRefusal({ id: 1, url: "https://frame0.test/" })).toBeUndefined();
+		expect(reads).toBe(1);
+	});
+});
+
 describe("a capture that ran while the PHI list was unknown", () => {
 	const TAB = { id: 1, url: "https://plain.test/" };
 	const framed = (session: ReturnType<typeof area> = area()) => {

@@ -11,7 +11,7 @@ import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 
 export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
 
-const ALLOWANCE_PREFIX = "phiAllowance:";
+export const ALLOWANCES_KEY = "phiAllowances";
 export const CONFIG_READABLE_KEY = "phiConfigReadable";
 export const CONFIG_SITES_PREFIX = "phiConfigSites:";
 
@@ -66,6 +66,7 @@ export class SeenOrigins extends Set<string> {
 }
 
 type SessionArea = AgentTabsStorage["session"];
+type Allowances = Record<string, PhiAllowanceLevel>;
 
 type AccessiblePort = { session: { setAccessLevel?(options: { accessLevel: "TRUSTED_CONTEXTS" }): Promise<void> } };
 
@@ -92,32 +93,54 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		ends++;
 		for (const level of levels) endedAt.set(`${level}:${origin}`, ends);
 	};
-	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
-	const givenAt = new Map<string, number>();
+	const given = new Map<string, { at: number; turn: number }>();
 	let allEndedAt = 0;
 	let endsUnknownAt = 0;
-	/** The stored value while it counts. An end in this worker beats the storage, which may not have removed it yet. */
-	const liveLevel = (origin: string, value: unknown): PhiAllowanceLevel | undefined => {
-		if (value !== "capture" && value !== "all") return undefined;
-		return (givenAt.get(origin) ?? 0) >= Math.max(allEndedAt, endedAt.get(`${value}:${origin}`) ?? 0) ? value : undefined;
-	};
-	const stored = async (origin: string) => (await storage.session.get(keyOf(origin)))[keyOf(origin)];
-	const removeEnded = (origin: string) =>
-		enqueue(async () => {
-			const value = await stored(origin);
-			if (value !== undefined && !liveLevel(origin, value)) await storage.session.remove(keyOf(origin));
-		});
+	/** An end in this worker beats the storage, which may not have removed the allowance yet. */
+	const isLive = (origin: string, level: PhiAllowanceLevel): boolean =>
+		(given.get(origin)?.at ?? 0) >= Math.max(allEndedAt, endedAt.get(`${level}:${origin}`) ?? 0);
+
+	async function readAll(): Promise<{ live: Allowances; origins: string[] }> {
+		const held = Object.entries(((await storage.session.get(ALLOWANCES_KEY))[ALLOWANCES_KEY] ?? {}) as Record<string, unknown>);
+		const live = held.filter((entry): entry is [string, PhiAllowanceLevel] => (entry[1] === "capture" || entry[1] === "all") && isLive(entry[0], entry[1]));
+		return { live: Object.fromEntries(live), origins: held.map(([origin]) => origin) };
+	}
+
+	/** Deletes the one record of all allowances. An empty record does the same when the storage cannot remove it. */
+	const wipe = () => storage.session.remove(ALLOWANCES_KEY).catch(() => storage.session.set({ [ALLOWANCES_KEY]: {} }));
+
+	/** Stores what is still live, with this change. False when the storage failed, and then every allowance ends. */
+	async function store(change: Allowances = {}): Promise<boolean> {
+		try {
+			const next = { ...(await readAll()).live, ...change };
+			if (Object.keys(next).length === 0) await wipe();
+			else await storage.session.set({ [ALLOWANCES_KEY]: next });
+			return true;
+		} catch {
+			allEndedAt = endsUnknownAt = ++ends;
+			await wipe();
+			return false;
+		}
+	}
+
 	async function stateOf(url: string | undefined): Promise<PhiAllowanceChoice | "unknown"> {
 		const origin = originOf(url);
 		if (!origin) return "off";
 		try {
-			const value = await stored(origin);
-			const level = liveLevel(origin, value);
-			if (value !== undefined && !level) void removeEnded(origin).catch(() => undefined);
-			return level ?? "off";
+			const { live, origins } = await readAll();
+			if (origins.some((held) => !live[held])) void enqueue(async () => void (await store())).catch(() => undefined);
+			return live[origin] ?? "off";
 		} catch {
 			return "unknown";
 		}
+	}
+
+	async function clearSite(url: string): Promise<void> {
+		begin();
+		const origin = originOf(url);
+		if (!origin) return;
+		noteEnd(origin);
+		await enqueue(async () => void (await store())).finally(changed);
 	}
 
 	return {
@@ -134,19 +157,13 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			return Math.max(endsUnknownAt, endedAt.get(`${level}:${originOf(url)}`) ?? 0) > since;
 		},
 
-		async all(): Promise<Record<string, PhiAllowanceLevel>> {
-			try {
-				return Object.fromEntries(
-					Object.entries(await storage.session.get(null)).flatMap(([key, value]) => {
-						if (!key.startsWith(ALLOWANCE_PREFIX)) return [];
-						const origin = key.slice(ALLOWANCE_PREFIX.length);
-						const level = liveLevel(origin, value);
-						return level ? [[origin, level] as const] : [];
-					}),
-				);
-			} catch {
-				return {};
-			}
+		async all(): Promise<Allowances> {
+			return (await readAll().catch(() => undefined))?.live ?? {};
+		},
+
+		/** The origins that the storage names now, also those whose allowance ends while this reads. */
+		async storedOrigins(): Promise<string[]> {
+			return (await readAll()).origins;
 		},
 
 		/** Takes the number of a choice. A later choice or any clear makes it stale. */
@@ -156,46 +173,41 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		async set(url: string, choice: PhiAllowanceChoice, turn = begin()): Promise<boolean> {
 			const origin = originOf(url);
 			if (!origin) return false;
+			if (choice === "off") {
+				await clearSite(url);
+				return true;
+			}
 			let kept = false;
 			await enqueue(async () => {
-				if (choice !== "all") noteEnd(origin, choice === "off" ? undefined : ["all"]);
-				if (choice === "off") {
-					await storage.session.remove(keyOf(origin));
-					kept = true;
+				if ((given.get(origin)?.turn ?? 0) > turn) return;
+				if (choice === "capture") noteEnd(origin, ["all"]);
+				if (turn !== latest) {
+					await store();
 					return;
 				}
-				if (turn !== latest) return;
-				await storage.session.set({ [keyOf(origin)]: choice });
+				if (!(await store({ [origin]: choice }))) return;
 				kept = turn === latest;
 				if (kept) {
-					givenAt.set(origin, ends);
+					given.set(origin, { at: ends, turn });
 					return;
 				}
 				noteEnd(origin);
-				await storage.session.remove(keyOf(origin));
+				await store();
 			}).finally(changed);
 			return kept;
 		},
 
-		async clearSite(url: string): Promise<void> {
-			begin();
-			const origin = originOf(url);
-			if (!origin) return;
-			noteEnd(origin);
-			await enqueue(() => storage.session.remove(keyOf(origin))).finally(changed);
-		},
+		clearSite,
 
 		async clearAll(): Promise<void> {
 			begin();
 			allEndedAt = ++ends;
 			await enqueue(async () => {
-				const all = await storage.session.get(null).catch((error: unknown) => {
-					endsUnknownAt = ++ends;
-					throw error;
-				});
-				const held = Object.keys(all).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
-				for (const key of held) noteEnd(key.slice(ALLOWANCE_PREFIX.length));
-				if (held.length > 0) await storage.session.remove(held);
+				await readAll().then(
+					({ origins }) => origins.forEach((origin) => noteEnd(origin)),
+					() => (endsUnknownAt = ++ends),
+				);
+				await wipe();
 			}).finally(changed);
 		},
 
@@ -254,8 +266,9 @@ export function createPhiGate({
 		return { readable: typeof readable === "boolean" ? readable && whole : undefined, sites: union(sites), keys };
 	}
 
-	async function configList(): Promise<Omit<StoredList, "keys">> {
-		const { readable, sites } = await storedList();
+	async function configList(pass: CapturePass & { list?: Promise<StoredList> } = {}): Promise<Omit<StoredList, "keys">> {
+		pass.list ??= storedList();
+		const { readable, sites } = await pass.list;
 		return arrived ? { readable: arrived.readable, sites: union(sites, arrived.sites) } : { readable, sites };
 	}
 
@@ -300,7 +313,7 @@ export function createPhiGate({
 				const allowed = (await allowances.levelOf(url)) !== undefined;
 				if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
 				if (allowed) return undefined;
-				const list = await configList();
+				const list = await configList(pass);
 				if (isPhiSite(origin, list.sites)) return phiRefusal(origin);
 				if (list.readable === undefined) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
 				if (!list.readable) return `${origin} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
