@@ -284,7 +284,7 @@ export function registerDaemonLink(
 		sharedGrants,
 		control: sessionControl,
 		allowances,
-		configSites: () => phiGate.configSites(),
+		configSites: (pass) => phiGate.configSites(pass),
 		onStop: sendPwExtStop,
 		siteAllow,
 	});

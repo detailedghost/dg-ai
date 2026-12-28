@@ -141,7 +141,7 @@ describe("an allowance ends when the storage cannot remove it", () => {
 		await allowances[clear](SITE);
 		heal();
 
-		expect(told).toBe(1);
+		expect(told).toBeGreaterThan(0);
 		expect(allowances.endedSince(SITE, "all", since)).toBe(true);
 		expect(await allowances.all()).toEqual({});
 		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({});
@@ -219,6 +219,22 @@ describe("an allowance ends when the storage cannot remove it", () => {
 
 		expect(await allowances.levelOf(SITE)).toBe("capture");
 		expect(await createPhiAllowances({ storage: { session } }).levelOf(SITE)).toBe("capture");
+	});
+});
+
+describe("an end of an allowance tells the listeners at once", () => {
+	it.each(["clearAll", "clearSite"] as const)("%s tells them before the storage answers, and no allowance is left then", async (clear) => {
+		const session = area();
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		const levels: Promise<string | undefined>[] = [];
+		allowances.onChange(() => void levels.push(allowances.levelOf(SITE)));
+		session.remove = () => new Promise(() => undefined);
+
+		void allowances[clear](SITE);
+
+		expect(levels).toHaveLength(1);
+		expect(await levels[0]).toBeUndefined();
 	});
 });
 

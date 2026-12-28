@@ -851,7 +851,7 @@ export function createPwExtHandler({
 	onStop?: (sessionId: string) => void;
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
 	allowances?: Pick<PhiAllowances, "levelOf" | "endedSince"> & Partial<Pick<PhiAllowances, "clearAll">>;
-	configSites?: () => Promise<readonly string[]>;
+	configSites?: (pass?: CapturePass) => Promise<readonly string[]>;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -3108,7 +3108,7 @@ export function createPwExtHandler({
 	}
 
 	async function phiMark(sessionId: string, address: string, phiSites: readonly string[], pass: CapturePass = {}): Promise<string | undefined> {
-		if (isPhiSite(address, configSites ? [...phiSites, ...(await configSites())] : phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
+		if (isPhiSite(address, configSites ? [...phiSites, ...(await configSites(pass))] : phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
 		try {
 			await siteAllow?.assertCaptureAllowed(sessionId, address, pass);
 		} catch (error) {

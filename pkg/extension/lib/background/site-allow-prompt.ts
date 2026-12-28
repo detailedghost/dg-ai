@@ -15,7 +15,11 @@ export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopen
 export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string };
 
 /** One pass over several addresses; it holds the PHI flags and the grants, so they are read and verified once. A later pass needs a new one. */
-export type CapturePass = { flags?: Promise<string[]>; remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
+/** The PHI list that the storage holds. readable is undefined while it holds no complete list. */
+export type StoredPhiList = { readable: boolean | undefined; sites: string[]; keys: string[] };
+
+/** The storage reads that one check shares. */
+export type CapturePass = { list?: Promise<StoredPhiList>; flags?: Promise<string[]>; remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
 
 export type SiteGrantLookup = {
 	shared: SharedGrants;

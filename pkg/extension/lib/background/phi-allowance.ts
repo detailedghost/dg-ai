@@ -5,7 +5,7 @@ import { createRejectingQueue } from "./grant-store";
 import { isOwnPageSender } from "./popup-sender";
 import { siteOf } from "./site-key";
 
-import type { CapturePass } from "./site-allow-prompt";
+import type { CapturePass, StoredPhiList } from "./site-allow-prompt";
 import type { PhiAllowanceChoice, PhiAllowanceLevel, PhiAllowanceView } from "@/lib/phi-allowance-messages";
 import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 
@@ -22,8 +22,6 @@ const DAEMON_FIRST = "The list comes with a dg session. Start the dg daemon and 
 const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
 
 type ConfigList = { readable: boolean; sites: string[] };
-/** readable is undefined while the storage holds no complete list. */
-type StoredList = { readable: boolean | undefined; sites: string[]; keys: string[] };
 
 const phiRefusal = (origin: string): string =>
 	`${origin} is a PHI site. Recording, screenshots and prototypes are refused there. ${PHI_ASK_PERSON}`;
@@ -118,6 +116,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			return true;
 		} catch {
 			allEndedAt = endsUnknownAt = ++ends;
+			changed();
 			await wipe();
 			return false;
 		}
@@ -140,7 +139,8 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		const origin = originOf(url);
 		if (!origin) return;
 		noteEnd(origin);
-		await enqueue(async () => void (await store())).finally(changed);
+		changed();
+		await enqueue(async () => void (await store()));
 	}
 
 	return {
@@ -192,6 +192,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 					return;
 				}
 				noteEnd(origin);
+				changed();
 				await store();
 			}).finally(changed);
 			return kept;
@@ -202,13 +203,14 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		async clearAll(): Promise<void> {
 			begin();
 			allEndedAt = ++ends;
+			changed();
 			await enqueue(async () => {
 				await readAll().then(
 					({ origins }) => origins.forEach((origin) => noteEnd(origin)),
 					() => (endsUnknownAt = ++ends),
 				);
 				await wipe();
-			}).finally(changed);
+			});
 		},
 
 		onChange(listener: () => void): void {
@@ -256,7 +258,7 @@ export function createPhiGate({
 	};
 	const union = (...lists: readonly (readonly string[])[]): string[] => [...new Set(lists.flat())];
 
-	async function storedList(): Promise<StoredList> {
+	async function storedList(): Promise<StoredPhiList> {
 		const all = await storage.session.get(null);
 		const keys = Object.keys(all).filter((key) => key.startsWith(CONFIG_SITES_PREFIX));
 		const lists = keys.map((key) => (Array.isArray(all[key]) ? (all[key] as unknown[]) : [undefined]));
@@ -266,7 +268,7 @@ export function createPhiGate({
 		return { readable: typeof readable === "boolean" ? readable && whole : undefined, sites: union(sites), keys };
 	}
 
-	async function configList(pass: CapturePass & { list?: Promise<StoredList> } = {}): Promise<Omit<StoredList, "keys">> {
+	async function configList(pass: CapturePass = {}): Promise<Omit<StoredPhiList, "keys">> {
 		pass.list ??= storedList();
 		const { readable, sites } = await pass.list;
 		return arrived ? { readable: arrived.readable, sites: union(sites, arrived.sites) } : { readable, sites };
@@ -301,8 +303,8 @@ export function createPhiGate({
 			});
 		},
 
-		async configSites(): Promise<string[]> {
-			return (await configList()).sites;
+		async configSites(pass?: CapturePass): Promise<string[]> {
+			return (await configList(pass)).sites;
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */

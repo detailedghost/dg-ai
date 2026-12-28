@@ -27,7 +27,7 @@ function area(failGet = false) {
 	};
 }
 
-function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, siteAllow }: { siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: () => Promise<string[]> } = {}) {
+function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, siteAllow }: { siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: (pass?: unknown) => Promise<string[]> } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -225,6 +225,17 @@ describe("pw --ext uses the PHI list that the extension stored as well as the li
 
 		expect(tabs).not.toContain(TITLE);
 		expect(tabs).toContain("hidden: PHI site");
+	});
+
+	it("asks for the stored list with the pass of each check, so one check reads it once", async () => {
+		const passes: unknown[] = [];
+		const h = harness({ configSites: async (pass) => (passes.push(pass), []) });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		await h.run({ verb: "tabs" }, []);
+
+		expect(passes.length).toBeGreaterThan(0);
+		expect(passes.every((pass) => pass !== undefined)).toBe(true);
 	});
 
 	it("lets an allowance of the person lift it, as for a site of the request", async () => {
