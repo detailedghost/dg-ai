@@ -122,7 +122,7 @@ export const LAST_TAB_TEXT =
 	"The last tab of this agent's group was closed in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
 export const DENIED_TEXT = `The user clicked Deny in the browser; the agent may not use 127.0.0.1:4173. Nothing ran.`;
 export const PHI_TEXT =
-	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval) are refused there.";
+	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval, dialog) are refused there.";
 const SECRET_FIRST =
 	"pw --ext fills a password or secret field only during an unmask grant. Run pw --ext unmask; the user approves it in the browser.";
 

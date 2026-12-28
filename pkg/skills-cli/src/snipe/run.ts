@@ -199,7 +199,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let pageChanges = 0;
 	const stopFor = (reply: DriverReply): Stop => {
 		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
-		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/[\s\p{Cc}]+/gu, " ").slice(0, 200)}`);
 		return new Stop(reason);
 	};
 	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
