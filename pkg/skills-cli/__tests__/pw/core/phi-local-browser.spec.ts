@@ -12,6 +12,8 @@ import pdf from "../../../src/pw/commands/pdf/run";
 import pdfSpec from "../../../src/pw/commands/pdf/spec";
 import screenshot from "../../../src/pw/commands/screenshot/run";
 import screenshotSpec from "../../../src/pw/commands/screenshot/spec";
+import evaluate from "../../../src/pw/commands/eval/run";
+import evalSpec from "../../../src/pw/commands/eval/spec";
 import cookieGetSpec from "../../../src/pw/commands/cookie-get/spec";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
@@ -355,6 +357,14 @@ describe("run-code, and a browser that dg cannot guard", () => {
 		await expect(openSession(launch({ mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }), list)).rejects.toThrow(UNGUARDED_ERROR);
 	});
 
+	test.each([
+		["a local browser", {}],
+		["an attached browser", { mode: "cdp", browser: "chrome", cdpUrl: "http://127.0.0.1:9222" }],
+	] as const)("%s does not start when the list broke after the first read", async (_name, over) => {
+		const broken = fakePhiList(() => [], () => "config.toml cannot be read: bad toml");
+		await expect(openSession(launch(over), broken)).rejects.toThrow("bad toml");
+	});
+
 	test.each(["firefox", "webkit"] as const)("%s does not start while the list is not empty", async (browser) => {
 		await expect(start(launch({ browser }), sites)).rejects.toThrow(NO_BLOCK_ENGINE_ERROR);
 	});
@@ -651,7 +661,12 @@ describe("the check before each verb", () => {
 		chmodSync(folder, 0o500);
 		chmodSync(path.dirname(recording), 0o500);
 		try {
-			await expect(prepareVerb(session, list)).rejects.toThrow(/EACCES/);
+			const gate = await prepareVerb(session, list);
+			expect(gate.undeleted()).toEqual([recording]);
+			const { ctx } = fakeCtx(scratch.dir);
+			const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://ok.test/"), ctx, options({ undeleted: gate.undeleted }));
+			expect(out.exitCode).toBe(0);
+			expect(out.text).toContain(recording);
 		} finally {
 			chmodSync(folder, 0o700);
 			chmodSync(path.dirname(recording), 0o700);
@@ -688,6 +703,30 @@ describe("the check before each verb", () => {
 		let purged = 0;
 		await prepareVerb({ ...sessionWith({ purgeDownloads: () => void purged++ }), unguarded: true, launchSites: [] }, list);
 		expect(purged).toBe(1);
+	});
+});
+
+describe("a verb that goes on after its reply, because a dialog opened", () => {
+	test.each([
+		["eval", evaluate, evalSpec, ["1", "--filename=late.json"], true],
+		["state-save", stateSave, stateSaveSpec, ["late.json"], true],
+		["eval", evaluate, evalSpec, ["1", "--filename=late.json"], false],
+	] as const)("%s writes its file only while the list did not change (%#)", async (_name, handler, spec, argv, changes) => {
+		const dismissed = Promise.withResolvers<void>();
+		const opened = Promise.resolve();
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, { watchDialog: () => ({ opened, dispose: () => undefined }), hasDialog: () => true });
+		const late = async () => {
+			await dismissed.promise;
+			return { cookies: [], origins: [] };
+		};
+		Object.assign(page, { evaluate: late });
+		Object.assign(context, { storageState: late });
+		let moved = false;
+		await dispatch(handler, spec, argsFor(spec, ...argv), ctx, options({ changed: () => moved }));
+		moved = changes;
+		dismissed.resolve();
+		await Bun.sleep(5);
+		expect(readdirSync(scratch.dir)).toEqual(changes ? [] : ["late.json"]);
 	});
 });
 

@@ -104,6 +104,16 @@ const undeletedNotice = (file: string): string =>
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
+const unescaped = (text: string): string => text.replace(/%([2-7][0-9a-f])/gi, (_, code: string) => String.fromCharCode(Number.parseInt(code, 16)));
+
+/** True when an address, or an address inside it such as a redirect target, is one that `listed` names. */
+function namesListed(address: string, listed: (url: string) => boolean): boolean {
+	if (listed(address)) return true;
+	let plain = address;
+	for (let depth = 0; depth < 3; depth++) plain = unescaped(plain);
+	return plain.split("//").slice(1).some((rest) => rest !== "" && listed(`https://${rest}`));
+}
+
 /** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. */
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
 	const tabs = new WeakMap<Page, Tab>();
@@ -128,7 +138,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		return tab;
 	};
 
-	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: text.replace(ADDRESS, (address) => (listed(address) ? `(${PHI_HIDDEN})` : address)) });
+	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: text.replace(ADDRESS, (address) => (namesListed(address, listed) ? `(${PHI_HIDDEN})` : address)) });
 
 	const record = (page: Page, reported: ConsoleEntry): void => {
 		const entry = redacted(reported);

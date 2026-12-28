@@ -17,7 +17,7 @@ import {
 } from "../pw/core/browser";
 import { timestampedName } from "../pw/core/response";
 import { exePath } from "../pw/core/windows";
-import type { PhiList } from "../utils/phi-config";
+import { liveSites, type PhiList } from "../utils/phi-config";
 import type { TourScript } from "../utils/plan-format";
 import { demosDir, demosWriteDir } from "./paths";
 import { loadScript, savePlan } from "./plan-file";
@@ -262,10 +262,12 @@ export async function servePlayer(json: string, readList: () => PhiList): Promis
 	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
 	const startedAt = new Date().toISOString();
 	let list: PhiList;
+	let phiSites: readonly string[];
 	let script: TourScript;
 	try {
 		list = readList();
 		script = await loadScript(argv.planPath);
+		phiSites = liveSites(list);
 	} catch (cause) {
 		const error = cause instanceof Error ? cause.message : String(cause);
 		console.error(`demo ${argv.slug}: ${error}`);
@@ -273,5 +275,5 @@ export async function servePlayer(json: string, readList: () => PhiList): Promis
 		return 1;
 	}
 	const { runPlayer } = await import("./player-process");
-	return runPlayer({ ...argv, script, phiSites: list.get() }, { list });
+	return runPlayer({ ...argv, script, phiSites }, { list });
 }

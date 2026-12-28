@@ -474,9 +474,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   then says so, as it does after a clear of a shared login. A trace or a video
   that does not stop is tried again each second, and no file is saved meanwhile. Any
   change of the list, or a read of it that fails, discards both. `network` leaves out
-  each request to a listed host, and a console line hides an address on one. A
+  each request to a listed host, and a console line hides an address on one, also inside another address. A
   verb that ran while the list changed in any way, or while the list could not be
-  read for a moment, gives no reply; run it again. When the list changes during the
+  read for a moment, gives no reply; run it again. A verb that goes on after its reply
+  because a dialog opened writes no file when the list changed. When the list changes during the
   check before a verb, the check runs again first. While the request block of the
   browser is not in place, every verb but `close` is refused. `state-save`,
   `state-load`, `cookie-list` and `cookie-get` show no Playwright code while the
@@ -488,7 +489,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
   `pw close` reads the list a last time and deletes a download, or a video that still
   runs, of a site that joined since the last check. When pw cannot delete such a
-  file, each refusal and `pw close` name it, so the person can delete it. Edge is reported to serve that page
+  file, each reply and `pw close` name it, so the person can delete it. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

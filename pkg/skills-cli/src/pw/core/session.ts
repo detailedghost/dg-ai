@@ -1,11 +1,10 @@
-import { rmSync } from "node:fs";
-import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { describeError, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { deleteLeftovers, discardStaged } from "./files";
+import { liveSites } from "../../utils/phi-config";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin } from "./phi";
@@ -55,7 +54,7 @@ async function discardVideo({ state }: Ctx): Promise<void> {
 	if (!video) return;
 	video.discarded = true;
 	const stopped = await ended(() => video.page.screencast.stop());
-	rmSync(path.dirname(video.recording), { recursive: true, force: true });
+	discardStaged(video.recording);
 	if ((stopped || video.page.isClosed()) && state.video === video) state.video = undefined;
 }
 
@@ -83,12 +82,7 @@ function gateOf(session: Session, list: PhiList, phiSites: readonly string[], se
 		blockError: session.guard?.blockFailure(),
 		changed: () => list.changes() !== readAt,
 		undeleted: () => undeletedFiles(session),
-		recheck: () => {
-			const live = list.refresh();
-			const failure = list.failure();
-			if (failure !== undefined) throw new Error(failure);
-			return live;
-		},
+		recheck: () => liveSites(list),
 	};
 }
 
@@ -148,9 +142,10 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
-	if (!guardable && spec.mode === "cdp" && list.refresh().length > 0)
+	const live = liveSites(list);
+	if (!guardable && spec.mode === "cdp" && live.length > 0)
 		throw new Error(UNGUARDED_ERROR);
-	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : list.refresh();
+	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : live;
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;

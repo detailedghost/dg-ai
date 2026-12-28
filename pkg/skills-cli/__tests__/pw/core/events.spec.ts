@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { PHI_HIDDEN } from "@dg/common";
 import type { BrowserContext, Page } from "playwright-core";
 import {
 	attach,
@@ -10,6 +11,7 @@ import {
 	meetsLevel,
 	safeExtension,
 } from "../../../src/pw/core/events";
+import { phiOrigin } from "../../../src/pw/core/phi";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
@@ -306,6 +308,27 @@ describe("a console line that names a listed address", () => {
 			expect(shown).toContain("https://ok.test/help");
 			expect(shown).not.toMatch(/jane|joan/);
 		}
+	});
+});
+
+describe("a listed address inside another address of a console line", () => {
+	test.each([
+		"https://ok.test/go?next=https://ehr.test/chart/jane",
+		"https://ok.test/go?next=https%3A%2F%2Fehr.test%2Fchart%2Fjane",
+		"https://ok.test/go?next=https%253A%252F%252Fehr.test%252Fchart%252Fjane",
+		"https://ok.test/go?next=//ehr.test/chart/jane",
+		"https://ok.test/go?a=https://other.test/&next=wss://app.ehr.test/chart/jane",
+	])("hides %s", (address) => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
+		existing.log("error", `Blocked ${address} here`);
+		expect(events.console(asPage(existing))[0]?.text).toBe(`Blocked (${PHI_HIDDEN}) here`);
+	});
+
+	test("shows an address whose inner addresses are not listed, also a malformed one", () => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => phiOrigin(url, ["https://ehr.test"]) !== undefined);
+		const text = "https://ok.test/go?next=https%3A%2F%2Fother.test%2F%zz//";
+		existing.log("error", text);
+		expect(events.console(asPage(existing))[0]?.text).toBe(text);
 	});
 });
 

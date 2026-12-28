@@ -128,8 +128,14 @@ export class PageTurnedListedError extends Error {
 	}
 }
 
-/** Throws when the page is or was on a listed site, so what was read from it is not written to a file. */
+/** Throws when the list changed since the verb began. A verb goes on after its reply when a dialog opened, so it checks this itself before it writes a file. */
+export function assertListKept(ctx: Ctx): void {
+	if (ctx.listMoved?.()) throw new PageTurnedListedError();
+}
+
+/** Throws when the page is or was on a listed site, or the list changed, so what was read from it is not written to a file. */
 export function assertUnlisted(ctx: Ctx, page?: Page): void {
+	assertListKept(ctx);
 	if (listedNow(ctx, page)) throw new PageTurnedListedError();
 }
 

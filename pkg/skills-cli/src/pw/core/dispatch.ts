@@ -321,7 +321,8 @@ async function dispatchWatched(
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		const undeleted = undeletedNote(options.undeleted()).trim();
+		parts.notices = [...(listedSince && notices.length ? [WITHHELD_NOTICE] : notices), ...(undeleted ? [`- [${undeleted}]`] : [])];
 		parts.modal = modalOf(listedSince);
 	}
 

@@ -15,6 +15,14 @@ export type PhiList = {
 	changes(): number;
 };
 
+/** The list as it is now. It throws when the list cannot be read, for a caller that must not go on with the last one. */
+export function liveSites(list: Pick<PhiList, "refresh" | "failure">): readonly string[] {
+	const sites = list.refresh();
+	const failure = list.failure();
+	if (failure !== undefined) throw new Error(failure);
+	return sites;
+}
+
 const MESSAGE_MAX = 200;
 
 /** The config.toml whose list this process enforces. */

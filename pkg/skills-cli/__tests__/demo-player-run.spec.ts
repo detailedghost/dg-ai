@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { servePlayer } from "../src/demo/local";
 import { fakePhiList } from "../src/pw/test-support";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TourScript } from "@dg/common";
@@ -526,6 +526,13 @@ describe("servePlayer", () => {
 		});
 		expect(code).toBe(1);
 		expect(recorded()).toMatchObject({ slug: "given", outcome: "error", error: "config.toml: bad toml at line 3" });
+	});
+
+	test("starts no browser when the list broke after the first read", async () => {
+		const plan = join(dir, "plan.json");
+		writeFileSync(plan, JSON.stringify({ startUrl: START, steps: [{ body: "Hi" }] }));
+		expect(await servePlayer(argv(plan), () => fakePhiList(() => [], () => "config.toml cannot be read: bad toml"))).toBe(1);
+		expect(recorded()).toMatchObject({ outcome: "error", steps: 0, error: "config.toml cannot be read: bad toml" });
 	});
 
 	test("records a plan that cannot be read as the result of the run", async () => {
