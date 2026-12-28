@@ -374,6 +374,38 @@ describe("accept", () => {
 		}
 	});
 
+	it("shares the roster when an old file stops the local notice", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		out = [];
+		const broken = spyOn(peer.db as unknown as { pruneMessages(): void }, "pruneMessages").mockImplementation(() => {
+			throw new Error("permission denied");
+		});
+		try {
+			await phoneAccept(card, "hi", peer);
+		} finally {
+			broken.mockRestore();
+		}
+
+		expect(lines()).toMatchObject([{ handle: "+dg" }]);
+		expect(new Set(pool.events.map((event) => event.id)).size).toBe(2);
+	});
+
+	it("shares the roster when the new relays of a contact cannot be saved", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		addTestContact(peer.db, { npub: decodeCard(card, NOW).npub, relays: ["wss://old.example"] });
+		(peer.db as unknown as { db: Database }).db.run("CREATE TRIGGER no_contact BEFORE UPDATE ON contacts BEGIN SELECT RAISE(ABORT, 'no contact'); END");
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("no contact");
+
+		expect(new Set(pool.events.map((event) => event.id)).size).toBe(2);
+	});
+
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
 		const owner = deps(freshHome());
 		await phoneNumber({}, owner);
@@ -832,6 +864,24 @@ describe("text", () => {
 		out = [];
 
 		await phoneSay("+velora", "hello", d);
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("counts a sent message as saved when the database fails right after the insert", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const broken = spyOn(d.db, "getMessage").mockImplementation(() => {
+			throw new Error("disk I/O error");
+		});
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			broken.mockRestore();
+		}
 
 		expect(lines()).toHaveLength(1);
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");

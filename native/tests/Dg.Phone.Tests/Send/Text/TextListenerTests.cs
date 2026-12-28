@@ -445,6 +445,25 @@ public sealed class TextListenerTests
     }
 
     [Fact]
+    public async Task Run_TheDatabaseFailsAfterTheRowIsSaved_ExitsZero()
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddContact("velora", PeerSecret, "wss://a.example");
+        var seams = rig.Seams(
+            new ScriptedPool(TimeProvider.System),
+            onOpen: db =>
+                db.MessageCommitted += _ =>
+                    Dg.Phone.Tests.Store.PhoneDbHarness.Execute(rig.Db.Connection, "ALTER TABLE messages RENAME TO saved")
+        );
+
+        var run = await rig.RunAsync(seams, "+velora", "hi");
+
+        Assert.Equal((0, ""), (run.Exit, run.Stderr));
+        Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM saved WHERE text = 'hi'")[0]["n"]);
+    }
+
+    [Fact]
     public async Task Run_SavingFailsAndAMemberIsBehind_ReportsBothOnStderr()
     {
         using var rig = new TextRig();

@@ -418,6 +418,15 @@ export async function phoneInvite(
 	await restartStaleListener(deps, { spawn: true });
 }
 
+/** The call already left, so a failed local notice is only a warning. */
+function noteAccepted(deps: PhoneDeps, handle: string): void {
+	try {
+		addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
+	} catch (err) {
+		process.stderr.write(`phone: could not save the notice "accepted +${handle}": ${describeError(err)}\n`);
+	}
+}
+
 export async function phoneAccept(
 	cardArg: string | undefined,
 	textArg: string | undefined,
@@ -466,12 +475,12 @@ export async function phoneAccept(
 			call: 1,
 		});
 		const print = async () => printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
-		const share = async () => {
+		const keep = async () => {
 			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
-			else if (saved) addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
-			await announceRoster(deps, card.npub).catch(() => undefined);
+			else if (saved) noteAccepted(deps, handle);
 		};
-		const steps = await Promise.allSettled([print(), share()]);
+		const share = async () => announceRoster(deps, card.npub).catch(() => undefined);
+		const steps = await Promise.allSettled([print(), keep(), share()]);
 		const failed = steps.find((step) => step.status === "rejected");
 		if (failed) throw failed.reason;
 		if (!saved) throw new DgCliError(SAVE_FAILED);
@@ -772,10 +781,10 @@ async function prepareOutgoing(textArg: string | undefined, opts: SayOpts, deps:
 
 const SAVE_FAILED = "the message was sent but could not be saved";
 
-/** False when the database has no row after the save. The message already left, so the caller still reports it. */
+/** False when the insert added nothing and the database shows no row. The message already left, so the caller still reports it. */
 function trySaveSent(deps: PhoneDeps, row: NewMessage): boolean {
 	try {
-		deps.db.addMessage(row);
+		if (deps.db.addMessage(row)) return true;
 	} catch {}
 	try {
 		return deps.db.getMessage(row.id) !== undefined;

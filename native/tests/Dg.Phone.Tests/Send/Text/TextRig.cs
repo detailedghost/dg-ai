@@ -83,13 +83,19 @@ internal sealed class TextRig : IDisposable
         Func<int, HolderVerdict>? verdict = null,
         Dg.Phone.Keys.IKeySource? keys = null,
         Func<string, CancellationToken, ValueTask<LocalClient?>>? connectAt = null,
-        TimeSpan? listenerLimit = null
+        TimeSpan? listenerLimit = null,
+        Action<PhoneDb>? onOpen = null
     ) =>
         new()
         {
             Time = Time,
             OpenDb = paths =>
-                PhoneDb.OpenAt(Path.Combine(paths.PhoneRoot, "phone.db"), paths.PhoneRoot, Time) is Opened opened ? opened.Db : null,
+            {
+                if (PhoneDb.OpenAt(Path.Combine(paths.PhoneRoot, "phone.db"), paths.PhoneRoot, Time) is not Opened opened)
+                    return null;
+                onOpen?.Invoke(opened.Db);
+                return opened.Db;
+            },
             Keys = (_, _) => keys ?? Keys,
             CreatePool = _ => pool ?? new RelayPool(TimeProvider.System),
             Connect = connectAt ?? ((_, _) => connect is null ? ValueTask.FromResult<LocalClient?>(null) : connect(CancellationToken.None)),
