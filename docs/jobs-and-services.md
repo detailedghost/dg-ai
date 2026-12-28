@@ -473,7 +473,8 @@ no notice tool was found. A job must not fail its work when the notice is not se
 The tool must be on the `PATH` of the job, and on Linux the job needs the desktop session bus. `--env` copies a
 variable only when the daemon has it. When the daemon starts from a login unit, write the values in the job's
 `envFile`: `DBUS_SESSION_BUS_ADDRESS` for `notify-send` on Linux, and a `PATH` with the Windows folder of
-`powershell.exe` on WSL. `dg doctor notify` checks for the tool of your platform.
+`powershell.exe` on WSL. `dg doctor notify` finds the tool of your platform, but it does not show a notice. To test the whole path, run
+`dg notify` once as the job.
 
 ## Removed forms
 
