@@ -666,6 +666,20 @@ describe("the way to Shop Pay", () => {
 		expect(linkOpens()).toEqual([]);
 	});
 
+	test.each<[string, string, () => boolean]>([
+		["the second preparation", "2027-01-15T13:30:00Z", () => texts.length > 0],
+		["the release", AT, () => clock.now().getTime() >= DROP],
+	])("a challenge title in the tab list at %s stops the run before each other request", async (_, at, due) => {
+		let sent: number | undefined;
+		const { result } = await run({ at }, (verb) => {
+			if (sent !== undefined || verb !== "tabs" || !due()) return;
+			sent = fake.requests().length;
+			fake.titleNext("tabs", "Waiting room");
+		});
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(fake.verbs().slice(sent)).toEqual(["tabs"]);
+	});
+
 	test("a confirmation that shows after the look at the item page and moves on is seen", async () => {
 		let step = 0;
 		const { result } = await run({}, (verb) => {

@@ -120,6 +120,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (address === null) throw new Stop("no-tab");
 			shownAt = address;
 			note(address, tabTitle(reply.text, tab).replace(address ?? "", ""));
+			noChallenge();
 			const field = strangeNow(address);
 			checked = field === undefined ? { at: time(), sends: before } : undefined;
 			strange = field;
@@ -135,11 +136,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		sends += 1;
 		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
 	};
-	/** The only way to read a page: the tab list must show a page of the run just before it. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. An answer from another page than the last look saw makes a new look. */
+	/** The only way to read a page: the tab list must show a page of the run just before it, and no answer before it a challenge page. A read is repeated for up to 5 s while the page changes. In the redirect only a page of the shop is read. On Shop Pay, one answer from another checkout ends the run. An answer from another page than the last look saw makes a new look. */
 	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
 			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
+			noChallenge();
 			if (stage === "link" && (shownAt === undefined || originOf(shownAt) === identity.payOrigin)) throw new Redirected();
 			if (strange !== undefined) throw new Elsewhere(strange);
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
@@ -208,7 +210,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const seen = pageChanges;
 		const [variant, cart] = await all<[VariantState, LinkFacts["cart"], void]>([variantState(), cartState(), clearPage()]);
 		await look();
-		noChallenge();
 		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
 	};
 
@@ -239,7 +240,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + TARGET_WAIT_MS;
 		for (;;) {
 			await look();
-			noChallenge();
 			if (strange === undefined) break;
 			if (time() >= deadline) throw new Stop(strange === "shop" ? "off-site" : "page-changed");
 			await deps.sleep(POLL_MS);
@@ -253,7 +253,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + TARGET_WAIT_MS;
 		for (let before: string | undefined; ; ) {
 			const address = await look();
-			noChallenge();
 			if (address !== undefined && strange === undefined && address === before) {
 				if (pathOf(address) !== "/") return deps.log(NO_START_PAGE);
 				homePage = address;
@@ -311,7 +310,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				if (isOver()) throw new Stop("not-released");
 				await record("handed-off");
 				if (!(await ownsTab().catch(lift))) await lift(new Stop("page-changed"));
-				if (challenged) await lift(new Stop("challenge"));
 				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
 				stage = "link";
@@ -348,7 +346,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		for (;;) {
 			const address = await look();
 			const id = address === undefined || strange !== undefined ? undefined : checkoutId(address);
-			noChallenge();
 			if (strange === "checkout") throw new Elsewhere(strange);
 			if (strange === "shop" && address !== undefined) return false;
 			if (id !== undefined) identity.checkout ??= id;
