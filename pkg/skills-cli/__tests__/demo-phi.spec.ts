@@ -405,6 +405,38 @@ describe("the profile copy of a run", () => {
 		expect(cookies(profile)).toBe("before");
 	});
 
+	test("keeps the old profile when another program made the folder again", async () => {
+		const profile = seed();
+		const run = await holdProfile(profile, true);
+		const old = join(work(), "old");
+		const move: typeof renameSync = (from, to) => {
+			renameSync(from, to);
+			if (from !== profile) return;
+			mkdirSync(profile);
+			writeFileSync(join(profile, "theirs"), "theirs");
+		};
+
+		await expect(run.end(true, move)).rejects.toThrow(old);
+
+		expect(cookies(old)).toBe("before");
+		await (await holdProfile(profile, false)).end(false);
+		await expect(holdProfile(profile, true)).rejects.toThrow(old);
+		expect(cookies(old)).toBe("before");
+	});
+
+	test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("leaves no part of a copy that failed, and frees the lock", async () => {
+		const profile = seed();
+		const locked = join(profile, "Default", "Locked");
+		writeFileSync(locked, "locked");
+		chmodSync(locked, 0o000);
+
+		await expect(holdProfile(profile, true)).rejects.toThrow();
+
+		expect(names()).toEqual(["demo-profile"]);
+		chmodSync(locked, 0o600);
+		await (await holdProfile(profile, true)).end(false);
+	});
+
 	test("takes the old profile back when a run was killed while it put the new one in place", async () => {
 		const profile = seed();
 		await killed(profile);

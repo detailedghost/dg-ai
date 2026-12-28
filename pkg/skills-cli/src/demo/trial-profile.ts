@@ -37,30 +37,43 @@ export async function holdProfile(given: string, trial: boolean): Promise<HeldPr
 	const clear = (): void => {
 		for (const path of [copy, old, work]) rmSync(path, { recursive: true, force: true });
 	};
+	let made = false;
 	try {
 		const foreign = existsSync(work) && !existsSync(marker) && readdirSync(work).length > 0;
 		if (foreign && trial) throw new Error(`dg did not make the folder ${work}, and it needs that name; move the folder, then run this again`);
-		if (!foreign) {
+		const unplaced = [profile, copy, old].every((path) => existsSync(path));
+		if (unplaced && trial) throw new Error(`an earlier run could not put the browser profile back; it is in ${old}. Move it to ${profile}, delete ${work}, then run this again`);
+		if (!foreign && !unplaced) {
 			if (!existsSync(profile) && existsSync(old)) renameSync(old, profile);
 			clear();
 		}
 		ensurePrivateDir(profile);
 		if (trial) {
+			made = true;
 			ensurePrivateDir(work);
 			writeFileSync(marker, "");
 			cpSync(profile, copy, { recursive: true, filter: (source) => source === profile || !LEFT_OUT.test(basename(source)) });
 			ensurePrivateDir(copy);
 		}
 	} catch (error) {
-		await release();
+		try {
+			if (made) clear();
+		} catch (left) {
+			throw new Error(`could not delete the browser data of this run in ${work}; delete that folder`, { cause: left });
+		} finally {
+			await release();
+		}
 		throw error;
 	}
+	let placed = true;
 	const promote = (move: typeof renameSync): void => {
 		move(profile, old);
 		try {
 			move(copy, profile);
 		} catch (error) {
+			placed = false;
 			move(old, profile);
+			placed = true;
 			throw error;
 		}
 	};
@@ -70,10 +83,11 @@ export async function holdProfile(given: string, trial: boolean): Promise<HeldPr
 			try {
 				if (trial && keep) promote(move);
 			} catch (error) {
-				throw new Error(`the browser profile ${profile} keeps nothing of this run: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+				const where = placed ? "" : `; the profile from before the run is in ${old}`;
+				throw new Error(`the browser profile ${profile} keeps nothing of this run: ${error instanceof Error ? error.message : String(error)}${where}`, { cause: error });
 			} finally {
 				try {
-					if (trial && existsSync(profile)) clear();
+					if (trial && placed) clear();
 				} catch (error) {
 					throw new Error(`could not delete the browser data of this run in ${work}; delete that folder`, { cause: error });
 				} finally {
