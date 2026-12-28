@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createProtoHandler, registerProto, type ProtoBrowserApi } from "@/lib/background/proto";
 import { PROTO_CAPTURE_PREVIEW, PROTO_HAS_PENDING, PROTO_NOT_READY, PROTO_SAVE_STYLE_GUIDE, PROTO_SAVE_VERDICT } from "@/lib/features/prototype";
 
@@ -32,7 +32,7 @@ type List = { readable: boolean; sites: string[] } | null;
 function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] } }: { tabUrl?: string; list?: List } = {}) {
 	const TAB = nextTab++;
 	const session = area();
-	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
+	if (list) void session.set({ [CONFIG_READABLE_KEY]: list.readable, [`${CONFIG_SITES_PREFIX}earlier`]: list.sites });
 	const allowances = createPhiAllowances({ storage: { session } });
 	const activated: ((info: { tabId: number; windowId: number }) => void)[] = [];
 	const state: { shown?: number; url: string; afterCapture: () => Promise<void>; frames?: { frameId: number; parentFrameId: number; url: string }[] } = { url: tabUrl, afterCapture: async () => {} };

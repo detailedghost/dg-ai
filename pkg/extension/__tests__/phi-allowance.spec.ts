@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	allowanceMoment,
 	createPhiAllowances,
 	createPhiGate,
 	PHI_ALLOWANCE_MSG,
@@ -107,6 +108,70 @@ describe("the PHI allowance store", () => {
 		await h.allowances.clearAll();
 
 		expect(await h.allowances.all()).toEqual({});
+	});
+});
+
+describe("an allowance ends when the storage cannot remove it", () => {
+	const broken = (names: readonly ("get" | "set" | "remove")[]) => {
+		const session = area();
+		const whole = { ...session };
+		return {
+			session,
+			fail: () => names.forEach((name) => Object.assign(session, { [name]: async () => Promise.reject(new Error("the storage is busy")) })),
+			heal: () => Object.assign(session, whole),
+		};
+	};
+
+	it.each([
+		["clearAll", ["remove"]],
+		["clearAll", ["get", "remove"]],
+		["clearSite", ["remove"]],
+	] as const)("%s ends it when %p fails, tells the listeners and removes it later", async (clear, names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		const since = allowanceMoment();
+		let told = 0;
+		allowances.onChange(() => void told++);
+		fail();
+
+		await expect(allowances[clear](SITE)).rejects.toThrow("busy");
+		heal();
+
+		expect(told).toBe(1);
+		expect(allowances.endedSince(SITE, "all", since)).toBe(true);
+		expect(await allowances.all()).toEqual({});
+		expect(await allowances.levelOf(SITE)).toBeUndefined();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(session.held.size).toBe(0);
+	});
+
+	it("ends Everything when the smaller choice cannot be stored", async () => {
+		const { session, fail, heal } = broken(["set"]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+
+		await expect(allowances.set(SITE, "capture")).rejects.toThrow("busy");
+		heal();
+
+		expect(await allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	it("keeps a new allowance that the person gives after the failed end", async () => {
+		const { session, fail, heal } = broken(["remove"]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+		await allowances.clearAll().catch(() => undefined);
+		heal();
+
+		void allowances.levelOf(SITE);
+		expect(await allowances.set(SITE, "capture")).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(await allowances.levelOf(SITE)).toBe("capture");
+		expect(await createPhiAllowances({ storage: { session } }).levelOf(SITE)).toBe("capture");
 	});
 });
 

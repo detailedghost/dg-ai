@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
-import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
@@ -39,7 +39,7 @@ let committed: Committed[];
 
 function harness() {
 	const session = area();
-	void session.set({ [CONFIG_LIST_KEY]: { readable: true, sites: [] } });
+	void session.set({ [CONFIG_READABLE_KEY]: true, [`${CONFIG_SITES_PREFIX}earlier`]: [] });
 	const allowances = createPhiAllowances({ storage: { session } });
 	const frames = { webNavigation: { getAllFrames: async () => tabFrames ?? [{ frameId: 0, parentFrameId: -1, url: tabUrl }] } };
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });

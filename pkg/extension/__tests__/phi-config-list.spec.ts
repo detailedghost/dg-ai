@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate, SeenOrigins } from "@/lib/background/phi-allowance";
+import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate, SeenOrigins } from "@/lib/background/phi-allowance";
 
 const PHI_SITE = "https://phi.test";
 const OTHER_SITE = "https://clinic.test";
@@ -24,6 +24,13 @@ function area(delayMs = 0) {
 		},
 	};
 }
+
+type StoredArea = { held: Map<string, unknown> };
+const stored = ({ held }: StoredArea) => ({
+	readable: held.get(CONFIG_READABLE_KEY),
+	lists: [...held].filter(([key]) => key.startsWith(CONFIG_SITES_PREFIX)).map(([, sites]) => sites),
+});
+const kept = (sites: unknown, readable: unknown = true) => ({ [CONFIG_READABLE_KEY]: readable, [`${CONFIG_SITES_PREFIX}earlier`]: sites });
 
 function gateOf(session = area()) {
 	const allowances = createPhiAllowances({ storage: { session } });
@@ -76,7 +83,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		session.set = set;
 		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
 
-		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: true, sites: [OTHER_SITE, PHI_SITE] });
+		expect(stored(session)).toEqual({ readable: true, lists: [[OTHER_SITE, PHI_SITE]] });
 	});
 
 	it("refuses every page after a worker restart when the storage did not keep a list", async () => {
@@ -90,6 +97,23 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		const restarted = gateOf(session).gate;
 
 		expect(await restarted.captureRefusal(PAGE)).toContain("has not sent its PHI site list");
+	});
+
+	it.each(["the write fails", "the worker ends during the write"])("forgets no stored site when %s and the next list names another", async (cut) => {
+		const session = area();
+		await gateOf(session).gate.noteConfigList({ sites: [PHI_SITE], readable: true });
+		const set = session.set;
+		session.set = () => (cut === "the write fails" ? Promise.reject(new Error("the quota is used up")) : new Promise(() => undefined));
+		void gateOf(session).gate.noteConfigList({ sites: [OTHER_SITE], readable: true }).catch(() => undefined);
+		await new Promise((resolve) => setTimeout(resolve, 1));
+		session.set = set;
+
+		const next = gateOf(session).gate;
+		expect(await next.captureRefusal("https://plain.test/")).toContain("has not sent its PHI site list");
+		await next.noteConfigList({ sites: [OTHER_SITE], readable: true });
+
+		for (const page of [PAGE, OTHER_PAGE]) expect(await next.captureRefusal(page)).toContain("is a PHI site");
+		expect(await next.captureRefusal("https://plain.test/")).toBeUndefined();
 	});
 
 	it("keeps the old list and the new one when the old one cannot be read while the new one arrives", async () => {
@@ -117,7 +141,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 
 		for (const page of [PAGE, OTHER_PAGE]) expect(await gateOf(session).gate.captureRefusal(page)).toContain("is a PHI site");
 		await gateOf(session).gate.noteConfigList({ sites: [], readable: true });
-		expect(Object.fromEntries(session.held)).toEqual({ [CONFIG_LIST_KEY]: { readable: true, sites: expect.arrayContaining([PHI_SITE, OTHER_SITE]) } });
+		expect(stored(session)).toEqual({ readable: true, lists: [expect.arrayContaining([PHI_SITE, OTHER_SITE])] });
 	});
 
 	it("keeps a newer list that arrives while the write beside the old one fails", async () => {
@@ -143,9 +167,9 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		}
 	});
 
-	it("refuses every page after a restart when only a list beside the lost one is left", async () => {
+	it("refuses every page after a restart when a write of the list was cut off", async () => {
 		const session = area();
-		await session.set({ "phiConfigListLate:earlier": { readable: true, sites: [PHI_SITE] } });
+		await session.set({ [`${CONFIG_SITES_PREFIX}earlier`]: [PHI_SITE] });
 
 		const { gate } = gateOf(session);
 
@@ -162,8 +186,8 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		await gate.noteConfigList({ sites: [PHI_SITE], readable: true }).catch(() => undefined);
 		Object.assign(session, { get, set });
 
-		expect(await gate.captureRefusal("https://plain.test/")).toContain("cannot be checked");
 		expect(await gateOf(session).gate.captureRefusal(PAGE)).toContain("has not sent its PHI site list");
+		expect(await gateOf(session).gate.captureRefusal(OTHER_PAGE)).toContain("is a PHI site");
 		await gate.noteConfigList({ sites: [], readable: true });
 
 		for (const page of [PAGE, OTHER_PAGE]) expect(await gate.captureRefusal(page)).toContain("is a PHI site");
@@ -220,7 +244,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await gate.captureRefusal("https://plain.test/")).toContain("config.toml");
 		write();
 		await second;
-		expect(session.held.get(CONFIG_LIST_KEY)).toEqual({ readable: false, sites: [PHI_SITE] });
+		expect(stored(session)).toEqual({ readable: false, lists: [[PHI_SITE]] });
 	});
 
 	it("tells its listeners the moment a list arrives, before the storage holds it", async () => {
@@ -301,18 +325,18 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
 	});
 
-	it("reads a stored list of an older shape as it was", async () => {
+	it("keeps a site that an earlier worker stored", async () => {
 		const session = area();
-		await session.set({ [CONFIG_LIST_KEY]: { readable: true, sites: [PHI_SITE] } });
+		await session.set(kept([PHI_SITE]));
 		const { gate } = gateOf(session);
 		await gate.noteConfigList({ sites: [], readable: true });
 
 		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
 	});
 
-	it.each([[{ readable: true }], [{ readable: true, sites: "none" }], [{ readable: true, sites: [PHI_SITE, 7] }], [{ sites: [] }], ["text"]])("refuses every page while the stored list is not a whole one (%p)", async (stored) => {
+	it.each([[kept("none")], [kept([PHI_SITE, 7])], [kept([], null)], [kept([], "text")], [{ [CONFIG_READABLE_KEY]: true }]])("refuses every page while the stored list is not a whole one (%p)", async (damaged) => {
 		const session = area();
-		await session.set({ [CONFIG_LIST_KEY]: stored });
+		await session.set(damaged);
 		const { gate } = gateOf(session);
 
 		expect(await gate.captureRefusal("https://plain.test/")).toContain("cannot be checked");

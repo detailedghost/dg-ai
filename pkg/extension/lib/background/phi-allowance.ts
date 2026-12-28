@@ -12,8 +12,8 @@ import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
 export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
 
 const ALLOWANCE_PREFIX = "phiAllowance:";
-export const CONFIG_LIST_KEY = "phiConfigList";
-const LATE_LIST_PREFIX = "phiConfigListLate:";
+export const CONFIG_READABLE_KEY = "phiConfigReadable";
+export const CONFIG_SITES_PREFIX = "phiConfigSites:";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
@@ -22,6 +22,8 @@ const DAEMON_FIRST = "The list comes with a dg session. Start the dg daemon and 
 const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
 
 type ConfigList = { readable: boolean; sites: string[] };
+/** readable is undefined while the storage holds no complete list. */
+type StoredList = { readable: boolean | undefined; sites: string[]; keys: string[] };
 
 const phiRefusal = (origin: string): string =>
 	`${origin} is a PHI site. Recording, screenshots and prototypes are refused there. ${PHI_ASK_PERSON}`;
@@ -91,12 +93,28 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		for (const level of levels) endedAt.set(`${level}:${origin}`, ends);
 	};
 	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
+	const givenAt = new Map<string, number>();
+	let allEndedAt = 0;
+	let endsUnknownAt = 0;
+	/** The stored value while it counts. An end in this worker beats the storage, which may not have removed it yet. */
+	const liveLevel = (origin: string, value: unknown): PhiAllowanceLevel | undefined => {
+		if (value !== "capture" && value !== "all") return undefined;
+		return (givenAt.get(origin) ?? 0) >= Math.max(allEndedAt, endedAt.get(`${value}:${origin}`) ?? 0) ? value : undefined;
+	};
+	const stored = async (origin: string) => (await storage.session.get(keyOf(origin)))[keyOf(origin)];
+	const removeEnded = (origin: string) =>
+		enqueue(async () => {
+			const value = await stored(origin);
+			if (value !== undefined && !liveLevel(origin, value)) await storage.session.remove(keyOf(origin));
+		});
 	async function stateOf(url: string | undefined): Promise<PhiAllowanceChoice | "unknown"> {
 		const origin = originOf(url);
 		if (!origin) return "off";
 		try {
-			const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
-			return held === "capture" || held === "all" ? held : "off";
+			const value = await stored(origin);
+			const level = liveLevel(origin, value);
+			if (value !== undefined && !level) void removeEnded(origin).catch(() => undefined);
+			return level ?? "off";
 		} catch {
 			return "unknown";
 		}
@@ -113,17 +131,18 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 
 		/** True when an allowance of this level ended for the address after the moment, also when the person gave a new one since. */
 		endedSince(url: string, level: PhiAllowanceLevel, since: number): boolean {
-			return (endedAt.get(`${level}:${originOf(url)}`) ?? 0) > since;
+			return Math.max(endsUnknownAt, endedAt.get(`${level}:${originOf(url)}`) ?? 0) > since;
 		},
 
 		async all(): Promise<Record<string, PhiAllowanceLevel>> {
 			try {
 				return Object.fromEntries(
-					Object.entries(await storage.session.get(null)).flatMap(([key, value]) =>
-						key.startsWith(ALLOWANCE_PREFIX) && (value === "capture" || value === "all")
-							? [[key.slice(ALLOWANCE_PREFIX.length), value] as const]
-							: [],
-					),
+					Object.entries(await storage.session.get(null)).flatMap(([key, value]) => {
+						if (!key.startsWith(ALLOWANCE_PREFIX)) return [];
+						const origin = key.slice(ALLOWANCE_PREFIX.length);
+						const level = liveLevel(origin, value);
+						return level ? [[origin, level] as const] : [];
+					}),
 				);
 			} catch {
 				return {};
@@ -148,11 +167,13 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 				if (turn !== latest) return;
 				await storage.session.set({ [keyOf(origin)]: choice });
 				kept = turn === latest;
-				if (kept) return;
+				if (kept) {
+					givenAt.set(origin, ends);
+					return;
+				}
 				noteEnd(origin);
 				await storage.session.remove(keyOf(origin));
-			});
-			changed();
+			}).finally(changed);
 			return kept;
 		},
 
@@ -161,18 +182,21 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			const origin = originOf(url);
 			if (!origin) return;
 			noteEnd(origin);
-			await enqueue(() => storage.session.remove(keyOf(origin)));
-			changed();
+			await enqueue(() => storage.session.remove(keyOf(origin))).finally(changed);
 		},
 
 		async clearAll(): Promise<void> {
 			begin();
+			allEndedAt = ++ends;
 			await enqueue(async () => {
-				const held = Object.keys(await storage.session.get(null)).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
+				const all = await storage.session.get(null).catch((error: unknown) => {
+					endsUnknownAt = ++ends;
+					throw error;
+				});
+				const held = Object.keys(all).filter((key) => key.startsWith(ALLOWANCE_PREFIX));
 				for (const key of held) noteEnd(key.slice(ALLOWANCE_PREFIX.length));
 				if (held.length > 0) await storage.session.remove(held);
-			});
-			changed();
+			}).finally(changed);
 		},
 
 		onChange(listener: () => void): void {
@@ -218,71 +242,54 @@ export function createPhiGate({
 	const noteListUnknown = () => {
 		listUnknownAt = ++ends;
 	};
-	const joined = (held: ConfigList | undefined, next: ConfigList): ConfigList => ({ readable: next.readable, sites: [...new Set([...(held?.sites ?? []), ...next.sites])] });
+	const union = (...lists: readonly (readonly string[])[]): string[] => [...new Set(lists.flat())];
 
-	async function configList(): Promise<ConfigList | undefined> {
-		const { held } = await storedLists();
-		return arrived ? joined(held, arrived) : held;
+	async function storedList(): Promise<StoredList> {
+		const all = await storage.session.get(null);
+		const keys = Object.keys(all).filter((key) => key.startsWith(CONFIG_SITES_PREFIX));
+		const lists = keys.map((key) => (Array.isArray(all[key]) ? (all[key] as unknown[]) : [undefined]));
+		const sites = lists.flat().filter((site): site is string => typeof site === "string");
+		const readable = all[CONFIG_READABLE_KEY];
+		const whole = keys.length > 0 && sites.length === lists.flat().length;
+		return { readable: typeof readable === "boolean" ? readable && whole : undefined, sites: union(sites), keys };
 	}
 
-	const listOf = (value: unknown): ConfigList | undefined => {
-		if (value === undefined) return undefined;
-		const { readable, sites } = (value ?? {}) as { readable?: unknown; sites?: unknown };
-		const given: unknown[] = Array.isArray(sites) ? sites : [];
-		const named = given.filter((site): site is string => typeof site === "string");
-		return { readable: readable === true && Array.isArray(sites) && named.length === given.length, sites: named };
-	};
-
-	/** One key for each worker, so the list of an earlier worker stays until it is joined. */
-	const lateKey = `${LATE_LIST_PREFIX}${crypto.randomUUID()}`;
-
-	async function storedLists(): Promise<{ held: ConfigList | undefined; late: string[] }> {
-		const stored = await storage.session.get(null);
-		const late = Object.keys(stored).filter((key) => key.startsWith(LATE_LIST_PREFIX));
-		const main = listOf(stored[CONFIG_LIST_KEY]);
-		const beside = late.flatMap((key) => listOf(stored[key]) ?? []);
-		if (!main && beside.length === 0) return { held: undefined, late };
-		const lists = [...(main ? [main] : []), ...beside];
-		return { held: { readable: main !== undefined && lists.every(({ readable }) => readable), sites: [...new Set(lists.flatMap(({ sites }) => sites))] }, late };
+	async function configList(): Promise<Omit<StoredList, "keys">> {
+		const { readable, sites } = await storedList();
+		return arrived ? { readable: arrived.readable, sites: union(sites, arrived.sites) } : { readable, sites };
 	}
 
-	/** Stores a list beside an old one that cannot be read now. When that fails too, every capture is refused until the next list. */
-	async function keepBeside(list: ConfigList): Promise<void> {
-		try {
-			await storage.session.set({ [lateKey]: list });
-		} catch {
-			if (arrived === list) arrived = { ...list, readable: false };
-			noteListUnknown();
-			changed();
-			await storage.session.remove([CONFIG_LIST_KEY, lateKey]);
-		}
-	}
+	/** One key for each worker, so a write never touches the only record of an earlier list. */
+	const sitesKey = `${CONFIG_SITES_PREFIX}${crypto.randomUUID()}`;
 
 	const enqueue = createRejectingQueue();
 
 	const gate = {
-		/** Adds the daemon list to the stored one, which never shrinks until the browser restarts. The old one is removed first, so a failed write leaves no list and a new worker refuses. */
+		/** Adds the daemon list to the stored ones, which never shrink until the browser restarts. A write that is cut off leaves every stored site and no readable key, so a new worker refuses. */
 		noteConfigList(list: { sites: readonly string[]; readable: boolean }): Promise<void> {
-			const given = joined(arrived, { readable: list.readable, sites: list.readable ? [...list.sites] : [] });
+			const given: ConfigList = { readable: list.readable, sites: union(arrived?.sites ?? [], list.readable ? list.sites : []) };
 			const news = JSON.stringify(given) !== JSON.stringify(arrived);
 			arrived = given;
 			if (!given.readable) noteListUnknown();
 			if (news) changed();
 			return enqueue(async () => {
-				const { held, late } = await storedLists().catch(async (error: unknown) => {
-					await keepBeside(arrived ?? given);
+				const held = await storedList().catch(() => undefined);
+				const { readable, sites } = arrived ?? given;
+				const next: ConfigList = { readable, sites: union(held?.sites ?? [], sites) };
+				arrived = next;
+				if (held?.keys.length === 1 && held.readable === readable && held.sites.length === next.sites.length) return;
+				await storage.session.remove(CONFIG_READABLE_KEY).catch(() => undefined);
+				await storage.session.set({ [sitesKey]: next.sites, [CONFIG_READABLE_KEY]: readable }).catch((error: unknown) => {
+					noteListUnknown();
 					throw error;
 				});
-				const next = joined(held, arrived ?? given);
-				arrived = next;
-				if (late.length === 0 && JSON.stringify(held) === JSON.stringify(next)) return;
-				await storage.session.remove([CONFIG_LIST_KEY, ...late]);
-				await storage.session.set({ [CONFIG_LIST_KEY]: next });
+				const older = held?.keys.filter((key) => key !== sitesKey) ?? [];
+				if (older.length > 0) await storage.session.remove(older);
 			});
 		},
 
 		async configSites(): Promise<string[]> {
-			return (await configList())?.sites ?? [];
+			return (await configList()).sites;
 		},
 
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
@@ -294,8 +301,8 @@ export function createPhiGate({
 				if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
 				if (allowed) return undefined;
 				const list = await configList();
-				if (!list) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
 				if (isPhiSite(origin, list.sites)) return phiRefusal(origin);
+				if (list.readable === undefined) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
 				if (!list.readable) return `${origin} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
 				return undefined;
 			} catch {
@@ -350,7 +357,7 @@ export function createPhiGate({
 			let phi = state !== "off";
 			try {
 				const list = await configList();
-				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || (list !== undefined && isPhiSite(origin, list.sites));
+				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
 			} catch {
 				phi = true;
 			}
