@@ -9,8 +9,8 @@ import {
 	UsageError,
 } from "./core/args";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
-import { describeError, dispatch } from "./core/dispatch";
-import { CONFIG_ERROR, configPhiList, LIST_GREW_ERROR } from "./core/phi-guard";
+import { describeError, dispatch, pingReply } from "./core/dispatch";
+import { configPhiList } from "./core/phi-guard";
 import { openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
@@ -117,17 +117,11 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			return { id: request.id, result: { text: "", exitCode: 0 } };
 		}
 		if (request.method === "ping") {
-			const text = await enqueue(async () => {
+			const result = await enqueue(async () => {
 				const tab = page();
-				const sites = list.refresh();
-				const readAt = list.changes();
-				const text = list.failure() === undefined ? await pingText(tab, events.totals(tab), sites) : "";
-				list.refresh();
-				const failure = list.failure();
-				if (failure !== undefined) return CONFIG_ERROR(failure);
-				return list.changes() === readAt ? text : LIST_GREW_ERROR;
+				return pingReply(await prepareVerb(session, list), (sites) => pingText(tab, events.totals(tab), sites));
 			});
-			return { id: request.id, result: { text, exitCode: 0 } };
+			return { id: request.id, result };
 		}
 		return enqueue(() => run(request));
 	};

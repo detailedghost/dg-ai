@@ -24,6 +24,8 @@ export type Session = {
 	guard: PhiGuard | undefined;
 	unguarded: boolean;
 	launchSites: readonly string[];
+	/** The change count of the list at the last check. A recording is kept only while it does not move. */
+	checkedAt: number;
 };
 
 const ignore = (): undefined => undefined;
@@ -56,7 +58,13 @@ async function discardVideo({ state }: Ctx): Promise<void> {
 	if ((stopped || video.page.isClosed()) && state.video === video) state.video = undefined;
 }
 
+function markRecordings({ state }: Ctx): void {
+	if (state.tracing) state.traceDiscarded = true;
+	if (state.video) state.video.discarded = true;
+}
+
 async function discardRecordings(ctx: Ctx): Promise<void> {
+	markRecordings(ctx);
 	await discardTrace(ctx);
 	await discardVideo(ctx);
 }
@@ -82,6 +90,8 @@ function gateOf(session: Session, list: PhiList, phiSites: readonly string[], se
 
 async function enforceList(session: Session, list: PhiList, phiSites: readonly string[]): Promise<void> {
 	const { ctx, guard } = session;
+	if (list.changes() !== session.checkedAt) markRecordings(ctx);
+	session.checkedAt = list.changes();
 	session.events.purgeDownloads();
 	await guard?.enforce();
 	const refused = [list.failure(), guard?.clearFailure(), guard?.blockFailure()].some((failure) => failure !== undefined);
@@ -146,5 +156,5 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		restricted: isProtectedSession(spec.name),
 		phiSites: list.get(),
 	};
-	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites };
+	return { handle, ctx, events, state: {}, guard, unguarded: !guardable, launchSites, checkedAt: list.changes() };
 }

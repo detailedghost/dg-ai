@@ -110,17 +110,23 @@ export function phiPageAddress(url: string, opener?: string): string {
 	return opener !== undefined && !BLANK_PAGE.test(opener) ? innerAddress(opener) : url;
 }
 
-function listedHostnames(sites: readonly string[]): string[] {
-	return sites.flatMap((site) => {
+let parsed: { sites: readonly string[]; hosts: readonly string[] } = { sites: [], hosts: [] };
+
+function listedHostnames(sites: readonly string[]): readonly string[] {
+	if (sites.length === parsed.sites.length && sites.every((site, index) => site === parsed.sites[index])) return parsed.hosts;
+	const hosts = sites.flatMap((site) => {
 		const key = parseKey(site);
 		return key ? [canonicalHost(key.hostname)] : [];
 	});
+	parsed = { sites: [...sites], hosts };
+	return hosts;
 }
+
+const covers = (hosts: readonly string[], name: string): boolean => name !== "" && hosts.some((listed) => name === listed || name.endsWith(`.${listed}`));
 
 /** True when `host` is a listed host or a subdomain of one, on any scheme and port. */
 export function phiHostListed(host: string, sites: readonly string[]): boolean {
-	const name = canonicalHost(host);
-	return name !== "" && listedHostnames(sites).some((listed) => name === listed || name.endsWith(`.${listed}`));
+	return covers(listedHostnames(sites), canonicalHost(host));
 }
 
 /** True when a cookie of `domain` is sent to a listed host or was set by one, so it can carry a listed session. */
@@ -136,7 +142,8 @@ export function phiListedHosts(sites: readonly string[]): string[] {
 
 /** True when `live` lists a host that `launch` does not cover, so a browser that started with `launch` was not given a block for it. */
 export function phiHostsMissing(launch: readonly string[], live: readonly string[]): boolean {
-	return phiListedHosts(live).some((host) => !phiHostListed(host, launch));
+	const covered = listedHostnames(launch);
+	return listedHostnames(live).some((host) => !covers(covered, host));
 }
 
 function mappedV6(host: string): string {

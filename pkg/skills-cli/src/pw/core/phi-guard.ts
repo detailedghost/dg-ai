@@ -40,10 +40,10 @@ export const TRACE_REFUSED_ERROR =
 	"pw does not start a trace while [pw] phi_sites is not empty: a trace can hold a login that a listed site shares with other sites. Next: ask the person whether a trace is needed.";
 
 export const TRACE_DISCARDED_ERROR =
-	"A shared login was cleared from this browser or [pw] phi_sites got a site while the trace ran, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
+	"A shared login was cleared from this browser, or [pw] phi_sites changed or could not be read, while the trace ran, so the trace was discarded and no trace file was saved. Next: ask the person whether a trace is needed.";
 
 export const VIDEO_DISCARDED_ERROR =
-	"[pw] phi_sites got a site, or a page that must stay closed opened, while the video ran, so the video was discarded and no video file was saved.";
+	"[pw] phi_sites changed or could not be read, or a page that must stay closed opened, while the video ran, so the video was discarded and no video file was saved.";
 
 export const STALE_ERROR =
 	"A host in [pw] phi_sites is new since this browser started, so this browser has no block for it and pw runs nothing here but close. Next: close this browser and open it again.";

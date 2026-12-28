@@ -27,7 +27,7 @@ import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
 import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
-import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
+import { type DispatchOptions, dispatch, pingReply } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, isNewTab, phiOrigin } from "../../../src/pw/core/phi";
 import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR, VIDEO_DISCARDED_ERROR } from "../../../src/pw/core/phi-guard";
@@ -445,7 +445,7 @@ describe("the list in a running browser", () => {
 describe("the check before each verb", () => {
 	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, events);
-		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites };
+		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites, checkedAt: 0 };
 	};
 	const list = fakePhiList(() => sites);
 
@@ -541,6 +541,54 @@ describe("the check before each verb", () => {
 		session.ctx.state.video = { page: page as never, file: path.join(scratch.dir, "video.webm"), recording: path.join(scratch.dir, ".pw-z", "video.webm") };
 		await prepareVerb(session, list);
 		expect(session.ctx.state.video).toBeUndefined();
+	});
+
+	test.each([
+		["another list", ["https://other.test"], undefined],
+		["a failed read", [], "bad toml"],
+	])("discards a trace and a video when the read after a verb saw %s that is gone at the next check", async (_name, added, problem) => {
+		const session = sessionWith();
+		let current: readonly string[] = [];
+		let failure: string | undefined;
+		withTraceStop(session, async () => undefined);
+		const moving = fakePhiList(() => current, () => failure);
+		const page = { isClosed: () => false, screencast: { stop: async () => undefined } };
+		const start: DaemonHandler = async (ctx) => {
+			ctx.state.tracing = true;
+			ctx.state.video = { page: page as never, file: path.join(scratch.dir, "v.webm"), recording: path.join(scratch.dir, ".pw-v", "v.webm") };
+			current = added;
+			failure = problem;
+			return {};
+		};
+		const out = await dispatch(start, goto, argsFor(goto, "https://ok.test/"), session.ctx, options({ ...(await prepareVerb(session, moving)) }));
+		expect(out.exitCode).toBe(1);
+		current = [];
+		failure = undefined;
+		await prepareVerb(session, moving);
+		expect(session.ctx.state).toMatchObject({ tracing: false, traceDiscarded: true });
+		expect(session.ctx.state.video).toBeUndefined();
+	});
+
+	test.each([
+		[{ configError: "bad toml" }, "bad toml"],
+		[{ clearError: "cookie store gone" }, "cookie store gone"],
+		[{ blockError: "still open" }, "still open"],
+		[{ unguarded: true }, UNGUARDED_ERROR],
+		[{ launchSites: [] }, "close this browser and open it again"],
+	])("the ping reads no page and fails with %j", async (problem, text) => {
+		let read = false;
+		const out = await pingReply(options(problem), async () => ((read = true), "PHI-TITLE"));
+		expect(read).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(text);
+	});
+
+	test("the ping drops a page header when the list changed while it read, and gives it otherwise", async () => {
+		const read = async () => "PHI-TITLE";
+		const moved = await pingReply(options({ changed: () => true }), read);
+		expect(moved).toMatchObject({ exitCode: 1 });
+		expect(moved.text).not.toContain("PHI-TITLE");
+		expect(await pingReply(options(), read)).toEqual({ text: "PHI-TITLE", exitCode: 0 });
 	});
 
 	test("tries a video that it could not delete again", async () => {

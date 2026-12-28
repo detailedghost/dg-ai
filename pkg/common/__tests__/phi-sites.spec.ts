@@ -299,6 +299,33 @@ describe("an entry that is an IPv4-mapped IPv6 address", () => {
 		expect(phiHostsMissing(entry, entry)).toBe(false);
 	});
 
+	it("sees a list that its owner changed in place", () => {
+		const list = ["https://a.example.org"];
+		expect(phiHostListed("b.example.org", list)).toBe(false);
+		list[0] = "https://b.example.org";
+		expect(phiHostListed("b.example.org", list)).toBe(true);
+		expect(phiHostListed("a.example.org", list)).toBe(false);
+	});
+
+	it("parses each entry of a full list a few times and not once for each pair", () => {
+		const full = Array.from({ length: 256 }, (_, index) => `https://s${index}.example.org`);
+		const real = globalThis.URL;
+		let parses = 0;
+		globalThis.URL = class extends real {
+			constructor(...input: ConstructorParameters<typeof real>) {
+				super(...input);
+				parses++;
+			}
+		} as typeof real;
+		try {
+			expect(phiHostsMissing(full, [...full, "https://new.test"])).toBe(true);
+			for (let cookie = 0; cookie < 100; cookie++) phiCookieDomainListed(`c${cookie}.test`, full);
+		} finally {
+			globalThis.URL = real;
+		}
+		expect(parses).toBeLessThan(1_000);
+	});
+
 	it("lists a cookie of either spelling", () => {
 		expect(phiCookieDomainListed("[::ffff:a09:807]", ["http://10.9.8.7"])).toBe(true);
 		expect(phiCookieDomainListed("[::ffff:a09:807]", entry)).toBe(true);

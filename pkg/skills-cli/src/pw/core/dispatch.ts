@@ -151,14 +151,28 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	};
 }
 
+/** The refusal that holds for each verb and for the ping, or undefined. */
+function gateRefusal({ configError, clearError, blockError, phiSites, unguarded, launchSites }: VerbGate): string | undefined {
+	if (configError !== undefined) return CONFIG_ERROR(configError);
+	if (clearError !== undefined) return CLEAR_ERROR(clearError);
+	if (phiSites.length === 0) return undefined;
+	if (unguarded) return UNGUARDED_ERROR;
+	return phiHostsMissing(launchSites, phiSites) ? STALE_ERROR : blockError;
+}
+
+/** Runs the page read of the ping behind the same gate as a verb. */
+export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>): Promise<Dispatched> {
+	const refused = gateRefusal(gate);
+	const text = refused === undefined ? await read(gate.phiSites) : "";
+	const error = refused ?? staleAfterVerb(gate);
+	return error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 };
+}
+
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
-	if (options.configError !== undefined) return CONFIG_ERROR(options.configError);
-	if (options.clearError !== undefined) return CLEAR_ERROR(options.clearError);
+	const refused = gateRefusal(options);
+	if (refused !== undefined) return refused;
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
-	if (options.unguarded) return UNGUARDED_ERROR;
-	if (phiHostsMissing(options.launchSites, sites)) return STALE_ERROR;
-	if (options.blockError !== undefined) return options.blockError;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
@@ -167,7 +181,7 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
-function staleAfterVerb(options: DispatchOptions): string | undefined {
+function staleAfterVerb(options: VerbGate): string | undefined {
 	try {
 		const live = options.recheck();
 		if (phiHostsMissing(options.launchSites, live)) return STALE_ERROR;
