@@ -23,7 +23,7 @@ const EARLY_READS_MS = [1_500, 3_000, 5_000];
 const READ_GAP_MS = 5_000;
 const READ_JITTER_MS = 1_000;
 const NO_START_PAGE = "snipe: the start page of Shop Pay did not show, so its site question can come later";
-const PROMPTS = 'input[type="password"], input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i]';
+const PROMPTS = 'input[type="password"], input[autocomplete~="one-time-code" i], input[name*="otp" i], input[id*="otp" i]';
 
 /** The order that the Shop Pay page showed. `variant` is the one that `--item` names. */
 export type OrderReport = { item: string | null; quantity: number | null; variant: string };
@@ -93,12 +93,14 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const looks = new Set<string>();
 	/** True from the first address or title of a challenge page on, also when the tab went on after it. */
 	let challenged = false;
+	/** True while a page that the run opened loads. Each page in the tab then comes from the run, also one of another site. */
+	let arriving = false;
 	const noChallenge = (): void => {
 		if (challenged) throw new Stop("challenge");
 	};
 	const note = (address: string | undefined, title: string): void => {
 		looks.add(address ?? "");
-		if (address !== undefined && (CHALLENGE_PATH.test(pathOf(address)) || CHALLENGE_TITLE.test(title)) && (stage === "link" || [originOf(options.item), identity.payOrigin].includes(originOf(address)))) challenged = true;
+		if (address !== undefined && (CHALLENGE_PATH.test(pathOf(address)) || CHALLENGE_TITLE.test(title)) && (stage === "link" || arriving || [originOf(options.item), identity.payOrigin].includes(originOf(address)))) challenged = true;
 	};
 	let pageChanges = 0;
 	let sends = 0;
@@ -227,6 +229,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const openPage = async (url: string, next: typeof stage): Promise<void> => {
 		if (identity.tab !== undefined && !(await ownsTab())) identity.tab = undefined;
 		stage = next;
+		arriving = true;
 		const reply = await tell(identity.tab === undefined ? "new" : "open", [url]);
 		if (reply.class !== "ok") throw stopFor(reply);
 		const tab = openedTab(reply.text);
@@ -269,10 +272,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	/** Checks the item page and the cart, and asks for each approval of the browser early. An item that is not in stock yet is no fault here. */
 	const prepare = async (): Promise<void> => {
 		deps.log("snipe: preparing");
-		await openItem();
-		if (options.mode !== "dry-run") {
-			await visitShopPay();
-			await openItem();
+		for (const visit of options.mode === "dry-run" ? [openItem] : [openItem, visitShopPay, openItem]) {
+			await visit();
+			arriving = false;
 		}
 		where = { page: "item", step: "cart" };
 		if ((await cartState(APPROVAL_MS)) === "limited") throw new Stop("challenge");

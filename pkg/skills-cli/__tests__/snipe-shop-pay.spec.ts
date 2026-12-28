@@ -197,6 +197,7 @@ describe("the Shop Pay page", () => {
 		["two lines", { lines: ["Item A Extra-Large", "Item A Lid"] }, "item-not-confirmed", "item"],
 		["no saved card", { card: false }, "checkout-not-ready", "card"],
 		["a code field", { extra: '<input autocomplete="one-time-code">' }, "checkout-not-ready", "sign-in or code"],
+		["a code field with more autocomplete words", { extra: '<input autocomplete="section-pay One-Time-Code" name="verification">' }, "checkout-not-ready", "sign-in or code"],
 		["two addresses", { extra: '<p id="pay-address">Other address</p>' }, "checkout-not-ready", "address"],
 	])("with %s stops with its own reason", async (_, pay, reason, step) => {
 		arm({ pay });
@@ -685,6 +686,33 @@ describe("the way to Shop Pay", () => {
 		});
 		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
 		expect(fake.verbs().slice(sent)).toEqual(["tabs"]);
+	});
+
+	test.each([DIRECT_ITEM, `${PAY_ORIGIN}/`])("a challenge on another site on the way to %s stops the run, also when the tab comes back", async (page) => {
+		let step = 0;
+		const { result } = await run({}, () => {}, (verb, url) => {
+			if (step === 0 && (verb === "open" || verb === "new") && url === page) {
+				step = 1;
+				fake.leave("https://wait.example.test/challenge");
+			} else if (step === 1 && verb === "tabs") {
+				step = 2;
+				fake.leave(page);
+			}
+		});
+		expect(step).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a challenge page of another site that the person opens in the wait does not stop the run", async () => {
+		let used = false;
+		const { result } = await run({ at: "2027-01-15T13:30:00Z" }, () => {
+			if (used || texts.length === 0) return;
+			used = true;
+			fake.leave("https://notes.example.test/challenge");
+		});
+		expect(used).toBe(true);
+		expect(result.reason).toBe("pay-by-hand");
 	});
 
 	test("a confirmation that shows after the look at the item page and moves on is seen", async () => {

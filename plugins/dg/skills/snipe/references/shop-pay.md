@@ -1,6 +1,6 @@
 # Shop Pay
 
-A recipe with `direct` is for a Shopify shop. dg opens the checkout link of one exact variant, checks the order on Shop Pay and stops there. The order is NOT placed. The person clicks Pay. dg has no way to click a pay button in such a run, and the recipe has no key for one.
+A recipe with `direct` is for a Shopify shop. dg opens the checkout link of one exact variant, checks the order on Shop Pay and stops there. The order is NOT placed. The person clicks Pay. dg cannot click a pay button in such a run, and the recipe has no key for one.
 
 ```json
 {
@@ -26,9 +26,9 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 1. The person signs in to Shop Pay in the browser and saves an address and a card there.
 2. The person opens `https://<shop>/products/<name>?variant=<id>`, with the item in stock, and goes to Shop Pay once. The agent reads that page with `dg pw --ext snapshot` and picks each target there.
-3. `review.ready` needs the entries `address` and `card`. `review.item.target` must match each line of the order, so that a second line stops the run. The text of `review.quantity` must be `1`, alone or as in `Quantity: 1`, `Qty 1`, `x1`, `1 ×` and `1 item`. With another word there, pick a target that has only the number.
-4. `text` is the whole text of that line: the name, then the size or color, in the order of the page. Case, spaces, hyphens and separators do not count, except between digits. Pick a target with no price and no quantity in it. Shop Pay does not show the variant number, so this text is the check of the size.
-5. Test each target with `dg pw --ext count <target>`. It must match exactly one element with a text of at most 80 characters. dg also counts hidden elements, so pick a target that a person can see. `getByRole` skips hidden ones, but only `ready` and `confirmation` can have a `getBy` target.
+3. `review.ready` needs the entries `address` and `card`. `review.item.target` must match each line of the order, so that a second line stops the run. The text of `review.quantity` must be `1`, alone or as in `Quantity: 1`, `Qty 1`, `x1`, `1 ×` and `1 item`. With another word there, pick a target with only the number.
+4. `text` is the whole text of that line: the name, then the size or color, in the order of the page. Case, spaces, hyphens and separators count only between digits. Pick a target with no price and no quantity in it. Shop Pay does not show the variant number, so this text is the check of the size.
+5. Test each target with `dg pw --ext count <target>`. It must match one element with a text of at most 80 characters. dg also counts hidden elements, so pick a target that a person can see. `getByRole` skips hidden ones, but only `ready` and `confirmation` can have a `getBy` target.
 6. The targets of the item, the quantity and the total are CSS selectors. The element can have no `aria-label`, `aria-labelledby`, `alt`, `title` or `placeholder` and no `<label>`, because that name can differ from the text, and the run then stops.
 
 ## A run
@@ -42,7 +42,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 Each other end after the link says that dg does not know if the order is placed, because the person can pay at any time. They must check their orders first.
 
-With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the same variant under another product name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Tell the person that.
+With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the same variant under another product name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Say that.
 
 The result has two more keys. `message` is the text for the person. `checkout` has `item`, `quantity` and `variant`, or is `null`.
 
