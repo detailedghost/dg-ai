@@ -204,3 +204,39 @@ export function parsePortalValue(output: string): string | null {
 	const m = /^v v u (\d+)/.exec(output.trim());
 	return m ? m[1] : null;
 }
+
+export function reddishBox(before: Ppm, after: Ppm, minDiff = 30): Box | null {
+	const reddish = (img: Ppm, i: number) => img.data[i * 3] - Math.max(img.data[i * 3 + 1], img.data[i * 3 + 2]) > minDiff;
+	let x0 = Infinity;
+	let y0 = Infinity;
+	let x1 = -1;
+	let y1 = -1;
+	let count = 0;
+	for (let y = 0; y < after.height; y++) {
+		for (let x = 0; x < after.width; x++) {
+			const i = y * after.width + x;
+			if (reddish(after, i) && !reddish(before, i)) {
+				x0 = Math.min(x0, x);
+				y0 = Math.min(y0, y);
+				x1 = Math.max(x1, x);
+				y1 = Math.max(y1, y);
+				count++;
+			}
+		}
+	}
+	return count < 4 ? null : { x0, y0, x1, y1, count };
+}
+
+export function surroundColor(image: Ppm, box: Box, gap = 4): Rgb {
+	const cx = Math.floor((box.x0 + box.x1) / 2);
+	const cy = Math.floor((box.y0 + box.y1) / 2);
+	const points: Array<[number, number]> = [
+		[box.x0 - gap, cy],
+		[box.x1 + gap, cy],
+		[cx, box.y0 - gap],
+		[cx, box.y1 + gap],
+	];
+	const inside = points.filter(([x, y]) => x >= 0 && y >= 0 && x < image.width && y < image.height).map(([x, y]) => pixel(image, x, y));
+	const n = Math.max(inside.length, 1);
+	return { r: inside.reduce((s, p) => s + p.r, 0) / n, g: inside.reduce((s, p) => s + p.g, 0) / n, b: inside.reduce((s, p) => s + p.b, 0) / n };
+}

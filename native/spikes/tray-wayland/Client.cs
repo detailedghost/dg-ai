@@ -146,13 +146,13 @@ public sealed unsafe class WaylandClient : IDisposable
     {
         openedAt = Stopwatch.GetTimestamp();
         options = panelOptions;
-        var output = outputs.FirstOrDefault(o => options.OutputName is null || o.Label == options.OutputName);
+        var output = options.OutputName is null ? null : outputs.FirstOrDefault(o => o.Label == options.OutputName);
         if (options.Close == CloseMethod.Backdrop)
         {
             backdrop = CreateSurface("dg-spike-backdrop", output, 0, 0, Anchors.Top | Anchors.Bottom | Anchors.Left | Anchors.Right, KeyboardMode.None, -1, isPanel: false);
         }
         panel = CreateSurface("dg-spike-panel", output, options.Width, options.Height, options.Anchor, options.Keyboard, 0, isPanel: true);
-        shownScale = options.ScaleOverride ?? output?.Scale ?? 1;
+        shownScale = options.ScaleOverride ?? output?.Scale ?? outputs.FirstOrDefault()?.Scale ?? 1;
     }
 
     public void Close()

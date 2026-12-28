@@ -13,7 +13,9 @@ import {
 	parsePortalValue,
 	parsePpm,
 	pickAlpha,
+	reddishBox,
 	rightEdgeRun,
+	surroundColor,
 	stillOverBudget,
 	type CpuRun,
 	type Ppm,
@@ -87,6 +89,15 @@ describe("pixel analysis", () => {
 		expect(pickAlpha({ r: 137, g: 10, b: 20 }, { r: 74, g: 10, b: 20 }, bg)).toBe("straight");
 		expect(pickAlpha({ r: 255, g: 10, b: 20 }, { r: 137, g: 10, b: 20 }, bg)).toBe("premultiplied");
 		expect(pickAlpha({ r: 137, g: 10, b: 20 }, { r: 137, g: 10, b: 20 }, bg)).toBe("unclear");
+	});
+
+	test("reddishBox_NewRedSquare_IsFoundWithItsSurround", () => {
+		const before = image(30, 10, [20, 20, 40]);
+		const after = image(30, 10, [20, 20, 40]);
+		for (let x = 10; x < 16; x++) for (let y = 2; y < 8; y++) after.data.set([140, 10, 20], (y * 30 + x) * 3);
+		const box = reddishBox(before, after);
+		expect(box).toMatchObject({ x0: 10, x1: 15, y0: 2, y1: 7 });
+		expect(surroundColor(after, box!)).toEqual({ r: 20, g: 20, b: 40 });
 	});
 
 	test("rightEdgeRun_BorderOfFourPixels_ReturnsFour", () => {

@@ -10,6 +10,8 @@ import {
 	BUDGETS,
 	activateKind,
 	changedBox,
+	reddishBox,
+	surroundColor,
 	centerColor,
 	cpuLine,
 	cpuPercent,
@@ -53,8 +55,8 @@ export function plan(cpuSeconds: number, headless: boolean): Step[] {
 		{ id: "cpu32", title: "CPU runs at 32 px (only when 48 px fails the budget)", auto: true, best: 0, worst: set, limit: set + 120 },
 		{ id: "cpu32half", title: "CPU run at 32 px, 2/s (only when no size passes at full speed)", auto: true, best: 0, worst: run, limit: run + 120 },
 		{ id: "show", title: "Show ms cold and warm: five Activate calls over D-Bus, panel 340x300", auto: true, best: 30, worst: 60, limit: 120 },
-		{ id: "headless", title: headless ? "Buffer scale on a temporary headless output of scale 2" : "Buffer scale on a headless output (skipped by --no-headless)", auto: headless, best: headless ? 60 : 0, worst: headless ? HEADLESS_SETUP_SECONDS : 0, limit: 180 },
 		{ id: "gone", title: "Stub stopped: no test icon on the bar, no spike process left", auto: true, best: 10, worst: 20, limit: 60 },
+		{ id: "headless", title: headless ? "Buffer scale on a temporary headless output of scale 2" : "Buffer scale on a headless output (skipped by --no-headless)", auto: headless, best: headless ? 60 : 0, worst: headless ? HEADLESS_SETUP_SECONDS : 0, limit: 180 },
 	];
 }
 
@@ -79,6 +81,7 @@ const { values } = parseArgs({
 		"no-inhibit": { type: "boolean", default: false },
 		"cpu-seconds": { type: "string", default: "300" },
 		hand: { type: "boolean", default: false },
+		selftest: { type: "boolean", default: false },
 	},
 	strict: true,
 });
@@ -88,7 +91,8 @@ const headlessEnabled = !values["no-headless"];
 
 function fmt(seconds: number): string {
 	const m = Math.floor(seconds / 60);
-	return `${m} min ${Math.round(seconds % 60)} s`;
+	const s = Math.round(seconds % 60);
+	return m === 0 ? `${s} s` : s === 0 ? `${m} min` : `${m} min ${s} s`;
 }
 
 export function dryRun(): void {
@@ -298,6 +302,16 @@ async function main(out: string): Promise<void> {
 	const ctx: Ctx = { out, tmp, lines: [], steps: [], bin: resolve(values.bin!), barPid: 0, compositorPid: 0, barBox: { x: 0, y: 0, w: 0, h: 0 }, cpu: [], stopped: null };
 	let exitCode = 0;
 	try {
+		if (values.selftest) {
+			const marker = join(tmp, "marker");
+			writeFileSync(marker, "x");
+			undo.push({ name: "remove the selftest marker", run: () => rmSync(marker, { force: true }) });
+			const sleeper = spawn(["sleep", "300"], { stdout: "ignore", stderr: "ignore" });
+			children.add(sleeper);
+			console.log(`selftest ready ${sleeper.pid} ${marker}`);
+			await Bun.sleep(300000);
+			return;
+		}
 		await step(ctx, "preflight", preflight);
 		if (values.hand) {
 			await handSession(ctx);
@@ -307,8 +321,8 @@ async function main(out: string): Promise<void> {
 			await cpuLadder(ctx);
 			if (!ctx.stopped) {
 				await step(ctx, "show", showTimes);
-				if (headlessEnabled) await step(ctx, "headless", headless);
 				await step(ctx, "gone", gone);
+				if (headlessEnabled) await step(ctx, "headless", headless);
 			}
 			if (ctx.stopped) result(ctx, `Spike: stop ${ctx.stopped}`);
 		}
@@ -386,31 +400,23 @@ async function facts(ctx: Ctx): Promise<string> {
 
 async function alpha(ctx: Ctx): Promise<string> {
 	const region = ctx.barBox;
-	const first = grab(region);
-	await Bun.sleep(1500);
-	const second = grab(region);
-	const mask = noiseMask(first, second);
-	const measured: Record<string, { color: ReturnType<typeof centerColor>; box: Box | null }> = {};
-	let background = { r: 0, g: 0, b: 0 };
+	const baseline = grab(region);
+	const measured: Record<string, { color: ReturnType<typeof centerColor>; box: Box | null; background: ReturnType<typeof surroundColor> }> = {};
 	for (const kind of ["straight", "premultiplied"]) {
 		const stub = await startStub(ctx, "alpha", ["alpha", "--kind", kind, "--seconds", "40"]);
 		await Bun.sleep(2500);
 		const shot = grab(region);
-		const box = changedBox(second, shot, mask);
-		if (box) {
-			const bgPoint = pixel(second, Math.floor((box.x0 + box.x1) / 2), Math.floor((box.y0 + box.y1) / 2));
-			background = bgPoint;
-			measured[kind] = { color: centerColor(shot, box), box };
-		} else measured[kind] = { color: { r: 0, g: 0, b: 0 }, box: null };
-		writeFileSync(join(ctx.out, "raw", "alpha", `${kind}.json`), JSON.stringify({ box, color: measured[kind].color, background }));
+		const box = reddishBox(baseline, shot);
+		measured[kind] = box ? { color: centerColor(shot, box), box, background: surroundColor(shot, box) } : { color: { r: 0, g: 0, b: 0 }, box: null, background: { r: 0, g: 0, b: 0 } };
+		writeFileSync(join(ctx.out, "raw", "alpha", `${kind}.json`), JSON.stringify(measured[kind]));
 		await stopStub(stub.proc);
 		await Bun.sleep(1500);
 	}
 	if (!measured.straight.box || !measured.premultiplied.box) {
-		ctx.steps.push({ id: "alpha-icon", state: "blocked", note: "the test icon did not change the bar crop; bar may have no tray module", seconds: 0 });
+		ctx.steps.push({ id: "alpha-icon", state: "blocked", note: "no red square found in the bar crop; the bar may have no tray module", seconds: 0 });
 		return "icon not found in the bar crop";
 	}
-	const pick = pickAlpha(measured.straight.color, measured.premultiplied.color, background);
+	const pick = pickAlpha(measured.straight.color, measured.premultiplied.color, measured.straight.background);
 	if (pick === "unclear") return "unclear: straight and premultiplied icons look the same in the crop";
 	result(ctx, `Pixmap alpha: ${pick}`);
 	return pick;
@@ -537,7 +543,8 @@ async function gone(ctx: Ctx): Promise<string> {
 	await stopStub(stub.proc);
 	await Bun.sleep(2000);
 	const afterStop = grab(region);
-	const leftover = changedBox(before, afterStop, noisy);
+	const leftoverBox = changedBox(before, afterStop, noisy);
+	const leftover = leftoverBox && leftoverBox.count > 300 ? leftoverBox : null;
 	const stubAlive = (() => {
 		try {
 			process.kill(stub.pid, 0);

@@ -20,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { measureTrayIdle } from "./native-tray-idle";
 import { checkFallbacks, LOADED_DEFAULTS, measureListener, measureLoadedListener } from "./native-listener-ram";
 import { quantile } from "./ram-budget/judge";
 
@@ -235,6 +236,7 @@ if (import.meta.main) {
 			runs: { type: "string", default: "20" },
 			gate: { type: "boolean", default: false },
 			json: { type: "string" },
+			"tray-idle": { type: "string" },
 		},
 	});
 	if (!values.dg) usageError("--dg is required");
@@ -295,6 +297,16 @@ if (import.meta.main) {
 		for (const failure of process.platform === "win32" ? [] : await checkFallbacks({ bin, root, env })) {
 			console.error(`FAIL listener fallback ${failure}`);
 			unsupported++;
+		}
+		if (values["tray-idle"]) {
+			const idle = await measureTrayIdle({ bin, watcherDll: resolve(values["tray-idle"]), root });
+			if (idle) {
+				measured["tray-idle"] = { peakRssBytes: idle.peakRssBytes, p50Ms: 0 };
+				console.log(`tray-idle: peak RSS ${idle.peakRssBytes} B, PSS ${idle.pssBytes} B`);
+			} else {
+				console.error("FAIL tray-idle: the stub did not stay up");
+				unsupported++;
+			}
 		}
 		for (const c of CASES) {
 			const result = await measureCase(bin, c, runs, root, env, helper);
