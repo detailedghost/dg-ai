@@ -267,6 +267,26 @@ describe("the Shop Pay page", () => {
 		expect(new Set(read)).toEqual(new Set(["tabs", "selection"]));
 	});
 
+	test.each<[string, Record<string, unknown>, () => boolean]>([
+		["in the wait", { at: AT }, () => texts.length === 1],
+		["between two reads of the product", { at: AT }, () => clock.now().getTime() >= DROP + 2_000],
+		["between two reads of the order", {}, () => fake.url() === PAY_PAGE && fake.verbs().filter((verb) => verb === "selection").length > 6],
+	])("a site that becomes a PHI site %s is not read again", async (_, extra, due) => {
+		if ("at" in extra) arm({ variantsAt: DROP + 200_000 });
+		let flagged = false;
+		let after: string[] = [];
+		const { result } = await run(extra, (verb) => {
+			if (!flagged && verb === "selection" && due()) {
+				flagged = true;
+				fake.phi();
+			}
+			if (flagged) after.push(verb);
+		});
+		expect(flagged).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "phi-site" });
+		expect(new Set(after)).toEqual(new Set(["selection"]));
+	});
+
 	test("a page that shows a confirmation is not called an order that is not placed", async () => {
 		arm({ pay: { extra: '<p id="confirmation"></p>' } });
 		const { result } = await run();

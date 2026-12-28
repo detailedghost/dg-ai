@@ -186,17 +186,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const text = await pageText("count", [target]);
 		return { ...read(parseCount, text), id: countId(text), address: pageOf(text).address };
 	};
-	const phiChecked = new Set<Stage | "home">();
-	/** Stops the run on a PHI site, before any other read of a page. */
+	/** Stops the run on a PHI site. Each pass over a page starts with it, because the person can flag a site at any time. */
 	const clearSite = async (): Promise<void> => {
-		if (phiChecked.has(stage)) return;
 		const field = strangeNow(pageOf(await pageText("selection")).address);
 		if (field !== undefined) throw new Elsewhere(field);
-		phiChecked.add(stage);
 	};
-	/** Stops the run on a PHI site, on a bot check and on a `stopIf` target. What one read found counts, also when another one failed. */
-	const clearPage = async (): Promise<void> => {
-		await clearSite();
+	/** Stops the run on a bot check and on a `stopIf` target. What one read found counts, also when another one failed. */
+	const clearStops = async (): Promise<void> => {
 		const found = (reply: PromiseSettledResult<{ matches: number }>) => reply.status === "fulfilled" && reply.value.matches > 0;
 		const [here, frame, shown] = await Promise.allSettled([
 			pageText("current").then((text) => read(parseCurrent, text)),
@@ -211,6 +207,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			throw new Stop("blocked");
 		}
 		for (const reply of [here, frame, ...stops]) if (reply.status === "rejected") throw reply.reason;
+	};
+	const clearPage = async (): Promise<void> => {
+		await clearSite();
+		await clearStops();
 	};
 
 	const fetchText = async (path: string, timeoutMs?: number): Promise<string | undefined> => {
@@ -353,10 +353,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(Math.max(0, Math.min(next, end ?? next) - time()));
 		}
 	};
-	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearPage` stops. */
+	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearStops` stops. */
 	const clearCheckout = async (): Promise<void> => {
 		await clearSite();
-		const page = clearPage();
+		const page = clearStops();
 		const [shown] = await Promise.allSettled([count(review.confirmation), page]);
 		if (shown.status === "fulfilled" && shown.value.matches > 0 && strangeField(identity, "item", shown.value.address) !== undefined) throw new Stop("already-ordered");
 		await page;
@@ -419,8 +419,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 	/** Reads the order once. */
 	const orderFacts = async (): Promise<OrderFacts> => {
+		await clearCheckout();
 		const texts = all<(string | undefined)[]>([...review.ready.map(({ target }) => nameOf(target)), ...[review.item.target, review.quantity, review.total.target].map(textOf)]);
-		const [, prompts, seen] = await all<[void, Awaited<ReturnType<typeof count>>, (string | undefined)[]]>([clearCheckout(), count(PROMPTS), texts]);
+		const [prompts, seen] = await all<[Awaited<ReturnType<typeof count>>, (string | undefined)[]]>([count(PROMPTS), texts]);
 		const ready = seen.slice(0, review.ready.length);
 		const [item, quantity, sum] = seen.slice(review.ready.length);
 		await look();
