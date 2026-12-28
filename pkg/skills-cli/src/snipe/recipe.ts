@@ -210,7 +210,7 @@ const plainText = (value: string): string =>
 		.normalize("NFKC")
 		.toLowerCase()
 		.replace(/\s+/g, " ")
-		.replace(/(?<![\d\s\p{Pd}\/,·•|:()])[\s\p{Pd}\/,·•|:()]+|[\s\p{Pd}\/,·•|:()]+(?!\d|[\s\p{Pd}\/,·•|:()])/gu, "");
+		.replace(/(?<![\p{N}\s\p{Pd}\/,·•|:()])[\s\p{Pd}\/,·•|:()]+|[\s\p{Pd}\/,·•|:()]+(?!\p{N}|[\s\p{Pd}\/,·•|:()])/gu, "");
 
 /** True for a label that was not cut and not masked. */
 export const isWhole = (shown: string | undefined): shown is string => shown !== undefined && !/…|\[redacted\]/.test(shown);
@@ -222,8 +222,11 @@ export const isShown = (value: string): boolean => isWhole(redactText(value));
 export const fitsText = (shown: string | undefined, wanted: string): boolean =>
 	isWhole(shown) && plainText(wanted) !== "" && plainText(shown) === plainText(wanted);
 
-/** The element of a CSS target, only when nothing but its own text gives it a name. A label from an attribute can differ from the text. */
-export const ownText = (goal: string): string => `:is(${goal}):not([aria-label],[aria-labelledby],[alt],[title],[placeholder],label,label *)`;
+/** Parts of a text that a reply can leave out: a field, and an element with a name that looks like a secret. */
+const LEFT_OUT = "[id],[name],[autocomplete],input,select,textarea";
+
+/** The element of a CSS target, only when nothing but its own whole text gives it a name. A label from an attribute can differ from the text. */
+export const ownText = (goal: string): string => `:is(${goal}):not(:has(${LEFT_OUT})):not([aria-label],[aria-labelledby],[alt],[title],[placeholder],label,label *)`;
 
 /** The labels that can name the element with this id. An id that was cut, masked or has a space can be any one. */
 export const labelsFor = (id: string): string => (isWhole(id) && !/\s/.test(id) ? `label[for="${id.replace(/["\\]/g, "\\$&")}"]` : "label[for]");

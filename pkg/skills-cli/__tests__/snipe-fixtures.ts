@@ -215,6 +215,17 @@ function roleOf(el: Element): string {
 	return ROLES[tag] || tag;
 }
 
+const SECRET_PART = /pass|secret|token|otp|cvv|cvc|ssn|pin\b|api[-_]?key/i;
+
+/** The text of an element as the extension gives it: a part with a name that looks like a secret is left out. */
+function safeText(el: Element): string {
+	const isLeftOut = (part: Element): boolean =>
+		["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"].includes(part.tagName) || SECRET_PART.test(`${part.getAttribute("name") ?? ""} ${part.id}`) || /password|one-time-code|cc-|csc/i.test(part.getAttribute("autocomplete") ?? "");
+	const visit = (node: Node): string[] =>
+		node.nodeType === 3 ? [node.nodeValue ?? ""] : node.nodeType !== 1 || isLeftOut(node as Element) ? [] : Array.from(node.childNodes).flatMap(visit);
+	return visit(el).join(" ");
+}
+
 function nameOf(el: Element, role: string, doc: Document): string {
 	const id = el.getAttribute("id");
 	const label = id ? doc.querySelector(`label[for="${id}"]`) : null;
@@ -229,7 +240,7 @@ function nameOf(el: Element, role: string, doc: Document): string {
 		"";
 	if (named.trim()) return squash(named);
 	if (["textbox", "checkbox", "combobox"].includes(role)) return "";
-	return squash(el.textContent ?? "");
+	return squash(safeText(el));
 }
 
 function describe(el: Element, doc: Document): string {

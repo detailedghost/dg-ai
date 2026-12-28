@@ -37,6 +37,8 @@ describe("parseTotal", () => {
 		["€ $100.00", dot],
 		["£90 USD", { currency: "£", decimal: "." } as const],
 		["$1.5 K", dot],
+		["\u0661$5.00", dot],
+		["\u0661 5.00 $", dot],
 		["$2M", dot],
 		["$1.5 MLN", dot],
 		["$1 thousand", dot],

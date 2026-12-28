@@ -481,7 +481,11 @@ describe("the Shop Pay page", () => {
 		["quantity", '<i id="one">1</i><span class="own" aria-labelledby="one">1</span>', "quantity-not-one"],
 		["quantity", '<label>1 <span class="own"></span></label>', "quantity-not-one"],
 		["total", '<label for="sum">$123.45</label><p id="sum" class="own">$999.00</p>', "total-unreadable"],
-	])("a name of the %s that can differ from its text stops the run: %s", async (part, extra, reason) => {
+		["item", '<p class="own">Item A Extra-Large<b id="pass-size"> Kids</b></p>', "item-not-confirmed"],
+		["quantity", '<span class="own">1<i name="token-count">0</i></span>', "quantity-not-one"],
+		["quantity", '<span class="own">1<input type="text" value="0"></span>', "quantity-not-one"],
+		["total", '<p class="own">$1<b><i id="pin">99</i></b></p>', "total-unreadable"],
+	])("a text of the %s that dg cannot read as a whole stops the run: %s", async (part, extra, reason) => {
 		const { item, total } = directRecipe().review;
 		await use(directRecipe({}, part === "quantity" ? { quantity: ".own" } : part === "item" ? { item: { ...item, target: ".own" } } : { total: { ...total, target: ".own" } }));
 		arm({ pay: { extra } });
@@ -1197,6 +1201,8 @@ test.each([
 	["Item A 10 / 5", "Item A 10 - 5", false],
 	["Item A 10 / Black", "Item A 10 - Black", true],
 	["Item A 10-5", "Item A 10/5", false],
+	["Item A \u0661\u0660-\u0665", "Item A \u0661\u0660\u0665", false],
+	["Item A \u0661\u0660-\u0665", "Item A \u0661\u0660-\u0665", true],
 	["Item A+", "Item A", false],
 	["Item A Extra…", "Item A Extra…", false],
 	[undefined, "Item A", false],

@@ -187,7 +187,7 @@ The checkout link opened, but Shop Pay did not show a checkout within 15 s. The 
 
 ### `item-not-confirmed`
 
-The order line on Shop Pay is not equal to `review.item.text`, or there is more than one line. The result gives no text of another line, because it can be private. Compare the line in the browser with the item that you want. Change the text only when it is the right item.
+The order line on Shop Pay is not equal to `review.item.text`, or there is more than one line. A target with a field or an element with an `id`, `name` or `autocomplete` in it also gives this reason. The result gives no text of another line, because it can be private. Compare the line in the browser with the item that you want. Change the text only when it is the right item.
 
 ### `cart-not-empty`
 
@@ -271,11 +271,11 @@ The review page lacks a `review.ready` target, such as the payment or the addres
 
 ### `quantity-not-one`
 
-The quantity target did not match 1 element, or on Shop Pay its text is not `1` or a form such as `Quantity: 1`, `Qty 1`, `x1` or `1 item`. An `aria-label`, a `title` or a `<label>` on the target also gives this reason. Set the cart to one item and empty the rest.
+The quantity target did not match 1 element, or on Shop Pay its text is not `1` or a form such as `Quantity: 1`, `Qty 1`, `x1` or `1 item`. An `aria-label`, a `title` or a `<label>` on the target also gives this reason, and so does a field or an `id` in it. Set the cart to one item and empty the rest.
 
 ### `total-unreadable`
 
-The runner could not read the total. Repair the total target. Its text must be the amount. With `direct`, the target can have no `aria-label`, `title` or `<label>`.
+The runner could not read the total. Repair the total target. Its text must be the amount. With `direct`, the target can have no `aria-label`, `title` or `<label>`, and no field and no element with an `id`, `name` or `autocomplete` in it.
 
 ### `no-max-total`
 
