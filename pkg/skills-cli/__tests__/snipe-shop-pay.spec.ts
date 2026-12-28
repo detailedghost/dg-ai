@@ -128,6 +128,13 @@ describe("a run to the Shop Pay review", () => {
 		expect(result.reason).toBe("pay-by-hand");
 	});
 
+	test("another part of the address after ? than the variant is left out, because the browser can mask it", async () => {
+		const { result } = await run({ item: `${DIRECT_ITEM}&_session=example-1&key=example-2` });
+		expect(result.reason).toBe("pay-by-hand");
+		const pages = fake.requests().map(({ request }) => String(request.url)).filter((url) => url.includes("/products/") && !url.includes(".js?"));
+		expect([...new Set(pages)]).toEqual([DIRECT_ITEM]);
+	});
+
 	test("--stop-at-review proves the recipe, also with no pay button on the page", async () => {
 		await use(directRecipe(), false);
 		arm({ pay: { button: false } });
@@ -1030,6 +1037,10 @@ describe("refusals before the browser", () => {
 		expect(await refusal({ item })).toBe("A recipe with direct needs an --item such as https://<shop>/products/<name>?variant=<id>, with one variant.");
 	});
 
+	test.each(["skateboard", "ab-sk-example-name"])("an address with a product name that the browser masks: %s", async (name) => {
+		expect(await refusal({ item: `${FAKE_ORIGIN}/products/${name}?variant=1004522` })).toBe("The browser hides a part of this --item address, because it looks like a secret. dg cannot check the page. Buy this item by hand.");
+	});
+
 	test("--find", async () => {
 		expect(await refusal({ find: "Item A" })).toBe("A recipe with direct takes no --find. Give the address of the product with ?variant=<id>.");
 	});
@@ -1064,6 +1075,12 @@ test.each<[string, (recipe: Record<string, any>) => void]>([
 	["recipe.review.total.target is a getBy locator.", (recipe) => void (recipe.review.total.target = "getByTestId('total')")],
 	["recipe.review.quantity is longer than", (recipe) => void (recipe.review.quantity = `.${"q".repeat(PW_EXT_MAX_TARGET_BYTES - 1)}`)],
 	["recipe.review.item.text needs a letter or a digit", (recipe) => void (recipe.review.item.text = " - ")],
+	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "skateboard deck")],
+	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "Item A [redacted]")],
+	["recipe.review.item.text has a part that the browser hides or cuts. dg cannot check it.", (recipe) => void (recipe.review.item.text = "Item A Extra…")],
+	...["item", "quantity", "sign-in or code", "card"].map((name): [string, (recipe: Record<string, any>) => void] => [
+		`recipe.review.ready has the name ${name} two times, or dg uses it for another check`, (recipe) => void recipe.review.ready.push({ name, target: "#more" }),
+	]),
 	["recipe.origins needs exactly one site with direct", (recipe) => void recipe.origins.push("https://two.example.test")],
 	["recipe.direct must be shopify-cart-link", (recipe) => void (recipe.direct = "other")],
 	["recipe.pages is not a recipe key", (recipe) => void (recipe.pages = [])],

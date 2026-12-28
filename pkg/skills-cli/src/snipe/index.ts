@@ -6,7 +6,7 @@ import { readDgToml } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { productHandle } from "./direct";
-import { type AnyRecipe, LOOPBACK_HOSTS, isDirect, parseRecipe, recipeHash, sitesOf } from "./recipe";
+import { type AnyRecipe, LOOPBACK_HOSTS, isDirect, isShown, parseRecipe, recipeHash, sitesOf } from "./recipe";
 import { type OrderRecord, type Proof, listRecipes, orderKey, readRecipe, readState, saveOrder, saveRecipe, standingOrder, standingProduct, updateState, withRunLock } from "./store";
 import { useNotice } from "./terms";
 import { amountToMinor } from "./total";
@@ -70,11 +70,13 @@ function itemUrl(text: unknown, recipe: AnyRecipe): URL {
 	return url;
 }
 
-/** The one variant that the item address of a direct run names. */
-function namedVariant(item: URL): string {
+/** The one variant that the item address of a direct run names, and the address with nothing else after `?`, because the browser can mask such a part. */
+function namedVariant(item: URL): { variant: string; address: string } {
 	const [variant = "", ...more] = item.searchParams.getAll("variant");
 	if (productHandle(item.href) === undefined || !/^[1-9]\d*$/.test(variant) || more.length > 0) throw new DgCliError("A recipe with direct needs an --item such as https://<shop>/products/<name>?variant=<id>, with one variant.");
-	return variant;
+	const address = `${item.origin}${item.pathname}?variant=${variant}`;
+	if (!isShown(address)) throw new DgCliError("The browser hides a part of this --item address, because it looks like a secret. dg cannot check the page. Buy this item by hand.");
+	return { variant, address };
 }
 
 function startTime(text: unknown, now: Date): Date | undefined {
@@ -104,7 +106,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
 	const item = itemUrl(options.item, recipe);
 	if (isDirect(recipe) && options.find !== undefined) throw new DgCliError("A recipe with direct takes no --find. Give the address of the product with ?variant=<id>.");
-	const variant = isDirect(recipe) ? namedVariant(item) : "";
+	const { variant, address } = isDirect(recipe) ? namedVariant(item) : { variant: "", address: item.href };
 	const phiSites = readDgToml(env).pw.phi_sites;
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
@@ -133,7 +135,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 			const standing = standingProduct(readState(paths), key, variant);
 			if (standing) refuseRepeat(standing);
 		}
-		const request = { item: item.href, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) } as const;
+		const request = { item: address, shown: `${item.origin}${item.pathname}`, mode, orderKey: key, ...(at ? { at, atText: options.at as string } : {}), ...(typeof options.maxTotal === "string" ? { maxTotal: options.maxTotal } : {}) } as const;
 		const shared = {
 			now,
 			sleep,

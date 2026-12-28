@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DgCliError, PW_EXT_MAX_TARGET_BYTES, isSiteKey, looksLikeOpaqueId, parsePwExtCredentialRef } from "@dg/common";
+import { DgCliError, PW_EXT_MAX_TARGET_BYTES, isSiteKey, looksLikeOpaqueId, parsePwExtCredentialRef, redactText } from "@dg/common";
 import { SHOP_PAY_ORIGIN } from "./direct";
 
 export type ClickStep = { name: string; verb: "click" | "check"; target: string };
@@ -55,6 +55,9 @@ const CARD_FIELD = /card|cvv|cvc|security.?code|expir/i;
 const SNAPSHOT_REF = /^(f\d+)?e\d+$/;
 const SECRET_FIELD = /pass(word|wd)?|secret|token|card|cvv|cvc|security.?code|ssn|iban|routing|account.?number|otp|one.?time/i;
 const BOT_CHECK = /captcha|turnstile|arkose|px-captcha|challenge-form|cf-chl|queue-it|verify.?human|not.?a.?robot/i;
+/** The check of the sign-in and code fields on Shop Pay. */
+export const PROMPT_CHECK = "sign-in or code";
+const OWN_CHECKS = ["item", "quantity", PROMPT_CHECK];
 export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
 type Obj = Record<string, unknown>;
@@ -212,6 +215,9 @@ const plainText = (value: string): string =>
 /** True for a label that was not cut and not masked. */
 export const isWhole = (shown: string | undefined): shown is string => shown !== undefined && !/…|\[redacted\]/.test(shown);
 
+/** False for a text that the browser masks in each reply, such as a word that looks like a secret. No check of it can hold. */
+export const isShown = (value: string): boolean => isWhole(redactText(value));
+
 /** True when the page shows this text and nothing more. A label that was cut or masked never fits. */
 export const fitsText = (shown: string | undefined, wanted: string): boolean =>
 	isWhole(shown) && plainText(wanted) !== "" && plainText(shown) === plainText(wanted);
@@ -232,12 +238,16 @@ function directReview(value: unknown): DirectRecipe["review"] {
 	const raw = object(value, "review", ["total", "confirmation", "ready", "quantity", "item"]);
 	const { ready, quantity, ...base } = reviewParts(raw);
 	if (!ready || !["address", "card"].every((name) => ready.some((entry) => entry.name === name))) return fail("review.ready", "needs the entries address and card with direct");
+	const names = [...OWN_CHECKS, ...ready.map(({ name }) => name)];
+	const twice = names.find((name, index) => names.indexOf(name) !== index);
+	if (twice !== undefined) fail("review.ready", `has the name ${twice} two times, or dg uses it for another check`);
 	if (quantity === undefined) return fail("review.quantity", "is required with direct");
 	const line = object(raw.item, "review.item", ["target", "text"]);
 	const goal = target(line.target, "review.item.target");
 	actsOnBotCheck("review.item.target", goal);
 	const wanted = text(line.text, "review.item.text");
 	if (plainText(wanted) === "") fail("review.item.text", "needs a letter or a digit");
+	if (!isShown(wanted)) fail("review.item.text", "has a part that the browser hides or cuts. dg cannot check it.");
 	textTarget(base.total.target, "review.total.target");
 	return { ...base, ready, quantity: textTarget(quantity, "review.quantity"), item: { target: textTarget(goal, "review.item.target"), text: wanted } };
 }

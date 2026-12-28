@@ -33,7 +33,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 ## A run
 
-`--item` needs `/products/<name>?variant=<id>` with one variant. `--find` is refused. First run `--stop-at-review` on an item in stock. Another `text` keeps the proof. Each other change of a target needs a new test drive.
+`--item` needs `/products/<name>?variant=<id>` with one variant. A name that the browser masks is refused. `--find` is refused. First run `--stop-at-review` on an item in stock. Another `text` keeps the proof. Each other change of a target needs a new test drive.
 
 1. dg opens the item page. The cart must be empty. Then it opens the start page of Shop Pay, so that the site question comes early. The browser asks one time for values, because dg reads `/cart.js` and the product file.
 2. At the time it waits until the variant is available, for at most 120 s, and opens the link once. When the product file is too long to read, it opens the link at the time.

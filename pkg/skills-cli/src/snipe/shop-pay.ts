@@ -4,7 +4,7 @@ import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
 import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, countId, openedTab, pageOf, parseCount, parseCurrent, tabAddress, tabTitle } from "./driver";
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
-import { type DirectRecipe, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
+import { type DirectRecipe, PROMPT_CHECK, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
 import {
 	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
 	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
@@ -403,7 +403,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (strange !== undefined) throw new Elsewhere(strange);
 		return {
 			ready,
-			missing: [...(prompts.matches ? ["sign-in or code"] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
+			missing: [...(prompts.matches ? [PROMPT_CHECK] : []), ...review.ready.flatMap(({ name }, index) => (ready[index] === undefined ? [name] : []))],
 			item,
 			quantity: isOneUnit(quantity ?? "") ? 1 : undefined,
 			total: sum === undefined ? undefined : parseTotal(sum, review.total),

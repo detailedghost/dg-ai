@@ -125,6 +125,9 @@ A refusal prints one error line and exits 1. The run sent no request. A held run
 | `An order record exists for this item (<state>, <date>). Check your orders in the shop. Pass --allow-repeat only when you want one more.` | Check the orders in the shop first. |
 | `<origin> is in pw.phi_sites. dg snipe does not run on a PHI site.` | None. Use another shop. |
 | `A recipe with direct needs an --item such as https://<shop>/products/<name>?variant=<id>, with one variant.` | Choose the size or color on the product page and copy the address. |
+| `The browser hides a part of this --item address, because it looks like a secret. dg cannot check the page. Buy this item by hand.` | None. The mask reads some product names, such as one that starts with `sk` and has ten or more letters, as a key. |
+| `has a part that the browser hides or cuts. dg cannot check it.` | The message follows `recipe.review.item.text`. Copy the text as the page shows it. When the mask still hides a word, buy the item by hand. |
+| `has the name <name> two times, or dg uses it for another check` | The message follows `recipe.review.ready`. Pick another name. `item`, `quantity` and `sign-in or code` belong to dg. |
 | `A recipe with direct takes no --find. Give the address of the product with ?variant=<id>.` | Leave out `--find`. |
 | `Another dg snipe run is active.` | Wait for the other run, or find the process. |
 | `Cannot read the recipe file.` | Check the path. |
