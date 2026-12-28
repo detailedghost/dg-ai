@@ -15,6 +15,7 @@ import {
 	skillsInstallDest,
 } from "@dg/common/node";
 import { DgCliError, EXIT_PROTOCOL_MISMATCH, describeError } from "@dg/common";
+import { noticeTool } from "@dg/common/node";
 import {
 	allowRuleFor,
 	connectedExtensionVersion,
@@ -208,13 +209,15 @@ export function toolCheck(
 	};
 }
 
-/** Warns when no desktop notice tool exists on this platform. */
+/** Warns when the desktop notice tool of this platform is missing. */
 export function noticeToolCheck(why: string): DoctorCheck {
-	return anyToolCheck(
-		"tool-notice",
-		["notify-send", "osascript", "powershell.exe"].map((tool) => ({ tool })),
-		{ required: false, why },
-	);
+	return {
+		id: "tool-notice",
+		run(ctx) {
+			const tool = noticeTool();
+			return tool ? anyToolCheck("tool-notice", [{ tool }], { required: false, why }).run(ctx) : warn(why);
+		},
+	};
 }
 
 export function anyToolCheck(

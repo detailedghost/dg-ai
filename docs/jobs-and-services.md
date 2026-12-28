@@ -470,9 +470,10 @@ The command uses the notice tool of the platform: `powershell.exe` on Windows an
 `notify-send` on Linux. It prints `sent`, `failed` or `off`, and exits 0 only when the notice was sent. `off` means that
 no notice tool was found. A job must not fail its work when the notice is not sent.
 
-On a Linux desktop, `notify-send` needs the session bus. A job does not get `DBUS_SESSION_BUS_ADDRESS` by
-default, so add it with `--env DBUS_SESSION_BUS_ADDRESS` (`passEnv`) or an `envFile` line. Windows, WSL and macOS need
-no extra setting.
+The tool must be on the `PATH` of the job, and on Linux the job needs the desktop session bus. `--env` copies a
+variable only when the daemon has it. When the daemon starts from a login unit, write the values in the job's
+`envFile`: `DBUS_SESSION_BUS_ADDRESS` for `notify-send` on Linux, and a `PATH` with the Windows folder of
+`powershell.exe` on WSL. `dg doctor notify` checks for the tool of your platform.
 
 ## Removed forms
 
