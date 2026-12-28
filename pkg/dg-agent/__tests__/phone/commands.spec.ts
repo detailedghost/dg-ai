@@ -962,25 +962,45 @@ describe("text", () => {
 		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
 	});
 
-	it("leaves a stale listener alone until the result is printed", async () => {
+	it("restarts a stale listener while the output is blocked, after the print starts", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		addTestContact(d.db);
 		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
 		const steps: string[] = [];
+		const blocked = Promise.withResolvers<void>();
 		const slow = {
 			...d,
-			write: async () => {
-				await Bun.sleep(30);
-				steps.push("printed");
+			write: () => {
+				steps.push("print");
+				return blocked.promise;
 			},
-			kill: () => void steps.push("stopped"),
+			kill: () => void steps.push("stop"),
 			isOurListener: () => true,
 		};
 
-		await phoneSay("+velora", "hello", slow);
+		const sending = phoneSay("+velora", "hello", slow);
+		try {
+			const deadline = Date.now() + 2_000;
+			while (steps.length < 2 && Date.now() < deadline) await Bun.sleep(5);
 
-		expect(steps).toEqual(["printed", "stopped"]);
+			expect(steps).toEqual(["print", "stop"]);
+		} finally {
+			blocked.resolve();
+			await sending;
+		}
+	});
+
+	it("restarts a stale listener after an invite when the reader of the output is gone", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await expect(phoneInvite({}, closed)).rejects.toThrow("broken pipe");
+
+		expect(killed).toEqual([process.ppid]);
 	});
 
 	it("fails on an unknown handle", async () => {

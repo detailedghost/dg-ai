@@ -233,10 +233,9 @@ async function restartStaleListener(deps: PhoneDeps, opts: { spawn: boolean }): 
 	deps.spawnListener(deps.listenerArgv(onMessageArgvFor(saved?.onMessage)), listenerLogPath(deps.paths));
 }
 
-/** Waits for the steps after a send, then restarts a stale listener also when one of them failed, such as a print to a closed output. */
-async function finishSend(deps: PhoneDeps, saved: boolean, steps: Promise<unknown>[]): Promise<void> {
-	const done = await Promise.allSettled(steps);
-	if (saved) done.push(...(await Promise.allSettled([restartStaleListener(deps, { spawn: true })])));
+/** Restarts a stale listener beside steps that already run, so a blocked or failed print does not stop the restart. */
+async function finishWithRestart(deps: PhoneDeps, saved: boolean, steps: Promise<unknown>[]): Promise<void> {
+	const done = await Promise.allSettled(saved ? [...steps, restartStaleListener(deps, { spawn: true })] : steps);
 	const failed = done.find((step) => step.status === "rejected");
 	if (failed) throw failed.reason;
 }
@@ -422,14 +421,14 @@ export async function phoneInvite(
 	const expiresAt = deps.now() + Math.round(hours * 3600);
 	addInvite(deps.db, { secret, expiresAt, asName: selfName, name: opts.name, keyId: numberKeyId(deps.db), relays });
 	const card = encodeCard({ npub: npubOf(sk), relays, secret, exp: expiresAt, handle: selfName });
-	printJson(deps, {
+	const printed = printResult(deps, {
 		card,
 		expires_at: isoOf(expiresAt),
 		as: selfName,
 		handle: opts.name === undefined ? null : `+${opts.name}`,
 		safety: PHONE_SAFETY_REF,
 	});
-	await restartStaleListener(deps, { spawn: true });
+	await finishWithRestart(deps, true, [printed]);
 }
 
 /** The call already left, so a failed local notice is only a warning. */
@@ -494,7 +493,7 @@ export async function phoneAccept(
 			else if (saved) noteAccepted(deps, handle);
 		};
 		const share = async () => announceRoster(deps, card.npub).catch(() => undefined);
-		await finishSend(deps, saved, [printed, keep(), share()]);
+		await finishWithRestart(deps, saved, [printed, keep(), share()]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
@@ -918,11 +917,11 @@ async function phoneSayThread(
 			delivered: false,
 		};
 		if (!threadSendSucceeded(delivered.members)) {
-			if (kept) await finishSend(deps, saved, [printResult(deps, payload)]);
+			if (kept) await finishWithRestart(deps, saved, [printResult(deps, payload)]);
 			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
-		await finishSend(deps, saved, [printResult(deps, payload)]);
+		await finishWithRestart(deps, saved, [printResult(deps, payload)]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, relaysUsed);
@@ -961,7 +960,7 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			throw err;
 		}
 		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
-		await finishSend(deps, saved, [printResult(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
+		await finishWithRestart(deps, saved, [printResult(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
 		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
