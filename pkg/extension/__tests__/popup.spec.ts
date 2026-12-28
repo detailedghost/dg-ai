@@ -1747,6 +1747,19 @@ describe("PHI allowance in the popup", () => {
 		expect((box.querySelector("input:checked") as HTMLInputElement | null)?.nextElementSibling?.textContent).toBe("Off");
 	});
 
+	test("marks no choice while the saved one cannot be read, and lets the person clear it with Off", async () => {
+		const unknown = { ok: true, view: { ...view().view, unknown: true } };
+		const harness = await mounted({ replies: { [GET]: unknown, [SET]: view() } }, { tabId: 9 });
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+
+		expect(box.querySelector("input:checked")).toBeNull();
+		expect(box.querySelector("[role=status]")?.textContent).toContain("could not be read");
+		(byText<HTMLElement>(harness.root, "label", "Off")?.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		expect(harness.sent(SET)).toMatchObject([{ choice: "off", origin: "https://chart.phi.test" }]);
+	});
+
 	test("says PHI is okay here and marks the choice while an allowance is on", async () => {
 		const { root } = await mounted({ replies: { [GET]: view("capture") } });
 		const box = root.querySelector(".phi") as HTMLElement;

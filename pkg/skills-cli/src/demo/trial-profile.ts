@@ -69,9 +69,13 @@ export async function holdProfile(given: string, trial: boolean): Promise<HeldPr
 		async end(keep, move = renameSync) {
 			try {
 				if (trial && keep) promote(move);
+			} catch (error) {
+				throw new Error(`the browser profile ${profile} keeps nothing of this run: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 			} finally {
 				try {
 					if (trial && existsSync(profile)) clear();
+				} catch (error) {
+					throw new Error(`could not delete the browser data of this run in ${work}; delete that folder`, { cause: error });
 				} finally {
 					await release();
 				}

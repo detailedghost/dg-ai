@@ -23,7 +23,7 @@ function area() {
 	};
 }
 
-type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: boolean; level?: string } } | undefined;
+type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: boolean; level?: string; unknown?: boolean } } | undefined;
 
 function popup(shownUrl = `${SHOWN}/chart/1`) {
 	const session = area();
@@ -48,7 +48,7 @@ function popup(shownUrl = `${SHOWN}/chart/1`) {
 		return () => release();
 	};
 	const free = () => void (held = Promise.resolve());
-	return { allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
+	return { session, allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -88,6 +88,38 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 
 		expect((await off)?.ok).toBe(true);
 		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
+	});
+
+	it.each([["for another site", give("capture", OTHER)], ["that is refused", give("all")]])("does not stay when a choice %s comes while it is written", async (_, next) => {
+		const h = popup();
+		let write: () => void = () => undefined;
+		const set = h.session.set;
+		h.session.set = async (items) => {
+			await new Promise<void>((resolve) => (write = resolve));
+			h.session.set = set;
+			await set(items);
+		};
+		const first = h.send(give("all", SHOWN));
+		await new Promise((resolve) => setTimeout(resolve, 1));
+		const second = h.send(next);
+		write();
+
+		expect((await first)?.ok).toBe(false);
+		await second;
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("says that the choice is not known while the storage cannot be read, and Off still clears it", async () => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+		const get = h.session.get;
+		h.session.get = async () => Promise.reject(new Error("the storage is busy"));
+
+		expect((await h.send({ type: PHI_ALLOWANCE_MSG.get, tabId: TAB }))?.view).toEqual({ origin: SHOWN, phi: true, level: undefined, unknown: true });
+
+		await h.send(give("off", SHOWN));
+		h.session.get = get;
+		expect(await h.allowances.all()).toEqual({});
 	});
 
 	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {

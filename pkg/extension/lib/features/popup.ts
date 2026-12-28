@@ -26,6 +26,7 @@ import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
 const PHI_NOT_SAVED = "The choice was not saved. Try again.";
+const PHI_UNKNOWN = "The saved choice could not be read. Choose Off to clear it.";
 const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
@@ -401,7 +402,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
 		if (typeof view?.origin !== "string") return undefined;
 		const level = view.level === "capture" || view.level === "all" ? view.level : undefined;
-		return { origin: view.origin, phi: view.phi === true, level };
+		return { origin: view.origin, phi: view.phi === true, level, ...(view.unknown === true ? { unknown: true } : {}) };
 	}
 
 	function showPhi(tabId: number, view: PhiAllowanceView | undefined, reason?: string): void {
@@ -425,7 +426,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const key = JSON.stringify([tabId, view, reason]);
 		if (key === phiShown) return;
 		phiShown = key;
-		const why = reason === undefined ? [] : [element(doc, "p", "note", reason)];
+		const why = [reason, view?.unknown ? PHI_UNKNOWN : undefined].flatMap((text) => (text === undefined ? [] : [element(doc, "p", "note", text)]));
 		why[0]?.setAttribute("role", "status");
 		if (!view || !(view.phi || view.level)) {
 			if (why.length === 0) {
@@ -444,7 +445,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			const input = doc.createElement("input");
 			input.type = "radio";
 			input.name = "phi-allowance";
-			input.checked = (view.level ?? "off") === choice;
+			input.checked = !view.unknown && (view.level ?? "off") === choice;
 			input.addEventListener("change", () => void choosePhi(tabId, choice, view.origin));
 			label.append(input, element(doc, "span", "", PHI_ALLOWANCE_LABELS[choice]));
 			return label;

@@ -190,6 +190,16 @@ describe("runPlayer failures and stops", () => {
 		expect(logged()).toContain("the profile is already in use");
 	});
 
+	test("says when the end of the browser session failed, and keeps the video", async () => {
+		const browser = fakeBrowser({ dir });
+		const session = { ...browser.session, close: async () => Promise.reject(new Error("the profile keeps nothing of this run")) };
+
+		await runPlayer(job(), { launch: async () => session, encode: fakeEncode().deps });
+
+		expect(result()).toMatchObject({ outcome: "done", encoded: true, error: "the profile keeps nothing of this run" });
+		expect(logged()).toContain("the profile keeps nothing of this run");
+	});
+
 	test("a setup refusal from the launcher exits 2", async () => {
 		const code = await runPlayer(job(), {
 			launch: async () => {

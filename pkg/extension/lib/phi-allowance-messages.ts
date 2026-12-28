@@ -10,6 +10,8 @@ export type PhiAllowanceView = {
 	origin: string | undefined;
 	phi: boolean;
 	level: PhiAllowanceLevel | undefined;
+	/** The saved choice could not be read. */
+	unknown?: true;
 };
 
 export const PHI_ALLOWANCE_LABELS: Record<PhiAllowanceChoice, string> = {

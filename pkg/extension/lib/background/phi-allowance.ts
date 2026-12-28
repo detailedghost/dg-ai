@@ -91,19 +91,25 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		for (const level of levels) endedAt.set(`${level}:${origin}`, ends);
 	};
 	const keyOf = (origin: string) => `${ALLOWANCE_PREFIX}${origin}`;
+	async function stateOf(url: string | undefined): Promise<PhiAllowanceChoice | "unknown"> {
+		const origin = originOf(url);
+		if (!origin) return "off";
+		try {
+			const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
+			return held === "capture" || held === "all" ? held : "off";
+		} catch {
+			return "unknown";
+		}
+	}
 
 	return {
 		/** The allowance for the exact origin of this address, or undefined. A failed read means none. */
 		async levelOf(url: string | undefined): Promise<PhiAllowanceLevel | undefined> {
-			const origin = originOf(url);
-			if (!origin) return undefined;
-			try {
-				const held = (await storage.session.get(keyOf(origin)))[keyOf(origin)];
-				return held === "capture" || held === "all" ? held : undefined;
-			} catch {
-				return undefined;
-			}
+			const state = await stateOf(url);
+			return state === "capture" || state === "all" ? state : undefined;
 		},
+
+		stateOf,
 
 		/** True when an allowance of this level ended for the address after the moment, also when the person gave a new one since. */
 		endedSince(url: string, level: PhiAllowanceLevel, since: number): boolean {
@@ -131,13 +137,23 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 		async set(url: string, choice: PhiAllowanceChoice, turn = begin()): Promise<boolean> {
 			const origin = originOf(url);
 			if (!origin) return false;
+			let kept = false;
 			await enqueue(async () => {
 				if (choice !== "all") noteEnd(origin, choice === "off" ? undefined : ["all"]);
-				if (choice === "off") await storage.session.remove(keyOf(origin));
-				else if (turn === latest) await storage.session.set({ [keyOf(origin)]: choice });
+				if (choice === "off") {
+					await storage.session.remove(keyOf(origin));
+					kept = true;
+					return;
+				}
+				if (turn !== latest) return;
+				await storage.session.set({ [keyOf(origin)]: choice });
+				kept = turn === latest;
+				if (kept) return;
+				noteEnd(origin);
+				await storage.session.remove(keyOf(origin));
 			});
 			changed();
-			return choice === "off" || turn === latest;
+			return kept;
 		},
 
 		async clearSite(url: string): Promise<void> {
@@ -166,7 +182,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 }
 
 export type PhiAllowances = ReturnType<typeof createPhiAllowances>;
-type AllowanceReader = Pick<PhiAllowances, "levelOf" | "endedSince" | "onChange">;
+type AllowanceReader = Pick<PhiAllowances, "levelOf" | "stateOf" | "endedSince" | "onChange">;
 
 type SiteMarks = {
 	siteMarked(siteKey: string, pass?: CapturePass): Promise<boolean>;
@@ -210,9 +226,11 @@ export function createPhiGate({
 	}
 
 	const listOf = (value: unknown): ConfigList | undefined => {
+		if (value === undefined) return undefined;
 		const { readable, sites } = (value ?? {}) as { readable?: unknown; sites?: unknown };
-		if (typeof readable !== "boolean") return undefined;
-		return { readable, sites: Array.isArray(sites) ? sites.filter((site): site is string => typeof site === "string") : [] };
+		const given: unknown[] = Array.isArray(sites) ? sites : [];
+		const named = given.filter((site): site is string => typeof site === "string");
+		return { readable: readable === true && Array.isArray(sites) && named.length === given.length, sites: named };
 	};
 
 	/** One key for each worker, so the list of an earlier worker stays until it is joined. */
@@ -327,13 +345,16 @@ export function createPhiGate({
 		async viewOf(url: string | undefined): Promise<PhiAllowanceView> {
 			const origin = originOf(url);
 			if (!origin) return { origin: undefined, phi: false, level: undefined };
-			const level = await allowances.levelOf(url);
-			let phi = level !== undefined;
+			const state = await allowances.stateOf(url);
+			const level = state === "capture" || state === "all" ? state : undefined;
+			let phi = state !== "off";
 			try {
 				const list = await configList();
 				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || (list !== undefined && isPhiSite(origin, list.sites));
-			} catch {}
-			return { origin, phi, level };
+			} catch {
+				phi = true;
+			}
+			return { origin, phi, level, ...(state === "unknown" ? { unknown: true as const } : {}) };
 		},
 
 		onChange(listener: () => void): void {
