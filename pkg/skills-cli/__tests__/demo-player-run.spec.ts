@@ -200,6 +200,25 @@ describe("runPlayer failures and stops", () => {
 		expect(logged()).toContain("the profile keeps nothing of this run");
 	});
 
+	test("keeps nothing in the profile when the browser did not close, and says so", async () => {
+		const browser = fakeBrowser({ dir });
+		const drops: (boolean | undefined)[] = [];
+		const session = {
+			open: async (record: boolean, state?: never) => {
+				const context = await browser.session.open(record, state);
+				const close = context.close.bind(context);
+				return Object.assign(context, { close: async () => (await close(), Promise.reject(new Error("the browser hangs"))) });
+			},
+			close: async (drop?: boolean) => void drops.push(drop),
+		};
+
+		const code = await runPlayer(job(), { launch: async () => session, encode: fakeEncode().deps });
+
+		expect(drops).toEqual([true]);
+		expect(code).toBe(1);
+		expect(result()).toMatchObject({ outcome: "error", encoded: true, error: "the browser did not close: the browser hangs" });
+	});
+
 	test("a setup refusal from the launcher exits 2", async () => {
 		const code = await runPlayer(job(), {
 			launch: async () => {

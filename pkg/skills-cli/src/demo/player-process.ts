@@ -147,8 +147,12 @@ export async function launchLocal(
 		close: async (drop = false) => {
 			ended = true;
 			const current = await launching?.catch(() => undefined);
-			await current?.close().catch(() => undefined);
-			await held.end(!drop);
+			let unclosed: unknown;
+			await current?.close().catch((error: unknown) => {
+				unclosed = error;
+			});
+			await held.end(!drop && unclosed === undefined);
+			if (unclosed !== undefined) throw new Error("the browser did not close, so its profile keeps nothing of this run", { cause: unclosed });
 		},
 	};
 }
@@ -445,8 +449,11 @@ export async function runPlayer(
 	const refuse = (url: string): void => stop(new DemoPhiRefusedError(url));
 	const close = async (context: BrowserContext): Promise<void> => {
 		closing.add(context);
-		await context.close().catch(() => undefined);
+		await context.close().catch((error: unknown) => {
+			unclosed ??= new Error(`the browser did not close: ${messageOf(error)}`);
+		});
 	};
+	let unclosed: Error | undefined;
 	const freshPage = async (context: BrowserContext) => {
 		const initial = context.pages()[0];
 		const page = await context.newPage();
@@ -566,11 +573,13 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	const drop = winner instanceof DemoPhiRefusedError || visits.some((reached) => reached() !== undefined);
-	await session?.close(drop).catch((error: unknown) => {
+	const fail = (error: unknown): void => {
 		console.log(`demo ${job.slug}: ${messageOf(error)}`);
 		end = { outcome: "error", error: [end.error, messageOf(error)].filter(Boolean).join("; ") };
-	});
+	};
+	if (unclosed) fail(unclosed);
+	const drop = unclosed !== undefined || winner instanceof DemoPhiRefusedError || visits.some((reached) => reached() !== undefined);
+	await session?.close(drop).catch(fail);
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (!finished.video && !keepRaw) rmSync(voiceFile, { force: true });
 
