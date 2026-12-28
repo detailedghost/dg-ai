@@ -1072,7 +1072,7 @@ The spike wave and pull request 1 have no dependency path between them and share
 
 ## Build Inputs
 
-Gate 1: TBD
+Gate 1: passed 2026-12-28, headless output yes
 Gap release: v10.2.0
 
 The main loop puts `passed <date>, headless output yes` or `passed <date>, headless output no` in place of the `TBD` of `Gate 1:` after the person answered at `OPERATOR GATE 1`. Slice 2 stops while that line does not start with `Gate 1: passed`.
@@ -1090,6 +1090,20 @@ No result yet. Slice 2 writes one line for each of these prefixes, and slices 3 
 - Type: `Glyph data:`, `Specimen files:`.
 - Last line of slice 2: the prefix `Spike:` and then `pass`, or `stop <rule>` with the measured value.
 - The main loop adds a line with the prefix `Type specimen:` after `OPERATOR GATE 2`, and the lines `CPU final: on` and `CPU final: running` at `OPERATOR GATE 4`.
+Baseline: raw 15181344, zstd 5781746, commit d1e8a506d, env SDK 11.0.100, Linux 7.3.9-arch1-1 x86_64, NativeAOT linux-x64
+Stub delta: raw 12480, zstd 6508
+Tmds delta: raw 326480, zstd 124496
+Own client delta: raw 88048, zstd 33488
+D-Bus client: own
+Lock: fileshare
+Platform trim: yes
+Tray idle RSS: 15147008, PSS: 12440576
+Version RSS delta: -229376
+Spike delta: raw 88048, zstd 33488
+Wayland delta: raw 50512, zstd 19473
+Spike total: raw 138560, zstd 52961
+Glyph data: 59972
+Specimen files: native/spikes/tray-type/specimen
 
 ## Size Ledger
 
