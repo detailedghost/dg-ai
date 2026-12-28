@@ -465,7 +465,7 @@ export async function runPlayer(
 		if (missing) throw new EnvRefusedError(missing);
 		const launched = await (hooks.launch ?? openSession)({ ...job, trial: sites.length > 0 });
 		if (cancelled) {
-			await launched.close(true).catch(() => undefined);
+			await launched.close(true).catch((error: unknown) => console.log(`demo ${job.slug}: ${messageOf(error)}`));
 			return;
 		}
 		session = launched;
@@ -569,10 +569,10 @@ export async function runPlayer(
 	const drop = winner instanceof DemoPhiRefusedError || visits.some((reached) => reached() !== undefined);
 	await session?.close(drop).catch((error: unknown) => {
 		console.log(`demo ${job.slug}: ${messageOf(error)}`);
-		end.error = [end.error, messageOf(error)].filter(Boolean).join("; ");
+		end = { outcome: "error", error: [end.error, messageOf(error)].filter(Boolean).join("; ") };
 	});
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
-	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
+	if (!finished.video && !keepRaw) rmSync(voiceFile, { force: true });
 
 	const result: DemoResult = {
 		slug: job.slug,

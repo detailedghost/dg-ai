@@ -196,7 +196,7 @@ describe("runPlayer failures and stops", () => {
 
 		await runPlayer(job(), { launch: async () => session, encode: fakeEncode().deps });
 
-		expect(result()).toMatchObject({ outcome: "done", encoded: true, error: "the profile keeps nothing of this run" });
+		expect(result()).toMatchObject({ outcome: "error", encoded: true, error: "the profile keeps nothing of this run" });
 		expect(logged()).toContain("the profile keeps nothing of this run");
 	});
 
