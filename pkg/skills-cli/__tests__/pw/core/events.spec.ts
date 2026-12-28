@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
 import {
 	attach,
@@ -375,8 +376,10 @@ describe("a download of a listed address that cannot be deleted", () => {
 		const notices = events.drainNotices(asPage(existing));
 		expect(notices).toHaveLength(2);
 		for (const notice of notices) expect(notice).toContain("could not be deleted");
+		expect(events.undeleted().map((file) => path.basename(file)).sort()).toEqual(downloads().sort());
 		expect(notices.join()).not.toContain("jane-doe");
 		events.purgeDownloads();
+		expect(events.undeleted()).toEqual([]);
 		expect(downloads()).toEqual([]);
 	});
 

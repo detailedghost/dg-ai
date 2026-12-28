@@ -431,7 +431,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   session. The clear deletes the cookie from the profile, and it removes the
   login of an unlisted sibling that uses the same parent domain. A host-only
   cookie of an unlisted parent host is not shared (a browser never sends it to
-  the listed host), so it stays. When a clear removes a cookie, it also
+  the listed host), so it stays, and the cookie verbs and a saved state keep it. When a clear removes a cookie, it also
   clears the recorded requests of each tab and discards a running trace, so
   `network --request-headers` and a trace zip cannot show it afterwards. A
   clear that fails or takes more than three seconds fails the start; a later
@@ -485,7 +485,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   them deletes the stores of a live browser. A second one stops and says that the
   profile is in use. The recorder and `ssms` do not start on a profile whose folder is
   a link to a place outside it. A `pw` session keeps to the list of the `config.toml`
-  that opened it; from another `DG_HOME` with a list, every verb but `close` is refused. Edge is reported to serve that page
+  that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
+  `pw close` reads the list a last time and deletes a download, or a video that still
+  runs, of a site that joined since the last check. When pw cannot delete such a
+  file, each refusal and `pw close` name it, so the person can delete it. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

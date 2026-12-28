@@ -457,6 +457,22 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			}
 		}, 60_000);
 
+		test("a close right after the site joined the list leaves no download and no video of it", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("video-start");
+				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
+				expect(r.files().some((name) => /^download-.*\.bin$/.test(name))).toBe(true);
+				expect(r.files().some((name) => name.startsWith(".pw-"))).toBe(true);
+				r.set([listedUrl()]);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+			expect(r.files().filter((name) => /^(download-|\.pw-)/.test(name))).toEqual([]);
+		}, 60_000);
+
 		test("prints no file name of a listed download and leaves no file of it", async () => {
 			const r = await rig([]);
 			try {

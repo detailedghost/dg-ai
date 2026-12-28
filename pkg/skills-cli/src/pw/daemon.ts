@@ -1,4 +1,5 @@
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { CODE_COMMAND } from "./code/index";
 import { COMMANDS } from "./commands/index";
 import {
@@ -11,7 +12,7 @@ import {
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch, pingReply } from "./core/dispatch";
 import { configPhiList } from "./core/phi-guard";
-import { openSession, prepareVerb } from "./core/session";
+import { closeSession, openSession, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -48,20 +49,15 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
-	let cleanup: Promise<boolean> | undefined;
+	let cleanup: ReturnType<typeof closeSession> | undefined;
+	const close = (): ReturnType<typeof closeSession> =>
+		(cleanup ??= closeSession(session, list).then((ended) => {
+			if (ended.closed) remove(spec.key);
+			return ended;
+		}));
 	const shutdown = async (code: number): Promise<never> => {
-		cleanup ??= (async () => {
-			const closed = await handle.close().then(
-				() => true,
-				(error) => {
-					console.error(`browser close failed: ${describeError(error)}`);
-					return false;
-				},
-			);
-			if (closed) remove(spec.key);
-			return closed;
-		})();
-		const closed = await cleanup;
+		const { closed } = await close();
+		await setImmediate();
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
@@ -114,8 +110,9 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
-			setImmediate(() => void shutdown(0));
-			return { id: request.id, result: { text: "", exitCode: 0 } };
+			const { left } = await close();
+			void shutdown(0);
+			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
 		if (request.method === "ping") {
 			const result = await enqueue(async () => {

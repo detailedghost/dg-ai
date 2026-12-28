@@ -3,10 +3,10 @@ import path from "node:path";
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
-import { type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
+import { describeError, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { proveBlock } from "../../utils/phi-probe";
-import { installPhiGuard, type PhiGuard, type PhiList, UNGUARDED_ERROR, within } from "./phi-guard";
+import { installPhiGuard, type PhiGuard, type PhiList, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
@@ -79,6 +79,7 @@ function gateOf(session: Session, list: PhiList, phiSites: readonly string[], se
 		clearError: session.guard?.clearFailure(),
 		blockError: session.guard?.blockFailure(),
 		changed: () => list.changes() !== readAt,
+		undeleted: session.events.undeleted,
 		recheck: () => {
 			const live = list.refresh();
 			const failure = list.failure();
@@ -111,6 +112,39 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 		const settled = list.changes() === enforced;
 		if (settled || reads === LIST_READS) return gateOf(session, list, phiSites, settled);
 	}
+}
+
+function sweep({ events }: Session, list: PhiList): void {
+	list.refresh();
+	events.purgeDownloads();
+}
+
+function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): string[] {
+	const video = ctx.state.video;
+	if (!video || !(video.discarded || list.changes() !== checkedAt)) return [];
+	try {
+		rmSync(path.dirname(video.recording), { recursive: true, force: true });
+		return [];
+	} catch {
+		return [video.recording];
+	}
+}
+
+/** Closes the browser and deletes the downloads and the running video that a list change since the last check covers. A list that cannot be read keeps the last one, so a broken config never stops a close. `left` names each file that could not be deleted. */
+export async function closeSession(session: Session, list: PhiList): Promise<{ closed: boolean; left: string }> {
+	sweep(session, list);
+	const closed = await session.handle.close().then(
+		() => true,
+		(error) => {
+			console.error(`browser close failed: ${describeError(error)}`);
+			return false;
+		},
+	);
+	await within(session.events.savesEnded(), STOP_MS);
+	sweep(session, list);
+	const left = undeletedNote([...session.events.undeleted(), ...sweepVideo(session, list)]).trim();
+	if (left) console.error(left);
+	return { closed, left };
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {

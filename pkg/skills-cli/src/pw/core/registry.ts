@@ -260,21 +260,26 @@ export type StopOptions = {
 	graceMs?: number;
 	termMs?: number;
 	closeBrowser?: (profileDir: string) => Promise<unknown>;
+	warn?: (text: string) => void;
 };
 
-/** Returns false, and keeps the record for a retry, when the browser did not close. */
+/** Returns false, and keeps the record for a retry, when the browser did not close. The daemon answers after its browser closed, and `warn` gets the files of a listed site that it could not delete. */
 export async function stopSession(
 	record: SessionRecord,
 	{
 		graceMs = 15_000,
 		termMs = 5_000,
 		closeBrowser = closeWindowsBrowser,
+		warn = console.error,
 	}: StopOptions = {},
 ): Promise<boolean> {
-	await call(record, { id: "stop", method: "stop" }, 5_000).catch(
+	const askedAt = Date.now();
+	const reply = await call(record, { id: "stop", method: "stop" }, graceMs).catch(
 		() => undefined,
 	);
-	if (await waitForExit(record.pid, graceMs)) return read(record.key) === null;
+	if (reply && "result" in reply && reply.result.text) warn(reply.result.text);
+	const restMs = Math.max(termMs, graceMs - (Date.now() - askedAt));
+	if (await waitForExit(record.pid, restMs)) return read(record.key) === null;
 	signalDaemon(record, "SIGTERM");
 	if (!(await waitForExit(record.pid, termMs))) signalDaemon(record, "SIGKILL");
 	if (isWindowsSession(record)) {

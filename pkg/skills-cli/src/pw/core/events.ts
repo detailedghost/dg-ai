@@ -41,6 +41,10 @@ export type Events = {
 	takeChooser(page: Page): FileChooser | undefined;
 	watchDialog(page: Page): DialogWatch;
 	purgeDownloads(): void;
+	/** The saved downloads of a listed site that the last purge could not delete. */
+	undeleted(): readonly string[];
+	/** Resolves when each download that is being saved now is saved or has failed. */
+	savesEnded(): Promise<void>;
 };
 
 type Tab = {
@@ -104,6 +108,8 @@ export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [p
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let saved: SavedDownload[] = [];
+	let undeleted: SavedDownload[] = [];
+	const saving = new Set<Promise<void>>();
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -150,7 +156,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	};
 
 	const purgeDownloads = (): void => {
-		saved = saved.filter((download) => !listed(download.url) || !discard(download));
+		undeleted = saved.filter((download) => listed(download.url) && !discard(download));
+		saved = saved.filter((download) => !listed(download.url) || undeleted.includes(download));
 	};
 
 	const saveDownload = async (
@@ -210,7 +217,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		page.on("filechooser", (chooser) => {
 			tab.chooser = chooser;
 		});
-		page.on("download", (download) => void saveDownload(page, download));
+		page.on("download", (download) => {
+			const save = saveDownload(page, download).finally(() => saving.delete(save));
+			saving.add(save);
+		});
 	};
 
 	for (const page of context.pages()) track(page);
@@ -276,6 +286,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			return chooser;
 		},
 		purgeDownloads,
+		undeleted: () => undeleted.map(({ file }) => file),
+		savesEnded: async () => void (await Promise.all(saving)),
 		watchDialog(page) {
 			const tab = tabFor(page);
 			let wake: () => void = () => undefined;

@@ -14,6 +14,13 @@ describe("phiCookieListed", () => {
 		expect(phiCookieListed({ domain: "other.example.com" }, sites)).toBe(false);
 	});
 
+	it("lists no host-only cookie of an unlisted parent host, which a browser never sends to the listed host", () => {
+		expect(phiCookieListed({ domain: "example.org" }, sites)).toBe(false);
+		expect(phiCookieListed({ url: "https://example.org/" }, sites)).toBe(false);
+		expect(phiCookieListed({ domain: "ehr.example.org" }, sites)).toBe(true);
+		expect(phiCookieListed({ domain: "app.ehr.example.org" }, sites)).toBe(true);
+	});
+
 	it("counts a cookie whose host cannot be told as listed", () => {
 		expect(phiCookieListed({ url: "not an address" }, sites)).toBe(true);
 		expect(phiCookieListed({}, sites)).toBe(true);

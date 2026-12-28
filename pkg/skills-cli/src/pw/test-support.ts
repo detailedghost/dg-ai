@@ -261,6 +261,8 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
 		purgeDownloads: () => undefined,
+		undeleted: () => [],
+		savesEnded: async () => undefined,
 		watchDialog: () => ({
 			opened: new Promise<void>(() => undefined),
 			dispose: () => undefined,
@@ -291,7 +293,7 @@ export function fakePhiList(sites: () => readonly string[], failure: () => strin
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
 export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 	const phiSites = overrides.phiSites ?? [];
-	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, ...overrides };
+	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
 }
 
 export function fakeCtx(
@@ -396,7 +398,7 @@ export async function startFakeDaemon(
 		text: "",
 		exitCode: 0,
 	}),
-	{ keepRecordOnStop = false }: { keepRecordOnStop?: boolean } = {},
+	{ keepRecordOnStop = false, stopText = "" }: { keepRecordOnStop?: boolean; stopText?: string } = {},
 ) {
 	const child = spawnFakeDaemonProcess(key);
 	const server = await serve(socketPathFor(key), async (request) => {
@@ -408,7 +410,7 @@ export async function startFakeDaemon(
 			id: request.id,
 			result:
 				request.method === "stop"
-					? { text: "", exitCode: 0 }
+					? { text: stopText, exitCode: 0 }
 					: respond(request),
 		};
 	});

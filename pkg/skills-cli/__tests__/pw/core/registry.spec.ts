@@ -472,6 +472,17 @@ describe("stopSession force path", () => {
 		}
 	});
 
+	test("shows the files that the daemon could not delete", async () => {
+		const daemon = await startFakeDaemon("gh", {}, undefined, { stopText: "could not delete /out/a.bin" });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
+			expect(warnings).toEqual(["could not delete /out/a.bin"]);
+		} finally {
+			daemon.dispose();
+		}
+	});
+
 	test("skips the Windows close when the daemon exits on its own", async () => {
 		const daemon = await startFakeDaemon("gh", {
 			mode: "cdp",

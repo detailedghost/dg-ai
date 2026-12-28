@@ -5,7 +5,7 @@ import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
 import { fakePhiList } from "../../../src/pw/test-support";
-import { openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { closeSession, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 
 export type Rig = {
 	session: Session;
@@ -70,7 +70,7 @@ export async function openRig(root: string, id: number, initial: string[], optio
 		}
 	};
 	const files = () => readdirSync(out).filter((name) => name !== "s.sock");
-	return { session, run, set: (next) => void (current = next), fail: (message) => void (failure = message === undefined ? undefined : `config.toml cannot be read: ${message}`), out, files, close: () => session.handle.close() };
+	return { session, run, set: (next) => void (current = next), fail: (message) => void (failure = message === undefined ? undefined : `config.toml cannot be read: ${message}`), out, files, close: async () => void (await closeSession(session, list)) };
 }
 
 export const savedBytes = (rig: Rig): string =>

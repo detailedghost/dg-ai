@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -34,7 +35,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERR
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { canGuard, closeSession, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -686,6 +687,116 @@ describe("the check before each verb", () => {
 	});
 });
 
+describe("a file of a listed site that pw could not delete", () => {
+	const kept = { undeleted: () => ["/out/download-1.bin"] };
+
+	test.each([
+		["a new host", { launchSites: [] }],
+		["a broken config", { configError: "bad toml" }],
+		["an attached browser", { unguarded: true }],
+	])("is named when a verb and the ping are refused for %s", async (_name, problem) => {
+		const { out } = await refusesBeforeRunning(snapshotSpec, [], { ...problem, ...kept })();
+		const ping = await pingReply(options({ ...problem, ...kept }), async () => "PHI-TITLE");
+		for (const { text } of [out, ping]) {
+			expect(text).toContain("/out/download-1.bin");
+			expect(text).toContain("Ask the person to delete it");
+		}
+	});
+
+	test("is named when the list changed while the verb ran", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://ok.test/"), ctx, options({ ...kept, changed: () => true }));
+		expect(out.text).toContain("/out/download-1.bin");
+		expect(out.text).not.toContain("PHI-BODY");
+	});
+});
+
+describe("the end of a session", () => {
+	const ending = (over: { close?: () => Promise<void> } = {}) => {
+		const context = Object.assign(new EventEmitter(), { pages: () => [] as never[] });
+		let current: readonly string[] = [];
+		let failure: string | undefined;
+		const moving = fakePhiList(() => current, () => failure);
+		const events = attachEvents(context as never, scratch.dir, (url) => phiOrigin(url, current) !== undefined);
+		const { ctx } = fakeCtx(scratch.dir);
+		const session = { handle: { context, close: over.close ?? (async () => undefined) }, ctx, events, state: {}, guard: undefined, unguarded: false, launchSites: [], checkedAt: 0 } as unknown as Session;
+		const download = (saveAs: (file: string) => Promise<void>) => {
+			const tab = Object.assign(new EventEmitter(), { mainFrame: () => undefined });
+			context.emit("page", tab);
+			tab.emit("download", { suggestedFilename: () => "chart.pdf", url: () => "https://ehr.test/chart.pdf", cancel: async () => undefined, saveAs });
+		};
+		const save = async (file: string) => writeFileSync(file, "PHI");
+		return { session, moving, download, save, grow: () => void (current = sites), fail: () => void (failure = "bad toml") };
+	};
+	const downloads = () => readdirSync(scratch.dir).filter((name) => name.startsWith("download-"));
+
+	test("deletes a saved download of a host that joined the list after the last check", async () => {
+		const { session, moving, download, save, grow } = ending();
+		download(save);
+		await Bun.sleep(5);
+		expect(downloads()).toHaveLength(1);
+		grow();
+		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
+		expect(downloads()).toEqual([]);
+	});
+
+	test("waits for a download that is still being saved, and deletes it", async () => {
+		const { session, moving, download, save, grow } = ending();
+		let saved = false;
+		download(async (file) => {
+			await Bun.sleep(50);
+			await save(file);
+			saved = true;
+		});
+		grow();
+		await closeSession(session, moving);
+		expect(saved).toBe(true);
+		expect(downloads()).toEqual([]);
+	});
+
+	test("names a download that it cannot delete", async () => {
+		const { session, moving, download, save, grow } = ending();
+		download(save);
+		await Bun.sleep(5);
+		grow();
+		chmodSync(scratch.dir, 0o500);
+		try {
+			expect((await closeSession(session, moving)).left).toContain(downloads()[0] as string);
+		} finally {
+			chmodSync(scratch.dir, 0o700);
+		}
+	});
+
+	test.each([[true], [false]])("deletes the running video only when the list changed: %p", async (changed) => {
+		const { session, moving, grow } = ending();
+		const recording = path.join(scratch.dir, ".pw-end", "video.webm");
+		mkdirSync(path.dirname(recording));
+		writeFileSync(recording, "PHI-PIXELS");
+		session.ctx.state.video = { page: session.ctx.page(), file: path.join(scratch.dir, "video.webm"), recording };
+		if (changed) grow();
+		await closeSession(session, moving);
+		expect(existsSync(recording)).toBe(!changed);
+	});
+
+	test("closes with a config that cannot be read, and keeps an unlisted download", async () => {
+		const { session, moving, download, save, fail } = ending();
+		download(save);
+		await Bun.sleep(5);
+		fail();
+		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
+		expect(downloads()).toHaveLength(1);
+	});
+
+	test("deletes the download also when the browser does not close", async () => {
+		const { session, moving, download, save, grow } = ending({ close: async () => Promise.reject(new Error("stuck")) });
+		download(save);
+		await Bun.sleep(5);
+		grow();
+		expect((await closeSession(session, moving)).closed).toBe(false);
+		expect(downloads()).toEqual([]);
+	});
+});
+
 describe("a list that cannot be read in a running browser", () => {
 	const broken = { configError: "config.toml cannot be read: bad toml at line 3" };
 
@@ -721,7 +832,7 @@ describe("a clear of shared logins that failed in a running browser", () => {
 describe("cookies, saved state and routes of a listed site", () => {
 	const cookies = [
 		{ name: "sid", value: "TOKEN", domain: ".ehr.test", path: "/", httpOnly: true, secure: true, sameSite: "Lax", expires: -1 },
-		{ name: "wide", value: "W", domain: "test", path: "/", httpOnly: false, secure: false, sameSite: "Lax", expires: -1 },
+		{ name: "wide", value: "W", domain: ".test", path: "/", httpOnly: false, secure: false, sameSite: "Lax", expires: -1 },
 		{ name: "mine", value: "ok", domain: "other.test", path: "/", httpOnly: false, secure: false, sameSite: "Lax", expires: -1 },
 	];
 
@@ -777,6 +888,14 @@ describe("cookies, saved state and routes of a listed site", () => {
 		const listed = { name: "a", value: "TOKEN", url: "https://ehr.test/" };
 		const other = { name: "b", value: "x", url: "https://other.test/" };
 		expect(visibleState({ cookies: [listed, other] } as never, sites)).toEqual({ cookies: [other] } as never);
+	});
+
+	test("keeps the host-only login of an unlisted parent host in the cookie verbs and in a saved state", () => {
+		const own = { name: "own", value: "x", domain: "clinic.example", path: "/" };
+		const shared = { ...own, name: "shared", domain: ".clinic.example" };
+		const listed = ["https://ehr.clinic.example"];
+		expect(visibleCookies([own, shared], listed)).toEqual([own]);
+		expect(visibleState({ cookies: [own, shared] } as never, listed)).toEqual({ cookies: [own] } as never);
 	});
 
 	test("visibleState keeps the state when the list is empty", () => {
