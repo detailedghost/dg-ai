@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import type { DesktopNotice, NoticeResult } from "@dg/common/node";
 import { main } from "../src/notify";
 
@@ -13,14 +13,18 @@ function fakeSend(result: NoticeResult) {
 	};
 }
 
-const stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
-const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+let stdout: Mock<typeof process.stdout.write>;
+let stderr: Mock<typeof process.stderr.write>;
+beforeEach(() => {
+	stdout = spyOn(process.stdout, "write").mockImplementation(() => true);
+	stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+});
 afterEach(() => {
-	stdout.mockClear();
-	stderr.mockClear();
+	stdout.mockRestore();
+	stderr.mockRestore();
 });
 
-const written = (spy: typeof stdout) =>
+const written = (spy: Mock<typeof process.stdout.write>) =>
 	spy.mock.calls.map((call) => String(call[0])).join("");
 
 describe("dg notify", () => {
@@ -62,6 +66,15 @@ describe("dg notify", () => {
 		expect(await main(argv, f.send)).toBe(2);
 		expect(f.sent).toEqual([]);
 		expect(written(stderr)).toContain("Usage: dg notify");
+	});
+
+	test.each([
+		[["--title", "Usage", "--body", "-h"]],
+		[["--title", "--help", "--body", "b"]],
+	])("sends %j as literal text, not as a help request", async (argv) => {
+		const f = fakeSend("sent");
+		expect(await main(argv, f.send)).toBe(0);
+		expect(f.sent).toHaveLength(1);
 	});
 
 	test("prints usage for --help and sends nothing", async () => {

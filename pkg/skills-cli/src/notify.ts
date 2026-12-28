@@ -25,7 +25,7 @@ export async function main(
 	argv: string[],
 	send: (notice: DesktopNotice) => Promise<NoticeResult> = sendDesktopNotice,
 ): Promise<number> {
-	if (argv.includes("--help") || argv.includes("-h")) {
+	if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
 		process.stdout.write(USAGE);
 		return 0;
 	}
