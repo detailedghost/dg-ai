@@ -225,6 +225,9 @@ public sealed class RosterService
         if (previous is null || plan.State.Dirty || plan.State != previous with { Since = plan.State.Since })
             _db.SetJson(PushState.Setting, plan.State.ToJson());
         var delivered = 0;
+        HashSet<string> sending = new(plan.Send, StringComparer.Ordinal);
+        foreach (var stale in _failures.Keys.Where(npub => !sending.Contains(npub)).ToList())
+            _failures.Remove(stale);
         foreach (var npub in plan.Send)
         {
             var failed = _failures.TryGetValue(npub, out var last) && last.Hash == hash ? last : default;

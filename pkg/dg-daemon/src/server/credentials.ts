@@ -308,6 +308,7 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 	requester.data.closeWaiters.add(kill);
 	let settled = false;
 	let sending = 0;
+	const tails: Array<() => Promise<void>> = [];
 	const pump = async (reader: ReadableStreamDefaultReader<Uint8Array>, name: "stdout" | "stderr") => {
 		const scrubber = createScrubber(values);
 		const decoder = new TextDecoder();
@@ -329,12 +330,19 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 				sending--;
 			}
 		};
+		let open = true;
+		const tail = () => {
+			if (!open) return Promise.resolve();
+			open = false;
+			return emit(scrubber.push(decoder.decode()) + scrubber.flush());
+		};
+		tails.push(tail);
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) break;
 			await emit(scrubber.push(decoder.decode(value, { stream: true })));
 		}
-		await emit(scrubber.push(decoder.decode()) + scrubber.flush());
+		await tail();
 	};
 	const readers = [
 		(child.stdout as ReadableStream<Uint8Array>).getReader(),
@@ -345,9 +353,12 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 		pumped.catch(() => undefined);
 		const exitCode = await child.exited;
 		await Promise.race([pumped, wait(KILL_GRACE_MS)]);
-		settled = true;
-		if (sending > 0)
+		if (sending > 0) {
+			settled = true;
 			return { ok: false, error: `${spec.argv[0]} exited with code ${exitCode}, but its output was cut off because the client did not read it in time.` };
+		}
+		for (const tail of tails) tail().catch(() => undefined);
+		settled = true;
 		return { ok: true, value: { exitCode } };
 	} finally {
 		await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)));

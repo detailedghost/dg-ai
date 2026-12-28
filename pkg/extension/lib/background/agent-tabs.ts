@@ -967,7 +967,10 @@ export function createAgentTabs({
 			let taken: Promise<Set<number>> | undefined;
 			return Promise.all(
 				(await parkedGroups()).map(async (parked) => {
-					taken ??= agentGroupIds({ storage });
+					if (!taken) {
+						taken = agentGroupIds({ storage });
+						taken.catch(() => undefined);
+					}
 					const groupId = await freeParkedGroupId(parked, taken);
 					return {
 						groupKey: parked.groupKey,
