@@ -299,8 +299,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (deps.now().getTime() >= deadline) return stuck();
 		}
 	};
+	let watching = false;
 	const guardOnce = async (): Promise<void> => {
-		deps.log("snipe: checking the page for a bot check");
+		if (!watching) deps.log("snipe: checking the page for a bot check");
 		const here = await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
@@ -732,7 +733,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
-		const skip = await watch(at);
+		watching = true;
+		const skip = await watch(at).finally(() => {
+			watching = false;
+		});
 		await pages(skip);
 		return review();
 	};
