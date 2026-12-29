@@ -243,7 +243,7 @@ The browser did not answer in time. Check the extension, then run again.
 
 ### `browser-error`
 
-The browser refused a request, or a reply was not readable. Run `dg pw --ext current` to see the page.
+The browser refused a request, or a reply was not readable. The log line `snipe: the browser answered:` gives the text, for example that the tab group is full. Run `dg pw --ext current` to see the page.
 
 ### `already-ordered`
 

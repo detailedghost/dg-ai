@@ -1090,6 +1090,18 @@ describe("the order record", () => {
 		expect(states()).toEqual(["not-sent"]);
 	});
 
+	const refusals = PW_EXT_RELAY.checks.flatMap((one): string[] => {
+		if (one.check === "peers") return [one.multiple, one.none({ sessionId: "s1" } as never)];
+		if (!("refusal" in one)) return [];
+		return [typeof one.refusal === "string" ? one.refusal : one.refusal({ request: { verb: "new" } } as never)];
+	});
+	test.each(["This agent's tab group is full (200 tabs). Close some with pw --ext close <id>.", ...refusals])("a link that did not go out leaves no standing record: %s", async (text) => {
+		const { code, result } = await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && fake.failNext("new", text)));
+		expect(code).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "browser-error", message: "snipe fake-shop: stopped (browser-error). The order is NOT placed." });
+		expect(states()).toEqual(["not-sent"]);
+	});
+
 	test("a Stop click at the link keeps the record, because the checkout can be open", async () => {
 		const { result } = await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && fake.stop()));
 		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });

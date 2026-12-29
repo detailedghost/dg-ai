@@ -49,6 +49,8 @@ class Redirected extends Error {}
 
 /** Answers that say that the link did not open. After any other one it can be open. */
 const NOT_OPENED: ReadonlySet<ReplyClass> = new Set(["page-changed", "phi-site", "site-not-allowed", "no-session", "no-tab"]);
+/** Refusals that the relay sends in place of the request, and the one of a full tab group. No tab opened after them. */
+const NOT_SENT = /^(?:This agent's tab group is full|Multiple extension peers|No extension peer on session|pw --ext (?:requires|requestId was already used|request capacity reached|has too many pending requests|[a-z-]+ needs a newer))/;
 const ANSWER_LOST: ReadonlySet<ReplyClass> = new Set(["reply-lost", "timeout", "browser-error"]);
 
 /** Throws the failure of a group of requests. A stop comes first, because a move of the page must not hide it. */
@@ -360,8 +362,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 					readTab(reply, "link");
 					return true;
 				}
-				if (ANSWER_LOST.has(reply.class)) return false;
-				if (!NOT_OPENED.has(reply.class)) throw stopFor(reply);
+				if (!NOT_OPENED.has(reply.class) && !NOT_SENT.test(reply.text)) {
+					if (ANSWER_LOST.has(reply.class)) return false;
+					throw stopFor(reply);
+				}
 				linkOpen = false;
 				linkStep.result = "failed";
 				return lift(stopFor(reply));
