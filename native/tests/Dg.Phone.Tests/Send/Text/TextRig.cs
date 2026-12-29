@@ -84,7 +84,8 @@ internal sealed class TextRig : IDisposable
         Dg.Phone.Keys.IKeySource? keys = null,
         Func<string, CancellationToken, ValueTask<LocalClient?>>? connectAt = null,
         TimeSpan? listenerLimit = null,
-        Action<PhoneDb>? onOpen = null
+        Action<PhoneDb>? onOpen = null,
+        TimeSpan? printWait = null
     ) =>
         new()
         {
@@ -100,6 +101,7 @@ internal sealed class TextRig : IDisposable
             CreatePool = _ => pool ?? new RelayPool(TimeProvider.System),
             Connect = connectAt ?? ((_, _) => connect is null ? ValueTask.FromResult<LocalClient?>(null) : connect(CancellationToken.None)),
             ListenerLimit = listenerLimit ?? LocalProtocol.PublishLimit,
+            PrintWait = printWait ?? TimeSpan.FromSeconds(5),
             ReadStdin = stdin ?? (_ => ValueTask.FromResult<string?>(null)),
             Verdict = verdict,
         };

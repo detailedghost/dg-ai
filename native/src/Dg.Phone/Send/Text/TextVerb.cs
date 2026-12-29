@@ -292,17 +292,17 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
 
     private long Now() => seams.Time.GetUtcNow().ToUnixTimeSeconds();
 
-    private static void Print(PhoneRun run, string json)
+    private void Print(PhoneRun run, string json)
     {
+        var written = Task.Run(() => ReadHost.Write(run, json + "\n"));
         try
         {
-            ReadHost.Write(run, json + "\n");
+            if (written.Wait(seams.PrintWait))
+                return;
         }
-        catch (IOException)
-        {
-            run.Error.WriteLine("dg agent: the message was sent but its result could not be printed; do not send it again");
-            run.Error.Flush();
-        }
+        catch (AggregateException e) when (e.InnerException is IOException) { }
+        run.Error.WriteLine("dg agent: the message was sent but its result could not be printed; do not send it again");
+        run.Error.Flush();
     }
 
     private static string Rejected(PublishReport report) =>

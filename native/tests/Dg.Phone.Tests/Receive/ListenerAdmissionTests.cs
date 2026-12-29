@@ -209,6 +209,28 @@ public sealed class ListenerAdmissionTests : IDisposable
     }
 
     [Fact]
+    public void AdmitLive_ReplayedPhiCallOfARemovedContactAfterItsRowExpired_IsRejectedNotAcknowledged()
+    {
+        var caller = Person.New();
+        NostrEvent Wrap() =>
+            Wraps.Chat(
+                caller,
+                _rig.Me.Pub,
+                "sensitive",
+                Start,
+                [NostrTags.Call, ReceiveRig.NumberSecret],
+                [NostrTags.SelfName, "late"],
+                [NostrTags.Phi, "1"]
+            );
+        Assert.Equal(LiveVerdict.Admitted, _rig.Live(Wrap()));
+        PhoneStore.RemoveContact(_rig.Db, ContactOf(caller)!.Handle);
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(Wrap()));
+        Assert.Null(ContactOf(caller));
+    }
+
+    [Fact]
     public void Apply_NumberSecretRotatedWhileCatchUpWasInFlight_CreatesNoContact()
     {
         var caller = Person.New();

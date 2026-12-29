@@ -114,7 +114,7 @@ public sealed partial class InboxPipeline
         if (newContact is not null && PhoneStore.FindContactByNpub(_db, newContact.Npub) is null)
         {
             if (_db.KnownOrStale(message.Id, message.Ts))
-                return AdmitStore.Duplicate;
+                return NotInserted(message.Id);
             if (
                 newContact.NumberSecret is not null
                 && PhoneStore.ReadNumber(_db)?.Secret != newContact.NumberSecret

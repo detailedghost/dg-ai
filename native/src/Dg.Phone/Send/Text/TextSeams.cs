@@ -27,6 +27,8 @@ internal sealed class TextSeams
 
     public TimeSpan ListenerLimit { get; init; } = LocalProtocol.PublishLimit;
 
+    public TimeSpan PrintWait { get; init; } = TimeSpan.FromSeconds(5);
+
     public Func<int, HolderVerdict>? Verdict { get; init; }
 
     public Func<CancellationToken, ValueTask<string?>> ReadStdin { get; init; } = ReadStandardInputAsync;

@@ -463,6 +463,21 @@ public sealed class TextListenerTests
         Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM saved WHERE text = 'hi'")[0]["n"]);
     }
 
+    private sealed class StuckStream : MemoryStream
+    {
+        private readonly ManualResetEventSlim _release = new();
+
+        public override void Write(ReadOnlySpan<byte> buffer) => _release.Wait();
+
+        public override void Write(byte[] buffer, int offset, int count) => _release.Wait();
+
+        protected override void Dispose(bool disposing)
+        {
+            _release.Set();
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class ClosedStream : MemoryStream
     {
         public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("Broken pipe");
@@ -481,6 +496,26 @@ public sealed class TextListenerTests
         using var closed = new ClosedStream();
 
         var run = await rig.RunAsync(rig.Seams(new ScriptedPool(TimeProvider.System)), closed, [target, "hi"]);
+
+        Assert.Equal((0, "dg agent: the message was sent but its result could not be printed; do not send it again\n"), (run.Exit, run.Stderr));
+        Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
+    }
+
+    [Theory]
+    [InlineData("+velora")]
+    [InlineData("#ops")]
+    public async Task Run_TheOutputIsNeverDrained_StopsWaitingKeepsTheRowAndSaysNotToSendAgain(string target)
+    {
+        using var rig = new TextRig();
+        rig.SetRelays("wss://own.example");
+        rig.AddGroup("#ops", "s", rig.AddContact("velora", PeerSecret, "wss://a.example"));
+        using var stuck = new StuckStream();
+
+        var run = await rig.RunAsync(
+            rig.Seams(new ScriptedPool(TimeProvider.System), printWait: TimeSpan.FromMilliseconds(50)),
+            stuck,
+            [target, "hi"]
+        );
 
         Assert.Equal((0, "dg agent: the message was sent but its result could not be printed; do not send it again\n"), (run.Exit, run.Stderr));
         Assert.Equal(1L, Dg.Phone.Tests.Receive.TableDump.Rows(rig.Db, "SELECT COUNT(*) AS n FROM messages WHERE text = 'hi'")[0]["n"]);
