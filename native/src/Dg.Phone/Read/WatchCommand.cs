@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
+using Dg.Phone.Files;
 
 namespace Dg.Phone.Read;
 
@@ -35,13 +36,7 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
                     File.Delete(old);
             }
             var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-            var options = new FileStreamOptions
-            {
-                Mode = FileMode.CreateNew,
-                Access = FileAccess.Write,
-                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            };
-            using (var stream = new StreamWriter(Path.Join(phoneRoot, $"watch-cutoff-{token}"), options))
+            using (var stream = new StreamWriter(new FileStream(Path.Join(phoneRoot, $"watch-cutoff-{token}"), PrivateFile.Options(FileMode.CreateNew))))
             {
                 foreach (var id in seen)
                     stream.Write($"{id}\n");
