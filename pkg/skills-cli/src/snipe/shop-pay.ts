@@ -314,15 +314,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			throw new Stop("state-error");
 		}
 	};
-	/** True when the tab still shows the page of the run with nothing on it that stops the run. */
-	const isClear = async (): Promise<boolean> => {
-		try {
-			await clearPage();
-		} catch (error) {
-			if (error instanceof Elsewhere) return false;
-			throw error;
-		}
-		return ownsTab();
+	/** The last check before the link, because the page and the cart can change while the product is read and the record is saved. What stops the run is looked for before the cart read and again next to it. */
+	const lastCheck = async (): Promise<void> => {
+		await clearPage();
+		const [, cart] = await all<[void, LinkFacts["cart"]]>([clearStops(), cartState()]);
+		const owned = await ownsTab();
+		const fault = faultOf(LINK_CHECKS, { variant: "available", cart, strange: owned ? null : undefined, steady: true });
+		if (fault) throw new Stop(fault.reason);
 	};
 	/** Opens the checkout link once. A timed run waits for the variant until the watch ends. False when the answer was lost, because no later page then proves that it came from the link. */
 	const openLink = async (at: Date | undefined): Promise<boolean> => {
@@ -342,7 +340,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (!fault) {
 				if (isOver()) throw new Stop("not-released");
 				await record("handed-off");
-				if (!(await isClear().catch(lift))) await lift(new Stop("page-changed"));
+				await lastCheck().catch((error: unknown) => lift(error instanceof Elsewhere ? new Stop("page-changed") : error));
 				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
 				stage = "link";

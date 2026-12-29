@@ -1,5 +1,6 @@
-const PRODUCT_PATH = /^(\/[a-z]{2,3}(?:-[a-z0-9]{2,4})?)?(?:\/collections\/[^/]+)?\/products\/([A-Za-z0-9%_-]+)\/?$/i;
-const CHECKOUT_ID = /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/checkouts?(?:\/\d+)?(\/cn\/[A-Za-z0-9_-]{8,})(?:\/|$)/i;
+const LOCALE = "/[a-z]{2,3}(?:-[a-z0-9]{2,4})?";
+const PRODUCT_PATH = new RegExp(`^(${LOCALE})?(?:/collections/[^/]+)?/products/([A-Za-z0-9%_-]+)/?$`, "i");
+const CHECKOUT_ID = new RegExp(`^(?:${LOCALE})?/checkouts?(?:/\\d+)?(/cn/[A-Za-z0-9_-]{8,})(?:/|$)`, "i");
 const FILE_TYPE = /json|javascript/i;
 const PAGE_TYPE = /html/i;
 const FETCH_STATUS = /^- .* → (\d{1,3}|failed|pending)$/;

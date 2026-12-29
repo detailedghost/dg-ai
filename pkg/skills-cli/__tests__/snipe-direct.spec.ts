@@ -84,6 +84,11 @@ test("reads the parts of an address", () => {
 	expect(checkoutId(`${PAY}/pay/example`)).toBeUndefined();
 });
 
+test.each(["", "/en", "/en-us", "/fil", "/zh-Hant", "/es-419"])("the first part %p of an address is the same for a product and a checkout", (root) => {
+	expect(checkoutLink(`${SHOP}${root}/products/item-a?variant=7`, "7")).toBe(`${SHOP}${root}/cart/7:1?payment=shop_pay`);
+	for (const page of [`${SHOP}${root}/checkouts/cn/example1`, `${PAY}${root}/checkout/7/cn/example1`]) expect(checkoutId(page)).toBe("/cn/example1");
+});
+
 describe("which address belongs to the run", () => {
 	const before: Identity = { item: ITEM, variant: "7", payOrigin: PAY };
 	const after: Identity = { ...before, checkout: "/cn/example1" };

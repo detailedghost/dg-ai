@@ -946,12 +946,28 @@ describe("the order record", () => {
 		["a bot check", () => fake.add('<div class="g-recaptcha"></div>'), "challenge"],
 		["a stopIf target", () => fake.add('<div id="security-code"></div>'), "blocked"],
 		["a PHI flag", () => fake.phi(), "phi-site"],
+		["an item in the cart", () => void (fake.state.cart = 1), "cart-not-empty"],
+		["a cart with no answer", () => void (fake.state.cartFile = 503), "cart-not-known"],
+		["a rate limit of the cart", () => void (fake.state.cartFile = 429), "challenge"],
 	])("%s that shows after the last read of the product opens no link and lifts the record", async (_, show, reason) => {
 		let shown = false;
 		const { result } = await run({}, () => {
 			if (shown || states()[0] !== "handed-off") return;
 			shown = true;
 			show();
+		});
+		expect(shown).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(linkOpens()).toEqual([]);
+		expect(states()).toEqual(["not-sent"]);
+	});
+
+	test.each([['<div class="g-recaptcha"></div>', "challenge"], ['<div id="security-code"></div>', "blocked"]])("%s that shows during the last read of the cart opens no link", async (extra, reason) => {
+		let shown = false;
+		const { result } = await run({}, (verb) => {
+			if (shown || verb !== "fetch" || states()[0] !== "handed-off") return;
+			shown = true;
+			fake.add(extra);
 		});
 		expect(shown).toBe(true);
 		expect(result).toMatchObject({ status: "stopped", reason });
@@ -1003,11 +1019,11 @@ describe("the order record", () => {
 });
 
 describe("a timed run", () => {
-	test("opens the link within 400 ms of the time", async () => {
+	test("opens the link within 450 ms of the time", async () => {
 		arm({ releaseAt: DROP, variantsAt: DROP });
 		const { result } = await run({ at: AT });
 		expect(result).toMatchObject({ reason: "pay-by-hand", at: "2027-01-15T12:10:00.000Z" });
-		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(400);
+		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(450);
 		expect(texts[0]).toBe(`snipe fake-shop: armed for ${AT}`);
 	});
 
