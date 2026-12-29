@@ -5,7 +5,7 @@ import { LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } f
 import { DIRECT_VERBS, createDriver } from "../src/snipe/driver";
 import { type AnyRecipe, type DirectRecipe, fitsText, parseRecipe, recipeHash } from "../src/snipe/recipe";
 import { readState, saveOrder, saveRecipe, updateState } from "../src/snipe/store";
-import { DIRECT_ITEM, FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_PAGE, type TempHome, checkDirect, directRecipe, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
+import { DENIED_TEXT, DIRECT_ITEM, FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_PAGE, type TempHome, checkDirect, directRecipe, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
 import { type ShopState, newShopState } from "./snipe-shop";
 
 const AT = "2027-01-15T12:10:00Z";
@@ -903,6 +903,38 @@ describe("the way to Shop Pay", () => {
 		});
 		expect(step).toBe(3);
 		expect(result).toMatchObject({ status: "stopped", reason });
+	});
+
+	test.each([0, 1, 2])("a denied site that only count %d of a page gives still stops the run when the page redirects", async (nth) => {
+		let step = 0;
+		const { result } = await run({}, (verb) => {
+			if (step !== 1 || verb !== "current") return;
+			step = 2;
+			fake.failNext("current", MOVED);
+			fake.failNext("count", DENIED_TEXT, nth);
+		}, (verb, target) => {
+			if (verb === "open" && target?.includes("/cart/")) {
+				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
+				step = 1;
+			} else if (step === 2 && verb === "current") {
+				step = 3;
+				fake.leave(PAY_PAGE);
+			}
+		});
+		expect(step).toBe(3);
+		expect(result).toMatchObject({ status: "stopped", reason: "site-not-allowed" });
+	});
+
+	test("a denied site that one read of the order gives counts more than another checkout that a read next to it shows", async () => {
+		let step = 0;
+		const { result } = await run({}, (verb, target) => {
+			if (step !== 0 || verb !== "count" || !target?.startsWith('input[type="password"]')) return;
+			step = 1;
+			fake.failNext("count", DENIED_TEXT, 1);
+			fake.movePath(PAY_PAGE.replace("example1", "example2"));
+		});
+		expect(step).toBe(1);
+		expect(result).toMatchObject({ status: "stopped", reason: "site-not-allowed" });
 	});
 
 	test.each(["tabs", "current"])("a tab that shows no web page for a moment in the redirect is waited for, seen first by %s", async (wanted) => {

@@ -51,10 +51,16 @@ class Redirected extends Error {}
 const NOT_OPENED: ReadonlySet<ReplyClass> = new Set(["page-changed", "phi-site", "site-not-allowed", "no-session", "no-tab"]);
 const ANSWER_LOST: ReadonlySet<ReplyClass> = new Set(["reply-lost", "timeout", "browser-error"]);
 
+/** Throws the failure of a group of requests. A stop comes first, because a move of the page must not hide it. */
+function failOn(found: readonly PromiseSettledResult<unknown>[]): void {
+	const failures = found.flatMap((one) => (one.status === "rejected" ? [one.reason as unknown] : []));
+	if (failures.length > 0) throw failures.find((failure) => failure instanceof Stop) ?? failures[0];
+}
+
 /** Waits for each of the requests, also when one of them fails. */
 async function all<T extends unknown[]>(reads: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
 	const found = await Promise.allSettled(reads);
-	for (const one of found) if (one.status === "rejected") throw one.reason;
+	failOn(found);
 	return found.map((one) => (one as PromiseFulfilledResult<unknown>).value) as T;
 }
 
@@ -206,7 +212,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			where = { ...where, step: recipe.stopIf?.[blocked]?.name ?? null };
 			throw new Stop("blocked");
 		}
-		for (const reply of [here, frame, ...stops]) if (reply.status === "rejected") throw reply.reason;
+		failOn([here, frame, ...stops]);
 	};
 	const clearPage = async (): Promise<void> => {
 		await clearSite();
@@ -370,11 +376,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	};
 	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearStops` stops. The PHI check comes before it. */
 	const clearDone = async (): Promise<void> => {
-		const page = clearStops();
-		const [shown] = await Promise.allSettled([count(review.confirmation), page]);
+		const [page, shown] = await Promise.allSettled([clearStops(), count(review.confirmation)]);
 		if (shown.status === "fulfilled" && shown.value.matches > 0 && strangeField(identity, "item", shown.value.address) !== undefined) throw new Stop("already-ordered");
-		await page;
-		if (shown.status === "rejected") throw shown.reason;
+		failOn([page, shown]);
 		noChallenge();
 	};
 	const clearCheckout = async (): Promise<void> => {
