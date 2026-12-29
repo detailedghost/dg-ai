@@ -11,6 +11,9 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
     public const string WatchCutoffEnv = "DG_PHONE_WATCH_CUTOFF";
     private static readonly TimeSpan StaleHandoff = TimeSpan.FromHours(1);
 
+    [GeneratedRegex("^watch-cutoff-[0-9a-f]{32}$")]
+    private static partial Regex HandoffName();
+
     [GeneratedRegex("^[A-Za-z0-9._:-]{1,200}$")]
     private static partial Regex HandedId();
 
@@ -32,7 +35,7 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
         {
             foreach (var old in Directory.EnumerateFiles(phoneRoot, "watch-cutoff-*"))
             {
-                if (seams.Time.GetUtcNow() - File.GetLastWriteTimeUtc(old) > StaleHandoff)
+                if (HandoffName().IsMatch(Path.GetFileName(old)) && seams.Time.GetUtcNow() - File.GetLastWriteTimeUtc(old) > StaleHandoff)
                     File.Delete(old);
             }
             var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));

@@ -818,9 +818,17 @@ public sealed class ReadDecisionTests : IDisposable
         for (var n = 0; n < 1200; n++)
             _rig.Db.AddMessage(new MessageWrite($"m{n}", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
         LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        var unrelated = Path.Join(_rig.Paths.PhoneRoot, "watch-cutoff-backup");
+        File.WriteAllText(unrelated, "keep");
+        File.SetLastWriteTimeUtc(unrelated, DateTime.UnixEpoch);
+        var staleHandoff = Path.Join(_rig.Paths.PhoneRoot, $"watch-cutoff-{new string('a', 32)}");
+        File.WriteAllText(staleHandoff, "old");
+        File.SetLastWriteTimeUtc(staleHandoff, DateTime.UnixEpoch);
         CoreHandoff.Begin();
 
         var result = await _rig.RunAsync(WithKeys(_rig.Seams()), onlyNew ? ["watch", "--new"] : ["watch"]);
+        Assert.True(File.Exists(unrelated));
+        Assert.Equal(!onlyNew, File.Exists(staleHandoff));
 
         Assert.Equal(ExitCodes.NotNative, result.Exit);
         var handed = CoreHandoff.Pending.ToList();

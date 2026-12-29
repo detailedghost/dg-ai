@@ -293,6 +293,17 @@ public sealed class ThreadReceiveTests : IDisposable
     [Theory]
     [InlineData("message")]
     [InlineData("room")]
+    public void AdmitLive_PhiRewrappedAfterItsRowExpired_IsRejectedAndNotAcknowledgedAsKept(string kind)
+    {
+        Assert.Equal(LiveVerdict.Admitted, _rig.Live(PhiWrap(kind)));
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(PhiWrap(kind)));
+    }
+
+    [Theory]
+    [InlineData("message")]
+    [InlineData("room")]
     [InlineData("held")]
     public void Apply_PhiReplayedAfterItsRowExpired_IsRememberedAndNotStored(string kind)
     {

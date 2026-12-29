@@ -172,7 +172,7 @@ public sealed partial class InboxPipeline
 
     /// <summary>The store also refuses a message whose row expired, and that one is not kept.</summary>
     private AdmitStore NotInserted(string id) =>
-        _db.GetMessage(id) is null ? AdmitStore.Expired : AdmitStore.Duplicate;
+        _db.KeepsMessage(id) ? AdmitStore.Duplicate : AdmitStore.Expired;
 
     private List<GateContact> ThreadContacts()
     {
