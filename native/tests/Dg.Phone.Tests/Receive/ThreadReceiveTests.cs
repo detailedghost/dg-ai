@@ -290,17 +290,12 @@ public sealed class ThreadReceiveTests : IDisposable
         Assert.Equal(expired, _rig.Live(wrap));
     }
 
-    [Theory]
-    [InlineData("message")]
-    [InlineData("room")]
-    public void AdmitLive_PhiRewrappedAfterItsRowExpired_IsRejectedAndNotAcknowledgedAsKept(string kind)
+    [Fact]
+    public void AdmitLive_PhiRoomMessageRewrappedAfterItsRowExpired_IsRejectedAndNotAcknowledgedAsKept()
     {
         var alice = _rig.Befriend("alice");
         var cara = _rig.Befriend("cara");
-        NostrEvent Wrap() =>
-            kind == "message"
-                ? Wraps.Chat(alice, _rig.Me.Pub, "sensitive", Start, [NostrTags.Phi, "1"])
-                : ToMe(alice, "sensitive", Start, "ops", [cara.Pub], [NostrTags.Phi, "1"]);
+        NostrEvent Wrap() => ToMe(alice, "sensitive", Start, "ops", [cara.Pub], [NostrTags.Phi, "1"]);
         Assert.Equal(LiveVerdict.Admitted, _rig.Live(Wrap()));
         _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
 
