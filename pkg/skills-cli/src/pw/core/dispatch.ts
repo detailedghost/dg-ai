@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { assertUnlisted, currentPage, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
+import { assertUnlisted, currentPage, learnOpener, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type Parts,
@@ -108,7 +108,7 @@ function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): st
 	if (!sites?.length) return undefined;
 	if (!ACROSS_TABS.has(spec.name)) return listedNow(ctx);
 	for (const page of ctx.context.pages()) {
-		const origin = phiOrigin(page.url(), sites);
+		const origin = phiOrigin(page, sites);
 		if (origin) return origin;
 	}
 	return undefined;
@@ -136,6 +136,7 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	if (options.phiSites?.length) await Promise.all(ctx.context.pages().map(learnOpener));
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, phiSites: options.phiSites, listedSince: watch.origin };
 	let running = false;

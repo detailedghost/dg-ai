@@ -524,6 +524,90 @@ describe("console, notices and dialogs of a page that was listed before the acti
 	});
 });
 
+describe("a blank popup of a listed page", () => {
+	const lines = [{ type: "log", text: "patient 42", timestamp: 0 }] as never;
+	const leaks: Parameters<typeof fakeCtx>[2] = { drain: () => lines, drainNotices: () => ["- Downloaded jane-doe.pdf to /tmp/x.pdf"], modal: () => ['- ["alert" dialog with message "Jane Doe"]: x'] };
+	const popupOf = (openerUrl: string, between?: string) => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, leaks);
+		page.navigated(openerUrl);
+		const chain = [page, ...(between === undefined ? [] : [new FakePage()]), new FakePage()];
+		for (const [index, popup] of chain.entries()) {
+			if (index === 0) continue;
+			popup.navigated("about:blank");
+			popup.opener = async () => (chain[index - 1]?.isClosed() ? null : (chain[index - 1] as FakePage));
+			context.pages().push(popup as never);
+		}
+		ctx.selectTab(chain.length - 1);
+		return { ctx, page, context, popup: chain.at(-1) as FakePage };
+	};
+
+	test.each([
+		["its opener", undefined],
+		["a blank popup between them", "about:blank"],
+	])("tab-list gives no console, notice or dialog text, by %s", async (_name, between) => {
+		const { ctx } = popupOf("https://example.test/patients/jane-doe", between);
+
+		const out = await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(0);
+		expect(out.text).toContain("withheld");
+		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+	});
+
+	test("a page read is refused before it runs, and a text target too", async () => {
+		const { ctx, popup } = popupOf("https://example.test/patients/jane-doe");
+
+		const read = await dispatch(takeSnapshot, snapshot, argsFor(snapshot), ctx, options({ phiSites }));
+		const lookup = await dispatch(returning({}), click, argsFor(click, "getByText('Ali')"), ctx, options({ phiSites }));
+
+		expect(read.text).toContain("is refused there");
+		expect(popup.snapshotCalls).toEqual([]);
+		expect(lookup.text).toContain(PHI_TARGET_REFUSED);
+	});
+
+	test("the opener still counts after it closed", async () => {
+		const { ctx, page } = popupOf("https://example.test/patients/jane-doe");
+		await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+		page.isClosed = () => true;
+
+		const out = await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+
+		expect(out.text).toContain(`(current) [(${HIDDEN})](https://example.test)`);
+		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+	});
+
+	test("lines do not come out when the command opens the popup and takes it", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, leaks);
+		page.navigated("https://other.org/");
+		const listed = new FakePage();
+		listed.navigated("https://example.test/patients/jane-doe");
+		context.pages().push(listed as never);
+		const popup = new FakePage();
+		popup.navigated("about:blank");
+		popup.opener = async () => listed;
+		const handler: DaemonHandler = async () => {
+			context.pages().push(popup as never);
+			for (const listener of context.pageListeners) listener(popup as never);
+			await Promise.resolve();
+			ctx.selectTab(2);
+			return { snapshot: true };
+		};
+
+		const out = await dispatch(handler, tabSelectSpec, argsFor(tabSelectSpec, "2"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+		expect(popup.snapshotCalls).toEqual([]);
+	});
+
+	test("the popup of a page that is not listed replies as before", async () => {
+		const { ctx } = popupOf("https://other.org/home");
+
+		const out = await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("patient 42");
+	});
+});
+
 describe("the tab list on a listed site", () => {
 	const tabsOf = (...urls: [string, string][]) => {
 		const { ctx, context } = fakeCtx(scratch.dir);
