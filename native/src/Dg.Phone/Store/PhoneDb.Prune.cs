@@ -44,15 +44,27 @@ public sealed partial class PhoneDb
     {
         try
         {
-            PruneMessages();
+            PruneMessagesThrottled();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
+    }
+
+    private const long InsertPruneSeconds = 60;
+
+    private long? _lastPrune;
+
+    private void PruneMessagesThrottled()
+    {
+        if (_lastPrune is { } last && Now >= last && Now - last < InsertPruneSeconds)
+            return;
+        PruneMessages();
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void PruneMessages()
     {
         var now = Now;
+        _lastPrune = now;
         var cutoff = now - MessageTtlSeconds;
         var phiCutoff = now - PhiTtlSeconds;
         var doomed = FileNames(
@@ -63,15 +75,9 @@ public sealed partial class PhoneDb
         var tombstoneUntil = now + MessageTtlSeconds + LookbackSeconds;
         Transaction(() =>
         {
-            var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");
             Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
             Run(
                 "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
-                ("$until", tombstoneUntil),
-                ("$phiCutoff", phiCutoff)
-            );
-            Run(
-                "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT rumor_id, $until FROM pending_threads WHERE phi = 1 AND received_at < $phiCutoff",
                 ("$until", tombstoneUntil),
                 ("$phiCutoff", phiCutoff)
             );
@@ -83,17 +89,32 @@ public sealed partial class PhoneDb
             Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
             Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
             Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
-            Run(
-                $"DELETE FROM pending_threads WHERE {ExpiredPending}",
-                ("$cutoff", cutoff),
-                ("$phiCutoff", phiCutoff)
-            );
-            if (Count("SELECT COUNT(*) FROM pending_threads") != pendingBefore)
-                SyncHeldNotice();
+            PruneHeldThreads();
         });
         PruneOutbox(cutoff, phiCutoff);
         PruneFiles(doomed, phiCutoff, now);
         PruneVault(now);
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public void PruneHeldThreads()
+    {
+        var now = Now;
+        var cutoff = now - MessageTtlSeconds;
+        var phiCutoff = now - PhiTtlSeconds;
+        var pendingBefore = Count("SELECT COUNT(*) FROM pending_threads");
+        Run(
+            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT rumor_id, $until FROM pending_threads WHERE phi = 1 AND received_at < $phiCutoff",
+            ("$until", now + MessageTtlSeconds + LookbackSeconds),
+            ("$phiCutoff", phiCutoff)
+        );
+        Run(
+            $"DELETE FROM pending_threads WHERE {ExpiredPending}",
+            ("$cutoff", cutoff),
+            ("$phiCutoff", phiCutoff)
+        );
+        if (Count("SELECT COUNT(*) FROM pending_threads") != pendingBefore)
+            SyncHeldNotice();
     }
 
     private void PruneVault(long now)

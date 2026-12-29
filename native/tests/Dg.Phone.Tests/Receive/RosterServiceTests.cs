@@ -1,3 +1,4 @@
+using Dg.Phone.Crypto;
 using Dg.Phone.Direct;
 using Dg.Phone.Direct.Link;
 using Dg.Phone.Nostr;
@@ -91,6 +92,23 @@ public sealed class RosterServiceTests : IDisposable
         Assert.Equal(before, PhoneStore.ListContacts(_rig.Db).Count);
         Assert.Equal("offer", _rig.Db.TakeHeldRoster(stranger.Npub)!.Intent);
         Assert.Empty(_rig.Pool.Events);
+    }
+
+    [Fact]
+    public async Task HandleIncomingAsync_RostersFromManyStrangers_LoadTheKeysOnceAndHoldNothingFromOurOwnKey()
+    {
+        LiveAgent();
+        var before = _rig.KeySource.Loads;
+        var roster = RosterDocument.Serialize([Foreign("ada", "codex")]);
+
+        await Service.HandleIncomingAsync(RosterWraps.Control(_rig.Me, "offer", roster, Start), CancellationToken.None);
+        var afterFirst = _rig.KeySource.Loads;
+        for (var i = 0; i < 5; i++)
+            await Service.HandleIncomingAsync(RosterWraps.Control(Person.New(), "offer", roster, Start), CancellationToken.None);
+
+        Assert.Null(_rig.Db.TakeHeldRoster(_rig.Me.Npub));
+        Assert.True(afterFirst > before);
+        Assert.Equal(afterFirst, _rig.KeySource.Loads);
     }
 
     [Fact]
@@ -331,6 +349,73 @@ public sealed class RosterServiceTests : IDisposable
 
         Assert.Single(_rig.Opened(box, NostrKinds.Roster));
         Assert.Single(_rig.Pool.Events);
+    }
+
+    [Fact]
+    public async Task LocalRosterAsync_KeyHeldByTheListener_DoesNotLoadItAgain()
+    {
+        var mine = LiveAgent();
+        var secret = _rig.KeySource.Ensure("agent-kit").Secret;
+        var held = new KeyEntry("agent-kit", Convert.ToHexStringLower(Schnorr.GetPublicKey(secret)), secret);
+        var service = new RosterService(
+            new RosterOptions
+            {
+                Db = _rig.Db,
+                Time = _rig.Time,
+                Keys = _rig.KeySource,
+                CreatePool = () => _rig.Pool,
+                Discovery = _rig.Discovery,
+                HeldKeys = () => [held],
+            }
+        );
+        var before = _rig.KeySource.Loads;
+
+        var agents = await service.LocalRosterAsync(CancellationToken.None);
+
+        Assert.Equal([mine], agents);
+        Assert.Equal(before, _rig.KeySource.Loads);
+    }
+
+    [Fact]
+    public async Task FlushPushAsync_IdleTicks_LeaveTheStoredPushStateAlone()
+    {
+        LiveAgent();
+        var box = _rig.Befriend("box");
+        _rig.Time.Seconds = 100;
+        await Service.FlushPushAsync(CancellationToken.None);
+        _rig.Time.Seconds = 102;
+        await Service.FlushPushAsync(CancellationToken.None);
+        _rig.Time.Seconds = 110;
+        await Service.FlushPushAsync(CancellationToken.None);
+        var idle = _rig.Db.GetJson(PushState.Setting);
+
+        _rig.Time.Seconds = 200;
+        await Service.FlushPushAsync(CancellationToken.None);
+
+        Assert.False(PushState.FromJson(idle)!.Dirty);
+        Assert.Equal(idle, _rig.Db.GetJson(PushState.Setting));
+    }
+
+    [Fact]
+    public async Task FlushPushAsync_EveryRelayRejects_BacksOffBeforeTheNextAttempt()
+    {
+        LiveAgent();
+        _rig.Befriend("box");
+        _rig.Pool.Ack = (_, _) => ValueTask.FromResult(new PublishAck(false));
+
+        for (var at = 100L; at <= 110; at += 2)
+        {
+            _rig.Time.Seconds = at;
+            await Service.FlushPushAsync(CancellationToken.None);
+        }
+        var insideTheBackoff = _rig.Pool.Published.Count;
+        _rig.Time.Seconds = 113;
+        await Service.FlushPushAsync(CancellationToken.None);
+        _rig.Time.Seconds = 115;
+        await Service.FlushPushAsync(CancellationToken.None);
+
+        Assert.Equal(1, insideTheBackoff);
+        Assert.Equal(2, _rig.Pool.Published.Count);
     }
 
     [Fact]

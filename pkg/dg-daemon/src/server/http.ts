@@ -52,14 +52,14 @@ import {
 	DEFAULT_ARCHIVE_TTL_MS,
 	WAL_CHECKPOINT_PAGE_THRESHOLD,
 } from "../session/archive";
-import { SESSION_MAX_ACTIVE_DEFAULT } from "../session/limits";
+import { sessionCapacityRefusal } from "../session/limits";
 import { projectLocalSessions } from "../session/local-sessions";
 import type { CreateSessionInput, SessionRegistry } from "../session/registry";
 import type { ChatStore } from "../store";
 import type { CredentialStore } from "../store/credentials-store";
 import { readEnvNumber } from "../utils/env";
 import { type AttachLimiter, createAttachLimiter } from "./attach-limiter";
-import { readCappedBody, refuse } from "./capped-body";
+import { readCappedBody, readJsonObject, refuse } from "./capped-body";
 import {
 	abortPendingWork,
 	type ConnectionManager,
@@ -588,18 +588,8 @@ const EXTENSION_LINK_WAIT_DEFAULT_MS = 5000;
 const EXTENSION_LINK_WAIT_MAX_MS = 60_000;
 
 function requireSessionCapacity(deps: HttpServerDeps): Response | undefined {
-	const maxSessions = readEnvNumber(
-		process.env,
-		"DG_MAX_SESSIONS",
-		SESSION_MAX_ACTIVE_DEFAULT,
-	);
-	if (deps.registry.activeCount() >= maxSessions) {
-		return new Response(
-			`refused: daemon already holds the maximum of ${maxSessions} active sessions`,
-			{ status: 429 },
-		);
-	}
-	return undefined;
+	const refusal = sessionCapacityRefusal(deps.registry.activeCount());
+	return refusal === undefined ? undefined : new Response(refusal, { status: 429 });
 }
 
 async function createSessionResponse(
@@ -787,6 +777,8 @@ async function handleOwnerCodeMint(
 	return pairJson({ code: codes.mint(record.sessionId) });
 }
 
+const CHAT_EXCHANGE_BODY_CAP = 1024;
+
 async function handleChatCodeExchange(
 	req: Request,
 	deps: HttpServerDeps,
@@ -799,12 +791,10 @@ async function handleChatCodeExchange(
 		return refuse("refused", 400);
 	}
 	if (!limiter.allow("exchange")) return refuse("too many requests", 429);
-	let code: unknown;
-	try {
-		code = ((await req.json()) as { code?: unknown }).code;
-	} catch {
-		return refuse("invalid JSON body", 400);
-	}
+	const body = await readJsonObject(req, CHAT_EXCHANGE_BODY_CAP);
+	if (body === "too-large") return refuse("body too large", 413);
+	if (body === undefined) return refuse("invalid JSON body", 400);
+	const code = body.code;
 	if (typeof code !== "string" || code.length === 0) {
 		return refuse("refused: body must carry a code", 400);
 	}

@@ -2288,6 +2288,7 @@ export function createPwExtHandler({
 			}
 			case "dialog": {
 				if (request.answer === undefined) {
+					await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 					const state = await dialogs(tab, { kind: "read", markSeen: true }, { unmasked, secrets });
 					const last = state.dialogs.at(-1);
 					return shown(
@@ -2992,7 +2993,8 @@ export function createPwExtHandler({
 		if ((POINTER_VERBS as readonly string[]).includes(request.verb)) return pointer(request as never, at);
 		if ((INPUT_VERBS as readonly string[]).includes(request.verb)) return input(request, at);
 		if ((PAGE_MODULE_VERBS as readonly string[]).includes(request.verb)) {
-			const result = await pageVerbs(request, at);
+			const assertPage = (url: string) => assertPageDataAllowed(sessionId, url, phiSites ?? []);
+			const result = await pageVerbs(request, PAGE_DATA_VERBS.has(request.verb) ? { ...at, assertPage } : at);
 			if (result.ok && request.verb === "tab-select") void syncShim(request.tabId as number, false);
 			return result;
 		}
@@ -3018,6 +3020,7 @@ export function createPwExtHandler({
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);
 			if (live.url !== tab.url) throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
+			request = { ...request, tabId: tab.id };
 			if (request.trusted === true) {
 				tab.signal = signal;
 				tab.sessionId = context.sessionId;

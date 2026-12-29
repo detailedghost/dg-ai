@@ -62,6 +62,7 @@ const GOLDEN_COMMANDS = [
 	"clean",
 	"backup",
 	"notices",
+	"notify",
 	"completion",
 	"require-extension",
 ];

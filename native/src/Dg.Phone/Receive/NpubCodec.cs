@@ -12,16 +12,15 @@ internal static class NpubCodec
 
     public static string ToHex(string npub) => PhoneStore.PubkeyHex(npub);
 
-    public static bool IsNpub(string value)
+    public static string? Canonical(string value)
     {
         try
         {
-            Nip19.DecodeNpub(value);
-            return true;
+            return Nip19.EncodeNpub(Nip19.DecodeNpub(value));
         }
         catch (NostrCryptoException)
         {
-            return false;
+            return null;
         }
     }
 }

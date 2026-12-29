@@ -252,6 +252,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     WriteErr = _log,
                     Discovery = _o.Discovery,
                     EnsureKey = _o.EnsureKey,
+                    HeldKeys = () => Volatile.Read(ref _keys),
                     Debug = _o.Debug,
                 }
             );

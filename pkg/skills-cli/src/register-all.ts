@@ -41,6 +41,7 @@ import { registerSpec } from "./commands/spec";
 import { registerStandup } from "./commands/standup";
 import { registerClockout } from "./commands/clockout";
 import { registerNotices } from "./commands/notices";
+import { registerNotify } from "./commands/notify";
 import { registerStash } from "./commands/stash";
 import { registerStat } from "./commands/stat";
 import { registerTestLive } from "./commands/test-live";
@@ -100,6 +101,7 @@ export function registerAll(program: Command): void {
 	registerClean(program);
 	registerBackup(program);
 	registerNotices(program);
+	registerNotify(program);
 	registerCompletion(program);
 	registerRequireExtension(program);
 }

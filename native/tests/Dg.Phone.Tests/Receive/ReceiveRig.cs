@@ -235,12 +235,17 @@ internal sealed class FakeKeys : IKeySource
         return person;
     }
 
-    public ValueTask<LoadedKey?> LoadAsync(string id, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(
+    public int Loads { get; private set; }
+
+    public ValueTask<LoadedKey?> LoadAsync(string id, CancellationToken cancellationToken)
+    {
+        Loads++;
+        return ValueTask.FromResult(
             _secrets.TryGetValue(id, out var secret)
                 ? new LoadedKey(secret, KeyStoreMode.File)
                 : null
         );
+    }
 
     public ValueTask<LoadedKeys> LoadAllAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult(new LoadedKeys([], []));

@@ -25,7 +25,7 @@ export const SITE_ALLOW_MSG = {
 	answer: "dg-site-allow:answer",
 } as const;
 
-const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval)";
+const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval, dialog)";
 
 export class PhiCaptureRefusedError extends Error {
 	constructor(site: string, source: "session" | "config" = "session") {

@@ -65,6 +65,22 @@ public sealed class PhoneDbTests : IDisposable
     }
 
     [Fact]
+    public void AddMessage_TwoInsertsInsideAMinuteOfTheLastPrune_ScanTheFoldersOnlyOnceTheMinutePasses()
+    {
+        _db.AddMessage(new MessageWrite("m1", "out", Start, "npub1me", "npub1them", "hi", 0));
+        var tmp = Place(PhoneDb.FilesDir, $"{Sha}.png.1.abc.tmp", 120);
+
+        _harness.Time.Seconds = Start + 30;
+        _db.AddMessage(new MessageWrite("m2", "out", Start + 30, "npub1me", "npub1them", "hi", 0));
+        var keptInsideTheMinute = File.Exists(tmp);
+        _harness.Time.Seconds = Start + 61;
+        _db.AddMessage(new MessageWrite("m3", "out", Start + 61, "npub1me", "npub1them", "hi", 0));
+
+        Assert.True(keptInsideTheMinute);
+        Assert.False(File.Exists(tmp));
+    }
+
+    [Fact]
     public void AddMessage_OutgoingRow_IsMarkedReadRightAway()
     {
         _db.AddMessage(new MessageWrite("out", "out", Start, "npub1me", "npub1them", "hi", 0));
@@ -141,6 +157,20 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Equal(("build", "ci"), (row.Ext, row.PeerExt));
         Assert.Null(row.ReadAt);
         Assert.Null(_db.GetMessage("plain-missing"));
+    }
+
+    [Fact]
+    public void InsertPending_StoredPhiRowPastItsTtlBeforeAnyPrune_IsRefused()
+    {
+        _db.AddMessage(
+            new MessageWrite("phi", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true)
+        );
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        var held = _db.InsertPending(new("phi", "room-a", "npub1them", "[]", null, "x", Start, Phi: true));
+
+        Assert.False(held);
+        Assert.Null(_db.PendingByRumor("phi"));
     }
 
     [Fact]

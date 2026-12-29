@@ -205,6 +205,41 @@ describe("network hook", () => {
 		expect(JSON.stringify(slotEntries())).not.toContain(TOKEN);
 	});
 
+	it("keeps only the clipped text of large XHR responses alive in the ring", async () => {
+		pwExtNetwork({ kind: "install" });
+		const saved = FakeXhr.next;
+		Bun.gc(true);
+		const before = process.memoryUsage().heapUsed;
+		for (let i = 0; i < 30; i++) {
+			const body = `${i}${"y".repeat(512 * 1024)}`.split("").reverse().join("");
+			FakeXhr.next = { status: 200, headers: "Content-Type: text/plain\r\n", body };
+			const xhr = new (page().XMLHttpRequest)();
+			xhr.open("GET", `https://mail.example.test/big/${i}`);
+			xhr.send();
+			await settle();
+		}
+		FakeXhr.next = saved;
+		Bun.gc(true);
+		const grown = process.memoryUsage().heapUsed - before;
+
+		expect(slotEntries()).toHaveLength(30);
+		expect(grown).toBeLessThan(8 * 1024 * 1024);
+	});
+
+	it("reports an XHR response above the read bound as cut, with no size when none is declared", async () => {
+		pwExtNetwork({ kind: "install" });
+		const body = "z".repeat(1_048_577);
+		FakeXhr.next = { status: 200, headers: "Content-Type: text/plain\r\n", body };
+		const xhr = new (page().XMLHttpRequest)();
+		xhr.open("GET", "https://mail.example.test/huge");
+		xhr.send();
+		await settle();
+
+		const [entry] = read(true);
+		expect(entry?.response).toMatchObject({ type: "text/plain", size: -1, cut: true });
+		expect(entry?.response?.text?.length).toBe(8000);
+	});
+
 	it("records a failed fetch and a non-JSON body as type and size only", async () => {
 		pwExtNetwork({ kind: "install" });
 		reply = async () => new window.Response("<p>hi</p>", { headers: { "content-type": "text/html" } }) as unknown as Response;

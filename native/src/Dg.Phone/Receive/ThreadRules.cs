@@ -29,8 +29,7 @@ public static class ThreadRules
     public static string RowId(NostrEvent rumor)
     {
         ArgumentNullException.ThrowIfNull(rumor);
-        return rumor.Id
-            ?? EventId.Compute(rumor.Pubkey, rumor.CreatedAt, rumor.Kind, rumor.Tags, rumor.Content);
+        return EventId.Compute(rumor.Pubkey, rumor.CreatedAt, rumor.Kind, rumor.Tags, rumor.Content);
     }
 
     public static List<string> PTagPubs(IReadOnlyList<IReadOnlyList<string>> tags)
