@@ -14,7 +14,8 @@ public sealed record TrackJobSpec(
     string Every,
     string Notify,
     string Cwd,
-    ImmutableArray<string> Argv
+    ImmutableArray<string> Argv,
+    bool Enabled = false
 );
 
 public sealed record TrackJobOutcome(bool Ok, string? Detail)
@@ -29,6 +30,9 @@ public interface ITrackScheduler
     Task<TrackJobOutcome> AddAsync(TrackJobSpec spec, CancellationToken cancellationToken);
 
     Task<TrackJobOutcome> RemoveAsync(string name, CancellationToken cancellationToken);
+
+    /// <summary>True or false when the job exists. Null when it does not.</summary>
+    Task<bool?> ReadEnabledAsync(string name, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -99,6 +103,36 @@ public sealed class DaemonTrackScheduler : ITrackScheduler
         );
     }
 
+    public Task<bool?> ReadEnabledAsync(string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            var jobs = _host();
+            if (!jobs.StoreAvailable())
+                throw new TrackStateException("the daemon store is unavailable");
+            var config = JobSupport.ReadTable(jobs);
+            if (
+                !config.TryGetProperty(JobConfig.JobsConfigKey, out var table)
+                || table is null
+                || !table.TryGetProperty(name, out var entry)
+                || entry is null
+            )
+                return Task.FromResult<bool?>(null);
+            var enabled =
+                entry.TryGetProperty("enabled", out var flag)
+                && flag is { Kind: JsKind.Boolean }
+                && flag.AsBoolean();
+            return Task.FromResult<bool?>(enabled);
+        }
+        catch (Exception ex)
+            when (ex is DaemonCliException or IOException or UnauthorizedAccessException)
+        {
+            throw new TrackStateException(ex.Message);
+        }
+    }
+
     private async Task<TrackJobOutcome> UseAsync(
         Func<JobHost, Task<TrackJobOutcome>> body,
         CancellationToken cancellationToken
@@ -156,7 +190,7 @@ public sealed class DaemonTrackScheduler : ITrackScheduler
             new("every", JsRecords.String(spec.Every)),
             new("feed", JsValue.True),
             new("notify", JsRecords.String(spec.Notify)),
-            new("enabled", JsValue.False),
+            new("enabled", spec.Enabled ? JsValue.True : JsValue.False),
         };
         return JsRecords.Object(properties);
     }

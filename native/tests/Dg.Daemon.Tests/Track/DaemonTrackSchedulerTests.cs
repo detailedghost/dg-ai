@@ -72,6 +72,60 @@ public sealed class DaemonTrackSchedulerTests
     }
 
     [Fact]
+    public async Task Rewrite_KeepsAnEnabledJobEnabled()
+    {
+        using var rig = new LifecycleRig();
+        Directory.CreateDirectory(rig.Paths.DaemonDir);
+        await File.WriteAllTextAsync(
+            rig.Paths.DaemonConfigPath,
+            """{"jobsVersion":2,"jobs":{}}""",
+            TestContext.Current.CancellationToken
+        );
+        var cwd = rig.Paths.StateDir;
+        Directory.CreateDirectory(cwd);
+        var scheduler = new DaemonTrackScheduler(() => Host(rig));
+        var spec = new TrackJobSpec(
+            "track-t1",
+            "5m",
+            "sentinel",
+            cwd,
+            [Environment.ProcessPath!, "track", "check", "t1", "--items", "--state", cwd]
+        );
+        Assert.True((await scheduler.AddAsync(spec, TestContext.Current.CancellationToken)).Ok);
+        var path = rig.Paths.DaemonConfigPath;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(
+            await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)
+        )!;
+        node["jobs"]!["track-t1"]!["enabled"] = true;
+        await File.WriteAllTextAsync(
+            path,
+            node.ToJsonString(),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(
+            await scheduler.ReadEnabledAsync("track-t1", TestContext.Current.CancellationToken)
+        );
+        Assert.True(
+            (await scheduler.RemoveAsync("track-t1", TestContext.Current.CancellationToken)).Ok
+        );
+        var rewritten = spec with { Every = "15m", Enabled = true };
+        Assert.True(
+            (await scheduler.AddAsync(rewritten, TestContext.Current.CancellationToken)).Ok
+        );
+
+        using var document = JsonDocument.Parse(
+            await File.ReadAllTextAsync(
+                rig.Paths.DaemonConfigPath,
+                TestContext.Current.CancellationToken
+            )
+        );
+        var job = document.RootElement.GetProperty("jobs").GetProperty("track-t1");
+        Assert.True(job.GetProperty("enabled").GetBoolean());
+        Assert.Equal("15m", job.GetProperty("every").GetString());
+    }
+
+    [Fact]
     public async Task Add_UnmigratedConfig_DoesNotStartADaemon()
     {
         using var rig = new LifecycleRig();

@@ -14,9 +14,6 @@ internal sealed class TrackLock : IDisposable
         CancellationToken cancellationToken
     ) => AcquireAsync(path, wait, cancellationToken);
 
-    public static TrackLock? TryAcquire(string path, TimeSpan wait) =>
-        TryAcquireAsync(path, wait, CancellationToken.None).GetAwaiter().GetResult();
-
     private static async Task<TrackLock?> AcquireAsync(
         string path,
         TimeSpan wait,
@@ -61,6 +58,8 @@ internal sealed class TrackLock : IDisposable
 
 public sealed class TrackStore(string directory)
 {
+    internal static readonly AsyncLocal<Action?> WriteFault = new();
+
     public string Directory { get; } = directory;
 
     public string FilePath => Path.Combine(Directory, "track.json");
@@ -79,13 +78,18 @@ public sealed class TrackStore(string directory)
 
     public void Write(TrackFile file)
     {
+        WriteFault.Value?.Invoke();
         PrivateFile.EnsureDirectory(Directory);
         PrivateFile.WriteAtomic(FilePath, TrackJson.Write(file));
     }
 
     public async Task<int> WithAsync(
         TimeSpan wait,
-        Func<TrackFile, CancellationToken, Task<(TrackFile? Next, int Exit)>> body,
+        Func<
+            TrackFile,
+            CancellationToken,
+            Task<(TrackFile? Next, int Exit, Func<CancellationToken, Task>? Undo)>
+        > body,
         CancellationToken cancellationToken
     )
     {
@@ -96,9 +100,19 @@ public sealed class TrackStore(string directory)
             .ConfigureAwait(false);
         if (held is null)
             return 2;
-        var (next, exit) = await body(Read(), cancellationToken).ConfigureAwait(false);
-        if (next is not null)
+        var (next, exit, undo) = await body(Read(), cancellationToken).ConfigureAwait(false);
+        if (next is null)
+            return exit;
+        try
+        {
             Write(next);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (undo is not null)
+                await undo(cancellationToken).ConfigureAwait(false);
+            throw new TrackStateException("cannot write track.json: " + ex.Message);
+        }
         return exit;
     }
 }

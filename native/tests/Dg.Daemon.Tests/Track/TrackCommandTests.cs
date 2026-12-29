@@ -197,6 +197,158 @@ public sealed class TrackCommandTests
         Assert.Contains("config locked", harness.Err, StringComparison.Ordinal);
         Assert.Equal(0, await harness.Run("list"));
         Assert.Contains("t1", harness.Out, StringComparison.Ordinal);
+        Assert.True(harness.Jobs.Stored.ContainsKey("track-t1"));
+    }
+
+    [Fact]
+    public async Task Remove_MismatchedTo_LeavesTheJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss", "--to", "sentinel"));
+
+        var code = await harness.Run("remove", "t1", "--to", "other");
+
+        Assert.Equal(1, code);
+        Assert.Contains("no subscriber other", harness.Err, StringComparison.Ordinal);
+        Assert.Empty(harness.Jobs.Removed);
+        Assert.True(harness.Jobs.Stored.ContainsKey("track-t1"));
+        Assert.Equal(0, await harness.Run("list"));
+        Assert.Contains("t1", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_Retime_RewritesTheJobAndKeepsEnabled()
+    {
+        using var harness = new Harness();
+        Assert.Equal(
+            0,
+            await harness.Run("add", "https://example.com/rss", "--to", "sentinel", "--every", "5m")
+        );
+        harness.Jobs.Stored["track-t1"] = harness.Jobs.Stored["track-t1"] with { Enabled = true };
+
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss", "--every", "15m"));
+
+        Assert.Equal("15m", harness.Jobs.Stored["track-t1"].Every);
+        Assert.True(harness.Jobs.Stored["track-t1"].Enabled);
+        Assert.Equal(0, await harness.Run("list", "--json"));
+        Assert.Contains("\"every_s\":900", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_RetimeDeleteFailure_KeepsThePreviousFeedAndJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(
+            0,
+            await harness.Run("add", "https://example.com/rss", "--to", "sentinel", "--every", "5m")
+        );
+        harness.Jobs.RemoveResult = TrackJobOutcome.Failed("config locked");
+
+        var code = await harness.Run("add", "https://example.com/rss", "--every", "15m");
+
+        Assert.Equal(1, code);
+        Assert.Contains("config locked", harness.Err, StringComparison.Ordinal);
+        Assert.Equal("5m", harness.Jobs.Stored["track-t1"].Every);
+        Assert.Equal(0, await harness.Run("list", "--json"));
+        Assert.Contains("\"every_s\":300", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_RetimeWriteFailure_RestoresThePreviousJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(
+            0,
+            await harness.Run("add", "https://example.com/rss", "--to", "sentinel", "--every", "5m")
+        );
+        harness.Jobs.FailAdds = 1;
+
+        var code = await harness.Run("add", "https://example.com/rss", "--every", "15m");
+
+        Assert.Equal(1, code);
+        Assert.Contains("disk full", harness.Err, StringComparison.Ordinal);
+        Assert.Equal("5m", harness.Jobs.Stored["track-t1"].Every);
+        Assert.Equal("sentinel", harness.Jobs.Stored["track-t1"].Notify);
+        Assert.Equal(0, await harness.Run("list", "--json"));
+        Assert.Contains("\"every_s\":300", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_RetimeRollbackFailure_LeavesThePreviousFeed()
+    {
+        using var harness = new Harness();
+        Assert.Equal(
+            0,
+            await harness.Run("add", "https://example.com/rss", "--to", "sentinel", "--every", "5m")
+        );
+        harness.Jobs.FailAdds = 2;
+
+        var code = await harness.Run("add", "https://example.com/rss", "--every", "15m");
+
+        Assert.Equal(1, code);
+        Assert.False(harness.Jobs.Stored.ContainsKey("track-t1"));
+        Assert.Equal(0, await harness.Run("list", "--json"));
+        Assert.Contains("\"every_s\":300", harness.Out, StringComparison.Ordinal);
+        Assert.Contains("\"job\":\"track-t1\"", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Add_StoreWriteFailure_RemovesTheNewJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss"));
+        using var blocked = FailNextWrite();
+
+        var code = await harness.Run("add", "https://example.com/atom", "--to", "sentinel");
+
+        Assert.Equal(1, code);
+        Assert.Contains("cannot write track.json", harness.Err, StringComparison.Ordinal);
+        Assert.False(harness.Jobs.Stored.ContainsKey("track-t2"));
+    }
+
+    [Fact]
+    public async Task Add_RetimeStoreWriteFailure_RestoresThePreviousJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(
+            0,
+            await harness.Run("add", "https://example.com/rss", "--to", "sentinel", "--every", "5m")
+        );
+        using var blocked = FailNextWrite();
+
+        var code = await harness.Run("add", "https://example.com/rss", "--every", "15m");
+
+        Assert.Equal(1, code);
+        Assert.Contains("cannot write track.json", harness.Err, StringComparison.Ordinal);
+        Assert.Equal("5m", harness.Jobs.Stored["track-t1"].Every);
+    }
+
+    [Fact]
+    public async Task Remove_StoreWriteFailure_RestoresTheJob()
+    {
+        using var harness = new Harness();
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss", "--to", "sentinel"));
+        using var blocked = FailNextWrite();
+
+        var code = await harness.Run("remove", "t1");
+
+        Assert.Equal(1, code);
+        Assert.Contains("cannot write track.json", harness.Err, StringComparison.Ordinal);
+        Assert.True(harness.Jobs.Stored.ContainsKey("track-t1"));
+    }
+
+    [Fact]
+    public async Task Check_NewestFirstFeedPastTheSeenCap_DoesNotReplayDroppedIds()
+    {
+        using var harness = new Harness();
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss"));
+        harness.Http.Body = (_, _, _) => RssMany(TrackLimits.SeenCap + 1);
+        Assert.Equal(0, await harness.Run("check", "t1"));
+        harness.Now = Start.AddMinutes(6);
+
+        Assert.Equal(0, await harness.Run("check", "t1", "--items"));
+
+        Assert.DoesNotContain("urn:" + (TrackLimits.SeenCap + 1), harness.Out, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -283,6 +435,37 @@ public sealed class TrackCommandTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    private static IDisposable FailNextWrite()
+    {
+        TrackStore.WriteFault.Value = () => throw new IOException("disk full");
+        return new Restore(() => TrackStore.WriteFault.Value = null);
+    }
+
+    private static FeedResponse RssMany(int count)
+    {
+        var items = new StringBuilder();
+        for (var index = count; index >= 1; index--)
+        {
+            items.Append("<item><title>Item ")
+                .Append(index)
+                .Append("</title><guid>urn:")
+                .Append(index)
+                .Append("</guid></item>");
+        }
+        var xml =
+            "<rss version=\"2.0\"><channel><title>Example</title>"
+            + items
+            + "</channel></rss>";
+        return new FeedResponse(
+            200,
+            new Uri("https://example.com/rss"),
+            null,
+            null,
+            Encoding.UTF8.GetBytes(xml),
+            null
+        );
     }
 
     private static FeedResponse Rss(
@@ -408,9 +591,13 @@ public sealed class TrackCommandTests
 
         public List<string> Removed { get; } = [];
 
+        public Dictionary<string, TrackJobSpec> Stored { get; } = new(StringComparer.Ordinal);
+
         public TrackJobOutcome AddResult { get; set; } = TrackJobOutcome.Done();
 
         public TrackJobOutcome RemoveResult { get; set; } = TrackJobOutcome.Done();
+
+        public int FailAdds { get; set; }
 
         public Task<TrackJobOutcome> AddAsync(
             TrackJobSpec spec,
@@ -418,13 +605,32 @@ public sealed class TrackCommandTests
         )
         {
             Added.Add(spec);
+            if (FailAdds > 0)
+            {
+                FailAdds--;
+                return Task.FromResult(TrackJobOutcome.Failed("disk full"));
+            }
+            if (!AddResult.Ok)
+                return Task.FromResult(AddResult);
+            Stored[spec.Name] = spec;
             return Task.FromResult(AddResult);
         }
 
         public Task<TrackJobOutcome> RemoveAsync(string name, CancellationToken cancellationToken)
         {
             Removed.Add(name);
+            if (!RemoveResult.Ok)
+                return Task.FromResult(RemoveResult);
+            Stored.Remove(name);
             return Task.FromResult(RemoveResult);
         }
+
+        public Task<bool?> ReadEnabledAsync(string name, CancellationToken cancellationToken) =>
+            Task.FromResult(Stored.TryGetValue(name, out var spec) ? spec.Enabled : (bool?)null);
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
     }
 }

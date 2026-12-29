@@ -146,6 +146,59 @@ public sealed class FeedHttpClientTests
     }
 
     [Fact]
+    public void DefaultHandler_DoesNotUseAProxy()
+    {
+        using var handler = FeedHttpClient.DefaultHandler(
+            new FixedAddresses("example.com", IPAddress.Parse("1.1.1.1"))
+        );
+
+        Assert.False(handler.UseProxy);
+    }
+
+    [Fact]
+    public async Task Get_RefusesAnHttpUrlBeforeCallingItARedirect()
+    {
+        var handler = new ScriptHandler(_ => Xml("nope"));
+        using var client = Client(handler, "example.com", IPAddress.Parse("1.1.1.1"));
+
+        var response = await client.GetAsync(
+            new Uri("http://example.com/rss"),
+            null,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal("the feed url must be https", response.Error);
+        Assert.Empty(handler.Agents);
+    }
+
+    [Fact]
+    public async Task Get_AppliesTheTimeoutAcrossRedirects()
+    {
+        var handler = new ScriptHandler(_ =>
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.Redirect);
+            response.Headers.Location = new Uri("https://example.com/next");
+            return response;
+        });
+        handler.Pause = TimeSpan.FromMilliseconds(80);
+        using var client = new FeedHttpClient(
+            handler,
+            new FixedAddresses("example.com", IPAddress.Parse("1.1.1.1")),
+            TimeSpan.FromMilliseconds(200)
+        );
+
+        var response = await client.GetAsync(
+            new Uri("https://example.com/rss"),
+            null,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal("timed out", response.Error);
+    }
+
+    [Fact]
     public async Task Connect_RefusesAReboundPrivateAddress()
     {
         var addresses = new SequenceAddresses(
@@ -266,6 +319,8 @@ public sealed class FeedHttpClientTests
 
         public bool Delay { get; set; }
 
+        public TimeSpan Pause { get; set; }
+
         public List<string?> Agents { get; } = [];
 
         public List<string?> Etags { get; } = [];
@@ -289,6 +344,10 @@ public sealed class FeedHttpClientTests
             if (Delay)
             {
                 await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+            }
+            if (Pause > TimeSpan.Zero)
+            {
+                await Task.Delay(Pause, cancellationToken).ConfigureAwait(false);
             }
             return Next(request);
         }

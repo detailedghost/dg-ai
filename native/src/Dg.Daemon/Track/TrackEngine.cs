@@ -44,7 +44,6 @@ public sealed class TrackEngine(
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(transport);
         var now = clock();
         var baselined = ImmutableArray.CreateBuilder<TrackBaseline>();
         var fresh = ImmutableArray.CreateBuilder<TrackNewItem>();
@@ -144,15 +143,17 @@ public sealed class TrackEngine(
         var parsed = SyndicationParse.Parse(response.Body);
         if (!parsed.IsOk || parsed.Document is null)
             return Failed(feed, now, parsed.Error ?? "the feed did not parse");
-        var seen = new List<string>(feed.Seen);
-        var known = new HashSet<string>(seen, StringComparer.Ordinal);
+        var known = new HashSet<string>(feed.Seen, StringComparer.Ordinal);
+        var current = new List<string>();
+        var currentIds = new HashSet<string>(StringComparer.Ordinal);
         var items = ImmutableArray.CreateBuilder<TrackNewItem>();
         foreach (var entry in parsed.Document.Entries)
         {
             var fingerprint = FeedIdentity.Of(entry, finalUrl);
+            if (currentIds.Add(fingerprint))
+                current.Add(fingerprint);
             if (!known.Add(fingerprint))
                 continue;
-            seen.Add(fingerprint);
             if (feed.Baselined)
             {
                 var title = SyndicationParse.Truncate(
@@ -180,8 +181,7 @@ public sealed class TrackEngine(
                 );
             }
         }
-        if (seen.Count > seenCap)
-            seen.RemoveRange(0, seen.Count - seenCap);
+        var seen = KeepSeen(current, feed.Seen, seenCap);
         var name = feed.Name;
         if (
             !feed.Baselined
@@ -202,6 +202,30 @@ public sealed class TrackEngine(
         return feed.Baselined
             ? (updated, new NewOutcome(items.ToImmutable()))
             : (updated, new BaselineOutcome(parsed.Document.Entries.Length));
+    }
+
+    private static List<string> KeepSeen(
+        List<string> current,
+        ImmutableArray<string> previous,
+        int seenCap
+    )
+    {
+        var kept = new List<string>(Math.Min(seenCap, current.Count + previous.Length));
+        var keptIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in current)
+        {
+            if (kept.Count == seenCap)
+                break;
+            if (keptIds.Add(id))
+                kept.Add(id);
+        }
+        for (var index = previous.Length - 1; index >= 0 && kept.Count < seenCap; index--)
+        {
+            var id = previous[index];
+            if (keptIds.Add(id))
+                kept.Add(id);
+        }
+        return kept;
     }
 
     private static (TrackFeed Feed, CheckOutcome Outcome) Failed(

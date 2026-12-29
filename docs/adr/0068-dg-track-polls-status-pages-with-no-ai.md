@@ -61,7 +61,11 @@ prints one summary line on stderr. Errors are one line on stderr.
 
 ### Feeds
 
-The native command watches RSS 2.0 and Atom as well as the status pages above. A feed has no component list and no confirm counter. An entry is new, or it is not. Sentinel, or any bot, subscribes with `--to` and hears about new entries through the daemon job feed (`feed: true` and `notify` in [ADR 0049](0049-jobs.md)).
+The built native command watches RSS 2.0 and Atom. Status pages stay specified
+above until those adapters ship. A feed has no component list and no confirm
+counter. An entry is new, or it is not. Sentinel, or any bot, subscribes with
+`--to` and hears about new entries through the daemon job feed (`feed: true`
+and `notify` in [ADR 0049](0049-jobs.md)).
 
 ```text
 dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--state DIR] [--json]
@@ -71,18 +75,40 @@ dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
 ```
 
 - The url is `https://` only. `add` of the same url keeps the id, the baseline and the seen set.
-- `--to IDENTITY` is one daemon notify identity, the same string as `dg job add --notify`. `add` then writes a disabled job `track-<id>` with `feed: true`. `dg job enable track-<id>` arms it. The job runs `dg track check <id> --items --state <stateDir>`.
-- `--items` prints one JSON object per new entry. `id` and `title` are always present. `url` and `meta` are omitted when the entry has none. That is the shape the job feed parser already accepts. The daemon stores an unseen fingerprint and notifies the identity. There is no AI call.
+- `--to IDENTITY` is one daemon notify identity, the same string as
+  `dg job add --notify`. `add` then writes a disabled job `track-<id>` with
+  `feed: true`. `dg job enable track-<id>` arms it. A later rewrite of that
+  job keeps its `enabled` value. The job runs
+  `dg track check <id> --items --state <stateDir>`.
+- `--items` prints one JSON object per new entry. `id` and `title` are always
+  present. `url` and `meta` are omitted when the entry has none. That is the
+  shape the job feed parser already accepts. The daemon stores an unseen
+  fingerprint and notifies the identity. There is no AI call.
 - The first successful fetch is a baseline. It records every entry and sends nothing.
-- The entry id is the Atom `id`, else the RSS `guid`, else the link, else `sha256:` plus the lowercase hex SHA-256 of the title, the date and the summary. An id or link longer than 512 characters is stored as that same `sha256:` form. Seen ids live in `track.json`, capped at the newest 2000 per feed.
-- The built feed file is `{"version":1,"last_check_at":...,"feeds":[...]}`. Each feed holds `id`, `name`, `url`, `every_s`, `failures`, `baselined` and `seen`, plus `to`, `job` and `http` when those are set. The status-page `entries` and `last_tick_at` shape below is not the file this command writes.
+- The entry id is the Atom `id`, else the RSS `guid`, else the link, else
+  `sha256:` plus the lowercase hex SHA-256 of the title, the date and the
+  summary. An id or link longer than 512 characters is stored as that same
+  `sha256:` form. Seen ids live in `track.json`, capped at 2000 per feed.
+  Ids in the current document are kept first, then previously seen ids.
+- The built feed file is `{"version":1,"last_check_at":...,"feeds":[...]}`.
+  Each feed holds `id`, `name`, `url`, `every_s`, `failures`, `baselined` and
+  `seen`, plus `to`, `job` and `http` when those are set. The status-page
+  `entries` and `last_tick_at` shape below is not the file this command writes.
 - A response body is accepted on HTTP 200 through 299 except 204. Other statuses fail the check.
-- A conditional GET sends `If-None-Match` and `If-Modified-Since`. A 304 is a success with no new entries.
-- The connect timeout is 10 s and the total timeout is 20 s. The body cap is 2 MiB. Redirects stop at 3 and must stay `https://`. A private, loopback, link-local or shared (`100.64/10`) address is refused, including a name that resolves to one.
-- `check` with no id skips a feed until `every` has passed. `every` is at least 300 s. `check <id>` and `check --force` fetch now.
+- A conditional GET sends `If-None-Match` and `If-Modified-Since`. A 304 is a
+  success with no new entries.
+- The connect timeout is 10 s. The total timeout is 20 s across every redirect.
+  The body cap is 2 MiB. Redirects stop at 3 and must stay `https://`.
+  A private, loopback, link-local or shared (`100.64/10`) address is refused,
+  including a name that resolves to one. Feed fetches set `UseProxy` false,
+  so a proxy cannot skip that connect-time check.
+- `check` with no id skips a feed until `every` has passed. `every` is at least
+  300 s. `check <id>` and `check --force` fetch now.
 - `--dry-run` fetches and prints the diff and writes nothing.
-- A failed fetch increments `failures`, leaves the seen set alone, and does not notify. `list` marks the feed unreachable at 3 failures.
-- Exit codes stay 0 for a finished pass, 1 for a usage or state error, and 2 when the lock is held. A fetch failure is exit 0.
+- A failed fetch increments `failures`, leaves the seen set alone, and does not
+  notify. `list` marks the feed unreachable at 3 failures.
+- Exit codes stay 0 for a finished pass, 1 for a usage or state error, and 2
+  when the lock is held. A fetch failure is exit 0.
 
 ### Scheduling
 

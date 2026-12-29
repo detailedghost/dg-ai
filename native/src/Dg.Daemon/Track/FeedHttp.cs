@@ -34,6 +34,7 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
 {
     private readonly HttpClient _client;
     private readonly IFeedAddresses _addresses;
+    private readonly TimeSpan _timeout;
 
     public FeedHttpClient()
         : this(new DnsFeedAddresses()) { }
@@ -46,7 +47,11 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentNullException.ThrowIfNull(addresses);
         _addresses = addresses;
-        _client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
+        _timeout = timeout;
+        _client = new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
     }
 
     public async Task<FeedResponse> GetAsync(
@@ -57,16 +62,23 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(url);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_timeout);
+        var token = deadline.Token;
         var current = url;
         for (var hop = 0; hop <= TrackLimits.MaxRedirects; hop++)
         {
-            if (FeedUrls.Guard(current) is { } blocked)
+            if (FeedUrls.Guard(current, redirect: hop > 0) is { } blocked)
                 return FeedResponse.Fail(blocked);
-            if (
-                await GuardAddressAsync(current, cancellationToken).ConfigureAwait(false) is
-                { } address
-            )
-                return FeedResponse.Fail(address);
+            try
+            {
+                if (await GuardAddressAsync(current, token).ConfigureAwait(false) is { } address)
+                    return FeedResponse.Fail(address);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return FeedResponse.Fail("timed out");
+            }
             HttpResponseMessage response;
             try
             {
@@ -81,7 +93,7 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
                 if (!string.IsNullOrEmpty(lastModified))
                     request.Headers.TryAddWithoutValidation("If-Modified-Since", lastModified);
                 response = await _client
-                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -119,7 +131,16 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
                     );
                 if (status is < 200 or > 299 || status == 204)
                     return new FeedResponse(status, current, null, null, null, $"HTTP {status}");
-                var body = await ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+                (byte[]? Bytes, string? Error) body;
+                try
+                {
+                    body = await ReadBodyAsync(response, token, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return FeedResponse.Fail("timed out");
+                }
                 if (body.Error is not null)
                     return FeedResponse.Fail(body.Error);
                 return new FeedResponse(
@@ -154,7 +175,8 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
 
     private static async Task<(byte[]? Bytes, string? Error)> ReadBodyAsync(
         HttpResponseMessage response,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        CancellationToken caller
     )
     {
         await using var stream = await response
@@ -169,7 +191,7 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
             {
                 read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (!caller.IsCancellationRequested)
             {
                 return (null, "timed out");
             }
@@ -211,13 +233,14 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
         return null;
     }
 
-    private static SocketsHttpHandler DefaultHandler(IFeedAddresses addresses) =>
+    internal static SocketsHttpHandler DefaultHandler(IFeedAddresses addresses) =>
         new()
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
             ConnectTimeout = TrackLimits.ConnectTimeout,
             UseCookies = false,
+            UseProxy = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             ConnectCallback = (context, cancellationToken) =>
                 ConnectAsync(addresses, context, cancellationToken),

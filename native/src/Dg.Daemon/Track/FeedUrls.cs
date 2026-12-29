@@ -48,19 +48,21 @@ public static class FeedUrls
         return true;
     }
 
-    public static string? Guard(Uri uri)
+    public static string? Guard(Uri uri, bool redirect = true)
     {
         ArgumentNullException.ThrowIfNull(uri);
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            return "redirect is not https";
+            return redirect ? "redirect is not https" : "the feed url must be https";
         if (
             !string.IsNullOrEmpty(uri.UserInfo)
             || uri.Host.Length == 0
             || FeedAddresses.IsBlockedHost(uri.IdnHost)
         )
-            return "redirect host is not allowed";
+            return redirect ? "redirect host is not allowed" : "the feed url host is not allowed";
         if (IPAddress.TryParse(uri.IdnHost, out var literal) && FeedAddresses.IsPrivate(literal))
-            return "redirect is a private, loopback or link-local address";
+            return redirect
+                ? "redirect is a private, loopback or link-local address"
+                : "the feed url must not be a private, loopback or link-local address";
         return null;
     }
 

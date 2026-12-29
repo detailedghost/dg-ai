@@ -146,6 +146,7 @@ public sealed class TrackCommand : ICommand
                 {
                     var existing = file.FindUrl(uri.AbsoluteUri);
                     created = existing is null;
+                    var original = existing;
                     var feed =
                         existing
                         ?? new TrackFeed
@@ -168,10 +169,24 @@ public sealed class TrackCommand : ICommand
                     {
                         feed = feed with { To = parsed.To };
                     }
-                    var retimed = !created && every is not null && feed.Job is not null;
+                    var retimed = !created && every is not null && original?.Job is not null;
+                    Func<CancellationToken, Task>? undo = null;
                     if (parsed.ToSet || retimed)
-                        (feed, job) = await ScheduleAsync(scheduler, store, feed, ct)
+                    {
+                        (feed, job, undo) = await ScheduleAsync(
+                                scheduler,
+                                store,
+                                original,
+                                feed,
+                                ct
+                            )
                             .ConfigureAwait(false);
+                        if (!created && job is { Ok: false })
+                        {
+                            saved = original;
+                            return (null, 1, null);
+                        }
+                    }
                     saved = feed;
                     var next = created
                         ? file with
@@ -179,13 +194,15 @@ public sealed class TrackCommand : ICommand
                             Feeds = file.Feeds.Add(feed),
                         }
                         : file.Replace(feed);
-                    return (next, job is { Ok: false } ? 1 : 0);
+                    return (next, job is { Ok: false } ? 1 : 0, undo);
                 },
                 cancellationToken
             )
             .ConfigureAwait(false);
-        if (saved is not null && code != 2)
+        if (saved is not null && code != 2 && (created || code == 0))
             _print.WriteAdd(store.Directory, saved, created, job, parsed.Json);
+        else if (job is { Ok: false, Detail: { } detail })
+            _print.JobError("job was not added: " + detail);
         return Locked(code);
     }
 
@@ -204,7 +221,9 @@ public sealed class TrackCommand : ICommand
                 (file, _) =>
                 {
                     listed = file;
-                    return Task.FromResult<(TrackFile?, int)>((null, 0));
+                    return Task.FromResult<(TrackFile?, int, Func<CancellationToken, Task>?)>(
+                        (null, 0, null)
+                    );
                 },
                 cancellationToken
             )
@@ -235,33 +254,40 @@ public sealed class TrackCommand : ICommand
                     var feed = file.Find(id);
                     if (feed is null)
                         throw new TrackStateException($"no feed {id}");
+                    if (
+                        parsed.ToSet
+                        && parsed.To is not null
+                        && !string.Equals(feed.To, parsed.To, StringComparison.Ordinal)
+                    )
+                        throw new TrackStateException($"feed {id} has no subscriber {parsed.To}");
+                    TrackJobSpec? restore = null;
                     if (feed.Job is not null)
                     {
+                        var enabled =
+                            await scheduler.ReadEnabledAsync(feed.Job, ct).ConfigureAwait(false)
+                            ?? false;
+                        restore = Spec(feed.Job, feed, store, enabled);
                         var outcome = await scheduler
                             .RemoveAsync(feed.Job, ct)
                             .ConfigureAwait(false);
                         if (!outcome.Ok)
                         {
                             jobError = outcome.Detail ?? "the job was not removed";
-                            return (null, 1);
+                            return (null, 1, null);
                         }
                     }
+                    Func<CancellationToken, Task>? undo = restore is null
+                        ? null
+                        : token => RestoreAsync(scheduler, restore, token);
                     if (parsed.ToSet)
                     {
-                        if (
-                            parsed.To is not null
-                            && !string.Equals(feed.To, parsed.To, StringComparison.Ordinal)
-                        )
-                            throw new TrackStateException(
-                                $"feed {id} has no subscriber {parsed.To}"
-                            );
                         changed = feed with { To = null, Job = null };
                         removed = false;
-                        return (file.Replace(changed), 0);
+                        return (file.Replace(changed), 0, undo);
                     }
                     changed = feed;
                     removed = true;
-                    return (file.Without(id), 0);
+                    return (file.Without(id), 0, undo);
                 },
                 cancellationToken
             )
@@ -300,7 +326,7 @@ public sealed class TrackCommand : ICommand
                         .ConfigureAwait(false);
                     report = checkedReport;
                     var write = !parsed.DryRun && (existed || next.Feeds.Length > 0);
-                    return (write ? next : null, 0);
+                    return (write ? next : null, 0, null);
                 },
                 cancellationToken
             )
@@ -323,53 +349,115 @@ public sealed class TrackCommand : ICommand
         return 2;
     }
 
-    private static async Task<(TrackFeed Feed, TrackJobOutcome Outcome)> ScheduleAsync(
+    private static async Task<(
+        TrackFeed Feed,
+        TrackJobOutcome Outcome,
+        Func<CancellationToken, Task>? Undo
+    )> ScheduleAsync(
         ITrackScheduler scheduler,
         TrackStore store,
+        TrackFeed? original,
         TrackFeed feed,
         CancellationToken cancellationToken
     )
     {
-        var name = feed.Job ?? "track-" + feed.Id;
+        var name = original?.Job ?? feed.Job ?? "track-" + feed.Id;
         if (!JobNames.IsJobName(name))
-            return (feed with { Job = null }, TrackJobOutcome.Failed($"\"{name}\" is not a job name"));
+            return (
+                feed with { Job = null },
+                TrackJobOutcome.Failed($"\"{name}\" is not a job name"),
+                null
+            );
         if (feed.To is null)
         {
-            if (feed.Job is null)
-                return (feed with { Job = null }, TrackJobOutcome.Done());
+            if (original?.Job is null)
+                return (feed with { Job = null }, TrackJobOutcome.Done(), null);
+            var previousEnabled =
+                await scheduler.ReadEnabledAsync(original.Job, cancellationToken)
+                    .ConfigureAwait(false) ?? false;
+            var previousClear = Spec(original.Job, original, store, previousEnabled);
             var cleared = await scheduler
-                .RemoveAsync(feed.Job, cancellationToken)
+                .RemoveAsync(original.Job, cancellationToken)
                 .ConfigureAwait(false);
-            return cleared.Ok
-                ? (feed with { Job = null }, cleared)
-                : (feed, cleared);
+            if (!cleared.Ok)
+                return (original, cleared, null);
+            return (
+                feed with { Job = null },
+                cleared,
+                token => RestoreAsync(scheduler, previousClear, token)
+            );
         }
-        var previous = feed.Job;
-        var previousSpec = previous is null ? null : Spec(previous, feed, store);
-        if (previous is not null)
+        var previous = original?.Job;
+        TrackJobSpec? previousSpec = null;
+        var enabled = false;
+        if (previous is not null && original is not null)
         {
+            enabled =
+                await scheduler.ReadEnabledAsync(previous, cancellationToken).ConfigureAwait(false)
+                ?? false;
+            previousSpec = Spec(previous, original, store, enabled);
             var removed = await scheduler
                 .RemoveAsync(previous, cancellationToken)
                 .ConfigureAwait(false);
             if (!removed.Ok)
-                return (feed, removed);
+                return (original, removed, null);
         }
-        var spec = Spec(name, feed, store);
+        var spec = Spec(name, feed, store, enabled);
         var added = await scheduler.AddAsync(spec, cancellationToken).ConfigureAwait(false);
         if (added.Ok)
-            return (feed with { Job = name }, added);
+        {
+            var stored = feed with { Job = name };
+            Func<CancellationToken, Task> undo = previousSpec is null
+                ? token => DropAsync(scheduler, name, token)
+                : token => ReplaceAsync(scheduler, name, previousSpec, token);
+            return (stored, added, undo);
+        }
         if (previousSpec is not null)
         {
             var restored = await scheduler
                 .AddAsync(previousSpec, cancellationToken)
                 .ConfigureAwait(false);
             if (restored.Ok)
-                return (feed with { Job = previous }, added);
+                return (original!, added, null);
         }
-        return (feed with { Job = null }, added);
+        return (feed with { Job = null }, added, null);
     }
 
-    private static TrackJobSpec Spec(string name, TrackFeed feed, TrackStore store) =>
+    private static async Task RestoreAsync(
+        ITrackScheduler scheduler,
+        TrackJobSpec spec,
+        CancellationToken cancellationToken
+    )
+    {
+        await scheduler.AddAsync(spec, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task DropAsync(
+        ITrackScheduler scheduler,
+        string name,
+        CancellationToken cancellationToken
+    )
+    {
+        await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task ReplaceAsync(
+        ITrackScheduler scheduler,
+        string name,
+        TrackJobSpec previous,
+        CancellationToken cancellationToken
+    )
+    {
+        await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
+        await scheduler.AddAsync(previous, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static TrackJobSpec Spec(
+        string name,
+        TrackFeed feed,
+        TrackStore store,
+        bool enabled
+    ) =>
         new(
             name,
             TrackJson.EveryText(feed.EverySeconds),
@@ -383,7 +471,8 @@ public sealed class TrackCommand : ICommand
                 "--items",
                 "--state",
                 store.Directory,
-            ]
+            ],
+            enabled
         );
 
     private bool TryDirectory(string? state, out string directory)
