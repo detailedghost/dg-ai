@@ -15,7 +15,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
     /// <summary>The most ChildOutput messages of one child that may wait for an AckChildOutput.</summary>
     public const int OutputWindow = 8;
 
-    private const int ChunkBytes = 64 * 1024;
+    private const int ChunkBytes = 16 * 1024;
     private const string NotFound = "ENOENT";
 
     private static readonly UTF8Encoding Utf8 = new(false);
@@ -37,9 +37,13 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
             case KillChild kill:
                 if (_running.TryGetValue(kill.Key, out var killed))
                 {
-                    if (!kill.KeepsOutput)
-                        killed.Credits.Cancel();
                     Signal(killed.Process.Pid, TimeSpan.FromMilliseconds(kill.GraceMs));
+                    if (!kill.KeepsOutput)
+                    {
+                        killed.Credits.Cancel();
+                        killed.Process.Stdout.Dispose();
+                        killed.Process.Stderr.Dispose();
+                    }
                 }
                 return null;
             case AckChildOutput ack:
@@ -125,6 +129,8 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         if (!_running.TryAdd(start.Key, running))
         {
             ProcessLauncher.KillTree(child.Pid, TimeSpan.Zero);
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             throw new InvalidOperationException($"a child with the key {start.Key} is already running");
         }
@@ -160,7 +166,11 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
                 exitCode = await child.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
                 poster.Post(new ChildWaited(key));
                 if (await Task.WhenAny(output, Task.Delay(grace)).ConfigureAwait(false) != output)
+                {
                     running.Credits.Cancel();
+                    child.Stdout.Dispose();
+                    child.Stderr.Dispose();
+                }
             }
             else
             {
@@ -173,6 +183,8 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
             _running.TryRemove(key, out _);
             if (!OperatingSystem.IsWindows())
                 Signal(child.Pid, TimeSpan.FromMilliseconds(DefaultGraceMs));
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             poster.Post(new ChildExited(key, exitCode));
         }

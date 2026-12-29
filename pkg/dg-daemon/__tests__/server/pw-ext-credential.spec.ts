@@ -9,8 +9,9 @@ import {
 	PW_EXT_READ_VERBS,
 	PW_EXT_WRITE_VERBS,
 } from "@dg/common";
-import { execAllowlistLine } from "@dg/common/node";
+import { execAllowlistLine, resolveDgPaths } from "@dg/common/node";
 import { sealedPath } from "../../src/server/credentials";
+import { clearPinnedOrigin } from "../../src/server/origin";
 import {
 	cleanupDgHome,
 	closeSockets,
@@ -273,6 +274,38 @@ describe("pw --ext credential save through the daemon", () => {
 		);
 	});
 
+	it.skipIf(!Bun.which("setsid"))("answers once the child exits even when a detached grandchild keeps its stdout open", async () => {
+		const { cli, cliFrames, socket, extensionFrames, bootstrap } = await boot();
+		const store = storeFrame(bootstrap);
+		send(socket, store);
+		await find(extensionFrames, "pw-ext-credential-stored", store.requestId);
+		allow([execAllowlistLine(Bun.which("sh") as string, undefined, true)]);
+		const frame = execFrame(["sh", "-c", "setsid sleep 30 & echo $!"]);
+		const requestId = frame.requestId;
+		send(cli, frame);
+		let pid = Number.NaN;
+		try {
+			const line = await waitForValue(
+				() => cliFrames.find((raw) => (raw as Frame).type === "cli-credentials-exec-output" && (raw as Frame).requestId === requestId) as Frame | undefined,
+				5000,
+				"grandchild pid",
+			);
+			pid = Number(String(line.data).trim());
+			const done = await waitForValue(
+				() => cliFrames.find((raw) => (raw as Frame).type === "cli-credentials-result" && (raw as Frame).requestId === requestId) as Frame | undefined,
+				6000,
+				"exec result",
+			);
+			expect(done).toMatchObject({ ok: true, value: { exitCode: 0 } });
+		} finally {
+			if (Number.isInteger(pid)) {
+				try {
+					process.kill(pid, "SIGKILL");
+				} catch {}
+			}
+		}
+	}, 15_000);
+
 	it("refuses exec of pw/ values with no allowlist, when not listed, and for a listed shell, with no value in any frame", async () => {
 		const { cli, cliFrames, socket, extensionFrames, bootstrap } = await boot();
 		const store = storeFrame(bootstrap);
@@ -489,6 +522,15 @@ describe("pw --ext credential save through the daemon", () => {
 			ok: false,
 			error: "No credential named pw/live.com/none.",
 		});
+	});
+
+	it("gives an open extension socket no credential access after the pinned origin is cleared", async () => {
+		const { socket, extensionFrames, dgHome: home } = await boot();
+		clearPinnedOrigin(resolveDgPaths({ env: { DG_HOME: home } }));
+		const requestId = randomUUID();
+		send(socket, { type: "cli-credentials-request", requestId, operation: "list" });
+		const answer = await find(extensionFrames, "cli-credentials-result", requestId);
+		expect(answer.ok).toBe(false);
 	});
 
 	it("does not let the extension read a saved value back", async () => {

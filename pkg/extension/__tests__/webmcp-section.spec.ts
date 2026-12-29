@@ -224,6 +224,20 @@ describe("Web MCP section", () => {
 		expect(q(`[data-testid="script-${id}"]`).textContent).toContain("No grants");
 	});
 
+	it("shows a read-only site grant as Site access (read-only) for this session and revokes it by its own view", async () => {
+		const scoped: WebMcpGrantView = { kind: "scoped", sessionId: "abcdef123456", site: "https://live.com", access: "read", source: "prompt" };
+		const { q, click, messages } = await mount({ grants: [scoped] });
+		const id = BUILT_IN_SCRIPTS[0].id;
+		await click(q(`[data-testid="script-${id}"] .pw-name`));
+		const line = q<HTMLElement>('[data-testid="grant"]');
+
+		expect(line.querySelector("b")?.textContent).toContain("Site access (read-only)");
+		expect(line.textContent).toContain("live.com · this session");
+		await click(q('[aria-label^="Revoke Site access (read-only) on live.com"]'));
+		expect(messages.find((message) => message.type === MSG.webmcpRevoke)?.grant).toEqual(scoped);
+		expect(q('[data-testid="grant"]')).toBeNull();
+	});
+
 	it("keeps the newer view when an older refresh ends last", async () => {
 		const hold: { next?: Promise<void> } = {};
 		const { q, click, window } = await mount({ grants: [moveGrant], grantsHold: hold });

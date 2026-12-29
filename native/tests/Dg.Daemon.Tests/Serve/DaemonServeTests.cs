@@ -206,6 +206,50 @@ public sealed class DaemonServeTests
     }
 
     [Fact]
+    public async Task Serve_SigtermBeforeTheRuntimeRuns_ExitsZeroAndRemovesItsOwnPidFile()
+    {
+        await using var run = new ServeRun(signalOnSubscribe: "SIGTERM");
+
+        var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exit);
+        Assert.Null(run.PidFileNow());
+    }
+
+    [Fact]
+    public async Task Serve_SigtermBeforeTheRuntimeRuns_StartsNoAutostartService()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the service is a POSIX shell command");
+        var marker = Path.Combine(Path.GetTempPath(), $"dg-autostart-{Guid.NewGuid():N}");
+        await using var run = new ServeRun(start: false, signalOnSubscribe: "SIGTERM");
+        var paths = FakeCoreRunner.PathsOf(run.Env);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.DaemonConfigPath)!);
+        var config = new System.Text.Json.Nodes.JsonObject
+        {
+            ["jobsVersion"] = 2,
+            ["jobs"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["svc"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["continuous"] = true,
+                    ["argv"] = new System.Text.Json.Nodes.JsonArray("/bin/sh", "-c", $"touch '{marker}'; sleep 30"),
+                    ["cwd"] = Path.GetTempPath(),
+                    ["enabled"] = true,
+                },
+            },
+        };
+        File.WriteAllText(paths.DaemonConfigPath, config.ToJsonString());
+        run.Start();
+
+        var exit = await run.Exit.WaitAsync(Limit, TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exit);
+        Assert.False(File.Exists(marker));
+        Assert.DoesNotContain(run.LogLines(), line => line.Contains("service svc", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Serve_PidFileNamesAnotherInstance_StaysAfterSigint()
     {
         await using var run = new ServeRun();

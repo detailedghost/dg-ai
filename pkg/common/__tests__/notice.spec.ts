@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ClipboardRun } from "../src/node/clipboard";
-import { sendDesktopNotice } from "../src/node/notice";
+import { noticeTool, sendDesktopNotice } from "../src/node/notice";
 
 type Call = { command: string; args: string[]; input?: Buffer };
 
@@ -136,5 +136,17 @@ describe("sendDesktopNotice results", () => {
 
 		expect(await sendDesktopNotice({ title: "t", body: "b" }, f.seams)).toBe("off");
 		expect(f.calls).toHaveLength(0);
+	});
+});
+
+describe("noticeTool", () => {
+	test.each([
+		["darwin", false, "osascript"],
+		["win32", false, "powershell.exe"],
+		["linux", true, "powershell.exe"],
+		["linux", false, "notify-send"],
+		["freebsd", false, undefined],
+	] as const)("picks the tool that sendDesktopNotice runs on %s (wsl %p)", (platform, wsl, tool) => {
+		expect(noticeTool(platform, wsl)).toBe(tool);
 	});
 });

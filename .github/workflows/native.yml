@@ -22,6 +22,10 @@ on:
       - pkg/dg-agent/src/phone/**
       - pkg/dg-daemon/**
       - pkg/skills-cli/src/completion/**
+      - pkg/skills-cli/src/utils/browser-guard.ts
+      - pkg/skills-cli/src/utils/cdp-harness.ts
+      - pkg/skills-cli/__tests__/cdp-harness-teardown.spec.ts
+      - pkg/skills-cli/__tests__/daemon-range*.ts
       - .github/workflows/native.yml
       - .github/actions/check-isa-level/**
   workflow_dispatch:
@@ -76,6 +80,14 @@ jobs:
 
       - name: Install the Bun dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Check that no verify browser outlives its run on Windows and macOS
+        if: runner.os != 'Linux'
+        timeout-minutes: 12
+        working-directory: pkg/skills-cli
+        env:
+          DG_TEARDOWN_BROWSER: ${{ runner.os == 'Windows' && 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }}
+        run: bun test cdp-harness-teardown daemon-range
 
       - name: Install the pinned age and require it in later steps
         if: matrix.rid == 'linux-x64'

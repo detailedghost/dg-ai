@@ -2,6 +2,7 @@ import { CHAT_MAX_MANIFEST_BYTES, CHAT_MAX_MESSAGE_BODY_BYTES } from "../pkg/com
 import { CLI_GRANT_PREFIX_HEADER, CLI_GRANT_TOKEN_HEADER } from "../pkg/common/src/cli-wire";
 import { CLI_RECV_BACKSTOP_POLL_MS, CLI_RECV_MAX_TIMEOUT_MS } from "../pkg/dg-daemon/src/server/frame-handlers";
 import { CLI_FILES, type CliOpen, type Manifest, recordLive, type Scenario, type Step } from "../pkg/dg-daemon/__tests__/native/ws-transcript";
+import { runPool } from "./record-pool";
 import type { FixtureArea } from "./daemon-fixtures";
 
 type CliFile = (typeof CLI_FILES)[number];
@@ -239,20 +240,14 @@ const DEFS: Record<CliFile, Scenario[]> = {
 };
 
 async function recordAll(): Promise<Map<string, Scenario>> {
-	const queue = Object.values(DEFS).flat();
 	const done = new Map<string, Scenario>();
-	let next = 0;
-	const worker = async (): Promise<void> => {
-		while (next < queue.length) {
-			const def = queue[next++] as Scenario;
-			try {
-				done.set(def.name, await recordLive(def));
-			} catch (error) {
-				throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
-			}
+	await runPool(Object.values(DEFS).flat() as Scenario[], RECORD_CONCURRENCY, async (def) => {
+		try {
+			done.set(def.name, await recordLive(def));
+		} catch (error) {
+			throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
-	};
-	await Promise.all(Array.from({ length: RECORD_CONCURRENCY }, worker));
+	});
 	return done;
 }
 

@@ -40,6 +40,16 @@ public sealed class RosterDocumentTests
         Assert.Equal([good, new RosterAgent("ada", ada, null)], parsed);
     }
 
+    [Fact]
+    public void Parse_UppercaseNpub_IsStoredInTheLowercaseCanonicalForm()
+    {
+        var npub = Person.New().Npub;
+
+        var parsed = RosterDocument.Parse(Body([Entry("kit", npub.ToUpperInvariant())]));
+
+        Assert.Equal([new RosterAgent("kit", npub, null)], parsed);
+    }
+
     [Theory]
     [InlineData("{\"v\":2,\"agents\":[]}")]
     [InlineData("{\"agents\":[]}")]

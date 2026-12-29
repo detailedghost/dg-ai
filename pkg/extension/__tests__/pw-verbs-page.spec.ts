@@ -101,6 +101,15 @@ describe("page verb handler: eval, the last check before the injection", () => {
 		expect(executed).toEqual([]);
 	});
 
+	it("does not run when the tab it injects into is on a PHI site", async () => {
+		const { handler, executed } = setup({ phi: "hidden" });
+
+		const result = await handler(run, CONTEXT);
+
+		expect(result.ok).toBe(false);
+		expect(executed).toEqual([]);
+	});
+
 	it("does not run when the site stopped being allowed in between", async () => {
 		const sites = ["https://example.test"];
 		const { handler, executed } = setup({ sites, onGet: (call) => call === 2 && sites.splice(0) });

@@ -256,12 +256,15 @@ describe("a browser error of a request on a PHI tab", () => {
 		expect(errorOf(await h.run({ verb: "click", target: "#a" }, [PHI]))).toContain("Cannot access contents");
 	});
 
-	it("hides the error that a page gives for its dialogs", async () => {
+	it("refuses a dialog read before the page can give an error", async () => {
 		const h = harness();
 		h.fake.state.script = (() => ({ error: "Chart of Test Patient Alpha" })) as never;
 		await h.control.allow(SESSION, "https://phi.test");
 		await h.select(PHI_TAB);
 
-		expect(errorOf(await h.run({ verb: "dialog" }, [PHI]))).toBe(HIDDEN_ERROR);
+		const error = errorOf(await h.run({ verb: "dialog" }, [PHI]));
+
+		expect(error).toContain("dialog) are refused there");
+		expect(error).not.toContain("Alpha");
 	});
 });

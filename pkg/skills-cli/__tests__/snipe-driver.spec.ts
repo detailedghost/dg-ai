@@ -10,6 +10,7 @@ import {
 import {
 	DENIED_TEXT,
 	type FakeClock,
+	LAST_TAB_TEXT,
 	type FakeExt,
 	REQUEST_MS,
 	checkFlow,
@@ -111,6 +112,18 @@ describe("snipe driver reply classes", () => {
 		const d = driver();
 		fake.failNext("click", 'button "Buy" is disabled.');
 		expect((await d.send("click", ["#buy"], 15_000)).class).toBe("disabled");
+	});
+
+	test("a disabled element whose label quotes the Stop text is disabled, not stopped-by-human", async () => {
+		const d = driver();
+		fake.failNext("click", 'button "The person clicked Stop in the browser" is disabled.');
+		expect((await d.send("click", ["#buy"], 15_000)).class).toBe("disabled");
+	});
+
+	test("a closed last tab that reaches the CLI as a wrapped browser failure is stopped-by-human", async () => {
+		const d = driver();
+		fake.failNext("click", `pw --ext failed in the browser: ${LAST_TAB_TEXT}`);
+		expect((await d.send("click", ["#buy"], 15_000)).class).toBe("stopped-by-human");
 	});
 
 	test("a Stop click is stopped-by-human", async () => {

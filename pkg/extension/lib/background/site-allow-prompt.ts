@@ -8,11 +8,11 @@ import { siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
 
 /** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
-export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean };
+export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; need?: "full" };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
-/** reason is the person's typed note on a Deny. */
-export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string };
+/** reason is the person's typed note on a Deny; access is set only on an allow that grants read-only. */
+export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string; access?: "read" };
 
 /** One pass over several addresses; it holds the grants, so they are read and verified once. A later pass needs a new one. */
 export type CapturePass = { remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
@@ -31,7 +31,7 @@ export const SITE_ALLOW_MSG = {
 } as const;
 
 const PHI_PREFIX = "agentWindowPhi:";
-const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval)";
+const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval, dialog)";
 
 export class PhiCaptureRefusedError extends Error {
 	constructor(site: string, source: "session" | "config" = "session") {
@@ -55,6 +55,7 @@ type Decision = {
 	scope: GrantAnswer["scope"];
 	remember: boolean;
 	reason?: string;
+	access?: "read";
 };
 
 type Pending = {
@@ -85,7 +86,7 @@ export function createSiteAllow({
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
-	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "phiGroupKey" | "groupHeld" | "revokeMark">;
+	control: Pick<SessionControl, "allowed" | "allow" | "removeSite" | "phiGroupKey" | "groupHeld" | "revokeMark" | "grantScoped" | "revokeScoped">;
 	storage: Pick<AgentTabsStorage, "session" | "local">;
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
@@ -116,7 +117,7 @@ export function createSiteAllow({
 			}, timeoutMs);
 			const entry: Pending = {
 				request,
-				resolve({ answer, phi = false, scope = "session", remember = false, reason }) {
+				resolve({ answer, phi = false, scope = "session", remember = false, reason, access }) {
 					if (pending.get(id) !== entry) return;
 					pending.delete(id);
 					clearTimeout(timer);
@@ -127,6 +128,7 @@ export function createSiteAllow({
 						scope: allowed ? scope : "session",
 						remember: allowed && remember,
 						...(answer === "deny" && reason !== undefined ? { reason } : {}),
+						...(allowed && access === "read" ? { access } : {}),
 					});
 					if (entry.windowId !== undefined) void windows.close(entry.windowId).catch(() => undefined);
 				},
@@ -203,6 +205,15 @@ export function createSiteAllow({
 		return stale() ? "closed" : "deny";
 	}
 
+	async function admitRead(sessionId: string, siteKey: string, stale: () => boolean): Promise<SiteAllowAnswer> {
+		if (!(await control.grantScoped(sessionId, { site: siteKey, access: "read", source: "prompt" }))) return { answer: "deny" };
+		if (stale()) {
+			await control.revokeScoped(sessionId, siteKey);
+			return { answer: "closed" };
+		}
+		return { answer: "allow", access: "read" };
+	}
+
 	async function keep(sessionId: string, siteKey: string, decision: Decision, groupKey: string | undefined, stale: () => boolean): Promise<void> {
 		if (!grants) return;
 		const phi = decision.phi ? { phi: true } : {};
@@ -214,10 +225,18 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }, stale).catch(() => undefined);
 	}
 
-	async function ask({ sessionId, siteKey, named }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+	async function ask({ sessionId, siteKey, named, need }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
 		if (stale()) return { answer: "closed" };
-		const decision = await prompt({ sessionId, siteKey, ...(named === undefined ? {} : { named }), groupAvailable: groupKey !== undefined });
+		const decision = await prompt({
+			sessionId,
+			siteKey,
+			...(named === undefined ? {} : { named }),
+			...(need === undefined ? {} : { need }),
+			groupAvailable: groupKey !== undefined,
+		});
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
+		if (stale()) return { answer: "closed" };
+		if (decision.access === "read") return admitRead(sessionId, siteKey, stale);
 		const answer = await admit(sessionId, siteKey, decision.phi, stale);
 		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey, stale);
 		return { answer };
@@ -327,11 +346,15 @@ export function createSiteAllow({
 		},
 
 		answer(id: string, given: GrantAnswer): void {
-			pending.get(id)?.resolve({
-				answer: given.choice === "deny" ? "deny" : "allow",
+			const entry = pending.get(id);
+			const full = given.choice === "allow" || given.choice === "phi";
+			const read = given.choice === "read" && entry?.request.need !== "full";
+			entry?.resolve({
+				answer: full || read ? "allow" : "deny",
+				...(read ? { access: "read" as const } : {}),
 				phi: given.choice === "phi",
-				scope: given.scope,
-				remember: given.remember === "30d",
+				scope: read ? "session" : given.scope,
+				remember: !read && given.remember === "30d",
 				...(given.reason === undefined ? {} : { reason: given.reason }),
 			});
 		},

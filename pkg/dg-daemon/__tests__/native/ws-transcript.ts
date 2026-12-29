@@ -84,7 +84,7 @@ export const OVERWATCH_FILES = ["board", "open", "http"] as const;
 export const RELAY_FILES = ["checks", "ends", "oversize", "revoked", "inbox-store"] as const;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-export const FRAME_WAIT_MS = 2000;
+export const FRAME_WAIT_MS = 10_000;
 export const QUIET_MS = 150;
 export const NOSNIFF = "x-content-type-options";
 

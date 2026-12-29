@@ -43,7 +43,10 @@ function call(
 	base: string,
 	path: string,
 	method: "GET" | "POST",
-	headers: Record<string, string> = { Origin: DG_CHROME_EXTENSION_ORIGIN },
+	headers: Record<string, string> = {
+		Origin: DG_CHROME_EXTENSION_ORIGIN,
+		...ownerTokenHeader(port),
+	},
 ): Promise<Response> {
 	return fetch(`http://127.0.0.1:${port}${base}${path ? `/${path}` : ""}`, {
 		method,
