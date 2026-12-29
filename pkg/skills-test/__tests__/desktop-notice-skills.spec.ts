@@ -48,12 +48,13 @@ describe("the /dg:land final report notice", () => {
 });
 
 describe("the /dg:proto pick notice", () => {
-	test("goes out once a round, after the page is served and before the agent blocks on its pick", () => {
-		expect(skill("proto")).toMatch(/Once a round, after the page is served and before blocking on its pick \(`wait`, `await-decision`\), run `dg notify /);
+	test("goes out once a round, only when a live waiter or a served plan can claim the pick", () => {
+		expect(skill("proto")).toMatch(
+			/Once a round, when the pick can be claimed \(`dg prototype status <chain> --require-waiter` passes, or a plan is served\), run `dg notify /,
+		);
 	});
 
-	test("also goes out in extension mode, before plant blocks on the verdict", () => {
-		const extension = readRepoFile("plugins", "dg", "skills", "proto", "references", "extension.md");
-		expect(extension).toMatch(/## Phase 5 — Plant\n[^#]*`dg notify --title "dg proto" --body "Pick ready\." \|\| true`[^#]*run `proto --ext plant`/);
+	test("stays out of extension mode, which has no signal that the picker mounted", () => {
+		expect(readRepoFile("plugins", "dg", "skills", "proto", "references", "extension.md")).not.toContain("dg notify");
 	});
 });

@@ -74,7 +74,7 @@ Never load an external URL (CDN script, web font): vendor or inline every depend
 
 ## Hand over: arm a waiter first
 
-A pick that no process waits on stays unclaimed. Once a round, after the page is served and before blocking on its pick (`wait`, `await-decision`), run `dg notify --title "dg proto" --body "Pick ready." || true`; not for a `--no-open` check.
+A pick that no process waits on stays unclaimed. Once a round, when the pick can be claimed (`dg prototype status <chain> --require-waiter` passes, or a plan is served), run `dg notify --title "dg proto" --body "Pick ready." || true`; not for a `--no-open` check.
 
 - **Builder RETURN contract.** A builder subagent that mounts or serves a prototype does one of two things. It blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json` in its result. A render check on a copy uses `--no-open` and is stopped before hand-over. No `wait` field is incomplete.
 - **The main loop arms the waiter.** Before it reports the prototype live, the main loop starts `dg prototype wait <chain> --json` in the background. Then it runs `dg prototype status <chain> --require-waiter`. A non-zero exit means no waiter is alive: arm one first. When the builder blocks on wait itself, it reports the pick: arm no second waiter.
