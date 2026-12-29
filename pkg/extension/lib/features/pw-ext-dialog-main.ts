@@ -78,6 +78,9 @@ export function pwExtDialogs(
 				},
 			};
 			Object.defineProperty(win, KEY, { value: fresh, configurable: false });
+			const dropPolicy = () => void (fresh.policy = undefined);
+			win.addEventListener("pagehide", dropPolicy, { capture: true });
+			document.addEventListener("freeze", dropPolicy, { capture: true });
 			const record = (type: PwExtDialogRecord["type"], message: unknown, defaultValue?: unknown) => {
 				const policy = fresh.policy;
 				fresh.policy = undefined;

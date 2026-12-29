@@ -176,8 +176,10 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		return matches[0] as Element;
 	};
 
+	const showInMiddle = (el: Element): void => (el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+
 	const pointerClick = (el: Element): void => {
-		(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+		showInMiddle(el);
 		const box = el.getBoundingClientRect();
 		const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 		const g = win as unknown as typeof globalThis;
@@ -216,7 +218,10 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 			if (input.checked !== wanted) pointerClick(input);
 			const shown = input.isConnected ? input : resolve(target);
 			(doc.activeElement as HTMLElement | null)?.blur?.();
-			if (typeof shown !== "string") (shown as HTMLElement).focus?.();
+			if (typeof shown !== "string") {
+				showInMiddle(shown);
+				(shown as HTMLElement).focus?.({ preventScroll: true });
+			}
 			return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}, if the page allowed it` };
 		}
 		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };

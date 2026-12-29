@@ -58,6 +58,18 @@ describe("dialog shim", () => {
 		expect(page().confirm("Delete?")).toBe(false);
 	});
 
+	it.each([
+		["pagehide", () => window],
+		["freeze", () => window.document],
+	])("forgets the set answer at %s, so a page that a revoke did not reach cannot use it later", (type, target) => {
+		pwExtDialogs({ kind: "install" });
+		pwExtDialogs({ kind: "answer", answer: "accept" });
+
+		target().dispatchEvent(new window.Event(type));
+
+		expect(page().confirm("Delete?")).toBe(false);
+	});
+
 	it("answers the next dialog once from the set policy, then goes back to dismiss", () => {
 		pwExtDialogs({ kind: "install" });
 		pwExtDialogs({ kind: "answer", answer: "accept", text: "Grace" });
