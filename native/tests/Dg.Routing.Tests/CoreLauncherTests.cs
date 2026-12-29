@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Dg.Routing.Tests;
@@ -95,6 +96,25 @@ public sealed class CoreLauncherTests : IDisposable
             Environment.SetEnvironmentVariable("DG_ROUTING_PROBE", null);
         }
     }
+
+    [Fact]
+    public void Export_HandedOverValue_ReachesTheProcessEnvironmentBlockThatExecKeeps()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "getenv reads the POSIX block");
+        try
+        {
+            CoreLauncher.Export(new Dictionary<string, string> { ["DG_ROUTING_HANDOFF"] = "7:9" });
+
+            Assert.Equal("7:9", Marshal.PtrToStringUTF8(getenv("DG_ROUTING_HANDOFF")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DG_ROUTING_HANDOFF", null);
+        }
+    }
+
+    [DllImport("libc")]
+    private static extern nint getenv([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [Fact]
     public void BuildArgv_PathAndArgs_PlacesPathAsArgvZero()

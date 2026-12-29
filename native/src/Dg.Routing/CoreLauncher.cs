@@ -33,7 +33,7 @@ public sealed class CoreLauncher(string path) : ICoreRunner
 
     public static string[] BuildArgv(string path, string[] args) => [path, .. args];
 
-    public int Launch(string[] args)
+    public int Launch(string[] args, IReadOnlyDictionary<string, string>? handoff = null)
     {
         if (Check(path) is { } problem)
         {
@@ -41,6 +41,7 @@ public sealed class CoreLauncher(string path) : ICoreRunner
             OutputWriter.Err.Flush();
             return File.Exists(path) ? 126 : 127;
         }
+        Export(handoff);
         if (OperatingSystem.IsWindows())
         {
             return Spawn(args);
@@ -95,6 +96,33 @@ public sealed class CoreLauncher(string path) : ICoreRunner
         }
     }
 
+    internal static void Export(IReadOnlyDictionary<string, string>? handoff)
+    {
+        if (handoff is null)
+        {
+            return;
+        }
+        foreach (var (name, value) in handoff)
+        {
+            Environment.SetEnvironmentVariable(name, value);
+            if (OperatingSystem.IsWindows())
+            {
+                continue;
+            }
+            var key = Marshal.StringToCoTaskMemUTF8(name);
+            var text = Marshal.StringToCoTaskMemUTF8(value);
+            try
+            {
+                setenv(key, text, 1);
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(key);
+                Marshal.FreeCoTaskMem(text);
+            }
+        }
+    }
+
     private void Exec(string[] args)
     {
         var argv = BuildArgv(path, args);
@@ -125,4 +153,7 @@ public sealed class CoreLauncher(string path) : ICoreRunner
 
     [DllImport("libc", SetLastError = true)]
     private static extern int execv(nint path, nint argv);
+
+    [DllImport("libc")]
+    private static extern int setenv(nint name, nint value, int overwrite);
 }

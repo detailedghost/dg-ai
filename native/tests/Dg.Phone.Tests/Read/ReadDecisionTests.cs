@@ -809,6 +809,26 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Equal(before, ReadFixtureReplayTests.Tables(_rig));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Watch_StaleListener_HandsTheNewCutoffToTheFallbackOnlyWithNew(bool onlyNew)
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        var last = _rig.Db.LastRow();
+        CoreHandoff.Begin();
+
+        var result = await _rig.RunAsync(WithKeys(_rig.Seams()), onlyNew ? ["watch", "--new"] : ["watch"]);
+
+        Assert.Equal(ExitCodes.NotNative, result.Exit);
+        Assert.Equal(
+            onlyNew ? [KeyValuePair.Create(WatchCommand.WatchCutoffEnv, $"{last.Row}:{last.ReceivedAt}")] : [],
+            CoreHandoff.Pending.ToList()
+        );
+    }
+
     [Fact]
     public async Task Unread_LiveListenerWithOtherKeys_IsNotNative()
     {

@@ -72,7 +72,7 @@ import {
 import { acceptControl, applyReceipt, replayGuard } from "./presence";
 import { legacyRoot, legacyRootPresent, linesAwaitConversion, readOnlyLegacyView } from "./migrate";
 import { DG_AGENT_PACKAGE_VERSION } from "../version";
-import { watchSkipIds } from "./watch";
+import { takeWatchCutoff, watchSkipIds } from "./watch";
 import {
 	behindHandles,
 	EXT_TAG,
@@ -1226,10 +1226,14 @@ export async function phoneWatch(
 	if (!Number.isFinite(seconds) || seconds <= 0) {
 		throw new DgCliError(`--for must be a positive number of seconds, got "${opts.for}"`);
 	}
-	const skip = watchSkipIds(
-		deps.db.unreadFor(ext ?? null).map((row) => row.id),
-		opts.new === true,
-	);
+	const handedOver = takeWatchCutoff(deps.env);
+	const skip =
+		opts.new === true && handedOver
+			? new Set(deps.db.idsUpTo(handedOver.row, handedOver.at))
+			: watchSkipIds(
+					deps.db.unreadFor(ext ?? null).map((row) => row.id),
+					opts.new === true,
+				);
 	await restartStaleListener(deps, { spawn: true });
 	// The bound counts time slept, not `deps.now()`: that clock is whole seconds, and re-reading it every
 	// 250 ms tick would end the watch up to a second early. The wall clock still caps it, one second late at most,

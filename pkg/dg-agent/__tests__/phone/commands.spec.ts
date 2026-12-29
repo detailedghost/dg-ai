@@ -29,6 +29,7 @@ import {
 	WATCH_MIN_DELAY_MS,
 	WATCH_TICK_MS,
 } from "../../src/phone/commands";
+import { WATCH_CUTOFF_ENV } from "../../src/phone/watch";
 import { OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "../../src/phone/db";
 import { MAX_IMAGE_BYTES } from "../../src/phone/image";
 import { keyPeriod, storeVaultItem, VAULT_TTL_SECONDS, vaultKeyName } from "../../src/phone/vault";
@@ -1876,6 +1877,34 @@ describe("watch", () => {
 		await phoneWatch({ for: "3" }, d, () => 0);
 		expect((lines() as { id?: string }[]).some((row) => row.id === "old")).toBe(true);
 		expect(d.db.unreadMessages()).toEqual([]);
+	});
+
+	it("takes the --new cutoff that the native watch handed over, and drops it from the environment", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
+		add("seen");
+		add("arrived-during-the-native-check");
+		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: `1:${NOW}` };
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["arrived-during-the-native-check"]);
+		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
+	});
+
+	it.each(["", "x", "1", "1:x", "-1:5", "1:2:3", "9999999999999999999:5"])("ignores the handed over cutoff %p and takes its own", async (value) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "old", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "already-there", call: 0 });
+		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: value };
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).some((row) => row.text === "already-there")).toBe(false);
+		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
 	});
 });
 

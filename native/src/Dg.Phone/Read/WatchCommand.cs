@@ -5,6 +5,8 @@ namespace Dg.Phone.Read;
 
 internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
 {
+    public const string WatchCutoffEnv = "DG_PHONE_WATCH_CUTOFF";
+
     public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
     {
         try
@@ -25,6 +27,8 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
         using var db = ReadHost.Open(run.Home, seams.Time, prune: false);
         if (db is null)
             return ExitCodes.NotNative;
+        var onlyNew = ReadArgs.Flag(parsed, "new");
+        (long Row, long ReceivedAt)? cutoff = onlyNew ? db.LastRow() : null;
         var loop = new WatchLoop(
             seams,
             db,
@@ -34,11 +38,15 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
                     ? new StoredLine(db, self, run.Home.Paths.PhoneRoot)
                     : throw new ReadFailure($"the phone database does not hold a valid nsec for key \"{invalid}\""),
             text => ReadHost.Write(run, text),
-            ReadArgs.Flag(parsed, "new"),
+            onlyNew,
             ReadArgs.Flag(parsed, "untilMessage")
         );
         if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
+        {
+            if (cutoff is { } handed)
+                CoreHandoff.Offer(WatchCutoffEnv, $"{handed.Row}:{handed.ReceivedAt}");
             return ExitCodes.NotNative;
+        }
         var feed = seams.Listen ? ListenerFeed.Start(run.Home.Paths.PhoneRoot, ct) : null;
         try
         {
