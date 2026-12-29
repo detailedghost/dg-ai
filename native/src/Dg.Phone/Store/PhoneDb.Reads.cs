@@ -11,21 +11,27 @@ public sealed partial class PhoneDb
 
     private const string ReadOrder = "ORDER BY ts, rowid";
 
+    private const string Live = $"({ExpiredMessages}) IS NOT TRUE";
+
     [MethodImpl(MethodImplOptions.Synchronized)]
     public List<MessageRow> UnreadFor(string? ext)
     {
         using var command = ext is null
             ? Command(
-                $"SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL {ReadOrder}"
+                $"SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL AND {Live} {ReadOrder}",
+                ("$cutoff", Now - MessageTtlSeconds),
+                ("$phiCutoff", Now - PhiTtlSeconds)
             )
             : Command(
                 $"""
                 SELECT {MessageColumns} FROM messages
                 WHERE ((direction = 'in' AND (ext IS NULL OR ext = $ext))
                     OR (direction = 'out' AND thread_id IS NOT NULL AND peer_ext IS NOT NULL AND peer_ext != $ext))
-                AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) {ReadOrder}
+                AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) AND {Live} {ReadOrder}
                 """,
-                ("$ext", ext)
+                ("$ext", ext),
+                ("$cutoff", Now - MessageTtlSeconds),
+                ("$phiCutoff", Now - PhiTtlSeconds)
             );
         return ReadRows(command);
     }
@@ -110,7 +116,10 @@ public sealed partial class PhoneDb
             where.Add("(ext IS NULL OR ext = $ext)");
             args.Add(("$ext", ext));
         }
-        var clause = where.Count > 0 ? $"WHERE {string.Join(" AND ", where)}" : "";
+        where.Add(Live);
+        args.Add(("$cutoff", Now - MessageTtlSeconds));
+        args.Add(("$phiCutoff", Now - PhiTtlSeconds));
+        var clause = $"WHERE {string.Join(" AND ", where)}";
         using var command = Command(
             $"SELECT {MessageColumns} FROM messages {clause} ORDER BY ts DESC, rowid DESC LIMIT $limit",
             [.. args]
@@ -141,16 +150,25 @@ public sealed partial class PhoneDb
     public List<(string Ext, long Count)> WaitingByExtension()
     {
         using var command = Command(
-            """
+            $"""
             SELECT ext, COUNT(*) FROM messages WHERE direction = 'in' AND ext IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = messages.ext) GROUP BY ext ORDER BY ext
-            """
+            AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = messages.ext) AND {Live} GROUP BY ext ORDER BY ext
+            """,
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
         using var reader = command.ExecuteReader();
         List<(string, long)> rows = [];
         while (reader.Read())
             rows.Add((reader.GetString(0), reader.GetInt64(1)));
         return rows;
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public (long Row, long ReceivedAt) LastRow()
+    {
+        using var command = Command("SELECT COALESCE(MAX(rowid), 0) FROM messages");
+        return (Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture), Now);
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]

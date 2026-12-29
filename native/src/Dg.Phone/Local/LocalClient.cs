@@ -151,7 +151,7 @@ internal sealed class LocalClient : IAsyncDisposable
         try
         {
             if (_subscribed)
-                return null;
+                return request.Op == LocalProtocol.PublishOp ? Refused(request.Op) : null;
             if (request.Op == LocalProtocol.PublishOp)
                 late.CancelAfter(limit);
             var (_, reply) = await ExchangeAsync(request, bounded.Token).ConfigureAwait(false);
@@ -169,7 +169,7 @@ internal sealed class LocalClient : IAsyncDisposable
         var id = ++_next;
         var payload = LocalJson.Write(request);
         if (payload.Length > LocalProtocol.MaxFrameBytes)
-            return (id, new LocalReply { Op = request.Op, Ok = false, Error = "too-large" });
+            return (id, Refused(request.Op, "too-large"));
         LocalReply? answer = null;
         try
         {
@@ -190,6 +190,8 @@ internal sealed class LocalClient : IAsyncDisposable
                 await _connection.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    private static LocalReply Refused(string op, string error = "subscribed") => new() { Op = op, Ok = false, Error = error };
 
     private static bool IsUnavailable(Exception e, CancellationToken caller) =>
         !caller.IsCancellationRequested

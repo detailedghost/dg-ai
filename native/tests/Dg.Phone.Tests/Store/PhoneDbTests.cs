@@ -173,6 +173,35 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Null(_db.PendingByRumor("phi"));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void Reads_PhiRowThatExpiredBeforeAPrune_IsNeitherListedNorCounted(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("phi", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true, Ext: ext));
+        _db.AddMessage(new MessageWrite("plain", "in", Start, "npub1them", "npub1them", "y", 0, Ext: ext));
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(["plain"], _db.UnreadFor(ext).Select(static row => row.Id));
+        Assert.Equal(["plain"], _db.RecentMessages(10, null, null, ext).Select(static row => row.Id));
+        Assert.Equal(ext is null ? 0 : 1, _db.WaitingByExtension().Sum(static pair => pair.Count));
+        Assert.Equal(["plain"], _db.TakeUnreadFor(ext, null, static row => row.Id).Select(static taken => taken.Row.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void Reads_RowOlderThanTheTtlBeforeAPrune_IsNeitherListedNorCounted(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("plain", "in", Start, "npub1them", "npub1them", "y", 0, Ext: ext));
+        _harness.Time.Seconds = Start + PhoneDb.MessageTtlSeconds + 1;
+
+        Assert.Empty(_db.UnreadFor(ext));
+        Assert.Empty(_db.RecentMessages(10, null, null, ext));
+        Assert.Empty(_db.WaitingByExtension());
+        Assert.Empty(_db.TakeUnreadFor(ext, null, static row => row.Id));
+    }
+
     [Fact]
     public void AddMessage_ExpiredPhiId_IsRefusedUntilTheReplayWindowEnds()
     {

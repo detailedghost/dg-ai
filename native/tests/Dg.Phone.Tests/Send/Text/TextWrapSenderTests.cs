@@ -158,6 +158,31 @@ public sealed class TextWrapSenderTests
     }
 
     [Fact]
+    public async Task PublishAsync_ClientThatSubscribed_RefusesAtOnceAndNothingIsWritten()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var _ = served;
+            await using var __ = client;
+            var subscribing = client.SubscribeAsync(Ct).AsTask();
+            await AnswerAsync(served, $"{{\"op\":\"{LocalProtocol.SubscribeOp}\",\"ok\":true}}");
+            Assert.NotNull(await subscribing.WaitAsync(TimeSpan.FromSeconds(5), Ct));
+
+            var reply = await client.PublishAsync(TestKeys.Wrap(TestKeys.New("to"), "hi", 1_800_000_000), "npub", [], LocalProtocol.Full, null, Ct);
+
+            Assert.False(reply?.Ok);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task SendAsync_AnEarlierPublishTimedOut_SendsLaterWrapsOnTheOwnRelaysAndKeepsTheirFailure()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
