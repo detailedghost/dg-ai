@@ -1229,7 +1229,7 @@ export async function phoneWatch(
 	const handedOver = takeWatchCutoff(deps.env);
 	const skip =
 		opts.new === true && handedOver
-			? new Set(deps.db.idsUpTo(handedOver.row, handedOver.at))
+			? handedOver
 			: watchSkipIds(
 					deps.db.unreadFor(ext ?? null).map((row) => row.id),
 					opts.new === true,

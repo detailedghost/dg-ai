@@ -1,11 +1,16 @@
+using System.Text.RegularExpressions;
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
 
 namespace Dg.Phone.Read;
 
-internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
+internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
 {
     public const string WatchCutoffEnv = "DG_PHONE_WATCH_CUTOFF";
+    private const int MaxHandedIds = 1000;
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]{1,200}$")]
+    private static partial Regex HandedId();
 
     public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
     {
@@ -28,7 +33,6 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
         if (db is null)
             return ExitCodes.NotNative;
         var onlyNew = ReadArgs.Flag(parsed, "new");
-        (long Row, long ReceivedAt)? cutoff = onlyNew ? db.LastRow() : null;
         var loop = new WatchLoop(
             seams,
             db,
@@ -43,8 +47,8 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
         );
         if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
         {
-            if (cutoff is { } handed)
-                CoreHandoff.Offer(WatchCutoffEnv, $"{handed.Row}:{handed.ReceivedAt}");
+            if (loop.Skipped is { } seen && seen.Count <= MaxHandedIds && seen.All(static id => HandedId().IsMatch(id)))
+                CoreHandoff.Offer(WatchCutoffEnv, $"v1:{string.Join(',', seen.Order(StringComparer.Ordinal))}");
             return ExitCodes.NotNative;
         }
         var feed = seams.Listen ? ListenerFeed.Start(run.Home.Paths.PhoneRoot, ct) : null;

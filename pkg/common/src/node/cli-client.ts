@@ -1,4 +1,4 @@
-import { CHAT_CLI_PATH, CHAT_PROTOCOL_VERSION } from "../chat-format";
+import { CHAT_CLI_PATH, CHAT_PROTOCOL_VERSION, type DaemonHandle } from "../chat-format";
 import {
 	CLI_SESSION_ID_HEADER,
 	CLI_SESSION_TOKEN_HEADER,
@@ -98,9 +98,9 @@ export async function resolveCliSession(
 	explicitSessionId?: string,
 	paths: DgPaths = resolveDgPaths(),
 	env: NodeJS.ProcessEnv = process.env,
-	options: { identityChecked?: boolean } = {},
+	options: { verifiedHandle?: DaemonHandle } = {},
 ): Promise<ResolvedSession & { agentIdentity: string; friendlyName?: string }> {
-	const handle = readPidFile(paths);
+	const handle = options.verifiedHandle ?? readPidFile(paths);
 	const noDaemon = "no live dg daemon pid file was found";
 	if (!handle) throw new DgCliError(noDaemon);
 	requireMatchingProtocol(
@@ -108,7 +108,7 @@ export async function resolveCliSession(
 		'Run "dg install" so both binaries come from the same release, ' +
 			`then stop the daemon (pid ${handle.pid}) once nothing depends on it.`,
 	);
-	if (options.identityChecked !== true && !(await isTrustedDaemon(handle))) throw new DgCliError(noDaemon);
+	if (options.verifiedHandle === undefined && !(await isTrustedDaemon(handle))) throw new DgCliError(noDaemon);
 
 	let records: SessionTokenRecord[] = [];
 	try {

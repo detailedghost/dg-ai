@@ -165,13 +165,6 @@ public sealed partial class PhoneDb
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public (long Row, long ReceivedAt) LastRow()
-    {
-        using var command = Command("SELECT COALESCE(MAX(rowid), 0) FROM messages");
-        return (Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture), Now);
-    }
-
-    [MethodImpl(MethodImplOptions.Synchronized)]
     public long DataVersion() => Count("PRAGMA data_version");
 
     private static List<MessageRow> ReadRows(Microsoft.Data.Sqlite.SqliteCommand command)

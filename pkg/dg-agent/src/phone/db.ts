@@ -1016,12 +1016,6 @@ export class PhoneDb {
 			.all(this.live()) as MessageRow[];
 	}
 
-	/** Ids of the rows that existed at a `--new` cutoff: no later row, and no row that arrived after it, even if SQLite reused its row number. */
-	idsUpTo(row: number, receivedAt: number): string[] {
-		const rows = this.db.query("SELECT id FROM messages WHERE rowid <= $row AND received_at <= $at").all({ row, at: receivedAt }) as { id: string }[];
-		return rows.map((found) => found.id);
-	}
-
 	/** SQLite's `data_version`: it changes when another connection, such as the listener, commits. Cheap enough to read every tick. */
 	dataVersion(): number {
 		return (this.db.query("PRAGMA data_version").get() as { data_version: number }).data_version;

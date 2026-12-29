@@ -169,6 +169,17 @@ describe("the identity check of a daemon", () => {
 		}
 	});
 
+	it("connects a session to the daemon whose identity it confirmed, even if the pid file changes meanwhile", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		const confirmed = readPidFile(paths)!;
+		writePidFileAtomic(paths, { ...confirmed, port: 1, instanceId: "swapped-in-later" });
+
+		const resolved = await resolveCliSession(sessionId, paths, {}, { verifiedHandle: confirmed });
+
+		expect(resolved.port).toBe(confirmed.port);
+		daemon.stop();
+	});
+
 	it("gives a session no connection when the health answer names another instance", async () => {
 		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
 		claim(process.pid, "another-instance");

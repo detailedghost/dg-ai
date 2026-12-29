@@ -24,6 +24,8 @@ internal sealed class WatchLoop(
 
     private bool _pruned;
 
+    public IReadOnlySet<string>? Skipped => _skip;
+
     public async ValueTask RunAsync(double seconds, ChannelReader<bool>? frames, CancellationToken ct)
     {
         var boundMs = seconds * 1000;

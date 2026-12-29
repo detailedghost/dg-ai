@@ -1885,7 +1885,7 @@ describe("watch", () => {
 		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
 		add("seen");
 		add("arrived-during-the-native-check");
-		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: `1:${NOW}` };
+		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: "v1:seen" };
 		out = [];
 
 		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
@@ -1894,7 +1894,7 @@ describe("watch", () => {
 		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
 	});
 
-	it.each(["", "x", "1", "1:x", "-1:5", "1:2:3", "9999999999999999999:5"])("ignores the handed over cutoff %p and takes its own", async (value) => {
+	it.each(["", "x", "seen", "v2:seen", "v1:se en", "v1:a,,b", `v1:${"a".repeat(201)}`, `v1:${Array.from({ length: 1001 }, (_, n) => `i${n}`).join(",")}`])("ignores the handed over cutoff %p and takes its own", async (value) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		d.db.addMessage({ id: "old", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "already-there", call: 0 });

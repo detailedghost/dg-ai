@@ -6,12 +6,16 @@ export function watchSkipIds(existingUnreadIds: readonly string[], onlyNew: bool
 
 export const WATCH_CUTOFF_ENV = "DG_PHONE_WATCH_CUTOFF";
 
-const CUTOFF_PATTERN = /^(\d{1,15}):(\d{1,15})$/;
+const MAX_HANDED_IDS = 1000;
+const HANDED_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 
-/** The `--new` cutoff that the native watch handed over, as `<last row>:<received at>`. It is removed from `env` so no child inherits it. */
-export function takeWatchCutoff(env: Record<string, string | undefined> | undefined): { row: number; at: number } | undefined {
+/** The unread ids that the native watch saw at its start, as `v1:<id>,<id>`. It is removed from `env` so no child inherits it; a value of another form is ignored. */
+export function takeWatchCutoff(env: Record<string, string | undefined> | undefined): ReadonlySet<string> | undefined {
 	const value = env?.[WATCH_CUTOFF_ENV];
 	if (env) delete env[WATCH_CUTOFF_ENV];
-	const match = value === undefined ? null : CUTOFF_PATTERN.exec(value);
-	return match ? { row: Number(match[1]), at: Number(match[2]) } : undefined;
+	if (value === undefined || !value.startsWith("v1:")) return undefined;
+	const body = value.slice(3);
+	const ids = body === "" ? [] : body.split(",");
+	if (ids.length > MAX_HANDED_IDS || !ids.every((id) => HANDED_ID.test(id))) return undefined;
+	return new Set(ids);
 }
