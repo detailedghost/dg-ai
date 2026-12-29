@@ -140,6 +140,13 @@ describe("dg notify off switch", () => {
 		expect(f.sent).toEqual([]);
 	});
 
+	test("is not blocked by a broken legacy config file when there is no config.toml", async () => {
+		mkdirSync(join(home, "config", "ssms"), { recursive: true });
+		writeFileSync(join(home, "config", "ssms", "config.yaml"), "a: [\n");
+		expect(noticesEnabled(env)).toBe(true);
+		expect((await switchCheck()).status).toBe("ok");
+	});
+
 	test("--help names the commands that turn notices off and on", async () => {
 		await main(["--help"]);
 		expect(written(stdout)).toContain("dg config set plugins.notify.settings.enabled false");

@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
 import {
 	type DesktopNotice,
+	type DgPaths,
 	type NoticeResult,
+	resolveDgPaths,
 	sendDesktopNotice,
 } from "@dg/common/node";
-import { type DgToml, readDgToml } from "@dg/common/node/dg-toml";
+import { readDgTomlFor } from "@dg/common/node/dg-toml";
 
 const SWITCH_KEY = "plugins.notify.settings.enabled";
 export const NOTICES_OFF_COMMAND = `dg config set ${SWITCH_KEY} false`;
@@ -18,14 +21,12 @@ Turn notices off: ${NOTICES_OFF_COMMAND}
 Turn notices on:  ${NOTICES_ON_COMMAND}
 `;
 
-export function noticesEnabledIn(config: DgToml): boolean {
-	return config.plugins.notify?.settings.enabled !== false;
-}
-
 export function noticesEnabled(
 	env: Record<string, string | undefined> = process.env,
+	paths: DgPaths = resolveDgPaths({ env }),
 ): boolean {
-	return noticesEnabledIn(readDgToml(env));
+	if (!existsSync(paths.configTomlPath)) return true;
+	return readDgTomlFor(paths, { env }).plugins.notify?.settings.enabled !== false;
 }
 
 function parse(argv: string[]): DesktopNotice | undefined {
