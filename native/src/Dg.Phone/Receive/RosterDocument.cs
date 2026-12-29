@@ -176,12 +176,12 @@ public static class RosterDocument
         if (npub is not { ValueKind: JsonValueKind.String } npubValue)
             return null;
         var npubText = TextOf(npubValue);
-        if (npubText is null || !NpubCodec.IsNpub(npubText))
+        if (npubText is null || NpubCodec.Canonical(npubText) is not { } canonicalNpub)
             return null;
         var runtimeText = runtime is { ValueKind: JsonValueKind.String } runtimeValue
             ? AgentRuntimes.Known(TextOf(runtimeValue))
             : null;
-        return new RosterAgent(handleText, npubText, runtimeText);
+        return new RosterAgent(handleText, canonicalNpub, runtimeText);
     }
 
     private static bool NameIs(JsonProperty property, ReadOnlySpan<byte> name)

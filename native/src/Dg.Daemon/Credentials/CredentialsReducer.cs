@@ -66,7 +66,7 @@ public static class CredentialsReducer
             turn.Fail(socket.SocketId, request.RequestId, CredentialsReplies.NotAllowed);
         else if (Fanout.IsExtensionPeer(socket, facts.PinnedOrigin))
             Dispatch(turn, socket, request, CredentialsReplies.ExtensionPrefix);
-        else if (state.Sessions.Get(sessionId) is { State: SessionState.Active })
+        else if (socket.Kind == SocketKind.Cli && state.Sessions.Get(sessionId) is { State: SessionState.Active })
             Dispatch(turn, socket, request, null);
         else
             turn.Fail(socket.SocketId, request.RequestId, CredentialsReplies.NotAllowed);

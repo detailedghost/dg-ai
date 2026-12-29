@@ -52,6 +52,7 @@ import {
 	dispatchCommand,
 	resolveSubagentMention,
 } from "../dispatch";
+import { sessionCapacityRefusal } from "../session/limits";
 import type { SessionRegistry } from "../session/registry";
 import {
 	CHAT_STORE_MESSAGE_EVENT,
@@ -962,6 +963,11 @@ async function handleSessionCreate(
 	const requester = deps.registry.get(frame.sessionId);
 	if (!requester) {
 		await sendError(ws, frame.sessionId, "session-create: requester unknown");
+		return;
+	}
+	const refusal = sessionCapacityRefusal(deps.registry.activeCount());
+	if (refusal !== undefined) {
+		await sendError(ws, frame.sessionId, `session-create: ${refusal}`);
 		return;
 	}
 	let record: ReturnType<typeof deps.registry.create>;

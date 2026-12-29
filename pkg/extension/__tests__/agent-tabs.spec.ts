@@ -518,6 +518,18 @@ describe("agent tabs open", () => {
 		);
 	});
 
+	it("restores saved records without reading every stored value", async () => {
+		const { fake, agentTabs, open } = setup();
+		const first = await open();
+		fake.reload();
+		await fake.api.storage.local?.set({ "webmcpScriptCode:big": "x".repeat(1000) });
+		const get = fake.api.storage.local?.get as unknown as { mock: { calls: unknown[][] }; mockClear(): void };
+		get.mockClear();
+
+		expect(await agentTabs.restore()).toEqual([first.tabId]);
+		expect(get.mock.calls.some(([keys]) => keys === null || keys === undefined)).toBe(false);
+	});
+
 	it("drops a saved record whose group is gone when it restores", async () => {
 		const { fake, agentTabs, open } = setup();
 		const first = await open();
@@ -1524,6 +1536,20 @@ describe("agent tabs messages", () => {
 				url: "https://five.example.test/",
 			});
 			expect(groups[1]?.tabs.map((tab) => tab.tabId)).toEqual([8]);
+		});
+
+		it("answers a groups-only request with the groups and no parked or ended lists", async () => {
+			const { fake, send } = boot({
+				tabs: [tabOf({ id: 5, groupId: 10 })],
+				groups: [{ id: 10, windowId: 1, title: "t", color: "blue" }],
+			});
+			fake.seedRecord(recordOf({ sessionId: SESSION_A, groupId: 10 }));
+
+			const { reply } = await send({ type: MSG.agentTabsRequest, groupsOnly: true });
+
+			expect((reply?.groups as Array<{ sessionId: string }>).map((group) => group.sessionId)).toEqual([SESSION_A]);
+			expect(reply?.parked).toBeUndefined();
+			expect(reply?.ended).toBeUndefined();
 		});
 
 		it("leaves incognito tabs out of a group's rows", async () => {

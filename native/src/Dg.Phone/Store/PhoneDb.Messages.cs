@@ -14,7 +14,7 @@ public sealed partial class PhoneDb
     public bool AddMessage(MessageWrite message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        PruneMessages();
+        PruneMessagesThrottled();
         if (message.Ts < Now - MessageTtlSeconds || ExpiredId(message.Id))
             return false;
         var changes = Run(
@@ -73,10 +73,12 @@ public sealed partial class PhoneDb
     {
         using var command = Command(
             $"""
-            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id LIMIT 1
+            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT ({ExpiredMessages}) AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id LIMIT 1
             """,
             ("$cap", cap),
-            ("$sender", SystemSender)
+            ("$sender", SystemSender),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
         using var reader = command.ExecuteReader();
         return reader.Read() ? ReadMessage(reader) : null;
@@ -87,10 +89,12 @@ public sealed partial class PhoneDb
     {
         using var command = Command(
             $"""
-            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id
+            SELECT {MessageColumns} FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT ({ExpiredMessages}) AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id
             """,
             ("$cap", cap),
-            ("$sender", SystemSender)
+            ("$sender", SystemSender),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
         using var reader = command.ExecuteReader();
         List<MessageRow> rows = [];
@@ -192,11 +196,19 @@ public sealed partial class PhoneDb
         Run("DELETE FROM early_receipts WHERE id = $id", ("$id", id));
     }
 
+    /// <summary>True when AddMessage would refuse this id and time: too old, stored already, or expired.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KnownOrStale(string id, long ts) =>
+        ts < Now - MessageTtlSeconds
+        || Exists("SELECT 1 FROM messages WHERE id = $id", ("$id", id))
+        || ExpiredId(id);
+
     private bool ExpiredId(string id) =>
         Exists(
-            "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now",
+            "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff UNION ALL SELECT 1 FROM messages WHERE id = $id AND phi = 1 AND received_at < $phiCutoff",
             ("$id", id),
-            ("$now", Now)
+            ("$now", Now),
+            ("$phiCutoff", Now - PhiTtlSeconds)
         );
 
     private static MessageRow ReadMessage(SqliteDataReader reader) =>

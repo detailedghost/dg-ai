@@ -246,7 +246,7 @@ Rules:
   agent tab opens in the background, so your current tab keeps focus. A new
   window opens only when no normal window is open. The agent still never takes
   over the tabs you work in, because it acts only on tabs in its own group.
-- The site popup shows three option cards: Allow, Allow (PHI) and Deny. Pick
+- The site popup shows four option cards: Allow, Allow read-only, Allow (PHI) and Deny. Pick
   Allow (PHI) for a site that shows protected health information. For as long
   as the grant lives, every verb that reads page data refuses that site, and
   the refusal says so. These are `snapshot`, `screenshot`, `selection`,
@@ -256,6 +256,35 @@ Rules:
   uses the grant has no prompt, and it still refuses page reads on that site.
   If any matching grant carries the PHI flag, the site is PHI for every session
   it covers, even a session that allowed the site without PHI.
+- Allow read-only lets the agent read the site for this dg session and nothing
+  else. It covers ten verbs: `open`, `new`, `current`, `snapshot`,
+  `screenshot`, `selection`, `console`, `count`, `network` and `storage`. It
+  allows no click, typing, upload, `eval`, `fetch`, Web MCP call or storage
+  write. `network --values` and `storage --values` still ask their own values
+  popup, and that Allow adds no site grant. The grant is for this session only:
+  the scope and 30-day controls are off, and it is never remembered or shared.
+  A Stop, a closed last tab, Revoke in the grants panel and Revoke all end it.
+  `count` with a ref inside an iframe (`f1e1`) needs a full Allow on the site of
+  that iframe; without one it fails and runs nothing.
+- Under a read-only grant, each verb outside the ten names behaves as it does on
+  a site with no grant. A verb that asks the site question, such as `click`,
+  `fill`, `fetch`, `reload` or `dialog`, opens the site popup again, with no
+  read-only card, and runs nothing before you answer. `eval` and the storage
+  writes refuse at once, with no popup, until the site has a full Allow. `tabs`,
+  `groups`, `select`, `tab-select`, `resize` and `close` ask nothing, because
+  they only manage the agent's own tabs. `tools` and `call` keep their own rules
+  (see above). A full Allow replaces the read-only grant. When one popup serves a read verb and a verb that needs full access,
+  Allow read-only runs the read verb and refuses the other with
+  `The person allowed read-only access; the agent may not use <site>. Nothing ran. Read-only verbs still run.`
+- Read-only is not harmless. `open` and `new` load an address with your sign-in,
+  and an address can change data on a site. `reload`, `go-back` and
+  `go-forward` are not in the list, because they can send a form again; they
+  need a full Allow. A site with the PHI flag stays closed to page reads under
+  any grant, and a read-only grant never sets or clears that flag.
+- Approve the sites before you go away. A prompt that waits for an answer holds
+  the agent for 60 seconds, then the verb fails with `Nothing ran.`
+- The grants panel lists a read-only grant as `Site access (read-only)` for
+  this session. Revoke removes it, and the next read verb asks again.
 
 ### Scope and Remember
 

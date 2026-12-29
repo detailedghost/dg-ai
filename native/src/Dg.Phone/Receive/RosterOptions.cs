@@ -1,4 +1,5 @@
 using Dg.Phone.Keys;
+using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
 
@@ -17,6 +18,9 @@ public sealed record RosterOptions
     public IAgentDiscovery? Discovery { get; init; }
 
     public Func<string, CancellationToken, ValueTask>? EnsureKey { get; init; }
+
+    /// <summary>The keys the listener holds now; a key found here is not loaded again.</summary>
+    public Func<IReadOnlyList<KeyEntry>>? HeldKeys { get; init; }
 
     public string? ConfirmEnv { get; init; }
 

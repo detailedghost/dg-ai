@@ -17,6 +17,7 @@ public sealed class JobInterpreterProcessTests : IDisposable
     private readonly string _cwd = Directory.CreateTempSubdirectory("dg-job-proc-").FullName;
     private readonly Poster _poster = new();
     private readonly List<JobInterpreter> _interpreters = [];
+    private readonly ConcurrentQueue<string> _warnings = new();
 
     public void Dispose()
     {
@@ -46,6 +47,7 @@ public sealed class JobInterpreterProcessTests : IDisposable
                 LoadConfig = () => config,
                 DaemonUrl = () => "http://127.0.0.1:4100",
                 ReadCredential = _ => null,
+                Warn = _warnings.Enqueue,
             }
         );
         _interpreters.Add(interpreter);
@@ -112,6 +114,22 @@ public sealed class JobInterpreterProcessTests : IDisposable
         Assert.Equal(0, done.ExitCode);
         Assert.True(new FileInfo(LogPath).Length <= Supervisor.MaxLogBytes);
         Assert.True(File.Exists(LogPath + ".1"));
+    }
+
+    [Fact]
+    public async Task Run_LogWriteThatFails_KeepsDrainingThePipeSoTheChildExits()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        Directory.CreateDirectory(_home.Paths.LogDir);
+        File.WriteAllBytes(LogPath, new byte[Supervisor.MaxLogBytes - 100_000]);
+        Directory.CreateDirectory(LogPath + ".1");
+        var interpreter = Open("""{"every":"1h","argv":["/bin/sh","-c","/usr/bin/head -c 1000000 /dev/zero | /usr/bin/tr '\\0' 'x'"],"cwd":"$CWD","enabled":true}""");
+
+        interpreter.Run(new StartJobChild("job:run:job:9", "job", 9), _poster);
+        var done = await PostedAsync<JobRunFinished>(finished => finished.RunId == 9);
+
+        Assert.Equal(0, done.ExitCode);
+        Assert.Single(_warnings, warning => warning.Contains("job", StringComparison.Ordinal));
     }
 
     [Fact]
