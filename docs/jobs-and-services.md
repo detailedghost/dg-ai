@@ -460,7 +460,8 @@ Two limits follow. The grant proves the prefix and not the job, so a holder of t
 
 ## Desktop notices from a job
 
-A job can show a desktop notice to the owner with `dg notify`:
+A job can show a desktop notice to the owner with `dg notify`. For the rule for all code, read
+[Desktop notices](DEVELOPER.md#desktop-notices).
 
 ```sh
 dg notify --title "dg channel review" --body "AWS SSO is signed out."

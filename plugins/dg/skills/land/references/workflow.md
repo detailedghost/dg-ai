@@ -124,7 +124,7 @@ Nothing merges later by itself. Never pass gh's own `--auto` to `gh pr merge`, n
 4. **Open it.** `dg pw batch-open <url>`, the same helper `/dg:pushup` uses. When it fails, print the URL and continue.
 5. **`--no-merge`, or not the main loop** → print the merge command from 5.8 for later, then go to Step 7, the final report. A subagent, a slice wave or a `--bg` run never asks and never merges. The caller relays the summary to the human.
 6. **`--auto`.** Skip the question. Go to 5.8 with no answer needed. The summary still prints first.
-7. **Ask.** Without `--auto`, in the main loop, ask with `AskUserQuestion`: `#<n> is ready for your review. Merge it at <short sha>?`. Options, in this order:
+7. **Ask.** Without `--auto`, in the main loop, send the SKILL.md notice, then ask with `AskUserQuestion`: `#<n> is ready for your review. Merge it at <short sha>?`. Options, in this order:
    - `Not yet (I will review)`: the first option and the default. Print the merge command from 5.8 for later and go to Step 7, the final report.
    - `Merge now at <short sha>`: only after the human has looked at the PR.
 
@@ -179,7 +179,7 @@ GitHub does not move the children of a deleted branch, and it can close them. La
 
 ## Step 7 — Final report
 
-Print one block:
+When the run asked nothing and step 2 started, send the SKILL.md notice with this report. Print one block:
 
 ```text
 land: #<n> <merged|ready for your review|stopped at <state>>
