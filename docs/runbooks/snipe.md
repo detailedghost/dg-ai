@@ -165,6 +165,8 @@ The `--find` link led to another origin. Use the item URL.
 
 A target did not match 1 element within 15 s, or the browser did not open the item page. Read `page` and `step`, then repair the target as in `references/recipe.md`.
 
+In a `direct` run, the checkout link did not go on to Shop Pay or to a checkout page within 15 s. The page can still load and can be paid, so look at the newest tab first.
+
 ### `buy-target`
 
 A click step points at the buy control through another selector. The run did not click it. Remove the step from the recipe, because only `review.buy` holds that control. With a `getBy` locator dg cannot compare the two on one page, so use CSS selectors for the step and for `review.buy`.
@@ -239,7 +241,7 @@ No dg session or no paired extension. Run `dg agent start`, then `dg doctor snip
 
 ### `browser-timeout`
 
-The browser did not answer in time. Check the extension, then run again.
+The browser did not answer in time, or in a `direct` run the item page did not load within 15 s. Check the extension, then run again.
 
 ### `browser-error`
 

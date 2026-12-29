@@ -150,6 +150,7 @@ export const STOPPED_TEXT =
 	"The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
 export const LAST_TAB_TEXT =
 	"The last tab of this agent's group was closed in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
+export const BLOCKED_TEXT = "pw --ext does not read or change browser settings pages, extension pages, or other non-web pages. Switch to a web page tab and retry.";
 export const DENIED_TEXT = `The user clicked Deny in the browser; the agent may not use 127.0.0.1:4173. Nothing ran.`;
 export const PHI_TEXT =
 	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, network, storage, fetch, call, tools, eval, dialog) are refused there.";
@@ -168,6 +169,7 @@ export type FakeExt = {
 	url(): string;
 	tabUrls(): string[];
 	show(tabId: number | undefined): void;
+	slowTabs(ms: number, part?: string): void;
 	failNext(verb: string, text: string, skip?: number): void;
 	swallowNext(verb: string): void;
 	lagNext(replies: number): void;
@@ -323,6 +325,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let tab = 1;
 	let gone = false;
 	let elsewhere = false;
+	let slow = { ms: 0, part: "" };
+	let loading: { tab: number; url: string; until: number } | undefined;
+	const isLoading = (): boolean => loading !== undefined && loading.tab === tab && clock.elapsed() < loading.until;
 	const others = new Map<number, { url: string; doc: Document }>();
 	const leaveTab = (): void => void (!gone && url !== "about:blank" && others.set(tab, { url, doc }));
 	const show = (id: number | undefined): void => {
@@ -448,6 +453,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			tab = Math.max(tab, ...others.keys()) + 1;
 		}
 		show(request.tabId);
+		if (request.tabId !== undefined && isLoading()) return bad(BLOCKED_TEXT);
 		if (request.tabId !== undefined && (gone || request.tabId !== tab)) return bad(`pw --ext: tab ${request.tabId} is not in this agent's tab group; run pw --ext tabs to list them.`);
 		if (elsewhere && request.tabId === undefined && !["tabs", "new"].includes(request.verb)) throw new Error(`A ${request.verb} went to the selected tab.`);
 		switch (request.verb) {
@@ -459,9 +465,10 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			}
 			case "new":
 				navigate(request.url as string);
+				if (request.url?.includes(slow.part)) loading = { tab, url: request.url, until: clock.elapsed() + slow.ms };
 				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
 			case "tabs":
-				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...[...others].map(([id, page]) => `- ${id}: ${page.doc.title} — ${page.url}`), ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${doc.title} — ${url}`])].join("\n"));
+				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...[...others].map(([id, page]) => `- ${id}: ${page.doc.title} — ${page.url}`), ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${isLoading() ? loading?.url : `${doc.title} — ${url}`}`])].join("\n"));
 			case "fetch": {
 				const target = new URL(request.url as string, url);
 				if (target.origin !== new URL(url).origin) return bad(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(url).origin}; nothing was sent.`);
@@ -563,6 +570,9 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		cancels: () => cancelFrames.length,
 		url: () => url,
 		show,
+		slowTabs(ms, part = "") {
+			slow = { ms, part };
+		},
 		tabUrls: () => [...[...others.values()].map((page) => page.url), ...(gone ? [] : [url])],
 		failNext(verb, text, skip = 0) {
 			failures.set(verb, [...(failures.get(verb) ?? []), { text, skip }]);

@@ -44,8 +44,10 @@ class Elsewhere extends Error {
 	}
 }
 
-/** The redirect left the page of the shop before it was read. */
+/** The page is not there to read: a new tab did not load it yet, or the redirect left the page of the shop. */
 class Redirected extends Error {}
+/** The browser refuses a read of a tab with no web page. The tab list already names the address of a tab that still loads. */
+const NO_PAGE = /^pw --ext does not read or change browser settings pages/;
 
 /** Answers that say that the link did not open. After any other one it can be open. */
 const NOT_OPENED: ReadonlySet<ReplyClass> = new Set(["page-changed", "phi-site", "site-not-allowed", "no-session", "no-tab"]);
@@ -106,6 +108,8 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	let challenged = false;
 	/** True while a page that the run opened loads. Each page in the tab then comes from the run, also one of another site. */
 	let arriving = false;
+	/** True from the opening of a tab to the first answer of its page. */
+	let loading = false;
 	const noChallenge = (): void => {
 		if (challenged) throw new Stop("challenge");
 	};
@@ -149,6 +153,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		stage = next;
 		checkedAt = undefined;
 		arriving = false;
+		loading = false;
 	};
 	let freeReads = MAX_READS;
 	const queue: (() => void)[] = [];
@@ -173,6 +178,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (strange !== undefined) throw new Elsewhere(strange);
 			const reply = await deps.driver.send(verb, args, timeoutMs, { ...extra, tab: identity.tab as string });
 			if (reply.class === "ok") {
+				loading = false;
 				const { address = "", title } = pageOf(reply.text);
 				note(address, title);
 				if (address !== shownAt) checkedAt = undefined;
@@ -181,7 +187,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 				return reply;
 			}
 			checkedAt = undefined;
-			if ((reply.class !== "page-changed" && reply.class !== "reply-lost") || time() >= deadline) return reply;
+			const noPage = NO_PAGE.test(reply.text);
+			if (noPage && loading) throw new Redirected();
+			if ((!noPage && reply.class !== "page-changed" && reply.class !== "reply-lost") || time() >= deadline) return reply;
 			pageChanges += 1;
 			await deps.sleep(POLL_MS);
 		}
@@ -220,6 +228,17 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const clearPage = async (): Promise<void> => {
 		await clearSite();
 		await clearStops();
+	};
+
+	/** Clears the page of a new tab. False while the tab did not load it yet. */
+	const clearLoaded = async (): Promise<boolean> => {
+		try {
+			await clearPage();
+			return true;
+		} catch (error) {
+			if (error instanceof Redirected) return false;
+			throw error;
+		}
 	};
 
 	const fetchText = async (path: string, timeoutMs?: number): Promise<string | undefined> => {
@@ -263,6 +282,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const tab = openedTab(reply.text);
 		if (tab === undefined) throw new Stop("browser-error");
 		turnTo(tab, next);
+		loading = true;
 	};
 	const openPage = async (url: string, next: typeof stage): Promise<void> => {
 		const reply = await openTab(url);
@@ -277,11 +297,10 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const deadline = time() + TARGET_WAIT_MS;
 		for (;;) {
 			await look();
-			if (strange === undefined) break;
-			if (time() >= deadline) throw new Stop(strange === "shop" ? "off-site" : "page-changed");
+			if (strange === undefined && (await clearLoaded())) break;
+			if (time() >= deadline) throw new Stop(strange === undefined ? "browser-timeout" : strange === "shop" ? "off-site" : "page-changed");
 			await deps.sleep(POLL_MS);
 		}
-		await clearPage();
 		arriving = false;
 	};
 	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. Another page of Shop Pay can be one that the person opened, so it is not read. */
@@ -294,10 +313,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (address !== undefined && strange === undefined && address === before) {
 				if (pathOf(address) !== "/") return deps.log(NO_START_PAGE);
 				homePage = address;
-				return clearPage().catch((error: unknown) => {
-					if (!(error instanceof Elsewhere)) throw error;
-					deps.log(NO_START_PAGE);
+				const cleared = await clearLoaded().catch((error: unknown) => {
+					if (error instanceof Elsewhere) return undefined;
+					throw error;
 				});
+				if (cleared === undefined) return deps.log(NO_START_PAGE);
+				if (cleared) return;
+				homePage = undefined;
 			}
 			if (time() >= deadline) return deps.log(NO_START_PAGE);
 			before = address;

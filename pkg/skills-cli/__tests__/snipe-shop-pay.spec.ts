@@ -5,7 +5,7 @@ import { LINK_CHECKS, type LinkFacts, ORDER_CHECKS, type OrderFacts, faultOf } f
 import { DIRECT_VERBS, createDriver } from "../src/snipe/driver";
 import { type AnyRecipe, type DirectRecipe, fitsText, parseRecipe, recipeHash } from "../src/snipe/recipe";
 import { readState, saveOrder, saveRecipe, updateState } from "../src/snipe/store";
-import { DENIED_TEXT, DIRECT_ITEM, FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_PAGE, type TempHome, checkDirect, directRecipe, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
+import { BLOCKED_TEXT, DENIED_TEXT, DIRECT_ITEM, FAKE_ORIGIN, type FakeClock, type FakeExt, PAY_ORIGIN, PAY_PAGE, type TempHome, checkDirect, directRecipe, fakeClock, fakeExt, tempHome, validRecipe } from "./snipe-fixtures";
 import { type ShopState, newShopState } from "./snipe-shop";
 
 const AT = "2027-01-15T12:10:00Z";
@@ -842,6 +842,33 @@ describe("the way to Shop Pay", () => {
 		});
 		expect(step).toBe(2);
 		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
+	});
+
+	test.each([{}, { at: AT }])("a tab that lists its address some seconds before its page loads is waited for with %p", async (extra) => {
+		fake.slowTabs(7_000);
+		expect((await run(extra)).result).toMatchObject({ status: "at-review", reason: "pay-by-hand", total: "123.45" });
+	});
+
+	test.each<[string, string, Record<string, unknown>, string[]]>([
+		["the item page", "/products/", { status: "stopped", reason: "browser-timeout" }, []],
+		["the start page of Shop Pay", `${PAY_ORIGIN}/`, { status: "at-review", reason: "pay-by-hand" }, ["handed-off"]],
+		["the checkout link", "/cart/", { status: "stopped", reason: "stuck" }, ["handed-off"]],
+	])("%s that never loads ends the wait for it", async (_, part, end, saved) => {
+		fake.slowTabs(600_000, part);
+		expect((await run()).result).toMatchObject(end);
+		expect<string[]>(states()).toEqual(saved);
+	});
+
+	test("a tab of the item that shows a browser page after it loaded ends as off-site", async () => {
+		let left = false;
+		const { result } = await run({}, (verb) => {
+			if (left || verb !== "fetch") return;
+			left = true;
+			fake.failNext("fetch", BLOCKED_TEXT);
+			fake.movePath("chrome://settings/");
+		});
+		expect(left).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason: "off-site" });
 	});
 
 	test("a lost answer to the link does not open it again", async () => {
