@@ -227,14 +227,26 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		const text = await fetchText(`/products/${productHandle(options.item)}.js`);
 		return text === undefined ? "no-answer" : readVariant(text, identity.variant);
 	};
-	const linkFacts = async (): Promise<LinkFacts> => {
+	/** Adds to the facts if each read of the pass came from one page of the run. */
+	const onePage = async (pass: () => Promise<Pick<LinkFacts, "variant" | "cart">>): Promise<LinkFacts> => {
 		looks.clear();
 		const seen = pageChanges;
+		const facts = await pass();
+		await look();
+		return { ...facts, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
+	};
+	const linkFacts = () => onePage(async () => {
 		await clearPage();
 		const [variant, cart] = await all<[VariantState, LinkFacts["cart"]]>([variantState(), cartState()]);
-		await look();
-		return { variant, cart, strange: strange ?? null, steady: pageChanges === seen && looks.size === 1 };
-	};
+		return { variant, cart };
+	});
+	/** The last pass before the link, for a variant that is available. The page and the cart can change while the product is read and the record is saved, and the page also while the cart is read. */
+	const lastFacts = () => onePage(async () => {
+		await clearPage();
+		const cart = await cartState();
+		await clearPage();
+		return { variant: "available", cart };
+	});
 
 	/** False when the person closed the tab of the run or uses it for another page. */
 	const ownsTab = async (): Promise<boolean> => {
@@ -314,14 +326,6 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			throw new Stop("state-error");
 		}
 	};
-	/** The last check before the link, because the page and the cart can change while the product is read and the record is saved. What stops the run is looked for before the cart read and again next to it. */
-	const lastCheck = async (): Promise<void> => {
-		await clearPage();
-		const [, cart] = await all<[void, LinkFacts["cart"]]>([clearStops(), cartState()]);
-		const owned = await ownsTab();
-		const fault = faultOf(LINK_CHECKS, { variant: "available", cart, strange: owned ? null : undefined, steady: true });
-		if (fault) throw new Stop(fault.reason);
-	};
 	/** Opens the checkout link once. A timed run waits for the variant until the watch ends. False when the answer was lost, because no later page then proves that it came from the link. */
 	const openLink = async (at: Date | undefined): Promise<boolean> => {
 		const end = at && at.getTime() + WATCH_WINDOW_MS;
@@ -336,11 +340,14 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			const started = time();
 			if (isOver()) throw new Stop(late);
 			firedAt ??= deps.now();
-			const fault = faultOf(LINK_CHECKS, await linkFacts());
+			let fault = faultOf(LINK_CHECKS, await linkFacts());
 			if (!fault) {
 				if (isOver()) throw new Stop("not-released");
 				await record("handed-off");
-				await lastCheck().catch((error: unknown) => lift(error instanceof Elsewhere ? new Stop("page-changed") : error));
+				fault = faultOf(LINK_CHECKS, await lastFacts().catch((error: unknown) => lift(error instanceof Elsewhere ? new Stop("page-changed") : error)));
+				if (fault) await record("not-sent");
+			}
+			if (!fault) {
 				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
 				stage = "link";

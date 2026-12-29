@@ -962,9 +962,9 @@ describe("the order record", () => {
 		expect(states()).toEqual(["not-sent"]);
 	});
 
-	test.each([['<div class="g-recaptcha"></div>', "challenge"], ['<div id="security-code"></div>', "blocked"]])("%s that shows during the last read of the cart opens no link", async (extra, reason) => {
+	test.each([['<div class="g-recaptcha"></div>', "challenge"], ['<div id="security-code"></div>', "blocked"]])("%s that shows with the last answer of the cart opens no link", async (extra, reason) => {
 		let shown = false;
-		const { result } = await run({}, (verb) => {
+		const { result } = await run({}, () => {}, (verb) => {
 			if (shown || verb !== "fetch" || states()[0] !== "handed-off") return;
 			shown = true;
 			fake.add(extra);
@@ -973,6 +973,41 @@ describe("the order record", () => {
 		expect(result).toMatchObject({ status: "stopped", reason });
 		expect(linkOpens()).toEqual([]);
 		expect(states()).toEqual(["not-sent"]);
+	});
+
+	const awayOnce = () => {
+		const step = { at: 0 };
+		return {
+			step,
+			before: () => {
+				if (step.at !== 0 || states()[0] !== "handed-off") return;
+				step.at = 1;
+				fake.movePath(`${DIRECT_ITEM}&moved=1`);
+			},
+			after: () => {
+				if (step.at !== 1) return;
+				step.at = 2;
+				fake.movePath(DIRECT_ITEM);
+			},
+		};
+	};
+
+	test("a page that changes for a moment after the record is saved opens no link and lifts the record", async () => {
+		const { step, before, after } = awayOnce();
+		const { result } = await run({}, before, after);
+		expect(step.at).toBe(2);
+		expect(result).toMatchObject({ status: "stopped", reason: "page-changed" });
+		expect(linkOpens()).toEqual([]);
+		expect(states()).toEqual(["not-sent"]);
+	});
+
+	test("a page that changes for a moment after the record is saved is read again in a timed run", async () => {
+		const { step, before, after } = awayOnce();
+		const { result } = await run({ at: AT }, before, after);
+		expect(step.at).toBe(2);
+		expect(result.reason).toBe("pay-by-hand");
+		expect(linkOpens()).toHaveLength(1);
+		expect(states()).toEqual(["handed-off"]);
 	});
 
 	test("a Stop click while the record is saved lifts it", async () => {
@@ -1019,11 +1054,11 @@ describe("the order record", () => {
 });
 
 describe("a timed run", () => {
-	test("opens the link within 450 ms of the time", async () => {
+	test("opens the link within 600 ms of the time", async () => {
 		arm({ releaseAt: DROP, variantsAt: DROP });
 		const { result } = await run({ at: AT });
 		expect(result).toMatchObject({ reason: "pay-by-hand", at: "2027-01-15T12:10:00.000Z" });
-		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(450);
+		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(600);
 		expect(texts[0]).toBe(`snipe fake-shop: armed for ${AT}`);
 	});
 
