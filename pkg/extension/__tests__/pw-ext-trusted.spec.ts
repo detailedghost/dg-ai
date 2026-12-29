@@ -38,6 +38,10 @@ const allowAllSites: SessionControl = {
 	onRevoked: () => undefined,
 	removeSite: async () => undefined,
 	captureEpoch: async () => "epoch",
+	grantScoped: async () => true,
+	readAllowed: async () => false,
+	revokeScoped: async () => undefined,
+	listScoped: async () => [],
 };
 
 type Probe = { x: number; y: number; w: number; h: number; vw: number; vh: number; label: string } | { error: string };

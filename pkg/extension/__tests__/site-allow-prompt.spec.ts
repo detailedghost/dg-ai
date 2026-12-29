@@ -50,6 +50,8 @@ function setup({
 		revokeMark: sessionControl.revokeMark,
 		phiGroupKey: sessionControl.phiGroupKey,
 		groupHeld: sessionControl.groupHeld,
+		grantScoped: sessionControl.grantScoped,
+		revokeScoped: sessionControl.revokeScoped,
 	};
 	const opened: string[] = [];
 	const closed: number[] = [];
@@ -367,6 +369,8 @@ describe("site grants by scope and duration", () => {
 			revokeMark: base.control.revokeMark,
 			phiGroupKey: async (sessionId: string) => boundTo.get(sessionId) ?? groups.get(sessionId),
 			groupHeld: base.control.groupHeld,
+			grantScoped: base.control.grantScoped,
+			revokeScoped: base.control.revokeScoped,
 		};
 		const allow = createSiteAllow({
 			control,
@@ -826,5 +830,46 @@ describe("site grants by scope and duration", () => {
 		);
 		expect(await pending).toEqual({ answer: "allow" });
 		expect(await s.remembered.find({ site: SITE })).toMatchObject({ scope: "all", phi: true });
+	});
+
+	it("keeps no shared grant and no remembered grant after a read answer, whatever scope and duration the answer holds", async () => {
+		const s = grantSetup();
+		s.groups.set("s1", "folder-claude");
+		const raw = { choice: "read", scope: "all", remember: "30d" } as unknown as GrantAnswer;
+
+		expect(await s.ask("s1", raw)).toEqual({ answer: "allow", access: "read" });
+
+		expect(await s.shared.list()).toEqual([]);
+		expect(await s.remembered.list()).toEqual([]);
+		expect(await s.control.allowed("s1", SITE)).toBe(false);
+		expect(await s.control.readAllowed("s1", SITE, 0)).toBe(true);
+		void s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE });
+		await settle();
+		expect(s.opened()).toBe(2);
+	});
+
+	it("clears the read entry when a remembered grant gives the full Allow", async () => {
+		const s = grantSetup();
+		await s.control.grantScoped("s1", { site: SITE, access: "read", source: "prompt" });
+		await s.remembered.add({ scope: "all", site: SITE });
+
+		expect(await s.allow.requestSiteAllow({ sessionId: "s1", siteKey: SITE, need: "full" })).toEqual({ answer: "allow" });
+
+		expect(await s.control.allowed("s1", SITE)).toBe(true);
+		expect(await s.control.readAllowed("s1", SITE, 0)).toBe(false);
+		expect(await s.control.listScoped()).toEqual([]);
+		expect(s.opened()).toBe(0);
+	});
+
+	it("clears the read entry when a shared grant gives the full Allow", async () => {
+		const s = grantSetup();
+		await s.control.grantScoped("s2", { site: SITE, access: "read", source: "prompt" });
+		await s.shared.add("s1", { kind: "site", site: SITE });
+
+		expect(await s.allow.requestSiteAllow({ sessionId: "s2", siteKey: SITE, need: "full" })).toEqual({ answer: "allow" });
+
+		expect(await s.control.readAllowed("s2", SITE, 0)).toBe(false);
+		expect(await s.control.listScoped()).toEqual([]);
+		expect(s.opened()).toBe(0);
 	});
 });

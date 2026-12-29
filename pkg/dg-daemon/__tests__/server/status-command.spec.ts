@@ -19,6 +19,7 @@ import {
 	waitForOpen,
 	wsExtensionSocket,
 } from "../utils/daemon-harness";
+import { trackChild } from "../utils/child-registry";
 
 let dgHome: string;
 
@@ -133,9 +134,11 @@ describe("dg daemon status", () => {
 
 	it("keeps the pid file and says the daemon does not answer when its pid runs but healthz is silent", async () => {
 		dgHome = freshDgHome();
-		const sleeper = Bun.spawn(
-			[process.execPath, "-e", "setTimeout(() => process.exit(0), 120000)"],
-			{ stdout: "ignore", stderr: "ignore" },
+		const sleeper = trackChild(
+			Bun.spawn(
+				[process.execPath, "-e", "setTimeout(() => process.exit(0), 120000)"],
+				{ stdout: "ignore", stderr: "ignore" },
+			),
 		);
 		const paths = resolveDgPaths({ env: { DG_HOME: dgHome } });
 		writePidFileAtomic(paths, {

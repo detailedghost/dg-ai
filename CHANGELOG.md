@@ -1,5 +1,50 @@
 # Changelog
 
+## v10.4.0 (2026-12-28)
+
+### Features
+
+- feat(sdlc): add a required cleanup step after the merge ([#354](https://github.com/detailedghost/dg-ai/pull/354))
+
+## v10.3.0 (2026-12-28)
+
+### Features
+
+- feat(extension): add an Allow read-only card to the site prompt ([#352](https://github.com/detailedghost/dg-ai/pull/352))
+
+### Fixes
+
+- fix(skills-cli): guard the verify browser on Windows and prove it on macOS ([#353](https://github.com/detailedghost/dg-ai/pull/353))
+
+## v10.2.1 (2026-12-27)
+
+### Fixes
+
+- fix(skills-cli): stop the verify browser from outliving its run ([#351](https://github.com/detailedghost/dg-ai/pull/351))
+
+## v10.2.0 (2026-12-27)
+
+### Features
+
+- feat(config): read the tray section of config.toml ([#349](https://github.com/detailedghost/dg-ai/pull/349))
+
+## v10.1.0 (2026-12-27)
+
+### Features
+
+- feat(bar): add a polybar and waybar module for the dg daemon ([#350](https://github.com/detailedghost/dg-ai/pull/350))
+
+### Fixes
+
+- fix(daemon): finish a stop that arrives while the native daemon starts ([#348](https://github.com/detailedghost/dg-ai/pull/348))
+- fix(daemon): require the owner token on the job routes ([#347](https://github.com/detailedghost/dg-ai/pull/347))
+
+## v10.0.1 (2026-12-24)
+
+### Fixes
+
+- fix(extension): end agent control for a closed last tab without claiming a Stop ([#346](https://github.com/detailedghost/dg-ai/pull/346))
+
 ## v10.0.0 (2026-12-24)
 
 ### Breaking

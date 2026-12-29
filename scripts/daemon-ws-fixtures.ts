@@ -3,6 +3,7 @@ import { CHAT_MAX_MESSAGE_BODY_BYTES, CHAT_MAX_PAYLOAD_BYTES } from "../pkg/comm
 import { HISTORY_TAIL_ROW_LIMIT } from "../pkg/dg-daemon/src/server/frame-handlers";
 import { WS_PAYLOAD_HEADROOM_BYTES } from "../pkg/dg-daemon/src/server/http";
 import { type Manifest, recordLive, type Scenario, type Step, type TokenSpec, WS_FILES } from "../pkg/dg-daemon/__tests__/native/ws-transcript";
+import { runPool } from "./record-pool";
 import type { FixtureArea } from "./daemon-fixtures";
 
 type WsFile = (typeof WS_FILES)[number];
@@ -385,22 +386,16 @@ function abbreviate(value: unknown, bodies: Map<string, string>): unknown {
 }
 
 async function recordAll(): Promise<Map<string, Scenario>> {
-	const queue = Object.values(DEFS).flat();
 	const done = new Map<string, Scenario>();
-	let next = 0;
-	const worker = async (): Promise<void> => {
-		while (next < queue.length) {
-			const def = queue[next++] as Scenario;
-			try {
-				const recorded = await recordLive(def);
-				const bodies = bodyPlaceholders(def);
-				done.set(def.name, { ...recorded, steps: recorded.steps.map((step) => abbreviate(step, bodies) as Step) });
-			} catch (error) {
-				throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
-			}
+	await runPool(Object.values(DEFS).flat() as Scenario[], RECORD_CONCURRENCY, async (def) => {
+		try {
+			const recorded = await recordLive(def);
+			const bodies = bodyPlaceholders(def);
+			done.set(def.name, { ...recorded, steps: recorded.steps.map((step) => abbreviate(step, bodies) as Step) });
+		} catch (error) {
+			throw new Error(`recording ${def.name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
-	};
-	await Promise.all(Array.from({ length: RECORD_CONCURRENCY }, worker));
+	});
 	return done;
 }
 

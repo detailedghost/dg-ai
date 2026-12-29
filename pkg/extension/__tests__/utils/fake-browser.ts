@@ -405,6 +405,7 @@ export function createFakeBrowser(
 				remove: mock(async (keys: string | string[]) => {
 					for (const key of Array.isArray(keys) ? keys : [keys]) local.delete(key);
 				}),
+				getKeys: mock(async () => [...local.keys()]),
 			},
 			session: {
 				get: mock(async (keys?: string | string[] | null) => {

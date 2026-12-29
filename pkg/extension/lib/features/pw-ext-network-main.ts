@@ -138,7 +138,8 @@ export function pwExtNetwork(
 			const nativeFetch = win.fetch;
 			const proto = win.XMLHttpRequest.prototype;
 			const native = { open: proto.open, setRequestHeader: proto.setRequestHeader, send: proto.send };
-			const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
+			const clip = (text: string, max: number): string =>
+				text.length > max ? (JSON.parse(JSON.stringify(text.slice(0, max))) as string) : text;
 			const shapeOf = (value: unknown, depth: number, budget: { n: number }): NetworkShape => {
 				budget.n--;
 				if (value === null || value === undefined) return "null";
@@ -454,12 +455,22 @@ export function pwExtNetwork(
 										}
 										scrubOwn(entry);
 										const type = contentType(entry.responseHeaders);
+										const declared = entry.responseHeaders.find((header) => header.name === "content-length")?.value;
+										const length = declared === undefined || declared.trim() === "" ? Number.NaN : Number(declared);
+										const size = Number.isSafeInteger(length) && length >= 0 ? length : -1;
 										if (xhr.responseType === "" || xhr.responseType === "text") {
 											const text = xhr.responseText;
-											entry.response = readable(type) ? textBody(type, text, byteLength(text)) : { type: clip(type, TYPE_MAX), size: byteLength(text) };
+											const cut = text.length > READ_MAX_BYTES;
+											entry.response = readable(type)
+												? textBody(type, text, cut ? size : byteLength(text), cut)
+												: { type: clip(type, TYPE_MAX), size: cut ? size : byteLength(text) };
 										} else if (xhr.responseType === "json") {
-											const text = JSON.stringify(xhr.response) ?? "null";
-											entry.response = textBody(type, text, byteLength(text));
+											if (size > READ_MAX_BYTES) entry.response = { type: clip(type, TYPE_MAX), size };
+											else {
+												const text = JSON.stringify(xhr.response) ?? "null";
+												const cut = text.length > READ_MAX_BYTES;
+												entry.response = textBody(type, text, cut ? size : byteLength(text), cut);
+											}
 										} else if (xhr.response instanceof ArrayBuffer)
 											entry.response = { type: clip(type, TYPE_MAX), size: xhr.response.byteLength };
 										else if (xhr.response instanceof win.Blob)

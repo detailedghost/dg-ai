@@ -119,7 +119,7 @@ Claude Code also accepts the bare `/<name>`.
 | `rename-session` | Suggest names for the current session |
 | `review-loop` | Loop Copilot or a local backend over a branch and address the findings |
 | `runbook` | Write a feature runbook and its `INDEX.md`, and sync it to a `urlSink` such as Confluence |
-| `sdlc` | Run a feature brief through worktree, slice waves, review, and a draft PR |
+| `sdlc` | Run a feature brief through worktree, slice waves, review, a draft PR, and cleanup after the merge |
 | `sniff` | Inventory what an app needs to run, with cited evidence; `dg sniff` |
 | `snipe` | Buy an item at a timed drop in your real browser from a saved shop recipe, under a price limit; `dg snipe` |
 | `spec` | Plan a durable feature spec or execute one |
@@ -192,6 +192,8 @@ Maintainers follow the [post-merge cutover](docs/DEVELOPER.md#manual-post-merge-
 - [Jobs](docs/jobs-and-services.md)
 
 - [Service API v1 (provisional)](docs/service-api.md)
+
+- [Bar module for polybar and waybar](docs/bar-module.md)
 
 - [Architecture decisions](docs/adr/toc.md)
 

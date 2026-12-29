@@ -9,10 +9,15 @@ public sealed class RosterService
 {
     public const string IgnoredNote = "phone: roster is off; ignoring a roster";
 
+    private const long FirstRetrySeconds = 10;
+    private const long MaxRetrySeconds = 60 * 60;
+
     private readonly RosterOptions _options;
     private readonly PhoneDb _db;
     private readonly GiftWrapper _wrapper;
     private bool _ignoredNoted;
+    private (string Ids, HashSet<string> Npubs)? _ownCache;
+    private readonly Dictionary<string, (string Hash, long RetryAt, long Delay)> _failures = new(StringComparer.Ordinal);
 
     public RosterService(RosterOptions options)
     {
@@ -106,6 +111,16 @@ public sealed class RosterService
             return;
         if (NpubCodec.TryFromHex(control.From) is not { } sender)
             return;
+        if (PhoneStore.FindContactByNpub(_db, sender) is null)
+        {
+            if ((await CachedOwnNpubsAsync(cancellationToken)).Contains(sender))
+                return;
+            if (PhoneStore.FindContactByNpub(_db, sender) is null)
+            {
+                _db.HoldRoster(sender, RosterDocument.Serialize(parsed.Agents), parsed.Intent.ToTag());
+                return;
+            }
+        }
         var own = await OwnNpubsAsync(cancellationToken);
         if (own.Contains(sender))
             return;
@@ -196,6 +211,7 @@ public sealed class RosterService
             if (_db.ReadRosterSent(contact.Npub) is { } value)
                 sent[contact.Npub] = value;
         }
+        var previous = PushState.FromJson(_db.GetJson(PushState.Setting));
         var plan = RosterFlush.Plan(
             new RosterFlushInput(
                 _options.Time.GetUtcNow().ToUnixTimeSeconds(),
@@ -203,15 +219,28 @@ public sealed class RosterService
                 agents.Count,
                 peers,
                 sent,
-                PushState.FromJson(_db.GetJson(PushState.Setting))
+                previous
             )
         );
-        _db.SetJson(PushState.Setting, plan.State.ToJson());
+        if (previous is null || plan.State.Dirty || plan.State != previous with { Since = plan.State.Since })
+            _db.SetJson(PushState.Setting, plan.State.ToJson());
         var delivered = 0;
+        HashSet<string> current = new(peers, StringComparer.Ordinal);
+        foreach (var stale in _failures.Keys.Where(npub => !current.Contains(npub)).ToList())
+            _failures.Remove(stale);
         foreach (var npub in plan.Send)
         {
+            var failed = _failures.TryGetValue(npub, out var last) && last.Hash == hash ? last : default;
+            if (failed.Hash is not null && Now() < failed.RetryAt)
+                continue;
             if (await SendAsync(npub, RosterIntent.Update, false, agents, hash, cancellationToken))
+            {
+                _failures.Remove(npub);
                 delivered++;
+                continue;
+            }
+            var delay = failed.Hash is null ? FirstRetrySeconds : Math.Min(failed.Delay * 2, MaxRetrySeconds);
+            _failures[npub] = (hash, Now() + delay, delay);
         }
         return delivered;
     }
@@ -281,24 +310,34 @@ public sealed class RosterService
         foreach (var agent in AgentNames.ForRoster(discovered, RosterDocument.Limit, Now()))
             wanted.Add(agent.Handle);
         List<RosterAgent> agents = [];
+        var held = _options.HeldKeys?.Invoke() ?? [];
         foreach (var row in _db.ListIdentities())
         {
             if (!wanted.Contains(row.Handle) || !HandleRules.IsHandle(row.Handle))
                 continue;
-            if (await _options.Keys.LoadAsync(row.KeyId, cancellationToken) is not { } loaded)
+            string npub;
+            if (HeldPub(held, row.KeyId) is { } pub)
+                npub = Nip19.EncodeNpub(Convert.FromHexString(pub));
+            else if (await _options.Keys.LoadAsync(row.KeyId, cancellationToken) is { } loaded)
+                npub = Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret));
+            else
                 continue;
-            agents.Add(
-                new RosterAgent(
-                    row.Handle,
-                    Nip19.EncodeNpub(Schnorr.GetPublicKey(loaded.Secret)),
-                    AgentRuntimes.Known(row.Runtime)
-                )
-            );
+            agents.Add(new RosterAgent(row.Handle, npub, AgentRuntimes.Known(row.Runtime)));
         }
         var canonical = RosterDocument.Canonical(agents);
         return canonical.Count > RosterDocument.Limit
             ? canonical.GetRange(0, RosterDocument.Limit)
             : canonical;
+    }
+
+    private static string? HeldPub(IReadOnlyList<KeyEntry> held, string keyId)
+    {
+        foreach (var key in held)
+        {
+            if (string.Equals(key.Id, keyId, StringComparison.Ordinal))
+                return key.Pub;
+        }
+        return null;
     }
 
     private long Now() => _options.Time.GetUtcNow().ToUnixTimeSeconds();
@@ -309,6 +348,17 @@ public sealed class RosterService
             return;
         _ignoredNoted = true;
         _options.Debug?.Invoke(IgnoredNote);
+    }
+
+    private async ValueTask<HashSet<string>> CachedOwnNpubsAsync(CancellationToken cancellationToken)
+    {
+        var keyIds = _db.ListKeyIds();
+        var ids = string.Join('\n', keyIds);
+        if (_ownCache is { } cache && cache.Ids == ids)
+            return cache.Npubs;
+        var own = await OwnNpubsAsync(cancellationToken);
+        _ownCache = own.Count == keyIds.Count ? (ids, own) : null;
+        return own;
     }
 
     private async ValueTask<HashSet<string>> OwnNpubsAsync(CancellationToken cancellationToken)
