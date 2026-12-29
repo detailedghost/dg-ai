@@ -190,5 +190,7 @@ describe("SessionRegistry reload", () => {
 
 		expect(reloaded.get(session.sessionId)?.cliAttached).toBe(true);
 		expect(reloaded.get(session.sessionId)?.cliQuietSince).toBe(9_000);
+		const again = new SessionRegistry(paths, { store, now: () => 20_000 });
+		expect(again.get(session.sessionId)?.cliQuietSince).toBe(9_000);
 	});
 });
