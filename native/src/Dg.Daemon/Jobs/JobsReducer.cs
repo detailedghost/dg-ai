@@ -96,7 +96,7 @@ public static class JobsReducer
             switch (parsed)
             {
                 case RejectedJob rejected:
-                    jobs = WarnOnce(jobs, effects, $"{rejected.Name}:{rejected.Error}", $"job {rejected.Name} is not valid and does not run: {rejected.Error}");
+                    jobs = WarnOnce(jobs, effects, $"{rejected.Name}:{StableError(rejected.Error)}", $"job {rejected.Name} is not valid and does not run: {rejected.Error}");
                     break;
                 case AParsedJob { Entry: var entry }:
                     rows.Add(SyncOf(entry, facts.Now, jobs.Zone));
@@ -121,6 +121,12 @@ public static class JobsReducer
         {
             Entry = entry,
         };
+
+    private static string StableError(string error)
+    {
+        var at = error.LastIndexOf(" has no run after ", StringComparison.Ordinal);
+        return at < 0 ? error : error[..at];
+    }
 
     private static JobsState WarnOnce(JobsState jobs, List<IDaemonEffect> effects, string key, string text)
     {

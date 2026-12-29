@@ -199,7 +199,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let pageChanges = 0;
 	const stopFor = (reply: DriverReply): Stop => {
 		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
-		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/[\s\p{Cc}]+/gu, " ").slice(0, 200)}`);
 		return new Stop(reason);
 	};
 	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
@@ -299,8 +299,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (deps.now().getTime() >= deadline) return stuck();
 		}
 	};
+	let watching = false;
 	const guardOnce = async (): Promise<void> => {
-		deps.log("snipe: checking the page for a bot check");
+		if (!watching) deps.log("snipe: checking the page for a bot check");
 		const here = await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
@@ -732,7 +733,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
-		const skip = await watch(at);
+		watching = true;
+		const skip = await watch(at).finally(() => {
+			watching = false;
+		});
 		await pages(skip);
 		return review();
 	};

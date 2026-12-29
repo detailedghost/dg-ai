@@ -57,10 +57,16 @@ export function createPageVerbHandler({
 	agentTabs: Pick<AgentTabs, "owns" | "selected" | "select">;
 	control: Pick<SessionControl, "allowed">;
 }) {
-	async function run(request: Extract<PageRequest, { verb: "eval" }>, sessionId: string, signal?: AbortSignal): Promise<PageResult> {
+	async function run(
+		request: Extract<PageRequest, { verb: "eval" }>,
+		sessionId: string,
+		signal?: AbortSignal,
+		assertPage?: (url: string) => Promise<void>,
+	): Promise<PageResult> {
 		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
 		if (!found.ok) return refuse(found.error);
 		const { tabId, tab } = found;
+		await assertPage?.(tab.url);
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`);
@@ -115,14 +121,17 @@ export function createPageVerbHandler({
 		return { ok: true, data: { text: `### Result\nResized the agent tab window to ${request.width}x${request.height}` } };
 	}
 
-	return async function handle(input: unknown, { sessionId, signal }: { sessionId: string; signal?: AbortSignal }): Promise<PageResult> {
+	return async function handle(
+		input: unknown,
+		{ sessionId, signal, assertPage }: { sessionId: string; signal?: AbortSignal; assertPage?: (url: string) => Promise<void> },
+	): Promise<PageResult> {
 		let request: PageRequest;
 		try {
 			request = validate(input);
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		if (request.verb === "eval") return run(request, sessionId, signal);
+		if (request.verb === "eval") return run(request, sessionId, signal, assertPage);
 		if (request.verb === "tab-select") return select(request.tabId, sessionId);
 		return resize(request, sessionId);
 	};

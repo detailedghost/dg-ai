@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { resolveDgPaths } from "@dg/common/node";
+import type { PersistedSession } from "../../src/session/persistence";
 import { SessionRegistry } from "../../src/session/registry";
 import {
 	cleanupDgHome,
@@ -161,5 +162,35 @@ describe("SessionRegistry.presence", () => {
 		registry.noteCliQuiet(session.sessionId);
 		registry.noteCliDetached(session.sessionId);
 		expect(listed()).toEqual(["gone"]);
+	});
+});
+
+describe("SessionRegistry reload", () => {
+	it("starts the quiet clock for a session that reloads with a CLI attached and no quiet time", () => {
+		dgHome = freshDgHome();
+		const saved = new Map<string, PersistedSession>();
+		const store = {
+			saveSession: (row: PersistedSession) => void saved.set(row.sessionId, { ...row }),
+			loadSessions: () => [...saved.values()],
+			archiveSession: () => undefined,
+			pruneArchive: () => ({ sessions: 0, messages: 0 }),
+			walPageCount: () => 0,
+			checkpointPassive: () => undefined,
+		};
+		const paths = resolveDgPaths({ env: { DG_HOME: dgHome } });
+		const first = new SessionRegistry(paths, { store, now: () => 1_000 });
+		const session = first.create({
+			cwd: freshTempDir("dg-registry-cwd"),
+			agentIdentity: "test-agent",
+			role: "agent",
+		});
+		first.noteCliAttached(session.sessionId);
+
+		const reloaded = new SessionRegistry(paths, { store, now: () => 9_000 });
+
+		expect(reloaded.get(session.sessionId)?.cliAttached).toBe(true);
+		expect(reloaded.get(session.sessionId)?.cliQuietSince).toBe(9_000);
+		const again = new SessionRegistry(paths, { store, now: () => 20_000 });
+		expect(again.get(session.sessionId)?.cliQuietSince).toBe(9_000);
 	});
 });

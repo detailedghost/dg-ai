@@ -373,6 +373,16 @@ describe("a page that changes while the browser answers", () => {
 		expect(requestsOf("selection")).toHaveLength(plain + 2);
 	});
 
+	test("the log of a browser error drops control characters from the page text", async () => {
+		fake.failNext("count", "boom \u001b]0;owned\u0007 \u001b[2Kdone");
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "browser-error" });
+		const logged = err.join("\n");
+		expect(logged).toContain("snipe: the browser answered: ");
+		expect(logged).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+	});
+
 	test("a page that never settles stops after 5 s and the log names the answer of the browser", async () => {
 		for (let index = 0; index < 100; index++) fake.failNext("count", LOST[0] as string);
 		const startedAt = clock.elapsed();

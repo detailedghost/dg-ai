@@ -58,6 +58,10 @@ function bindTxLifecycle(
 		db.close();
 		reject(tx.error);
 	};
+	tx.onabort = () => {
+		db.close();
+		reject(tx.error);
+	};
 }
 
 export async function saveRecording(entry: RecordingEntry): Promise<void> {

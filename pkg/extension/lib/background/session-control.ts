@@ -1,6 +1,17 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 
+/** Entries of storage.local whose key starts with prefix; reads only those keys when getKeys exists. */
+export async function readLocalByPrefix(
+	local: AgentTabsStorage["local"],
+	prefix: string,
+): Promise<[string, unknown][]> {
+	if (!local) return [];
+	const keys = (await local.getKeys?.())?.filter((key) => key.startsWith(prefix));
+	if (keys?.length === 0) return [];
+	return Object.entries(await local.get(keys ?? null)).filter(([key]) => key.startsWith(prefix));
+}
+
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
 
@@ -128,8 +139,8 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 	}
 
 	async function pruneEnded(listed: ReadonlySet<string>): Promise<void> {
-		for (const [key, at] of Object.entries((await storage.local?.get(null)) ?? {}))
-			if (key.startsWith(ENDED_PREFIX) && typeof at === "number" && stopExpired(at) && !listed.has(key.slice(ENDED_PREFIX.length)))
+		for (const [key, at] of await readLocalByPrefix(storage.local, ENDED_PREFIX))
+			if (typeof at === "number" && stopExpired(at) && !listed.has(key.slice(ENDED_PREFIX.length)))
 				await storage.local?.remove(key);
 	}
 

@@ -144,10 +144,12 @@ export function createGrantStore({
 						]),
 		);
 
-	async function live(): Promise<StoredGrant[]> {
+	async function live(match: (entry: StoredGrant) => boolean = () => true): Promise<StoredGrant[]> {
 		const at = now();
 		const value = (await storage.local.get(storageKey))[storageKey];
-		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
+		const raw = (Array.isArray(value) ? value : []).filter(
+			(entry): entry is StoredGrant => isStored(entry, kind) && match(entry),
+		);
 		const checks = await Promise.all(
 			raw.map(async (entry) => {
 				const legacy = entry.kind === undefined;
@@ -178,7 +180,7 @@ export function createGrantStore({
 	return {
 		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
-			const held = (await live()).map(normalize).filter((entry) => entry.site === site && entry.tool === tool);
+			const held = (await live((entry) => entry.site === site && entry.tool === tool)).map(normalize);
 			const covering = held.filter(
 				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
 			);

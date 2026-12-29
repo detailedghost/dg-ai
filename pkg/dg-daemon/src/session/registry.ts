@@ -71,16 +71,23 @@ export class SessionRegistry extends EventEmitter {
 		this.now = seams.now ?? Date.now;
 		this.store = seams.store;
 		this.random = seams.random ?? Math.random;
-		const loaded = (this.store?.loadSessions() ?? []).filter(
-			(record) => record.state === "active",
-		);
+		const stamped = new Set<string>();
+		const loaded = (this.store?.loadSessions() ?? [])
+			.filter((record) => record.state === "active")
+			.map((record) => {
+				if (!record.cliAttached || record.cliQuietSince !== undefined) return record;
+				stamped.add(record.sessionId);
+				return { ...record, cliQuietSince: this.now() };
+			});
 		for (const record of loaded) {
 			if (record.friendlyName === undefined) continue;
-			this.sessions.set(record.sessionId, {
+			const active: SessionRecord = {
 				...record,
 				friendlyName: record.friendlyName,
 				state: "active",
-			});
+			};
+			this.sessions.set(record.sessionId, active);
+			if (stamped.has(record.sessionId)) this.persist(active);
 		}
 		for (const record of loaded) {
 			if (record.friendlyName !== undefined) continue;

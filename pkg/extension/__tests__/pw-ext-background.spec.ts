@@ -2919,6 +2919,13 @@ describe("pw --ext dialog", () => {
 		]);
 	});
 
+	it("refuses to read the last dialog on a phiSites site", async () => {
+		const h = harness({ mainResult: () => ({ dialogs: [confirmDelete] }) });
+		const answer = await h.run({ verb: "dialog", phiSites: ["https://app.example.test"] } as PwExtRequest);
+		expect(answer.ok).toBe(false);
+		expect(outcome(answer)).not.toContain("Delete the item");
+	});
+
 	it("says when the page showed no dialog", async () => {
 		const h = harness({ mainResult: () => ({ dialogs: [] }) });
 		expect(outcome(await h.run({ verb: "dialog" }))).toContain("No dialog on this page since pw --ext began to watch it.");
@@ -3238,6 +3245,22 @@ describe("pw --ext site allowlist", () => {
 		const answer = await h.run({ verb: "click", target: "e1" });
 		expect(answer.ok).toBe(false);
 		expect(h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtPageAction")).toEqual([]);
+	});
+
+	it("acts on the tab the site question named when the selection moves while it is open", async () => {
+		const options = {
+			sites: "ask" as const,
+			approval: "allow" as const,
+			tabs: [WEB_TAB, groupTab(8, { url: "https://other.example.org/" })],
+			onApproval: async () => undefined as void,
+		};
+		const h = harness(options);
+		options.onApproval = async () => {
+			expect((await h.run({ verb: "select", tabId: 8 })).ok).toBe(true);
+		};
+		await h.run({ verb: "hover", target: "e1" });
+		const acted = h.executed().filter((call) => (call as { func?: { name?: string } }).func?.name === "pwExtPointerAction");
+		expect(acted.map((call) => call.target.tabId)).toEqual([7]);
 	});
 
 	it("does nothing when the page changed while the site popup was open", async () => {
