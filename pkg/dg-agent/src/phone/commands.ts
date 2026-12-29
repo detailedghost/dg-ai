@@ -1226,7 +1226,7 @@ export async function phoneWatch(
 	if (!Number.isFinite(seconds) || seconds <= 0) {
 		throw new DgCliError(`--for must be a positive number of seconds, got "${opts.for}"`);
 	}
-	const handedOver = takeWatchCutoff(deps.env);
+	const handedOver = takeWatchCutoff(deps.env, deps.paths.phoneRoot);
 	const skip =
 		opts.new === true && handedOver
 			? handedOver

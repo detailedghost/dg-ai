@@ -1879,26 +1879,52 @@ describe("watch", () => {
 		expect(d.db.unreadMessages()).toEqual([]);
 	});
 
-	it("takes the --new cutoff that the native watch handed over, and drops it from the environment", async () => {
+	const handOver = (d: PhoneDeps, token: string, body: string): Record<string, string | undefined> => {
+		mkdirSync(d.paths.phoneRoot, { recursive: true });
+		writeFileSync(join(d.paths.phoneRoot, `watch-cutoff-${token}`), body);
+		return { [WATCH_CUTOFF_ENV]: `v2:${token}` };
+	};
+	const TOKEN = "0123456789abcdef0123456789abcdef";
+
+	it("takes the --new backlog that the native watch handed over, and removes the value and the file", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
 		add("seen");
 		add("arrived-during-the-native-check");
-		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: "v1:seen" };
+		const env = handOver(d, TOKEN, "seen\n");
 		out = [];
 
 		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
 
 		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["arrived-during-the-native-check"]);
 		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
+		expect(existsSync(join(d.paths.phoneRoot, `watch-cutoff-${TOKEN}`))).toBe(false);
 	});
 
-	it.each(["", "x", "seen", "v2:seen", "v1:se en", "v1:a,,b", `v1:${"a".repeat(201)}`, `v1:${Array.from({ length: 1001 }, (_, n) => `i${n}`).join(",")}`])("ignores the handed over cutoff %p and takes its own", async (value) => {
+	it("takes a handed over backlog of more than a thousand ids", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "i1500", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "old", call: 0 });
+		const env = handOver(d, TOKEN, `${Array.from({ length: 1501 }, (_, n) => `i${n}`).join("\n")}\n`);
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).some((row) => row.text === "old")).toBe(false);
+	});
+
+	it.each([
+		["a value of another form", "x", "seen\n"],
+		["a token of the wrong length", "v2:abc", "seen\n"],
+		["a file that holds a bad id", `v2:${TOKEN}`, "se en\n"],
+		["a missing file", `v2:${"f".repeat(32)}`, undefined],
+	])("ignores %s and takes its own", async (_name, value, body) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
 		d.db.addMessage({ id: "old", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "already-there", call: 0 });
 		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: value };
+		if (body !== undefined) handOver(d, TOKEN, body);
 		out = [];
 
 		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);

@@ -165,7 +165,7 @@ async function queryInbox(pool: PhonePool, relays: string[], pubkey: string, tim
 /**
  * The recipient's published NIP-17 inbox relays. A cache hit skips the query.
  * A list from some of the relays is used and cached for a short time. An empty list is cached only when every relay answered.
- * With no list and a relay that did not answer, the last known list is used.
+ * With no signed list and a relay that did not answer, the last known list is used. A signed list that names no relay is a real answer.
  */
 export async function lookupInboxRelays(
 	pool: PhonePool,
@@ -183,7 +183,7 @@ export async function lookupInboxRelays(
 		const trusted = events.filter((event) => event.kind === INBOX_RELAY_KIND && event.pubkey === pubkey && verifyEvent(event));
 		const newest = [...trusted].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
 		const found = newest ? relaysFromInboxEvent(newest) : [];
-		if (found.length === 0 && !complete) return lastKnown();
+		if (!newest && !complete) return lastKnown();
 		try {
 			cache.write(found, complete);
 		} catch {}

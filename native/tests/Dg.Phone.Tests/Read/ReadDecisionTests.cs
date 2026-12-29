@@ -812,19 +812,30 @@ public sealed class ReadDecisionTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Watch_StaleListener_HandsTheNewCutoffToTheFallbackOnlyWithNew(bool onlyNew)
+    public async Task Watch_StaleListener_HandsTheNewBacklogToTheFallbackOnlyWithNew(bool onlyNew)
     {
         SeedRoom();
-        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        for (var n = 0; n < 1200; n++)
+            _rig.Db.AddMessage(new MessageWrite($"m{n}", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
         LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
         CoreHandoff.Begin();
 
         var result = await _rig.RunAsync(WithKeys(_rig.Seams()), onlyNew ? ["watch", "--new"] : ["watch"]);
 
         Assert.Equal(ExitCodes.NotNative, result.Exit);
+        var handed = CoreHandoff.Pending.ToList();
+        if (!onlyNew)
+        {
+            Assert.Empty(handed);
+            return;
+        }
+        var offer = Assert.Single(handed);
+        Assert.Equal(WatchCommand.WatchCutoffEnv, offer.Key);
+        Assert.StartsWith("v2:", offer.Value);
+        var file = Directory.GetFiles(_rig.Paths.PhoneRoot, $"watch-cutoff-{offer.Value[3..]}").Single();
         Assert.Equal(
-            onlyNew ? [KeyValuePair.Create(WatchCommand.WatchCutoffEnv, "v1:m1")] : [],
-            CoreHandoff.Pending.ToList()
+            Enumerable.Range(0, 1200).Select(static n => $"m{n}").Order(StringComparer.Ordinal),
+            File.ReadAllLines(file).Order(StringComparer.Ordinal)
         );
     }
 

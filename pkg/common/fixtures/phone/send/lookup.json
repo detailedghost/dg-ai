@@ -586,10 +586,8 @@
 			],
 			"pooled": "partial",
 			"cacheBefore": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799999400}}",
-			"result": [
-				"wss://last.example"
-			],
-			"current": false,
+			"result": [],
+			"current": true,
 			"queries": [
 				{
 					"relays": [
@@ -607,7 +605,7 @@
 					}
 				}
 			],
-			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[\"wss://last.example\"],\"at\":1799999400}}"
+			"cacheAfter": "{\"f8c75afdc2eef84f4689a0a3810ba90557606824666286e91f313627e60b890c\":{\"relays\":[\"wss://kept.example\",\"wss://also.example?x=1&y=2\"],\"at\":1799999997},\"7c1a732ee750dcd04f89143aea281ab056e7d7c6795fd0ac0ebbe1f30166a1d9\":{\"relays\":[],\"at\":1799999460}}"
 		},
 		{
 			"name": "partial-nothing",

@@ -129,10 +129,19 @@ describe("inbox relay lookup over sockets", () => {
 		expect(fresh()).toEqual([]);
 	});
 
-	it("falls back to the last known list when the only list that arrived names no relay", async () => {
+	it("uses a signed list that names no relay, even when another relay does not answer", async () => {
 		inboxLookupCache(db, pubkey, () => now - 10 * INBOX_RELAY_CACHE_SECONDS).write([LAST], true);
 
-		expect(await lookup([relay({ event: signedList([], 100) }), relay({ stalls: true })])).toEqual([LAST]);
+		expect(await lookup([relay({ event: signedList([], 100) }), relay({ stalls: true })])).toEqual([]);
+		expect(fresh()).toEqual([]);
+		now += INBOX_RELAY_PARTIAL_CACHE_SECONDS;
+		expect(fresh()).toBeUndefined();
+	});
+
+	it("falls back to the last known list when no signed list arrived and a relay did not answer", async () => {
+		inboxLookupCache(db, pubkey, () => now - 10 * INBOX_RELAY_CACHE_SECONDS).write([LAST], true);
+
+		expect(await lookup([relay(), relay({ stalls: true })])).toEqual([LAST]);
 		expect(fresh()).toBeUndefined();
 	});
 

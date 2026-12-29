@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
@@ -7,7 +8,7 @@ namespace Dg.Phone.Read;
 internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
 {
     public const string WatchCutoffEnv = "DG_PHONE_WATCH_CUTOFF";
-    private const int MaxHandedIds = 1000;
+    private static readonly TimeSpan StaleHandoff = TimeSpan.FromHours(1);
 
     [GeneratedRegex("^[A-Za-z0-9._:-]{1,200}$")]
     private static partial Regex HandedId();
@@ -22,6 +23,32 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
         {
             return 130;
         }
+    }
+
+    private void OfferBacklog(string phoneRoot, IReadOnlySet<string> seen)
+    {
+        try
+        {
+            foreach (var old in Directory.EnumerateFiles(phoneRoot, "watch-cutoff-*"))
+            {
+                if (seams.Time.GetUtcNow() - File.GetLastWriteTimeUtc(old) > StaleHandoff)
+                    File.Delete(old);
+            }
+            var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            };
+            using (var stream = new StreamWriter(Path.Join(phoneRoot, $"watch-cutoff-{token}"), options))
+            {
+                foreach (var id in seen)
+                    stream.Write($"{id}\n");
+            }
+            CoreHandoff.Offer(WatchCutoffEnv, $"v2:{token}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     private async ValueTask<int> WatchAsync(PhoneRun run, CancellationToken ct)
@@ -47,8 +74,8 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
         );
         if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
         {
-            if (loop.Skipped is { } seen && seen.Count <= MaxHandedIds && seen.All(static id => HandedId().IsMatch(id)))
-                CoreHandoff.Offer(WatchCutoffEnv, $"v1:{string.Join(',', seen.Order(StringComparer.Ordinal))}");
+            if (loop.Skipped is { } seen && seen.All(static id => HandedId().IsMatch(id)))
+                OfferBacklog(run.Home.Paths.PhoneRoot, seen);
             return ExitCodes.NotNative;
         }
         var feed = seams.Listen ? ListenerFeed.Start(run.Home.Paths.PhoneRoot, ct) : null;
