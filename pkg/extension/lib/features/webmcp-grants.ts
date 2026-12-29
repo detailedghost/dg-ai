@@ -12,6 +12,12 @@ export const SITE_SCOPE_LABELS = { group: "this folder and agent group", all: "a
 export const grantLabel = (tool: string) =>
 	Object.hasOwn(AREA_LABELS, tool) ? (AREA_LABELS[tool] as string) : tool.startsWith("area:") ? `${tool.slice("area:".length)} (area)` : tool;
 
+const clock = (at: number) => `${String(new Date(at).getHours()).padStart(2, "0")}:${String(new Date(at).getMinutes()).padStart(2, "0")}`;
+
+export const SCOPED_LABEL = "Site access (read-only)";
+export const scopedScope = (grant: Extract<WebMcpGrantView, { kind: "scoped" }>) =>
+	grant.expiresAt === undefined ? "this session" : `this session · until ${clock(grant.expiresAt)}`;
+
 export const siteName = (site: string) => (site.startsWith("https://") ? site.slice("https://".length) : site);
 
 export function parseWebMcpGrants(reply: unknown): WebMcpGrantView[] {
@@ -29,6 +35,23 @@ export function parseWebMcpGrants(reply: unknown): WebMcpGrantView[] {
 					site: grant.site,
 					phi: grant.phi === true,
 					expiresAt: grant.expiresAt,
+				},
+			];
+		if (
+			grant.kind === "scoped" &&
+			typeof grant.sessionId === "string" &&
+			grant.access === "read" &&
+			(grant.source === "prompt" || grant.source === "passkey" || grant.source === "app") &&
+			(grant.expiresAt === undefined || typeof grant.expiresAt === "number")
+		)
+			return [
+				{
+					kind: "scoped",
+					sessionId: grant.sessionId,
+					site: grant.site,
+					access: "read",
+					source: grant.source,
+					...(typeof grant.expiresAt === "number" ? { expiresAt: grant.expiresAt } : {}),
 				},
 			];
 		if (grant.kind === "shared" && typeof grant.sessionId === "string" && (grant.target === "site" || grant.target === "tool")) {
@@ -68,20 +91,22 @@ export function webMcpGrantRow(
 	const identity = element(doc, "div", "grow");
 	const isSite = grant.kind === "site" || (grant.kind === "shared" && grant.target === "site");
 	const who =
-		grant.kind === "session"
+		grant.kind === "session" || grant.kind === "scoped"
 			? sessionLabel(grant.sessionId)
 			: grant.kind === "shared"
 				? "Shared grant"
 				: `Remembered until ${new Date(grant.expiresAt).toISOString().slice(0, 10)}`;
 	const scope =
-		grant.kind === "session"
-			? "this session"
-			: grant.kind === "shared"
+		grant.kind === "scoped"
+			? scopedScope(grant)
+			: grant.kind === "session"
+				? "this session"
+				: grant.kind === "shared"
 				? `all sessions, until ${sessionLabel(grant.sessionId)} ends`
 				: grant.kind === "site"
 					? SITE_SCOPE_LABELS[grant.scope]
 					: "30 days";
-	const label = grant.kind === "site" || isSite ? "Site access" : grantLabel(grant.tool as string);
+	const label = grant.kind === "scoped" ? SCOPED_LABEL : grant.kind === "site" || isSite ? "Site access" : grantLabel(grant.tool as string);
 	const phi = grant.kind === "site" || grant.kind === "shared" ? grant.phi === true : false;
 	const detail = isSite ? `${scope} · PHI ${phi ? "yes" : "no"}` : scope;
 	identity.append(element(doc, "b", "", label), element(doc, "div", "mono", `${siteName(grant.site)} · ${detail}`));

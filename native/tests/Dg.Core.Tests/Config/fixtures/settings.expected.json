@@ -174,5 +174,13 @@
 	{
 		"name": "pw-blood-env-bad",
 		"error": "dg config: DG_PW_BLOOD must be true or false (or 1, 0, yes, no, on, off). Next: fix or unset DG_PW_BLOOD."
+	},
+	{
+		"name": "default-tray-style",
+		"value": "dg"
+	},
+	{
+		"name": "toml-tray-motion",
+		"value": "still"
 	}
 ]

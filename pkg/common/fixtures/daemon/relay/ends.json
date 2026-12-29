@@ -71,7 +71,7 @@
 						"phase": "scrape",
 						"slug": "account-summary-1a2b3c4d",
 						"markedUrl": "https://example.test/account#_proto=fixture",
-						"timeoutMs": 300
+						"timeoutMs": 2000
 					}
 				},
 				{
@@ -85,7 +85,7 @@
 						"phase": "scrape",
 						"slug": "account-summary-1a2b3c4d",
 						"markedUrl": "https://example.test/account#_proto=fixture",
-						"timeoutMs": 300
+						"timeoutMs": 2000
 					}
 				},
 				{
@@ -102,7 +102,7 @@
 				},
 				{
 					"op": "advance",
-					"ms": 300
+					"ms": 2000
 				},
 				{
 					"op": "expect",
@@ -112,7 +112,7 @@
 						"sessionId": "@@id:A@@",
 						"requestId": "x-1",
 						"ok": false,
-						"error": "Prototype scrape timed out after 300ms; last report from the extension: loading the page."
+						"error": "Prototype scrape timed out after 2000ms; last report from the extension: loading the page."
 					}
 				},
 				{

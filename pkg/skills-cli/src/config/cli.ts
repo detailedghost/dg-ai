@@ -20,6 +20,8 @@ import { runSubtree } from "../utils/lazy-command";
 
 const SEND_SWITCHES: ReadonlySet<string> = new Set(["ssms.allow_send", "ssms.google.send_enabled"]);
 
+const HELD_KEYS: ReadonlySet<string> = new Set(["tray.style", "tray.motion"]);
+
 type Known = { fallback?: unknown; text: boolean };
 
 function knownKey(key: string): Known | undefined {
@@ -71,6 +73,7 @@ function get(key: string): void {
 
 function set(key: string, value: string | undefined, credential: string | undefined): void {
 	const known = mustKnow(key);
+	if (HELD_KEYS.has(key)) throw new DgCliError(`dg config: ${key} cannot be set in this release. Next: update dg.`);
 	if ([...SEND_SWITCHES].some((name) => name === key || name.startsWith(`${key}.`)))
 		throw new DgCliError(`dg config: ${key} turns sending on, so dg config set does not change it. Next: run dg config edit.`);
 	if (credential !== undefined && value !== undefined)

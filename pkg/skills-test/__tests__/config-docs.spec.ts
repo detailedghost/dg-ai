@@ -66,6 +66,26 @@ describe("docs/config.md", () => {
 		expect(lines.findIndex((line) => line.startsWith("| `pw.blood`"))).toBe(lines.findIndex((line) => line.startsWith("| `pw.phi_sites`")) + 1);
 	});
 
+	test.each([
+		["tray.style", "dg"],
+		["tray.motion", "full"],
+	])("has one %s row that says this release only reads it", (key, fallback) => {
+		const rows = DOC.split("\n").filter((line) => line.startsWith(`| \`${key}\``));
+
+		expect(rows).toHaveLength(1);
+		const [row = ""] = rows;
+		const cells = row.split("|").map((cell) => cell.trim());
+		expect(cells[2]).toBe("string");
+		expect(cells[3]).toBe(`\`${fallback}\``);
+		for (const text of ["taskbar ghost", "dg config set does not write it", "[tray]"]) expect([text, row.includes(text)]).toEqual([text, true]);
+	});
+
+	test("lists the tray rows directly after pw.blood", () => {
+		const keys = DOC.split("\n").filter((line) => line.startsWith("| `")).map((line) => line.split("`")[1]);
+
+		expect(keys.slice(keys.indexOf("pw.blood"), keys.indexOf("pw.blood") + 3)).toEqual(["pw.blood", "tray.style", "tray.motion"]);
+	});
+
 	test("says where each old file went and where its backup is", () => {
 		const backups = [
 			"<config>/config.json.pre-toml",

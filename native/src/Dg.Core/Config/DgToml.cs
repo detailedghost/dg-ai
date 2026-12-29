@@ -20,6 +20,28 @@ public static class PwModes
         };
 }
 
+public enum TrayStyle
+{
+    Dg,
+    System,
+}
+
+public static class TrayStyles
+{
+    public static string Wire(this TrayStyle style) => style == TrayStyle.System ? "system" : "dg";
+}
+
+public enum TrayMotion
+{
+    Full,
+    Still,
+}
+
+public static class TrayMotions
+{
+    public static string Wire(this TrayMotion motion) => motion == TrayMotion.Still ? "still" : "full";
+}
+
 public sealed record PluginEntry(
     bool Enabled,
     bool AllowRemote,
@@ -32,6 +54,8 @@ public sealed record DgToml(
     PwMode PwMode,
     IReadOnlyList<string> PwPhiSites,
     bool PwBlood,
+    TrayStyle TrayStyle,
+    TrayMotion TrayMotion,
     bool FrontEnabled,
     bool PhoneNative,
     bool DaemonNative,

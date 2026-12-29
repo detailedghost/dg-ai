@@ -176,14 +176,14 @@ Skip this section with `--no-land`. Each skip below prints step 8d's line and th
    stays at `$WORKTREE_ORIGIN`.
 4. **Never merge from a slice wave.** No subagent, slice agent, or `/dg:proxy` backend runs
    `/dg:land`, `gh pr merge` or `dg vcs-provider merge-pr`. Only the main loop reaches the merge gate.
-5. **After it returns,** print the `/dg:land` final report. After a merge, `/dg:address` or
-   `/dg:cls` removes the worktree in a later session. Leave it in place here.
+5. **After it returns,** print the `/dg:land` final report. After a merge it ran
+   [step 9, the required cleanup](../../sdlc/references/cleanup.md). If merged with no `cleanup:` block, run it now.
 
 For other review rounds or CI-fix ceilings, run `/dg:spec -s <bundle> --no-land`, then
 `dg vcs-provider ready-pr <number>` and `/dg:land <url> -r N -c N`.
 
 > **GATE:** `/dg:land` stopped at "ready for your review", merged on the human's `Merge now` answer
-> or the typed `--auto`, or stopped at a step it reports.
+> or the typed `--auto`, or stopped at a step it reports. A merge ran step 9.
 
 ## Scope note
 

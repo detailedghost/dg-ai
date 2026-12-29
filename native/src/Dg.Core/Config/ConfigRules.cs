@@ -10,6 +10,8 @@ public static partial class ConfigRules
         new("pw.mode", "auto"),
         new("pw.phi_sites", Array.Empty<string>()),
         new("pw.blood", true),
+        new("tray.style", "dg"),
+        new("tray.motion", "full"),
         new("front.enabled", true),
         new("phone.native", true),
         new("daemon.native", true),

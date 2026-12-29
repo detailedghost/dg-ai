@@ -132,6 +132,16 @@ public sealed class CredentialsFrameTests : IDisposable
     }
 
     [Fact]
+    public void Request_FromAnOpenExtensionSocketAfterThePinIsCleared_IsNotAllowed()
+    {
+        _rig.Set("consumer/example", "fixture-consumer/example");
+        var page = _rig.Sockets.OpenExtension(_rig.Session);
+        _rig.Sockets.Rig.PinnedOrigin = null;
+
+        Assert.Equal(CredentialsCliRig.NotAllowed, CredentialsCliRig.Error(_rig.Call("list", socket: page)));
+    }
+
+    [Fact]
     public void Get_SealedPwName_IsRefusedWithTheSealedTextButStillListed()
     {
         _rig.Set("pw/live.com/owa-auth", Value);

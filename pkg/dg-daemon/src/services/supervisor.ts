@@ -18,7 +18,6 @@ import {
 	ensurePrivateDir,
 	isAlive,
 	jobStateDir,
-	rotateLogIfLarge,
 	writeFileAtomic,
 } from "@dg/common/node";
 import type { Subprocess } from "bun";
@@ -31,8 +30,10 @@ import {
 import {
 	jobLogFile,
 	type LauncherDeps,
+	LOG_CHECK_MS,
 	launchJob,
 	readBoundCredentials,
+	rotateWhileRunning,
 } from "../jobs/launcher";
 import type { Logger } from "../server/log";
 import { loadEnvFile } from "./env-file";
@@ -40,7 +41,6 @@ import { loadEnvFile } from "./env-file";
 export const BACKOFF_BASE_MS = 1_000;
 export const BACKOFF_MAX_MS = 60_000;
 export const STABLE_RUN_MS = 60_000;
-export const LOG_CHECK_MS = 30_000;
 export const MAX_LOG_BYTES = 5_000_000;
 
 export type ServiceState = "running" | "backoff" | "stopped" | "invalid";
@@ -70,7 +70,15 @@ export type Supervisor = {
 };
 
 export type SupervisorDeps = {
-	paths: Pick<DgPaths, "daemonDir" | "logDir" | "grantsDir" | "jobStateRoot" | "jobsDir" | "jobSourcesPath">;
+	paths: Pick<
+		DgPaths,
+		| "daemonDir"
+		| "logDir"
+		| "grantsDir"
+		| "jobStateRoot"
+		| "jobsDir"
+		| "jobSourcesPath"
+	>;
 	daemonUrl: () => string;
 	loadConfig: () => Record<string, unknown>;
 	logger: Pick<Logger, "info" | "warn">;
@@ -175,16 +183,12 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
 		entry.state = "running";
 		entry.startedAt = new Date();
 		logger.info(`service ${decl.name} started (pid ${proc.pid})`);
-		const rotation = setInterval(() => {
-			try {
-				rotateLogIfLarge(logFileFor(decl.name), maxLogBytes);
-			} catch (err) {
-				logger.warn(
-					`service ${decl.name}: log rotation failed: ${describeError(err)}`,
-				);
-			}
-		}, logCheckMs);
-		const code = await proc.exited.finally(() => clearInterval(rotation));
+		const stopRotation = rotateWhileRunning(
+			`service ${decl.name}`,
+			logFileFor(decl.name),
+			{ logger, maxLogBytes, logCheckMs },
+		);
+		const code = await proc.exited.finally(stopRotation);
 		entry.lastExit = describeExit(proc);
 		if (process.platform !== "win32") {
 			entry.termination ??= killProcessGroup(proc.pid, decl.stopTimeoutMs);

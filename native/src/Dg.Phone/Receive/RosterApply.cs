@@ -69,7 +69,7 @@ public static class RosterApply
     {
         List<string> added = [];
         List<string> skipped = [];
-        HashSet<string> wanted = new(StringComparer.Ordinal);
+        HashSet<string> wanted = new(StringComparer.OrdinalIgnoreCase);
         foreach (var agent in agents)
         {
             if (agent.Npub == senderNpub || ownNpubs.Contains(agent.Npub))

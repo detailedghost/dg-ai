@@ -79,6 +79,8 @@ public sealed class DgSettings(DgToml toml, IReadOnlyDictionary<string, string?>
             ["pw", "mode"] => toml.PwMode.Wire(),
             ["pw", "phi_sites"] => toml.PwPhiSites,
             ["pw", "blood"] => toml.PwBlood,
+            ["tray", "style"] => toml.TrayStyle.Wire(),
+            ["tray", "motion"] => toml.TrayMotion.Wire(),
             ["front", "enabled"] => toml.FrontEnabled,
             ["phone", "native"] => toml.PhoneNative,
             ["daemon", "native"] => toml.DaemonNative,

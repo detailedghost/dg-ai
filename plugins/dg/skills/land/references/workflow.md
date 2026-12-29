@@ -191,4 +191,4 @@ land: #<n> <merged|ready for your review|stopped at <state>>
   left      <failed jobs, blocked reason, deferred findings, or nothing>
 ```
 
-After a merge, suggest `/dg:cls` to remove the local worktree and branch. With `--stack`, add the stack line from the stack mode section.
+After a merge, look for the cleanup record `$(dg stash -s sdlc cleanup-<n>.json)` whose `pr_url` is this PR, or a spec whose `worktree.pr_url` is this PR. When one exists and it is not `done` or `kept`, run the [required cleanup](../../sdlc/references/cleanup.md) now and print its report. For a record that is `done` or `kept`, print that result and suggest nothing. Only when there is no record and no spec, suggest `/dg:cls` to remove the local worktree and branch. With `--stack`, add the stack line from the stack mode section.

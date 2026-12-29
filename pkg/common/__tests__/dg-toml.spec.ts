@@ -311,6 +311,75 @@ describe("writeDgToml", () => {
 	});
 });
 
+describe("tray keys", () => {
+	const message = (lines: string[]) => {
+		writeFileSync(file, lines.join("\n"));
+		return caught(() => readDgToml(env)).message;
+	};
+
+	test("defaults tray.style to dg and tray.motion to full for no file, an empty file and a bare section", () => {
+		expect(readDgToml(env).tray).toEqual({ style: "dg", motion: "full" });
+		writeFileSync(file, "");
+		expect(readDgToml(env).tray).toEqual({ style: "dg", motion: "full" });
+		writeFileSync(file, "[tray]\n");
+		expect(readDgToml(env).tray).toEqual({ style: "dg", motion: "full" });
+		expect(DG_TOML_DEFAULTS["tray.style"]).toBe("dg");
+		expect(DG_TOML_DEFAULTS["tray.motion"]).toBe("full");
+	});
+
+	test("names tray right after pw in the sections", () => {
+		expect(DG_TOML_SECTIONS[DG_TOML_SECTIONS.indexOf("pw") + 1]).toBe("tray");
+	});
+
+	test("reads system and still", () => {
+		writeFileSync(file, ['[tray]', 'style = "system"', 'motion = "still"', ""].join("\n"));
+
+		expect(readDgToml(env).tray).toEqual({ style: "system", motion: "still" });
+		expect(setting<string>("tray.style", { env })).toBe("system");
+		expect(setting<string>("tray.motion", { env })).toBe("still");
+	});
+
+	test("rejects a tray.style outside dg and system and names line 2", () => {
+		expect(message(["[tray]", 'style = "native"', ""])).toBe(
+			`dg config: ${file}:2: tray.style must be dg or system, got "native". Next: run dg config edit.`,
+		);
+	});
+
+	test("checks tray.style with case", () => {
+		expect(message(["[tray]", 'style = "DG"', ""])).toContain('tray.style must be dg or system, got "DG"');
+	});
+
+	test("rejects a tray.style that is not a string", () => {
+		expect(message(["[tray]", "style = 1", ""])).toContain("tray.style must be dg or system, got 1");
+	});
+
+	test("rejects a tray.motion outside full and still", () => {
+		expect(message(["[tray]", 'motion = "slow"', ""])).toBe(
+			`dg config: ${file}:2: tray.motion must be full or still, got "slow". Next: run dg config edit.`,
+		);
+	});
+
+	test("rejects a third tray key", () => {
+		expect(message(["[tray]", 'color = "red"', ""])).toBe(
+			`dg config: ${file}:2: tray.color is not a dg config key. Next: run dg config edit.`,
+		);
+	});
+
+	test("points a tray value that is not a table to the editor", () => {
+		expect(message(['tray = "x"', ""])).toBe(`dg config: ${file}:1: tray must be a table, got "x". Next: run dg config edit.`);
+	});
+
+	test("points a tray placeholder to the editor", () => {
+		expect(message(["[tray]", 'style = "{{resolve:secretsmanager:x}}"', ""])).toBe(
+			`dg config: ${file}:2: tray.style must not hold a {{resolve:...}} placeholder. Next: run dg config edit.`,
+		);
+	});
+
+	test("rejects a tray value that is not a table", () => {
+		expect(message(['tray = "x"', ""])).toContain("tray must be a table");
+	});
+});
+
 describe("pw and front keys", () => {
 	test("hands out a frozen default for pw.phi_sites", () => {
 		expect(Object.isFrozen(DG_TOML_DEFAULTS["pw.phi_sites"])).toBe(true);

@@ -46,16 +46,26 @@ public sealed class ProcessHookCommand : IHookCommand
             var write = WriteAsync(process, stdin);
             try
             {
-                await process.WaitForExitAsync(timeout.Token);
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    Kill(process);
+                    await process.WaitForExitAsync();
+                }
+                await Task.WhenAny(Task.WhenAll(drains), Task.Delay(PipeGrace));
+                await Task.WhenAny(write, Task.Delay(PipeGrace));
+                return process.ExitCode == 0;
             }
-            catch (OperationCanceledException)
+            finally
             {
-                Kill(process);
-                await process.WaitForExitAsync();
+                process.StandardOutput.Dispose();
+                process.StandardError.Dispose();
+                process.StandardInput.BaseStream.Dispose();
+                _ = Task.WhenAll(drains).ContinueWith(static task => task.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
-            await Task.WhenAny(Task.WhenAll(drains), Task.Delay(PipeGrace));
-            await Task.WhenAny(write, Task.Delay(PipeGrace));
-            return process.ExitCode == 0;
         }
     }
 

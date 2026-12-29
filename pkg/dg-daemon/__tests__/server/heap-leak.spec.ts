@@ -11,6 +11,7 @@ import {
 	EXTENSION_ORIGIN,
 	registerSession,
 	send,
+	ownerTokenHeader,
 	sessionCredentials,
 	stopServe,
 } from "../utils/daemon-harness";
@@ -104,7 +105,7 @@ describe("daemon heap stays flat under churn", () => {
 					for (let attempt = 0; ; attempt++) {
 						const response = await fetch(`http://127.0.0.1:${port}${CHAT_JOBS_PATH}/quick/start`, {
 							method: "POST",
-							headers: { Host: `127.0.0.1:${port}`, Origin: EXTENSION_ORIGIN },
+							headers: { Host: `127.0.0.1:${port}`, Origin: EXTENSION_ORIGIN, ...ownerTokenHeader(port) },
 						});
 						await response.text();
 						if (response.status === 200) break;

@@ -182,7 +182,9 @@ async function start(
 		};
 		recorder.onstop = () => {
 			teardown(capture);
-			void persist(new Blob(chunks, { type: "video/webm" }), target);
+			const parts = chunks;
+			chunks = [];
+			void persist(new Blob(parts, { type: "video/webm" }), target);
 		};
 		recorder.start();
 		starting = false;
