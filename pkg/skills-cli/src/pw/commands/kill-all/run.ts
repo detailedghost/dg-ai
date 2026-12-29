@@ -10,14 +10,22 @@ import {
 	type SessionRecord,
 	signalDaemon,
 } from "../../core/registry";
+import { call } from "../../core/socket";
 import type { ClientHandler } from "../../core/spec";
 import { browserSurvived, closeWindowsBrowser } from "../../core/windows";
+
+const CHECK_MS = 3_000;
 
 /** Returns the Windows profiles whose browser did not close; their records stay for a retry. */
 export async function killRegistered(
 	records: SessionRecord[],
 	closeBrowser: (profileDir: string) => Promise<unknown> = closeWindowsBrowser,
 ): Promise<string[]> {
+	await Promise.all(
+		records
+			.filter(isLive)
+			.map((record) => call(record, { id: "check", method: "ping" }, CHECK_MS).catch(() => undefined)),
+	);
 	const profiles = [
 		...new Set(
 			records.filter(isWindowsSession).map((record) => record.profileDir),

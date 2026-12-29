@@ -128,6 +128,26 @@ describe("killRegistered", () => {
 	});
 });
 
+describe("killRegistered and the downloads of a listed site", () => {
+	test("asks each live session to check its downloads against the list before it kills the daemon", async () => {
+		const seen: string[] = [];
+		const held: { child?: { exitCode: number | null } } = {};
+		const daemon = await startFakeDaemon("alpha", {}, (request) => {
+			seen.push(`${request.method} alive=${held.child?.exitCode === null}`);
+			return { text: "", exitCode: 0 };
+		});
+		held.child = daemon.child;
+		try {
+			await killRegistered(list());
+			await daemon.child.exited;
+			expect(seen).toEqual(["ping alive=true"]);
+			expect(daemon.child.signalCode).toBe("SIGKILL");
+		} finally {
+			daemon.dispose();
+		}
+	});
+});
+
 describe("killRegistered and Windows browsers", () => {
 	test("closes the Windows browser of a cdp session before it kills the daemon", async () => {
 		const daemon = await startFakeDaemon("win", {
