@@ -119,6 +119,20 @@ public sealed class PhoneDbTests : IDisposable
     }
 
     [Fact]
+    public void InsertPending_StoredPhiRowPastItsTtlBeforeAnyPrune_IsRefused()
+    {
+        _db.AddMessage(
+            new MessageWrite("phi", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true)
+        );
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        var held = _db.InsertPending(new("phi", "room-a", "npub1them", "[]", null, "x", Start, Phi: true));
+
+        Assert.False(held);
+        Assert.Null(_db.PendingByRumor("phi"));
+    }
+
+    [Fact]
     public void AddMessage_ExpiredPhiId_IsRefusedUntilTheReplayWindowEnds()
     {
         _db.AddMessage(

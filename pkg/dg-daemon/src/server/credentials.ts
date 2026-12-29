@@ -351,7 +351,7 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 	try {
 		const pumped = Promise.all([pump(readers[0], "stdout"), pump(readers[1], "stderr")]);
 		pumped.catch(() => undefined);
-		const exitCode = await child.exited;
+		const exitCode = await Promise.race([child.exited, pumped.then(() => child.exited)]);
 		await Promise.race([pumped, wait(KILL_GRACE_MS)]);
 		if (sending > 0) {
 			settled = true;
