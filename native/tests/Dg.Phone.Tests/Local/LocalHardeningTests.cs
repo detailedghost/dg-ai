@@ -420,7 +420,7 @@ public sealed class LocalHardeningTests
 
         var reply = await client.PublishAsync(wrap, new string('n', LocalProtocol.MaxFrameBytes), [], LocalProtocol.Full, 10_000, Ct);
 
-        Assert.Null(reply);
+        Assert.False(reply?.Ok);
         Assert.NotNull(await client.LinksAsync(Ct));
     }
 

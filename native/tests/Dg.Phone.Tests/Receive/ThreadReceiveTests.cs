@@ -295,10 +295,16 @@ public sealed class ThreadReceiveTests : IDisposable
     [InlineData("room")]
     public void AdmitLive_PhiRewrappedAfterItsRowExpired_IsRejectedAndNotAcknowledgedAsKept(string kind)
     {
-        Assert.Equal(LiveVerdict.Admitted, _rig.Live(PhiWrap(kind)));
+        var alice = _rig.Befriend("alice");
+        var cara = _rig.Befriend("cara");
+        NostrEvent Wrap() =>
+            kind == "message"
+                ? Wraps.Chat(alice, _rig.Me.Pub, "sensitive", Start, [NostrTags.Phi, "1"])
+                : ToMe(alice, "sensitive", Start, "ops", [cara.Pub], [NostrTags.Phi, "1"]);
+        Assert.Equal(LiveVerdict.Admitted, _rig.Live(Wrap()));
         _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
 
-        Assert.Equal(LiveVerdict.Rejected, _rig.Live(PhiWrap(kind)));
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(Wrap()));
     }
 
     [Theory]

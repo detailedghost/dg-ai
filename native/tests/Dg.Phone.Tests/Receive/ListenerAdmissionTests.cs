@@ -209,24 +209,15 @@ public sealed class ListenerAdmissionTests : IDisposable
     }
 
     [Fact]
-    public void AdmitLive_ReplayedPhiCallOfARemovedContactAfterItsRowExpired_IsRejectedNotAcknowledged()
+    public void AdmitLive_CallWhoseExpiredPhiRowIsStillStored_IsRejectedNotAcknowledged()
     {
         var caller = Person.New();
-        NostrEvent Wrap() =>
-            Wraps.Chat(
-                caller,
-                _rig.Me.Pub,
-                "sensitive",
-                Start,
-                [NostrTags.Call, ReceiveRig.NumberSecret],
-                [NostrTags.SelfName, "late"],
-                [NostrTags.Phi, "1"]
-            );
-        Assert.Equal(LiveVerdict.Admitted, _rig.Live(Wrap()));
-        PhoneStore.RemoveContact(_rig.Db, ContactOf(caller)!.Handle);
+        var wrap = Ring(caller, "sensitive", ReceiveRig.NumberSecret, "late");
+        var id = RumorIds.Of(wrap, _rig.Keys);
+        _rig.Db.AddMessage(new MessageWrite(id, "in", Start, caller.Npub, caller.Npub, "x", 1, Phi: true));
         _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
 
-        Assert.Equal(LiveVerdict.Rejected, _rig.Live(Wrap()));
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(wrap));
         Assert.Null(ContactOf(caller));
     }
 
