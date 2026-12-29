@@ -388,6 +388,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   page moves, the title that the browser reports can still hold the address that
   is loading. A title is left out when the address changed while the title was
   read. A driver error on a listed page reads "details hidden: PHI site".
+  `check` and `uncheck` dismiss a dialog that they open on a listed page and do
+  not report it, because it can tell what the box was.
   Console lines, download notices and dialog text of a listed page are held
   back when the reply sees the move, also when the page turns listed during the
   load wait. Lines that wait for the next reply and a download that ends after

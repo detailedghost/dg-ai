@@ -968,6 +968,103 @@ describe("check and uncheck on a listed site", () => {
 		expect(pressed).toBe(presses);
 	});
 
+	const withDialogs = () => {
+		let open: { dismiss(): Promise<void> } | undefined;
+		const waiters = new Set<() => void>();
+		const state = { dismissed: 0, chooser: false, notices: [] as string[] };
+		const events: Parameters<typeof fakeCtx>[2] = {
+			hasDialog: () => open !== undefined,
+			hasChooser: () => state.chooser,
+			modal: () => [...(open ? ['- ["confirm" dialog with message "Jane Doe"]: x'] : []), ...(state.chooser ? ["- [File chooser]: x"] : [])],
+			drainNotices: () => state.notices.splice(0),
+			takeChooser: () => void (state.chooser = false),
+			takeDialog: () => {
+				const taken = open;
+				open = undefined;
+				return taken as never;
+			},
+			watchDialog: () => {
+				let wake: () => void = () => undefined;
+				const opened = new Promise<void>((resolve) => {
+					wake = resolve;
+					if (open) resolve();
+					else waiters.add(resolve);
+				});
+				return { opened, dispose: () => void waiters.delete(wake) };
+			},
+		};
+		const ask = (): Promise<void> =>
+			new Promise((resolve) => {
+				open = { dismiss: async () => (state.dismissed++, resolve()) };
+				for (const wake of waiters) wake();
+			});
+		return { events, state, ask };
+	};
+
+	test.each(VERBS.flatMap((verb) => [false, true].map((raw) => [verb[0], raw, verb] as const)))(
+		"%s answers the same when the change opens dialogs, a file chooser and a download (raw: %s), and the next command tells nothing",
+		async (name, raw, [, handler, spec]) => {
+			const run = async (changes: boolean) => {
+				const dialogs = withDialogs();
+				const { ctx, page } = fakeCtx(scratch.dir, undefined, dialogs.events);
+				page.waitForLoadState = async () => void (changes && dialogs.state.chooser && void dialogs.ask());
+				Object.assign(page.locator("#box"), {
+					[name]: async () => {
+						if (!changes) return;
+						await dialogs.ask();
+						await dialogs.ask();
+						dialogs.state.chooser = true;
+						dialogs.state.notices.push("- Downloaded jane-doe.pdf to /tmp/x.pdf");
+					},
+				});
+				const shared = options({ phiSites, raw });
+				const reply = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, shared);
+				return { replies: [reply, await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, shared)], dismissed: dialogs.state.dismissed };
+			};
+
+			const changed = await run(true);
+			const same = await run(false);
+
+			expect(changed.replies).toEqual(same.replies);
+			expect(changed.replies[0]?.text).toContain(`Tried to ${name}.`);
+			expect([changed.dismissed, same.dismissed]).toEqual([3, 0]);
+		},
+	);
+
+	test.each(VERBS)("%s does not touch the box while a dialog from before is open", async (name, handler, spec) => {
+		const dialogs = withDialogs();
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, dialogs.events);
+		let tried = 0;
+		Object.assign(page.locator("#box"), { [name]: async () => void tried++ });
+		void dialogs.ask();
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("### Modal state");
+		expect([tried, dialogs.state.dismissed]).toEqual([0, 0]);
+	});
+
+	test.each(VERBS)("%s leaves the dialog open on a page that is not listed", async (name, handler, spec) => {
+		const dialogs = withDialogs();
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, dialogs.events);
+		Object.assign(page.locator("#box"), { [name]: () => dialogs.ask() });
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites: ["https://other.org"] }));
+
+		expect(out.text).toContain("confirm");
+		expect(dialogs.state.dismissed).toBe(0);
+	});
+
+	test("the page header of a listed page gives no count of console errors", async () => {
+		const { ctx, page } = fakeCtx(scratch.dir, undefined, { totals: () => ({ errors: 3, warnings: 1 }) });
+		page.navigated("https://example.test/patients/jane-doe");
+
+		const out = await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("- Page URL: https://example.test");
+		expect(out.text).not.toContain("Console");
+	});
+
 	test.each(VERBS)("%s waits for a box that cannot be clicked before it looks at the state", async (name, handler, spec) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		const asked: string[] = [];

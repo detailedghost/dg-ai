@@ -101,6 +101,28 @@ async function runHandler(
 	}
 }
 
+async function dismissDialog(ctx: Ctx, page: Page): Promise<boolean> {
+	const dialog = ctx.events.takeDialog(page);
+	await dialog?.dismiss().catch(() => undefined);
+	return dialog !== undefined;
+}
+
+/** Runs the handler and dismisses each dialog that it opens. */
+async function runDismissing(handler: DaemonHandler, ctx: Ctx, args: ParsedArgs): Promise<HandlerResult> {
+	const page = ctx.page();
+	const work = handler(ctx, args);
+	for (;;) {
+		const watch = ctx.events.watchDialog(page);
+		try {
+			const winner = await Promise.race([work, watch.opened.then(() => MODAL_OPENED)]);
+			if (typeof winner !== "symbol") return winner;
+		} finally {
+			watch.dispose();
+		}
+		if (!(await dismissDialog(ctx, page))) return work;
+	}
+}
+
 const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
@@ -170,9 +192,13 @@ async function dispatchWatched(
 	const listedBefore = listedNow(ctx);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
+	const first = currentPage(ctx);
+	const outcomeTells = listedBefore !== undefined && spec.hidesOutcome === true;
+	const held = outcomeTells && first !== undefined && ctx.events.hasDialog(first);
+	const hidesOutcome = outcomeTells && !held;
 	let outcome: HandlerResult;
 	try {
-		outcome = await runHandler(handler, ctx, args);
+		outcome = held ? {} : await (hidesOutcome ? runDismissing : runHandler)(handler, ctx, args);
 	} catch (error) {
 		if (error instanceof UsageError) throw error;
 		outcome = { error: describeError(error) };
@@ -198,7 +224,7 @@ async function dispatchWatched(
 			const lines = ctx.events.modal(page);
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
-		if (ctx.events.hasDialog(page)) {
+		if (!hidesOutcome && ctx.events.hasDialog(page)) {
 			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
@@ -208,6 +234,7 @@ async function dispatchWatched(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
+		if (hidesOutcome) await dismissDialog(ctx, page);
 		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
@@ -228,8 +255,11 @@ async function dispatchWatched(
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(listedSince);
+		if (hidesOutcome) ctx.events.takeChooser(page);
+		else {
+			parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+			parts.modal = modalOf(listedSince);
+		}
 	}
 
 	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();

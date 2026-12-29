@@ -146,8 +146,8 @@ export async function pageHeader(
 	totals: { errors: number; warnings: number },
 	sites: readonly string[] | undefined,
 ): Promise<PageHeader> {
-	const { url, title } = await shownPage(page, sites);
-	return { url, title, ...totals };
+	const { url, title, listed } = await shownPage(page, sites);
+	return { url, title, ...(listed ? { errors: 0, warnings: 0 } : totals) };
 }
 
 export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[] | undefined): Promise<string> {
