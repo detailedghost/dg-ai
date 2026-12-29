@@ -147,7 +147,7 @@ describe("dg notify off switch", () => {
 		expect((await switchCheck()).status).toBe("ok");
 	});
 
-	test("sends nothing when config.toml is there but cannot be reached", async () => {
+	test.skipIf(process.platform === "win32")("sends nothing when config.toml is there but cannot be reached", async () => {
 		mkdirSync(join(home, "config"), { recursive: true });
 		const file = join(home, "config", "config.toml");
 		symlinkSync(file, file);

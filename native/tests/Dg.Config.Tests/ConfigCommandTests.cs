@@ -176,6 +176,41 @@ public sealed class ConfigCommandTests
     }
 
     [Fact]
+    public void Set_NoticeSwitchThatIsNotABoolean_FailsAndWritesNoFile()
+    {
+        using var home = new TempHome();
+
+        var run = home.Run("config", "set", "plugins.notify.settings.enabled", "flase");
+
+        Assert.Equal(1, run.Exit);
+        Assert.Contains("plugins.notify.settings.enabled must be a boolean", run.Stderr);
+        Assert.False(File.Exists(home.ConfigFile));
+    }
+
+    [Fact]
+    public void Get_NoticeSwitchWithNoFile_PrintsTrue()
+    {
+        using var home = new TempHome();
+
+        var run = home.Run("config", "get", "plugins.notify.settings.enabled");
+
+        Assert.Equal(0, run.Exit);
+        Assert.Equal("true\n", run.Stdout);
+    }
+
+    [Fact]
+    public void List_NoticeSwitchOff_PrintsFalse()
+    {
+        using var home = new TempHome();
+
+        var set = home.Run("config", "set", "plugins.notify.settings.enabled", "false");
+        var run = home.Run("config", "list");
+
+        Assert.Equal(0, set.Exit);
+        Assert.Contains("plugins.notify.settings.enabled = false\n", run.Stdout);
+    }
+
+    [Fact]
     public void Get_TrayKeysFromFile_PrintValuesAndPwModeStillReads()
     {
         using var home = new TempHome();
