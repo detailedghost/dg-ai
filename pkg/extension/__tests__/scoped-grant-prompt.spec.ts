@@ -92,6 +92,7 @@ describe("read-only answer to the site prompt", () => {
 				removeSite: real.removeSite,
 				grantScoped: real.grantScoped,
 				revokeScoped: real.revokeScoped,
+				groupKey: real.groupKey,
 			},
 			storage,
 			windows: { open: async () => 700, close: async () => undefined, onRemoved: () => undefined },

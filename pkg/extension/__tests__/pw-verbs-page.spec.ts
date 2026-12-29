@@ -90,20 +90,12 @@ describe("page verb handler: eval, the last check before the injection", () => {
 		expect(executed).toEqual([]);
 	});
 
-	it("checks the page-data rule on the tab it injects into and does not run when that refuses", async () => {
-		const { handler, executed } = setup();
-		const checked: string[] = [];
+	it("does not run when the tab it injects into is on a PHI site", async () => {
+		const { handler, executed } = setup({ phi: "hidden" });
 
-		const result = handler(run, {
-			...CONTEXT,
-			assertPage: async (url: string) => {
-				checked.push(url);
-				throw new Error("phi site");
-			},
-		});
+		const result = await handler(run, CONTEXT);
 
-		await expect(result).rejects.toThrow("phi site");
-		expect(checked).toEqual([APP.url as string]);
+		expect(result.ok).toBe(false);
 		expect(executed).toEqual([]);
 	});
 
