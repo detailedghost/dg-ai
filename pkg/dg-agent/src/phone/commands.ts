@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { describeError, DgCliError } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import {
 	type AutostartDeps,
 	defaultAutostartDeps,
@@ -142,6 +143,7 @@ export type PhoneDeps = KeyDeps & {
 	/** The returned promise, when there is one, rejects once stdout is closed. */
 	write: (text: string) => unknown;
 	writeErr?: (text: string) => void;
+	printWaitMs?: number;
 	readStdin: () => Promise<string | undefined>;
 	now: () => number;
 	/** Present on the real CLI so a writing command can restart a listener whose version or keys drifted. */
@@ -301,12 +303,14 @@ async function printResult(deps: PhoneDeps, value: unknown): Promise<void> {
 	await printJson(deps, value);
 }
 
+const PRINT_WAIT_MS = 5_000;
 const PRINT_FAILED = "the message was sent but its result could not be printed; do not send it again";
 
 /** A failed print after a send is only a warning, so that no caller sends the message again. */
 async function printSent(deps: PhoneDeps, value: unknown): Promise<void> {
 	try {
-		await printResult(deps, value);
+		const printed = await withTimeout(printResult(deps, value).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+		if (!printed) throw new Error("the output did not drain");
 	} catch {
 		const line = `dg agent: ${PRINT_FAILED}\n`;
 		if (deps.writeErr) deps.writeErr(line);

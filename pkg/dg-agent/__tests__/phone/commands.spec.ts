@@ -947,6 +947,19 @@ describe("text", () => {
 		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
 	});
 
+	it("stops waiting for a blocked output after the message is sent and warns not to send it again", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const warnings: string[] = [];
+		const stuck = { ...d, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneSay("+velora", "hello", stuck);
+
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
 	it.each(["+velora", "#all"])("warns and restarts a stale listener when the reader of the output is gone (%s)", async (target) => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
