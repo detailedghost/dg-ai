@@ -4,7 +4,7 @@ import { checkoutId } from "./direct";
 export type Stage = "item" | "link" | "pay";
 export type Field = "shop" | "item" | "checkout";
 
-/** The one record of what a run opens. The tab and the checkout are set one time and never follow the page. */
+/** The one record of what a run opens. The tab is the one that the run reads now. The checkout is set one time and never follows the page. */
 export type Identity = {
 	readonly item: string;
 	readonly variant: string;

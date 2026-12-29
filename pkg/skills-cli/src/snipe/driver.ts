@@ -3,8 +3,8 @@ import { DEFAULT_EXT_DEPS, type ExtDeps, runExt } from "../pw/ext";
 export type { ExtDeps };
 
 export const DRIVER_VERBS = ["open", "reload", "current", "selection", "count", "click", "fill", "check", "unmask"] as const;
-/** The verbs of a direct run. None of them acts on an element of a page. */
-export const DIRECT_VERBS = ["new", "open", "tabs", "current", "selection", "count", "fetch"] as const;
+/** The verbs of a direct run. None of them acts on an element of a page or replaces the page of a tab. */
+export const DIRECT_VERBS = ["new", "tabs", "current", "selection", "count", "fetch"] as const;
 export type RecipeVerb = (typeof DRIVER_VERBS)[number];
 export type DirectVerb = (typeof DIRECT_VERBS)[number];
 export type DriverVerb = RecipeVerb | DirectVerb;

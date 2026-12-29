@@ -18,7 +18,8 @@ Related: [ADR 0074](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-a
 **Stop at the review page**
 
 - A recipe with `direct` opens the link of the variant that `--item` names, one time in a run, and checks the order on Shop Pay: item, quantity 1, saved address, saved card and total. It then stops. The person clicks Pay.
-- A direct run gets a driver with seven verbs: `new`, `open`, `tabs`, `current`, `selection`, `count` and `fetch`. None of them acts on an element, and the driver refuses each other verb. The recipe has no key for a pay button. So no path of the run can click one.
+- A direct run gets a driver with six verbs: `new`, `tabs`, `current`, `selection`, `count` and `fetch`. None of them acts on an element, and the driver refuses each other verb. The recipe has no key for a pay button. So no path of the run can click one.
+- The run opens each page in a new tab and never sends a tab to another address. The person can use a tab of the run at any moment, so no check before a navigation can keep the page of the person safe.
 - `fetch` names the full address of the shop, so the browser refuses it on a page of another site. It reads only the cart and the product file, with the language and country part of the item address, such as `/en-us`. The checkout link has the same part. A click recipe still never sends it.
 - The total counts when two reads after each other show the same order at one address and no confirmation shows after them. A total over `--max-total`, another item and a total that dg cannot read each have their own reason. The end message says that the order is NOT placed on `pay-by-hand` and when the link did not open. After the link opened, each other message says that dg does not know if the order is placed, because the person can pay while dg reads.
 - The item, the quantity and the total come from the text of an element. An element that has a name from an attribute or a `<label>` counts as not readable, because that name can differ from the text.
@@ -38,6 +39,7 @@ Related: [ADR 0074](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-a
 - The person must be at the browser to pay. A drop can sell out before the click.
 - dg reads the text of an element, not if a person can see it. The message says to check the page, and that page decides.
 - dg does not see if the person paid. It keeps the record and does not wait for a confirmation.
+- A run leaves two tabs for each preparation and one for the checkout open in the tab group. The checkout tab is not brought to the front.
 - A stored finding can be old. The notice shows its day.
 - A shop that keeps its own checkout page ends as `payment-page`.
 
@@ -46,8 +48,9 @@ Related: [ADR 0074](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-a
 ```mermaid
 flowchart TD
     N["print the notice"] --> I["item page: address, cart, stock"]
-    I -->|"each check holds"| O["save the record handed-off"]
-    O --> L["open the checkout link once"]
+    I --> S["start page of Shop Pay in its own tab"]
+    S -->|"each check on the item page holds"| O["save the record handed-off"]
+    O --> L["open the checkout link once in a new tab"]
     L -->|"shop keeps the checkout"| H["payment-page: the person finishes"]
     L -->|"Shop Pay"| R["read the order until two reads are the same"]
     R -->|"a check fails"| A["stop with its reason: dg does not know if the order is placed"]

@@ -47,7 +47,7 @@ describe("snipe driver of a direct run", () => {
 	const direct = () => createDriver({ ext: own.deps, sleep: clock.sleep, verbs: DIRECT_VERBS, shop: SHOP_ORIGIN });
 
 	test("has no verb that acts on an element", () => {
-		expect([...DIRECT_VERBS].sort()).toEqual(["count", "current", "fetch", "new", "open", "selection", "tabs"]);
+		expect([...DIRECT_VERBS].sort()).toEqual(["count", "current", "fetch", "new", "selection", "tabs"]);
 	});
 
 	test("a tab id and values go out as options, only with the verbs that take them", async () => {

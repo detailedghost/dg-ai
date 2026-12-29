@@ -112,8 +112,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (address !== undefined && (CHALLENGE_PATH.test(pathOf(address)) || CHALLENGE_TITLE.test(title)) && (stage === "link" || arriving || [originOf(options.item), identity.payOrigin].includes(originOf(address)))) challenged = true;
 	};
 	let pageChanges = 0;
-	let sends = 0;
-	let checked: { at: number; sends: number } | undefined;
+	let checkedAt: number | undefined;
 	let shownAt: string | undefined;
 	let looking: Promise<string | undefined> | undefined;
 	const strangeNow = (address: string | undefined): Field | undefined => {
@@ -123,7 +122,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	/** Reads the address of the tab of the run from the tab list, the one read that raises no site question. */
 	const look = (): Promise<string | undefined> => {
 		looking ??= (async () => {
-			const [before, tab] = [sends, identity.tab];
+			const { tab } = identity;
 			if (tab === undefined) throw new Stop("no-tab");
 			const reply = await deps.driver.send("tabs", []);
 			if (reply.class !== "ok") throw stopFor(reply);
@@ -133,7 +132,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			note(address, tabTitle(reply.text, tab).replace(address ?? "", ""));
 			noChallenge();
 			const field = strangeNow(address);
-			checked = field === undefined ? { at: time(), sends: before } : undefined;
+			checkedAt = field === undefined ? time() : undefined;
 			strange = field;
 			return address;
 		})().finally(() => {
@@ -142,10 +141,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return looking;
 	};
 	let strange: Field | undefined;
-	/** Sends what can change the page. */
-	const tell = (verb: "open" | "new", args: string[]): Promise<DriverReply> => {
-		sends += 1;
-		return deps.driver.send(verb, args, undefined, identity.tab === undefined || verb === "new" ? {} : { tab: identity.tab });
+	/** Makes a tab the one that the run reads. */
+	const turnTo = (tab: string | undefined, next: typeof stage): void => {
+		identity.tab = tab;
+		stage = next;
+		checkedAt = undefined;
+		arriving = false;
 	};
 	let freeReads = MAX_READS;
 	const queue: (() => void)[] = [];
@@ -164,7 +165,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const toPage = async (verb: "current" | "count" | "selection" | "fetch", args: string[] = [], timeoutMs?: number, extra: SendOptions = {}): Promise<DriverReply> => inTurn(async () => {
 		const deadline = time() + PAGE_CHANGE_MS;
 		for (;;) {
-			if (checked === undefined || checked.sends !== sends || time() - checked.at > TAB_CHECK_MS) await look();
+			if (checkedAt === undefined || time() - checkedAt > TAB_CHECK_MS) await look();
 			noChallenge();
 			if (stage === "link" && (shownAt === undefined || originOf(shownAt) === identity.payOrigin)) throw new Redirected();
 			if (strange !== undefined) throw new Elsewhere(strange);
@@ -172,12 +173,12 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (reply.class === "ok") {
 				const { address = "", title } = pageOf(reply.text);
 				note(address, title);
-				if (address !== shownAt) checked = undefined;
+				if (address !== shownAt) checkedAt = undefined;
 				const other = stage === "pay" || stage === "home" ? strangeNow(address) : undefined;
 				if (other !== undefined) throw new Elsewhere(other);
 				return reply;
 			}
-			checked = undefined;
+			checkedAt = undefined;
 			if ((reply.class !== "page-changed" && reply.class !== "reply-lost") || time() >= deadline) return reply;
 			pageChanges += 1;
 			await deps.sleep(POLL_MS);
@@ -254,26 +255,18 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		return { variant: "available", cart };
 	});
 
-	/** False when the person closed the tab of the run or uses it for another page. */
-	const ownsTab = async (): Promise<boolean> => {
-		try {
-			const address = await look();
-			return strange === undefined && (stage !== "home" || address === homePage);
-		} catch (error) {
-			if (error instanceof Stop && error.reason === "no-tab") return false;
-			throw error;
-		}
-	};
-	/** Opens a page in the tab of the run, or in a new one. It never replaces a page of the person. */
-	const openPage = async (url: string, next: typeof stage): Promise<void> => {
-		if (identity.tab !== undefined && !(await ownsTab())) identity.tab = undefined;
-		stage = next;
-		arriving = true;
-		const reply = await tell(identity.tab === undefined ? "new" : "open", [url]);
-		if (reply.class !== "ok") throw stopFor(reply);
+	/** Opens each page in a new tab, so it never replaces a page of the person. */
+	const openTab = (url: string): Promise<DriverReply> => deps.driver.send("new", [url]);
+	const readTab = (reply: DriverReply, next: typeof stage): void => {
 		const tab = openedTab(reply.text);
-		if (tab === undefined || (identity.tab !== undefined && identity.tab !== tab)) throw new Stop("browser-error");
-		identity.tab = tab;
+		if (tab === undefined) throw new Stop("browser-error");
+		turnTo(tab, next);
+	};
+	const openPage = async (url: string, next: typeof stage): Promise<void> => {
+		const reply = await openTab(url);
+		if (reply.class !== "ok") throw stopFor(reply);
+		readTab(reply, next);
+		arriving = true;
 	};
 	const openItem = async (): Promise<void> => {
 		deps.log("snipe: opening the item page");
@@ -287,8 +280,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(POLL_MS);
 		}
 		await clearPage();
+		arriving = false;
 	};
-	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. Another page of Shop Pay can be one that the person opened, so it is not read and not replaced. */
+	/** Opens the start page of Shop Pay, so that its site question comes before the checkout link. Another page of Shop Pay can be one that the person opened, so it is not read. */
 	const visitShopPay = async (): Promise<void> => {
 		homePage = undefined;
 		await openPage(`${identity.payOrigin}/`, "home");
@@ -311,16 +305,19 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	/** Checks the item page and the cart, and asks for each approval of the browser early. An item that is not in stock yet is no fault here. */
 	const prepare = async (): Promise<void> => {
 		deps.log("snipe: preparing");
-		for (const visit of options.mode === "dry-run" ? [openItem] : [openItem, visitShopPay, openItem]) {
-			await visit();
-			arriving = false;
-		}
+		await openItem();
 		where = { page: "item", step: "cart" };
 		if ((await cartState(APPROVAL_MS)) === "limited") throw new Stop("challenge");
 		const facts = await linkFacts();
 		const fault = faultOf(LINK_CHECKS, facts);
 		if (fault && fault.name !== "stock") throw new Stop(fault.reason);
 		deps.log(`snipe: the variant is ${facts.variant}`);
+		if (options.mode === "dry-run") return;
+		const { tab } = identity;
+		where = { page: "item", step: null };
+		await visitShopPay();
+		turnTo(tab, "item");
+		await clearPage();
 	};
 
 	/** Saves that the person can pay for the item in the checkout of this run, so a later run does not open one more. Only a run with a limit saves it. */
@@ -356,11 +353,13 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (!fault) {
 				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
-				stage = "link";
 				linkOpen = true;
 				linkStep.result = "done";
-				const reply = await tell("open", [checkoutLink(options.item, identity.variant)]);
-				if (reply.class === "ok") return true;
+				const reply = await openTab(checkoutLink(options.item, identity.variant));
+				if (reply.class === "ok") {
+					readTab(reply, "link");
+					return true;
+				}
 				if (ANSWER_LOST.has(reply.class)) return false;
 				if (!NOT_OPENED.has(reply.class)) throw stopFor(reply);
 				linkOpen = false;

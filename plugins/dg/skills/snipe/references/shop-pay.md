@@ -35,14 +35,14 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 `--item` needs `/products/<name>?variant=<id>` with one variant. A name that the browser masks is refused. `--find` is refused. First run `--stop-at-review` on an item in stock. Another `text` keeps the proof. Each other change of a target needs a new test drive.
 
-1. dg opens the item page. The cart must be empty. Then it opens the start page of Shop Pay, so that the site question comes early. The browser asks one time for values, because dg reads `/cart.js` and the product file.
+1. dg opens each page in a new tab. First it opens the item page. The cart must be empty. Then it opens the start page of Shop Pay, so the site question comes early. The browser asks one time for values, because dg reads `/cart.js` and the product file.
 2. At the time it waits until the variant is available, for at most 120 s, and opens the link once. When the product file is too long to read, it opens the link at the time.
-3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or until the reads end after some seconds. Then it compares the total with `--max-total`.
-4. It ends as `pay-by-hand`. Tell the person at once: the order is NOT placed, the total, and that they must check the item and the total on the page and then click Pay. dg does not know if a text on the page is covered.
+3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or the reads end. Then it compares the total with `--max-total`.
+4. It ends as `pay-by-hand`. Tell the person at once: the order is NOT placed, the total, and that they must go to the newest tab of the group, check the item and the total there and then click Pay. dg does not know if a text is covered.
 
 Each other end after the link says that dg does not know if the order is placed, because the person can pay at any time. They must check their orders first.
 
-With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the same variant under another product name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Say that.
+With `--max-total`, dg saves an order record `handed-off` before it opens the link, because the person can pay in that page. Each later run for the product, or for the variant under another name, then needs `--allow-repeat`, also a test drive. A test drive and a run with no `--max-total` save no record, but the page that they leave open can be paid. Say that.
 
 The result has two more keys. `message` is the text for the person. `checkout` has `item`, `quantity` and `variant`, or is `null`.
 
@@ -54,4 +54,4 @@ The result has two more keys. `message` is the text for the person. `checkout` h
 - `cart-not-empty`, `cart-not-known`: empty the cart. dg never does.
 - `variant-not-listed`, `not-available`: the product does not have the variant, or it is sold out.
 - `product-not-known`: the shop did not give a product file that dg can read.
-- `no-tab`: the tab of the run was closed.
+- `no-tab`: a tab that the run reads was closed.

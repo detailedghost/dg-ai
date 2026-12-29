@@ -166,6 +166,8 @@ export type FakeExt = {
 	buyPosts(): number;
 	cancels(): number;
 	url(): string;
+	tabUrls(): string[];
+	show(tabId: number | undefined): void;
 	failNext(verb: string, text: string, skip?: number): void;
 	swallowNext(verb: string): void;
 	lagNext(replies: number): void;
@@ -321,6 +323,17 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let tab = 1;
 	let gone = false;
 	let elsewhere = false;
+	const others = new Map<number, { url: string; doc: Document }>();
+	const leaveTab = (): void => void (!gone && url !== "about:blank" && others.set(tab, { url, doc }));
+	const show = (id: number | undefined): void => {
+		const other = id === undefined || id === tab ? undefined : others.get(id);
+		if (id === undefined || !other) return;
+		leaveTab();
+		others.delete(id);
+		gone = false;
+		tab = id;
+		({ url, doc } = other);
+	};
 
 	const pageLines = (): string[] => [
 		"### Page",
@@ -428,10 +441,13 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	}
 
 	function answer(request: PwExtRequest): Reply {
-		if (request.verb === "new" && url !== "about:blank") {
+		if (request.verb === "new" && (gone || url !== "about:blank")) {
+			leaveTab();
 			gone = false;
-			tab += 1;
+			stale = undefined;
+			tab = Math.max(tab, ...others.keys()) + 1;
 		}
+		show(request.tabId);
 		if (request.tabId !== undefined && (gone || request.tabId !== tab)) return bad(`pw --ext: tab ${request.tabId} is not in this agent's tab group; run pw --ext tabs to list them.`);
 		if (elsewhere && request.tabId === undefined && !["tabs", "new"].includes(request.verb)) throw new Error(`A ${request.verb} went to the selected tab.`);
 		switch (request.verb) {
@@ -445,7 +461,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 				navigate(request.url as string);
 				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
 			case "tabs":
-				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${doc.title} — ${url}`])].join("\n"));
+				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...[...others].map(([id, page]) => `- ${id}: ${page.doc.title} — ${page.url}`), ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${doc.title} — ${url}`])].join("\n"));
 			case "fetch": {
 				const target = new URL(request.url as string, url);
 				if (target.origin !== new URL(url).origin) return bad(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(url).origin}; nothing was sent.`);
@@ -546,6 +562,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		buyPosts: () => buys,
 		cancels: () => cancelFrames.length,
 		url: () => url,
+		show,
+		tabUrls: () => [...[...others.values()].map((page) => page.url), ...(gone ? [] : [url])],
 		failNext(verb, text, skip = 0) {
 			failures.set(verb, [...(failures.get(verb) ?? []), { text, skip }]);
 		},
@@ -622,7 +640,7 @@ export function checkDirect(fake: FakeExt): void {
 			continue;
 		}
 		if (verb !== "new" && request.tabId === undefined) throw new Error(`A ${verb} at ${at} ms named no tab.`);
-		if (verb === "new" || verb === "open") action = at;
+		if (verb === "new") action = at;
 		else if (!looks.some((look) => look >= action && look + REQUEST_MS <= at && at - look - REQUEST_MS <= TAB_CHECK_MS)) throw new Error(`A ${verb} at ${at} ms had no look at the tab just before it.`);
 	}
 }

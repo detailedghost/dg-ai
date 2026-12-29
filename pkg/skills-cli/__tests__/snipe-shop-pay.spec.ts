@@ -72,7 +72,8 @@ async function run(extra: Record<string, unknown> = {}, before: Hook = () => {},
 				return {
 					...client,
 					request: async (frame, ...rest) => {
-						const { verb, target, url } = (frame as unknown as { request: { verb: string; target?: string; url?: string } }).request;
+						const { verb, target, url, tabId } = (frame as unknown as { request: { verb: string; target?: string; url?: string; tabId?: number } }).request;
+						fake.show(tabId);
 						before(verb, target ?? url);
 						const reply = await client.request(frame, ...rest);
 						after(verb, target ?? url);
@@ -121,7 +122,7 @@ describe("a run to the Shop Pay review", () => {
 
 	test("the record is saved before the link opens", async () => {
 		let saved: string[] = [];
-		await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && (saved = states())));
+		await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && (saved = states())));
 		expect(saved).toEqual(["handed-off"]);
 	});
 
@@ -183,7 +184,7 @@ describe("a run to the Shop Pay review", () => {
 describe("no path to a pay button", () => {
 	test("the driver of a direct run refuses each verb that can act on an element", async () => {
 		const driver = createDriver({ ext: fake.deps, sleep: clock.sleep, verbs: DIRECT_VERBS });
-		for (const verb of ["click", "fill", "check", "press", "type", "eval", "unmask", "reload"]) await expect(driver.send(verb as "open", ["#pay-now"])).rejects.toThrow(`does not send ${verb}`);
+		for (const verb of ["click", "fill", "check", "press", "type", "eval", "unmask", "reload", "open"]) await expect(driver.send(verb as "new", ["#pay-now"])).rejects.toThrow(`does not send ${verb}`);
 		expect(fake.requests()).toEqual([]);
 	});
 
@@ -259,7 +260,7 @@ describe("the Shop Pay page", () => {
 		let flagged = false;
 		const read: string[] = [];
 		const { result } = await run({}, (verb) => void (flagged && read.push(verb)), (verb, url) => {
-			if ((verb !== "open" && verb !== "new") || url !== page) return;
+			if (verb !== "new" || url !== page) return;
 			flagged = true;
 			fake.phi();
 		});
@@ -584,6 +585,15 @@ describe("the way to Shop Pay", () => {
 		expect(linkOpens()).toEqual([]);
 	});
 
+	test.each<[string, Partial<ShopState>]>([
+		["an item in the cart", { cart: 1 }],
+		["a variant that the product does not have", { variants: [{ id: 8, available: true }] }],
+	])("%s stops the run before the start page of Shop Pay opens", async (_, state) => {
+		arm(state);
+		await run();
+		expect(fake.requests().map(({ request }) => String(request.url))).not.toContain(`${PAY_ORIGIN}/`);
+	});
+
 	test("the cart, the product file and the link keep the language and country part of the item address", async () => {
 		arm({ locale: "/en-us" });
 		const { result } = await run({ item: DIRECT_ITEM.replace("/products/", "/en-us/products/") });
@@ -634,7 +644,7 @@ describe("the way to Shop Pay", () => {
 	test("a confirmation text on the item page does not stop the way to Shop Pay", async () => {
 		let left = false;
 		const { result } = await run({}, () => {}, (verb, url) => {
-			if (verb === "open" && url?.includes("/cart/")) {
+			if (verb === "new" && url?.includes("/cart/")) {
 				fake.leave(DIRECT_ITEM);
 				fake.add('<p id="confirmation"></p>');
 				left = true;
@@ -700,14 +710,14 @@ describe("the way to Shop Pay", () => {
 	});
 
 	test("a link that leads back to the cart stops as stuck", async () => {
-		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && (fake.state.variants = [])));
+		const { result } = await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && (fake.state.variants = [])));
 		expect(result).toMatchObject({ status: "stopped", reason: "stuck" });
 	});
 
 	test("a challenge page of Shop Pay on the way to the checkout stops the run", async () => {
 		let left = false;
 		const { result } = await run({}, () => {}, (verb, url) => {
-			if (left || verb !== "open" || !url?.includes("/cart/")) return;
+			if (left || verb !== "new" || !url?.includes("/cart/")) return;
 			left = true;
 			fake.movePath(`${PAY_ORIGIN}/challenge`);
 		});
@@ -724,7 +734,7 @@ describe("the way to Shop Pay", () => {
 				fake.movePath(`${PAY_ORIGIN}/challenge`);
 			}
 		}, (verb, url) => {
-			if (verb === "open" && url?.includes("/cart/")) {
+			if (verb === "new" && url?.includes("/cart/")) {
 				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
 				step = 1;
 			} else if (step === 2 && verb === "tabs" && fake.url().endsWith("/challenge")) {
@@ -776,7 +786,7 @@ describe("the way to Shop Pay", () => {
 	test.each([DIRECT_ITEM, `${PAY_ORIGIN}/`])("a challenge on another site on the way to %s stops the run, also when the tab comes back", async (page) => {
 		let step = 0;
 		const { result } = await run({}, () => {}, (verb, url) => {
-			if (step === 0 && (verb === "open" || verb === "new") && url === page) {
+			if (step === 0 && verb === "new" && url === page) {
 				step = 1;
 				fake.leave("https://wait.example.test/challenge");
 			} else if (step === 1 && verb === "tabs") {
@@ -807,7 +817,7 @@ describe("the way to Shop Pay", () => {
 			step = 2;
 			fake.leave(`${FAKE_ORIGIN}/done/thank-you`);
 		}, (verb, target) => {
-			if (verb === "open" && target?.includes("/cart/")) {
+			if (verb === "new" && target?.includes("/cart/")) {
 				fake.leave(DIRECT_ITEM);
 				step = 1;
 			} else if (step === 2 && (target === "#confirmation" || verb === "selection")) {
@@ -822,7 +832,7 @@ describe("the way to Shop Pay", () => {
 	test("a challenge page that shows for one moment in place of the start page of Shop Pay stops the run", async () => {
 		let step = 0;
 		const { result } = await run({}, () => {}, (verb, url) => {
-			if (verb === "open" && url === `${PAY_ORIGIN}/`) {
+			if (verb === "new" && url === `${PAY_ORIGIN}/`) {
 				step = 1;
 				fake.movePath(`${PAY_ORIGIN}/challenge`);
 			} else if (step === 1 && verb === "tabs") {
@@ -835,7 +845,7 @@ describe("the way to Shop Pay", () => {
 	});
 
 	test("a lost answer to the link does not open it again", async () => {
-		fake.failNext("open", LOST, 2);
+		fake.failNext("new", LOST, 2);
 		expect((await run()).result).toMatchObject({ status: "at-review", reason: "payment-page" });
 		expect(linkOpens()).toHaveLength(1);
 	});
@@ -851,7 +861,7 @@ describe("the way to Shop Pay", () => {
 				step = 3;
 			}
 		}, (verb, url) => {
-			if (verb !== "open" || !url?.includes("/cart/")) return;
+			if (verb !== "new" || !url?.includes("/cart/")) return;
 			fake.leave(`${FAKE_ORIGIN}/cart`);
 			step = 1;
 		});
@@ -870,7 +880,7 @@ describe("the way to Shop Pay", () => {
 				step = 3;
 			}
 		}, (verb, url) => {
-			if (verb !== "open" || !url?.includes("/cart/")) return;
+			if (verb !== "new" || !url?.includes("/cart/")) return;
 			fake.leave(`${FAKE_ORIGIN}/cart`);
 			step = 1;
 		});
@@ -880,8 +890,8 @@ describe("the way to Shop Pay", () => {
 
 	test("a checkout that shows after a lost answer to the link is left to the person", async () => {
 		const { result } = await run({}, (verb, url) => {
-			if (verb === "open" && url?.includes("/cart/")) fake.failNext("open", LOST);
-		}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.leave(PAY_PAGE)));
+			if (verb === "new" && url?.includes("/cart/")) fake.failNext("new", LOST);
+		}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && fake.leave(PAY_PAGE)));
 		expect(result).toMatchObject({ status: "at-review", reason: "payment-page" });
 	});
 
@@ -892,7 +902,7 @@ describe("the way to Shop Pay", () => {
 			step = 2;
 			fake.failNext("current", MOVED);
 		}, (verb, target) => {
-			if (verb === "open" && target?.includes("/cart/")) {
+			if (verb === "new" && target?.includes("/cart/")) {
 				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
 				fake.add(extra);
 				step = 1;
@@ -913,7 +923,7 @@ describe("the way to Shop Pay", () => {
 			fake.failNext("current", MOVED);
 			fake.failNext("count", DENIED_TEXT, nth);
 		}, (verb, target) => {
-			if (verb === "open" && target?.includes("/cart/")) {
+			if (verb === "new" && target?.includes("/cart/")) {
 				fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
 				step = 1;
 			} else if (step === 2 && verb === "current") {
@@ -949,7 +959,7 @@ describe("the way to Shop Pay", () => {
 				fake.leave(PAY_PAGE);
 			}
 		}, (verb, url) => {
-			if (verb === "open" && url?.includes("/cart/")) {
+			if (verb === "new" && url?.includes("/cart/")) {
 				fake.leave(`${FAKE_ORIGIN}/cart`);
 				step = 1;
 			} else if (step === 2 && verb === "tabs") step = 3;
@@ -960,7 +970,7 @@ describe("the way to Shop Pay", () => {
 
 	test("a stopIf target on a page of the shop before Shop Pay stops the run", async () => {
 		const { result } = await run({}, () => {}, (verb, url) => {
-			if (verb !== "open" || !url?.includes("/cart/")) return;
+			if (verb !== "new" || !url?.includes("/cart/")) return;
 			fake.leave(`${FAKE_ORIGIN}/checkouts/cn/example1`);
 			fake.add('<div id="security-code"></div>');
 		});
@@ -1058,15 +1068,30 @@ describe("the order record", () => {
 		expect(states()).toEqual(["not-sent"]);
 	});
 
+	test.each<[string, string, string]>([
+		["the checkout link", "/cart/", "pay-by-hand"],
+		["the start page of Shop Pay", `${PAY_ORIGIN}/`, "off-site"],
+	])("a page that the person opens in the tab of the run just as dg opens %s is not replaced", async (_, address, reason) => {
+		let used = false;
+		const { result } = await run({}, (verb, url) => {
+			if (used || verb !== "new" || !url?.includes(address)) return;
+			used = true;
+			fake.leave("https://notes.example.test/");
+		});
+		expect(used).toBe(true);
+		expect(fake.tabUrls()).toContain("https://notes.example.test/");
+		expect(result.reason).toBe(reason);
+	});
+
 	test("a denied link leaves no standing record", async () => {
 		await use(directRecipe());
-		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.failNext("open", MOVED)));
+		const { result } = await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && fake.failNext("new", MOVED)));
 		expect(result).toMatchObject({ status: "stopped", reason: "browser-error" });
 		expect(states()).toEqual(["not-sent"]);
 	});
 
 	test("a Stop click at the link keeps the record, because the checkout can be open", async () => {
-		const { result } = await run({}, (verb, url) => void (verb === "open" && url?.includes("/cart/") && fake.stop()));
+		const { result } = await run({}, (verb, url) => void (verb === "new" && url?.includes("/cart/") && fake.stop()));
 		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
 		expect(states()).toEqual(["handed-off"]);
 		expect(result.message).toContain(OPEN_CHECKOUT);
@@ -1176,6 +1201,18 @@ describe("a timed run", () => {
 		expect(states()).toEqual(["not-sent"]);
 	});
 
+	test("a tab of the item that the person closes while the start page of Shop Pay opens stops the run", async () => {
+		const { result } = await run({}, (verb, url) => void (verb === "new" && url === `${PAY_ORIGIN}/` && fake.loseTab()));
+		expect(result).toMatchObject({ status: "stopped", reason: "no-tab" });
+		expect(linkOpens()).toEqual([]);
+	});
+
+	test("a run opens each page in its own tab and reads the item tab again after the start page of Shop Pay", async () => {
+		await run();
+		expect(fake.requests().filter(({ verb }) => verb === "new").map(({ request }) => request.url)).toEqual([DIRECT_ITEM, `${PAY_ORIGIN}/`, `${FAKE_ORIGIN}/cart/1004522:1?payment=shop_pay`]);
+		expect([...fake.tabUrls()].sort()).toEqual([DIRECT_ITEM, `${PAY_ORIGIN}/`, PAY_PAGE].sort());
+	});
+
 	test("opens a new tab when its tab went away during the wait", async () => {
 		let lost = false;
 		const { result } = await run({ at: "2027-01-15T13:30:00Z" }, () => {
@@ -1184,7 +1221,6 @@ describe("a timed run", () => {
 			fake.loseTab();
 		});
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
 	});
 
 	test("a tab that the person uses for another page in the wait stays as it is", async () => {
@@ -1195,7 +1231,7 @@ describe("a timed run", () => {
 			fake.leave("https://notes.example.test/");
 		});
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+		expect(fake.tabUrls()).toContain("https://notes.example.test/");
 	});
 
 	test("a page of Shop Pay that the person opens in the preparation stays as it is", async () => {
@@ -1207,7 +1243,7 @@ describe("a timed run", () => {
 		});
 		expect(used).toBe(true);
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+		expect(fake.tabUrls()).toContain(`${PAY_ORIGIN}/orders`);
 	});
 
 	test("a page of Shop Pay that the person opens before the start page is known stays, and is not read", async () => {
@@ -1223,7 +1259,7 @@ describe("a timed run", () => {
 		expect(used).toBe(true);
 		expect(read).toEqual([]);
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+		expect(fake.tabUrls()).toContain(orders);
 	});
 
 	test("a page of Shop Pay that the person opens while the start page is read gets no read", async () => {
@@ -1240,7 +1276,7 @@ describe("a timed run", () => {
 		expect(used).toBe(true);
 		expect(read).toEqual([]);
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+		expect(fake.tabUrls()).toContain(orders);
 	});
 
 	test.each(["current", "count"])("a %s answer from another page of Shop Pay stops the reads of the preparation", async (wanted) => {
@@ -1255,7 +1291,7 @@ describe("a timed run", () => {
 		expect(used).toBe(true);
 		expect(selections).toBe(0);
 		expect(result.reason).toBe("pay-by-hand");
-		expect(fake.verbs().filter((verb) => verb === "new")).toHaveLength(2);
+		expect(fake.tabUrls()).toContain(orders);
 	});
 
 	test("an answer from another page than the one of the last look makes dg look again before it reads more", async () => {
@@ -1286,7 +1322,7 @@ describe("a timed run", () => {
 	});
 
 	test("a challenge page in place of the start page of Shop Pay stops the run", async () => {
-		const { result } = await run({}, () => {}, (verb, url) => void (verb === "open" && url === `${PAY_ORIGIN}/` && fake.movePath(`${PAY_ORIGIN}/challenge`)));
+		const { result } = await run({}, () => {}, (verb, url) => void (verb === "new" && url === `${PAY_ORIGIN}/` && fake.movePath(`${PAY_ORIGIN}/challenge`)));
 		expect(result).toMatchObject({ status: "stopped", reason: "challenge" });
 		expect(linkOpens()).toEqual([]);
 	});

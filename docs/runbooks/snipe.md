@@ -86,9 +86,9 @@ dg snipe run <shop> --item "https://<shop>/products/<name>?variant=<id>" --ext -
 ```
 
 1. Before the first run, sign in to Shop Pay, save an address and a card there, and empty the cart of the shop.
-2. The run opens the checkout link once, checks the item, the quantity, the address, the card and the total, and ends as `pay-by-hand`.
+2. The run opens each page in a new tab of its tab group, so it never replaces a page of yours. It opens the checkout link once, checks the item, the quantity, the address, the card and the total, and ends as `pay-by-hand`.
 3. Read the message: `snipe <shop>: the order is NOT placed. Total <total>. Check the item and the total on the page in your browser, then click Pay yourself.`
-4. Check the item and the total on the page in the browser. Then click Pay, or close the page.
+4. Go to the newest tab of the tab group. dg does not bring it to the front. Check the item and the total on the page. Then click Pay, or close the page.
 
 dg reads the text of the page. It does not see that a text is hidden or covered. The page can also change after the check. So the page that you see decides, not the message.
 
@@ -211,7 +211,7 @@ The shop did not answer for the product file, or gave a file that dg cannot read
 
 ### `no-tab`
 
-The tab of the run was closed or left the tab group. Look for an open checkout, then run again.
+A tab that the run reads was closed or left the tab group. In a `direct` run that is also the item tab while the start page of Shop Pay opens. Look for an open checkout, then run again.
 
 ### `not-released`
 
