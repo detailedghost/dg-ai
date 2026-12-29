@@ -1,5 +1,15 @@
 # Changelog
 
+## v10.5.0 (2026-12-29)
+
+### Features
+
+- feat(skills-cli): add dg notify to show one desktop notice ([#357](https://github.com/detailedghost/dg-ai/pull/357))
+
+### Fixes
+
+- fix(runtime): close leaks and harden the daemon, phone listener, extension and snipe ([#356](https://github.com/detailedghost/dg-ai/pull/356))
+
 ## v10.4.0 (2026-12-28)
 
 ### Features
