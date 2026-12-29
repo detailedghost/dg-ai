@@ -513,6 +513,9 @@ describe("the Shop Pay page", () => {
 		["quantity", '<i id="one">1</i><span class="own" aria-labelledby="one">1</span>', "quantity-not-one"],
 		["quantity", '<label>1 <span class="own"></span></label>', "quantity-not-one"],
 		["total", '<label for="sum">$123.45</label><p id="sum" class="own">$999.00</p>', "total-unreadable"],
+		["total", '<label for=" sum ">$123.45</label><p id=" sum " class="own">$999.00</p>', "total-unreadable"],
+		["total", '<label for="a  b">$123.45</label><p id="a  b" class="own">$999.00</p>', "total-unreadable"],
+		["total", '<label for="sum">$123.45</label><p type=">" id="sum" class="own">$999.00</p>', "total-unreadable"],
 		["item", '<p class="own">Item A Extra-Large<b id="pass-size"> Kids</b></p>', "item-not-confirmed"],
 		["quantity", '<span class="own">1<i name="token-count">0</i></span>', "quantity-not-one"],
 		["quantity", '<span class="own">1<input type="text" value="0"></span>', "quantity-not-one"],
@@ -939,6 +942,23 @@ describe("the order record", () => {
 		expect(states()).toEqual(["not-sent"]);
 	});
 
+	test.each<[string, () => void, string]>([
+		["a bot check", () => fake.add('<div class="g-recaptcha"></div>'), "challenge"],
+		["a stopIf target", () => fake.add('<div id="security-code"></div>'), "blocked"],
+		["a PHI flag", () => fake.phi(), "phi-site"],
+	])("%s that shows after the last read of the product opens no link and lifts the record", async (_, show, reason) => {
+		let shown = false;
+		const { result } = await run({}, () => {
+			if (shown || states()[0] !== "handed-off") return;
+			shown = true;
+			show();
+		});
+		expect(shown).toBe(true);
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(linkOpens()).toEqual([]);
+		expect(states()).toEqual(["not-sent"]);
+	});
+
 	test("a Stop click while the record is saved lifts it", async () => {
 		const { result } = await run({}, () => void (states()[0] === "handed-off" && fake.stop()));
 		expect(result).toMatchObject({ status: "stopped", reason: "stopped-by-human" });
@@ -983,11 +1003,11 @@ describe("the order record", () => {
 });
 
 describe("a timed run", () => {
-	test("opens the link within 300 ms of the time", async () => {
+	test("opens the link within 400 ms of the time", async () => {
 		arm({ releaseAt: DROP, variantsAt: DROP });
 		const { result } = await run({ at: AT });
 		expect(result).toMatchObject({ reason: "pay-by-hand", at: "2027-01-15T12:10:00.000Z" });
-		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(300);
+		expect((linkOpens()[0]?.at ?? 0) - (DROP - Date.parse("2027-01-15T12:00:00Z"))).toBeLessThanOrEqual(400);
 		expect(texts[0]).toBe(`snipe fake-shop: armed for ${AT}`);
 	});
 

@@ -228,8 +228,13 @@ const LEFT_OUT = "[id],[name],[autocomplete],input,select,textarea";
 /** The element of a CSS target, only when nothing but its own whole text gives it a name. A label from an attribute can differ from the text. */
 export const ownText = (goal: string): string => `:is(${goal}):not(:has(${LEFT_OUT})):not([aria-label],[aria-labelledby],[alt],[title],[placeholder],label,label *)`;
 
-/** The labels that can name the element with this id. An id that was cut, masked or has a space can be any one. */
-export const labelsFor = (id: string): string => (isWhole(id) && !/\s/.test(id) ? `label[for="${id.replace(/["\\]/g, "\\$&")}"]` : "label[for]");
+const quoted = (value: string): string => `"${value.replace(/["\\]/g, "\\$&")}"`;
+
+/** The element of a CSS target, only when the page has exactly this id on it. */
+export const withId = (goal: string, id: string): string => `:is(${goal})[id=${quoted(id)}]`;
+
+/** The labels that can name the element with this id. With no id that is known to be exact, each label for a field can. */
+export const labelsFor = (id: string | undefined): string => (id === undefined ? "label[for]" : `label[for=${quoted(id)}]`);
 
 function textTarget(goal: string, path: string): string {
 	if (goal.trim().startsWith("getBy")) fail(path, "is a getBy locator. dg checks the text of this element, so it needs a CSS selector.");

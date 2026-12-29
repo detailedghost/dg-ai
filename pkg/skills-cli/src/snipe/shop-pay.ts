@@ -5,7 +5,7 @@ import { sleepUntil } from "./clock";
 import { SHOP_PAY_ORIGIN, type VariantState, checkoutId, checkoutLink, productHandle, readCart, readVariant, shopRoot } from "./direct";
 import { type DirectVerb, type Driver, type DriverReply, type ReplyClass, type SendOptions, countId, openedTab, pageOf, parseCount, parseCurrent, tabAddress, tabTitle } from "./driver";
 import { type Field, type Identity, type Stage, strangeField } from "./identity";
-import { type DirectRecipe, PROMPT_CHECK, fitsText, isWhole, labelsFor, ownText, recipeHash } from "./recipe";
+import { type DirectRecipe, PROMPT_CHECK, fitsText, isWhole, labelsFor, ownText, recipeHash, withId } from "./recipe";
 import {
 	CHALLENGE_PATH, CHALLENGE_SELECTORS, CHALLENGE_TITLE, LEAD_MS, MAX_ALERT_CHARS, type Outcome, PAGE_CHANGE_MS, POLL_MS, type RunDeps, type RunOptions, type RunResult,
 	STOP_REASON, type StepResult, Stop, TARGET_WAIT_MS, WATCH_WINDOW_MS, type Where, originOf, pathOf,
@@ -314,6 +314,16 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			throw new Stop("state-error");
 		}
 	};
+	/** True when the tab still shows the page of the run with nothing on it that stops the run. */
+	const isClear = async (): Promise<boolean> => {
+		try {
+			await clearPage();
+		} catch (error) {
+			if (error instanceof Elsewhere) return false;
+			throw error;
+		}
+		return ownsTab();
+	};
 	/** Opens the checkout link once. A timed run waits for the variant until the watch ends. False when the answer was lost, because no later page then proves that it came from the link. */
 	const openLink = async (at: Date | undefined): Promise<boolean> => {
 		const end = at && at.getTime() + WATCH_WINDOW_MS;
@@ -332,7 +342,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			if (!fault) {
 				if (isOver()) throw new Stop("not-released");
 				await record("handed-off");
-				if (!(await ownsTab().catch(lift))) await lift(new Stop("page-changed"));
+				if (!(await isClear().catch(lift))) await lift(new Stop("page-changed"));
 				if (isOver()) await lift(new Stop("not-released"));
 				deps.log("snipe: opening the checkout link");
 				stage = "link";
@@ -415,7 +425,9 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 	const textOf = async (target: string): Promise<string | undefined> => {
 		const [every, own] = await all<Awaited<ReturnType<typeof count>>[]>([count(target), count(ownText(target))]);
 		if (every?.matches !== 1 || own?.matches !== 1 || !isWhole(own.label)) return undefined;
-		return own.id !== undefined && (await count(labelsFor(own.id))).matches > 0 ? undefined : own.label;
+		if (own.id === undefined) return own.label;
+		const exact = (await count(withId(target, own.id))).matches === 1;
+		return (await count(labelsFor(exact ? own.id : undefined))).matches > 0 ? undefined : own.label;
 	};
 	/** Reads the order once. */
 	const orderFacts = async (): Promise<OrderFacts> => {

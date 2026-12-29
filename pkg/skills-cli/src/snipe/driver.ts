@@ -154,8 +154,8 @@ export function parseCount(text: string): { matches: number; label: string | und
 	return { matches: Number(summary[1]), label: shown === undefined ? undefined : COUNT_LABEL.exec(shown)?.[1] };
 }
 
-/** The id of the first element in a `count` reply. */
-export const countId = (text: string): string | undefined => /^1\. <[^>]*? id="([^"]*)"/m.exec(text)?.[1];
+/** The id of the first element in a `count` reply. It can differ from the one of the page, because a reply trims, cuts and masks it. */
+export const countId = (text: string): string | undefined => /^1\. <.*? id="([^"]*)"/m.exec(text)?.[1];
 
 /** Reads the `### Page` block of a reply. */
 export function parseCurrent(text: string): { url: string; title: string } {
