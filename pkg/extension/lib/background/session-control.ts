@@ -2,6 +2,7 @@ import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { createRevokeMarks } from "./revoke-marks";
 import { createUnmaskGrants } from "./unmask-grants";
+import { toHex } from "./webmcp-signing";
 
 /** Entries of storage.local whose key starts with prefix; reads only those keys when getKeys exists. */
 export async function readLocalByPrefix(
@@ -262,12 +263,13 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			afterRevoke = run;
 		},
 
-		/** Names the time since the last revoke that covers the site in this session. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
+		/** Names this session and the time since the last revoke that covers the site in it. The page sees the name, so it is a hash. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
 		async captureEpoch(sessionId: string, site: string): Promise<string> {
 			const { all, revoked } = (await captureEpochs()) ?? (await exclusive(async () => (await captureEpochs()) ?? newEpoch()));
 			const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 			const subjects = [subjectOf(site), sessionSubjectOf(site, sessionId), ...(typeof groupKey === "string" ? [subjectOf(site, groupKey)] : [])];
-			return [all, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")].join(":");
+			const name = JSON.stringify([all, sessionId, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")]);
+			return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name)));
 		},
 
 		atRevoke: marks.atRevoke,

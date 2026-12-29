@@ -13,6 +13,7 @@ type GuardDeps = {
 
 type ReadyApi = { executeScript(details: never): Promise<unknown> };
 const READY_DEADLINE_MS = 15_000;
+const READY_RETRY_MS = 50;
 
 export type InjectCheck = {
 	tabId: number;
@@ -35,14 +36,20 @@ export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; c
 
 function pwExtReady(): void {}
 
-/** Waits until the browser runs scripts in the document, and no longer than the request itself; false when the wait took too long. */
-async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]>, over: AbortSignal[]): Promise<boolean> {
-	const late = AbortSignal.timeout(READY_DEADLINE_MS);
-	const end = AbortSignal.any([late, ...over]);
+/** Waits until the browser runs scripts in the document, or until the request ends; false when the document went away first, after a short pause. */
+async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]>, end: AbortSignal): Promise<boolean> {
 	if (end.aborted) return true;
-	const ended = new Promise<void>((resolve) => end.addEventListener("abort", () => resolve(), { once: true }));
-	await Promise.race([ended, scripting.executeScript({ target, func: pwExtReady, args: [] } as never).catch(() => undefined)]);
-	return !late.aborted;
+	const ended = new Promise<true>((resolve) => end.addEventListener("abort", () => resolve(true), { once: true }));
+	const probe = async () => {
+		try {
+			await scripting.executeScript({ target, func: pwExtReady, args: [] } as never);
+			return true;
+		} catch {
+			await new Promise((resolve) => setTimeout(resolve, READY_RETRY_MS));
+			return false;
+		}
+	};
+	return Promise.race([ended, probe()]);
 }
 
 /**
@@ -78,9 +85,14 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	const refused = await refusal();
 	if (refused) return refused;
 	if (loading && check.page) {
-		if (!(await whenLoaded(check.page, [check.phi.gate.ended, ...(check.signal ? [check.signal] : [])]))) return { ok: false, error: STILL_LOADING };
-		const after = await refusal();
-		if (after) return after;
+		const late = AbortSignal.timeout(READY_DEADLINE_MS);
+		const end = AbortSignal.any([late, check.phi.gate.ended, ...(check.signal ? [check.signal] : [])]);
+		for (let loaded = false; loading && !loaded; ) {
+			loaded = await whenLoaded(check.page, end);
+			if (late.aborted) return { ok: false, error: STILL_LOADING };
+			const after = await refusal();
+			if (after) return after;
+		}
 	}
 	return { ok: true, value: await inject() };
 }

@@ -579,6 +579,42 @@ describe("a revoke while a request runs", () => {
 		expect(ran).not.toContain("pwExtPointerAction");
 	});
 
+	it("waits for the next document when a reload destroys the one that it waits for", async () => {
+		let probes = 0;
+		const { h, ran } = await loading(() => {
+			probes += 1;
+			if (probes === 1) throw new Error("The document was destroyed.");
+		});
+
+		await h.run({ verb: "hover", target: "#a" });
+
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtReady", "pwExtPointerAction"]);
+	});
+
+	it("runs nothing when the person revokes the site while the next document loads", async () => {
+		let probes = 0;
+		const { h, ran } = await loading((held) => {
+			probes += 1;
+			if (probes === 1) throw new Error("The document was destroyed.");
+			void held.control.dropSite(SITE);
+			return new Promise(() => undefined);
+		});
+
+		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toBe(REVOKED);
+		expect(ran).not.toContain("pwExtPointerAction");
+	});
+
+	it("runs an action when the document is gone and the tab does not load any more", async () => {
+		const { h, ran } = await loading((held) => {
+			Object.assign(held.fake.tabs.get(TAB) ?? {}, { status: "complete" });
+			throw new Error("The document was destroyed.");
+		});
+
+		await h.run({ verb: "hover", target: "#a" });
+
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtPointerAction"]);
+	});
+
 	it("runs nothing on a page that loads for too long", async () => {
 		const late = new AbortController();
 		const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(late.signal);

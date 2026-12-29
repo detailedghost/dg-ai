@@ -52,6 +52,20 @@ describe("session control", () => {
 		expect(await changed(() => control.dropAllSites())).toEqual([true, true, true]);
 	});
 
+	it("gives a session that takes over a tab no epoch of the session before it, and names no session in it", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.adoptSites("s1", "g1");
+		const first = await control.captureEpoch("s1", "https://a.test");
+		await control.revokeScoped("s1", "https://a.test");
+		await control.adoptSites("s2", "g1");
+
+		const next = await control.captureEpoch("s2", "https://a.test");
+
+		expect(next).not.toBe(first);
+		expect(next).toBe(await control.captureEpoch("s2", "https://a.test"));
+		expect(`${first} ${next}`).not.toMatch(/s1|s2|g1|a\.test/);
+	});
+
 	it("gives a capture epoch that no earlier extension run used", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
