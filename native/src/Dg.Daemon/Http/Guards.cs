@@ -23,10 +23,12 @@ public static class Guards
     public static DaemonResponse? RequireOwnerCredential(DaemonRequest head, MessageFacts facts) =>
         HasOwnerCredential(head, facts) ? null : HttpAnswers.Refuse(401, "refused");
 
-    public static DaemonResponse? RefuseForeignOrigin(DaemonRequest head, MessageFacts facts, bool hasCredential) =>
-        head.Header("Origin") is not null ? RequireExtensionOrigin(head, facts)
-        : hasCredential ? null
-        : HttpAnswers.Refuse(403, "refused");
+    public static DaemonResponse? RefuseForeignOrigin(DaemonRequest head, MessageFacts facts, bool hasCredential)
+    {
+        if (head.Header("Origin") is not null && RequireExtensionOrigin(head, facts) is { } refusal)
+            return refusal;
+        return hasCredential ? null : HttpAnswers.Refuse(403, "refused");
+    }
 
     public static DaemonResponse? RequireExtensionOrigin(DaemonRequest head, MessageFacts facts)
     {

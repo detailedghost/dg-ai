@@ -3,7 +3,7 @@ import { MSG, type PairingSession, type WebMcpGrantView } from "@dg/pages/chat-m
 import { WEBMCP_MESSAGES, type WebMcpReply, type WebMcpScriptRow } from "@/lib/background/webmcp-scripts";
 import { button, element } from "@/lib/features/dom";
 import { agentLabel, parseSessions } from "@/lib/features/pairing-sessions";
-import { grantLabel, NO_GRANTS, parseWebMcpGrants, SITE_SCOPE_LABELS, siteName } from "@/lib/features/webmcp-grants";
+import { grantLabel, NO_GRANTS, parseWebMcpGrants, SCOPED_LABEL, scopedScope, SITE_SCOPE_LABELS, siteName } from "@/lib/features/webmcp-grants";
 import {
 	CLASS_HELP,
 	CLASS_ORDER,
@@ -99,14 +99,19 @@ export function mountWebMcpSection(
 
 	function grantLine(grant: WebMcpGrantView, tools: readonly WebMcpToolView[]): HTMLElement {
 		const key = grantTool(grant);
-		const label = key === undefined ? "Site access" : grantLabel(key);
+		const label = grant.kind === "scoped" ? SCOPED_LABEL : key === undefined ? "Site access" : grantLabel(key);
 		const who =
-			grant.kind === "session"
+			grant.kind === "session" || grant.kind === "scoped"
 				? agentLabel(sessions, grant.sessionId)
 				: grant.kind === "shared"
 					? `all sessions, until ${agentLabel(sessions, grant.sessionId)} ends`
 					: `remembered, ${Math.max(1, Math.ceil((grant.expiresAt - Date.now()) / DAY_MS))} days left`;
-		const detail = grant.kind === "site" ? `${SITE_SCOPE_LABELS[grant.scope]} · PHI ${grant.phi ? "yes" : "no"} · ${who}` : who;
+		const detail =
+			grant.kind === "site"
+				? `${SITE_SCOPE_LABELS[grant.scope]} · PHI ${grant.phi ? "yes" : "no"} · ${who}`
+				: grant.kind === "scoped"
+					? `${scopedScope(grant)} · ${who}`
+					: who;
 		const bubbleId = `pw-info-${infoCount++}`;
 		const bubble = element(doc, "div", "pw-bubble", describeGrant(grant, tools));
 		bubble.id = bubbleId;

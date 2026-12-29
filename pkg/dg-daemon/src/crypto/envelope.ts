@@ -44,10 +44,7 @@ export function createCipherBox(
 			authTagLength: AES_GCM_TAG_BYTES,
 		});
 		cipher.setAAD(aad);
-		const ciphertext = Buffer.concat([
-			cipher.update(plaintext),
-			cipher.final(),
-		]);
+		const ciphertext = joinFinal(cipher.update(plaintext), cipher.final());
 		return { ciphertext, iv, tag: cipher.getAuthTag() };
 	}
 
@@ -67,7 +64,7 @@ export function createCipherBox(
 		});
 		decipher.setAAD(aad);
 		decipher.setAuthTag(tag);
-		return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+		return joinFinal(decipher.update(ciphertext), decipher.final());
 	}
 
 	return { encryptRecord, encryptBytes, decryptRecord };
@@ -90,4 +87,8 @@ export function buildAad(fields: AadFields): Buffer {
 		}),
 		"utf8",
 	);
+}
+
+function joinFinal(body: Buffer, tail: Buffer): Buffer {
+	return tail.length === 0 ? body : Buffer.concat([body, tail]);
 }

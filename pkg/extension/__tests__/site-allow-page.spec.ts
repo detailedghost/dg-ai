@@ -16,11 +16,12 @@ describe("site allow page", () => {
 		await page.close();
 	});
 
-	it("names the site and offers Allow, Allow (PHI) and Deny", async () => {
+	it("names the site and offers Allow, Allow read-only, Allow (PHI) and Deny", async () => {
 		const page = await openPrompt("site-allow", REQUEST);
 		expect(page.query(".site-big").textContent).toBe("outlook.office.com and its subdomains");
 		expect([...page.doc.querySelectorAll(".optcard b")].map((node) => node.textContent)).toEqual([
 			"Allow",
+			"Allow read-only",
 			"Allow (PHI: no page reads)",
 			"Deny",
 		]);

@@ -4,6 +4,17 @@ import { createRevokeMarks } from "./revoke-marks";
 import { phiSiteKey } from "./site-key";
 import { createUnmaskGrants } from "./unmask-grants";
 
+/** Entries of storage.local whose key starts with prefix; reads only those keys when getKeys exists. */
+export async function readLocalByPrefix(
+	local: AgentTabsStorage["local"],
+	prefix: string,
+): Promise<[string, unknown][]> {
+	if (!local) return [];
+	const keys = (await local.getKeys?.())?.filter((key) => key.startsWith(prefix));
+	if (keys?.length === 0) return [];
+	return Object.entries(await local.get(keys ?? null)).filter(([key]) => key.startsWith(prefix));
+}
+
 /** Most sites one session keeps allowed; the oldest drops out first. */
 export const MAX_SESSION_SITES = 100;
 
@@ -24,11 +35,37 @@ const groupSitesKey = (groupKey: string) => `${GROUP_SITES_PREFIX}${groupKey}`;
 const SESSION_KEY_PREFIX = "pwExtSessionKey:";
 const PHI_GROUP_PREFIX = "pwExtPhiGroup:";
 const CAPTURE_EPOCHS = "pwExtCaptureEpochs";
+const SCOPED_PREFIX = "pwExtScoped:";
 const phiGroupKeyKey = (sessionId: string) => `${PHI_GROUP_PREFIX}${sessionId}`;
+const scopedKey = (sessionId: string) => `${SCOPED_PREFIX}${sessionId}`;
 const sessionKeyKey = (sessionId: string) => `${SESSION_KEY_PREFIX}${sessionId}`;
 
 /** Most group keys whose site lists are kept; the oldest drops out first. */
 export const MAX_GROUP_SITE_LISTS = 50;
+
+export type ScopedGrant = {
+	site: string;
+	access: "read";
+	expiresAt?: number;
+	source: "prompt" | "passkey" | "app";
+	rid?: string;
+};
+
+const SCOPED_SOURCES: ReadonlySet<unknown> = new Set(["prompt", "passkey", "app"]);
+
+const isScoped = (held: unknown): held is ScopedGrant => {
+	const entry = held as Partial<ScopedGrant> | null;
+	return (
+		typeof entry === "object" &&
+		entry !== null &&
+		typeof entry.site === "string" &&
+		entry.access === "read" &&
+		SCOPED_SOURCES.has(entry.source) &&
+		(entry.expiresAt === undefined || typeof entry.expiresAt === "number")
+	);
+};
+
+const live = (grant: ScopedGrant, now: number) => grant.expiresAt === undefined || grant.expiresAt > now;
 
 type KeptSites = { sites: string[]; at: number };
 
@@ -89,6 +126,21 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		return Array.isArray(stored) ? stored.filter((site): site is string => typeof site === "string") : [];
 	}
 
+	async function scoped(sessionId: string): Promise<ScopedGrant[]> {
+		const stored = (await storage.session.get(scopedKey(sessionId)))[scopedKey(sessionId)];
+		return Array.isArray(stored) ? stored.filter(isScoped) : [];
+	}
+
+	async function writeScoped(sessionId: string, held: ScopedGrant[]): Promise<void> {
+		if (held.length === 0) await storage.session.remove(scopedKey(sessionId));
+		else await storage.session.set({ [scopedKey(sessionId)]: held });
+	}
+
+	async function dropScoped(sessionId: string, site: string): Promise<void> {
+		const held = await scoped(sessionId);
+		if (held.some((entry) => entry.site === site)) await writeScoped(sessionId, held.filter((entry) => entry.site !== site));
+	}
+
 	async function valueSites(sessionId: string): Promise<string[]> {
 		const stored = (await storage.session.get(valuesKey(sessionId)))[valuesKey(sessionId)];
 		return Array.isArray(stored) ? stored.filter((site): site is string => typeof site === "string") : [];
@@ -106,8 +158,8 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 	}
 
 	async function pruneEnded(listed: ReadonlySet<string>): Promise<void> {
-		for (const [key, at] of Object.entries((await storage.local?.get(null)) ?? {}))
-			if (key.startsWith(ENDED_PREFIX) && typeof at === "number" && stopExpired(at) && !listed.has(key.slice(ENDED_PREFIX.length)))
+		for (const [key, at] of await readLocalByPrefix(storage.local, ENDED_PREFIX))
+			if (typeof at === "number" && stopExpired(at) && !listed.has(key.slice(ENDED_PREFIX.length)))
 				await storage.local?.remove(key);
 	}
 
@@ -187,9 +239,9 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				const gone = (await scanStopped()).filter(({ sessionId, stoppedAt }) => stopExpired(stoppedAt) && !listed.has(sessionId));
 				await Promise.all(gone.map(({ sessionId }) => storage.session.remove(stoppedKey(sessionId))));
 				await pruneEnded(listed);
-				for (const [key, held] of Object.entries((await storage.local?.get(null)) ?? {})) {
+				for (const [key, held] of await readLocalByPrefix(storage.local, PHI_GROUP_PREFIX)) {
 					const sessionId = key.slice(PHI_GROUP_PREFIX.length);
-					if (!key.startsWith(PHI_GROUP_PREFIX) || listed.has(sessionId) || !stopExpired(phiGroupOf(held)?.at ?? 0)) continue;
+					if (listed.has(sessionId) || !stopExpired(phiGroupOf(held)?.at ?? 0)) continue;
 					await storage.session.remove(sessionKeyKey(sessionId));
 					await storage.local?.remove(key);
 				}
@@ -230,7 +282,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		async groupHeld(groupKey: string, ended?: string): Promise<boolean> {
 			const bound = [
 				...Object.entries(await storage.session.get(null)).flatMap(([key, held]) => (key.startsWith(SESSION_KEY_PREFIX) ? [[key.slice(SESSION_KEY_PREFIX.length), held]] : [])),
-				...Object.entries((await storage.local?.get(null)) ?? {}).flatMap(([key, held]) => (key.startsWith(PHI_GROUP_PREFIX) ? [[key.slice(PHI_GROUP_PREFIX.length), phiGroupOf(held)?.groupKey]] : [])),
+				...(await readLocalByPrefix(storage.local, PHI_GROUP_PREFIX)).map(([key, held]) => [key.slice(PHI_GROUP_PREFIX.length), phiGroupOf(held)?.groupKey]),
 			];
 			return bound.some(([sessionId, held]) => held === groupKey && sessionId !== ended);
 		},
@@ -244,8 +296,49 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return enqueue(async () => {
 				if (await readStopped(sessionId)) return;
 				const held = await sites(sessionId);
-				if (held.includes(site) || stale?.()) return;
-				await storage.session.set({ [sitesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
+				if (stale?.()) return;
+				if (!held.includes(site)) await storage.session.set({ [sitesKey(sessionId)]: [...held, site].slice(-MAX_SESSION_SITES) });
+				await dropScoped(sessionId, site);
+			});
+		},
+
+		/** Records a read-only site grant unless the site has full access; false when the session has ended. The latest grant of a site wins. */
+		grantScoped(sessionId: string, grant: ScopedGrant): Promise<boolean> {
+			return exclusive(async () => {
+				if (await readStopped(sessionId)) return false;
+				if ((await sites(sessionId)).includes(grant.site)) return true;
+				const held = (await scoped(sessionId)).filter((entry) => entry.site !== grant.site);
+				await writeScoped(sessionId, [...held, grant].slice(-MAX_SESSION_SITES));
+				return true;
+			});
+		},
+
+		/** Reads without the queue; only an expired entry takes the queue to go away. */
+		async readAllowed(sessionId: string, site: string, now: number): Promise<boolean> {
+			const entry = (await scoped(sessionId)).find((held) => held.site === site);
+			if (!entry) return false;
+			if (live(entry, now)) return true;
+			await enqueue(async () => {
+				const held = await scoped(sessionId);
+				const stale = held.filter((candidate) => !live(candidate, now));
+				if (stale.length > 0) await writeScoped(sessionId, held.filter((candidate) => live(candidate, now)));
+			});
+			return false;
+		},
+
+		revokeScoped(sessionId: string, site: string): Promise<void> {
+			return enqueue(() => dropScoped(sessionId, site));
+		},
+
+		/** Every live read-only grant of a session that has not ended. */
+		async listScoped(): Promise<(ScopedGrant & { sessionId: string })[]> {
+			const all = await storage.session.get(null);
+			const now = Date.now();
+			return Object.entries(all).flatMap(([key, held]) => {
+				if (!key.startsWith(SCOPED_PREFIX) || !Array.isArray(held)) return [];
+				const sessionId = key.slice(SCOPED_PREFIX.length);
+				if (all[stoppedKey(sessionId)] !== undefined) return [];
+				return held.filter(isScoped).filter((entry) => live(entry, now)).map((entry) => ({ sessionId, ...entry }));
 			});
 		},
 
@@ -278,6 +371,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				await storage.session.set({ [stoppedKey(sessionId)]: by === "stop" ? Date.now() : { at: Date.now(), by } });
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
+				await storage.session.remove(scopedKey(sessionId));
 				const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
 				if (typeof groupKey === "string") await storage.local?.remove(groupSitesKey(groupKey));
 				if (by === "last-tab") await storage.local?.set({ [endedKey(sessionId)]: Date.now() });
@@ -309,7 +403,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			});
 		},
 
-		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists, the values approvals and the unmask, iframe and real-input approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
+		/** Removes a site from the kept lists of one group key, or of every group key when none is given, and from the allowlists, the values approvals, the read-only grants and the unmask, iframe and real-input approvals of the live sessions under it. forgetGrants removes the kept grants of the site. */
 		dropSite(site: string, groupKey?: string, forgetGrants?: () => Promise<unknown>): Promise<void> {
 			const drop = async () => {
 				const without = (listed: unknown) => (Array.isArray(listed) ? listed.filter((entry) => entry !== site) : []);
@@ -328,6 +422,12 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 					if (prefix === undefined || !covers(key.slice(prefix.length))) continue;
 					await storage.session.set({ [key]: without(listed) });
 				}
+				for (const key of Object.keys(all)) {
+					if (!key.startsWith(SCOPED_PREFIX)) continue;
+					const sessionId = key.slice(SCOPED_PREFIX.length);
+					if (!covers(sessionId)) continue;
+					await dropScoped(sessionId, site);
+				}
 				await newEpoch(subjectOf(site, groupKey));
 				await unmaskGrants.dropSite(site, covers);
 			};
@@ -340,7 +440,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				for (const key of Object.keys((await storage.local?.get(null)) ?? {}))
 					if (key.startsWith(GROUP_SITES_PREFIX)) await storage.local?.remove(key);
 				for (const key of Object.keys(await storage.session.get(null)))
-					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX)) await storage.session.remove(key);
+					if (key.startsWith(SITES_PREFIX) || key.startsWith(VALUES_PREFIX) || key.startsWith(SCOPED_PREFIX)) await storage.session.remove(key);
 				await newEpoch();
 				await unmaskGrants.dropSite(undefined);
 			};
@@ -359,6 +459,8 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 				const held = await sites(sessionId);
 				const merged = [...held, ...kept.filter((site) => !held.includes(site))];
 				await storage.session.set({ [sitesKey(sessionId)]: merged.slice(-MAX_SESSION_SITES) });
+				const covered = await scoped(sessionId);
+				if (covered.some((entry) => kept.includes(entry.site))) await writeScoped(sessionId, covered.filter((entry) => !kept.includes(entry.site)));
 			});
 		},
 
@@ -367,6 +469,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return enqueue(async () => {
 				await storage.session.remove(sitesKey(sessionId));
 				await storage.session.remove(valuesKey(sessionId));
+				await storage.session.remove(scopedKey(sessionId));
 				await storage.session.remove(sessionKeyKey(sessionId));
 				await storage.local?.remove(phiGroupKeyKey(sessionId));
 			});

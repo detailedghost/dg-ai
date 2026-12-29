@@ -2,12 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ProcessIdentity } from "@dg/common/node/process-identity";
+import { type ProcessIdentity, readProcessIdentity } from "@dg/common/node/process-identity";
 import { type AutostartDeps, resolveDgPaths, writePidFileAtomic } from "@dg/common/node";
 import { stopDaemon } from "../src/commands/stop";
 import { daemonIdentity, isDaemonServeArgs, isOurDaemon } from "../src/legacy-daemon-identity";
+import { trackChild } from "./utils/child-registry";
 
 const WRITTEN_MS = 1_800_000_000_000;
+async function execed(pid: number, ready: (args: readonly string[]) => boolean): Promise<void> {
+	const deadline = Date.now() + 8000;
+	while (Date.now() < deadline) {
+		const identity = readProcessIdentity(pid);
+		if (identity.kind === "dead") break;
+		if (identity.kind === "found" && ready(identity.args)) return;
+		await Bun.sleep(10);
+	}
+	throw new Error(`process ${pid} never showed the expected command line`);
+}
+
 const found = (args: string[], startMs: number): ProcessIdentity => ({ kind: "found", args, startMs });
 
 describe("isDaemonServeArgs", () => {
@@ -91,7 +103,7 @@ describe("isOurDaemon", () => {
 		writeFileSync(pidFile, "{}");
 		const child = Bun.spawn([program, "daemon", "serve"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
 		try {
-			await Bun.sleep(200);
+			await execed(child.pid, isDaemonServeArgs);
 			utimesSync(pidFile, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
 			expect(isOurDaemon(child.pid, pidFile)).toBe("ours");
 		} finally {
@@ -107,6 +119,7 @@ describe("isOurDaemon", () => {
 			const pidFile = join(dir, "daemon.pid");
 			writeFileSync(pidFile, "{}");
 			utimesSync(pidFile, new Date(), new Date());
+			await execed(child.pid, (args) => args.includes("sleep"));
 			expect(isOurDaemon(child.pid, pidFile)).toBe("foreign");
 		} finally {
 			child.kill("SIGKILL");
@@ -121,7 +134,7 @@ describe("dg daemon stop --force on a native daemon that does not answer", () =>
 		const program = join(dir, "dg");
 		writeFileSync(program, "#!/bin/sh\nsleep 30\n", { mode: 0o755 });
 		const paths = resolveDgPaths({ env: { DG_HOME: join(dir, "home") } });
-		const child = Bun.spawn([program, "daemon", "serve"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+		const child = trackChild(Bun.spawn([program, "daemon", "serve"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }));
 		const inert: AutostartDeps = {
 			platform: "linux",
 			homeDir: join(dir, "user"),
@@ -133,7 +146,7 @@ describe("dg daemon stop --force on a native daemon that does not answer", () =>
 			run: async () => ({ code: 0, stdout: "", stderr: "" }),
 		};
 		try {
-			await Bun.sleep(200);
+			await execed(child.pid, isDaemonServeArgs);
 			writePidFileAtomic(paths, {
 				pid: child.pid,
 				port: 1,

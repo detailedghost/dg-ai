@@ -236,6 +236,25 @@ describe("runDueJobs", () => {
 		});
 	});
 
+	it("sanitizes and clips each feed title in the agent notice", async () => {
+		await withStore(async (store) => {
+			addJob(store, { notifyIdentity: "reviewer" });
+			const forged = JSON.stringify({
+				id: "a",
+				title: `ok\n- forged line\u202e${"x".repeat(300)}`,
+			});
+
+			await runDueJobs(deps(store, succeeds(forged)));
+
+			const body =
+				store.claimNextAgentMessage("reviewer", "other-session")?.body ?? "";
+			const lines = body.split("\n");
+			expect(lines).toHaveLength(2);
+			expect(lines[1]).toStartWith("- ok\\u{a}- forged line\\u{202e}x");
+			expect(lines[1]).not.toContain("x".repeat(300));
+		});
+	});
+
 	it("keeps a run that collected items a success when the notify queue throws", async () => {
 		await withStore(async (store) => {
 			const job = addJob(store, { notifyIdentity: "reviewer" });
@@ -542,6 +561,24 @@ describe("createJobRunner", () => {
 		});
 	});
 
+	it("warns once across ticks for a schedule that never runs", async () => {
+		await withStore(async (store) => {
+			table.never = { argv: ["a"], cwd: process.cwd(), schedule: "0 0 30 2 *" };
+			const warns: string[] = [];
+			const runner = createJobRunner({
+				...deps(store, succeeds("")),
+				logger: { info: () => {}, warn: (line) => warns.push(line) },
+			});
+
+			runner.tick();
+			await Bun.sleep(5);
+			runner.tick();
+
+			expect(warns).toHaveLength(1);
+			expect(warns[0]).toContain("job never is not valid");
+		});
+	});
+
 	it("still runs a job whose state row exists after a stop between its insert and its mark", async () => {
 		await withStore(async (store) => {
 			table.fresh = entry();
@@ -613,8 +650,12 @@ describe("createJobRunner", () => {
 				runner.runNow("long");
 				await runner.stopAll();
 
-				expect(store.getJobByLabel("long")?.lastError).toBe("stopped by the owner");
-				const started = spawn.mock.results.map((result) => (result.value as { pid: number }).pid);
+				expect(store.getJobByLabel("long")?.lastError).toBe(
+					"stopped by the owner",
+				);
+				const started = spawn.mock.results.map(
+					(result) => (result.value as { pid: number }).pid,
+				);
 				expect(started).toHaveLength(1);
 				expect(() => process.kill(started[0] as number, 0)).toThrow();
 			} finally {

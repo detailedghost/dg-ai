@@ -306,13 +306,13 @@ describe("dialog on a PHI site", () => {
 				}
 			: undefined;
 
-	it("hides the message and the default value of the last dialog", async () => {
+	it("refuses to read the last dialog", async () => {
 		const h = harness({ script: dialogs });
 		await h.control.allow(SESSION, SITE);
 
 		const text = textOf(await h.run({ verb: "dialog" }, [PHI]));
 
-		expect(text).toContain(`prompt (message ${HIDDEN}), dismissed by default`);
+		expect(text).toContain("dialog) are refused there");
 		expect(text).not.toContain("Alpha");
 	});
 

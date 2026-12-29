@@ -1,5 +1,8 @@
 import {
 	PW_EXT_NO_TAB_ERROR as NO_TAB,
+	PW_EXT_READ_ONLY_LEAD,
+	PW_EXT_READ_ONLY_TAIL,
+	pwExtReadGrantCovers,
 	approvalClassOf,
 	BUILT_IN_SCRIPTS,
 	formatNetwork,
@@ -882,19 +885,33 @@ export function createPwExtHandler({
 	}
 
 	/** Asks the person once per registrable domain and session before the agent reads or changes a page there. */
-	async function allowSite(url: string | undefined, context: PhiScoped<PwExtContext>, signal: AbortSignal, verb: number): Promise<void> {
+	async function allowSite(
+		url: string | undefined,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal,
+		verb: number,
+		request: Pick<PwExtRequest, "verb" | "values">,
+	): Promise<void> {
 		if (!url || !isPwExtWebUrl(url)) return;
 		context.gate.watch(url);
 		const site = siteOf(url);
 		const named = site.grouped ? `${site.name} and its subdomains` : site.name;
 		if (await control.allowed(context.sessionId, site.key)) return;
+		const readOnly = await control.readAllowed(context.sessionId, site.key, now());
+		const readPasses = pwExtReadGrantCovers(request) || ((request.verb === "network" || request.verb === "storage") && request.values === true);
+		if (readOnly && readPasses) return;
 		const key = `${context.sessionId}\n${site.key}`;
 		const denied = deniedThrough.get(key);
 		if (denied !== undefined && denied.verb >= verb)
 			throw new Refusal(`${siteDenyText(named)}${denyReasonSuffix(denied.reason)}`);
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		if (siteAllow) {
-			const { answer, reason } = await siteAllow.requestSiteAllow({ sessionId: context.sessionId, siteKey: site.key, named });
+			const { answer, reason, access } = await siteAllow.requestSiteAllow({
+				sessionId: context.sessionId,
+				siteKey: site.key,
+				named,
+				...(readOnly ? { need: "full" as const } : {}),
+			});
 			if (signal.aborted) throw new Refusal("The request was canceled before it ran.");
 			if (answer !== "allow") {
 				if (answer === "deny") deniedThrough.set(key, { verb: verbs, ...(reason === undefined ? {} : { reason }) });
@@ -902,6 +919,10 @@ export function createPwExtHandler({
 				throw new Refusal(`${SITE_REFUSED[answer]}; the agent may not use ${named}. Nothing ran.`);
 			}
 			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
+			if (access === "read") {
+				if (readPasses) return;
+				throw new Refusal(`${PW_EXT_READ_ONLY_LEAD} the agent may not use ${named}. Nothing ran.${PW_EXT_READ_ONLY_TAIL}`);
+			}
 			await control.allow(context.sessionId, site.key, context.gate.revoked);
 			return;
 		}
@@ -931,8 +952,20 @@ export function createPwExtHandler({
 		await control.allow(context.sessionId, site.key, context.gate.revoked);
 	}
 
+	/** Checks the site grant again after a popup, for the access the verb needs. */
+	async function siteStillAllowed(verb: PwExtVerb, url: string, sessionId: string): Promise<boolean> {
+		if (!isPwExtWebUrl(url)) return true;
+		const site = siteOf(url).key;
+		return (await control.allowed(sessionId, site)) || (pwExtReadGrantCovers({ verb }) && (await control.readAllowed(sessionId, site, now())));
+	}
+
 	/** Asks the person once per site and session before values show or the site's sign-in is used or saved; one Allow lasts until the session ends or Stop. */
-	async function allowValues(tab: LiveTab, context: PhiScoped<PwExtContext>, signal: AbortSignal | undefined): Promise<PwExtResult | undefined> {
+	async function allowValues(
+		verb: PwExtVerb,
+		tab: LiveTab,
+		context: PhiScoped<PwExtContext>,
+		signal: AbortSignal | undefined,
+	): Promise<PwExtResult | undefined> {
 		const site = valuesSiteOf(tab.url as string);
 		if (await control.valuesAllowed(context.sessionId, site)) return undefined;
 		const ownsLive = async () =>
@@ -967,6 +1000,8 @@ export function createPwExtHandler({
 		if (!live || live.groupId !== tab.groupId || live.url !== tab.url)
 			return { ok: false, error: "The tab changed while the approval was open; nothing was read. Retry." };
 		if (revoked()) return { ok: false, error: REVOKED_DURING };
+		if (!(await siteStillAllowed(verb, tab.url as string, context.sessionId)))
+			return { ok: false, error: `${site} is no longer allowed for this session; nothing was read.` };
 		await inNetworkHook(context, tab, { kind: "seal" }).catch(() => undefined);
 		return undefined;
 	}
@@ -1322,7 +1357,7 @@ export function createPwExtHandler({
 		const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
 		const probes = new Map<number, FrameProbe | undefined>();
 		for (const sibling of siblings) {
-			const blocked = await frameBlock(context.sessionId, tab, sibling, byId, context.phiSites);
+			const blocked = await frameBlock(context.sessionId, tab, sibling, byId, "full", context.phiSites);
 			probes.set(sibling.frameId, blocked ? undefined : await probeFrame(tab, bindFrame(sibling), context, addressOf(sibling)));
 		}
 		const parentProbe = await probeFrame(tab, parent.frameId === listed[0]?.frameId ? undefined : bindFrame(parent), context, addressOf(parent));
@@ -1336,14 +1371,17 @@ export function createPwExtHandler({
 		tab: Pick<LiveTab, "url">,
 		frame: FrameInfo,
 		byId: ReadonlyMap<number, FrameInfo>,
+		need: "read" | "full",
 		phiSites?: readonly string[],
 	): Promise<string | undefined> {
 		if (frameAddressUnknown(frame, byId)) return "frame address unknown";
 		const url = effectiveFrameUrl(frame, byId, tab.url);
 		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
 		if (phiSites && (await phiRefusal(sessionId, url, phiSites))) return "protected site";
-		if (!(await control.allowed(sessionId, siteOf(url).key))) return "site not allowed for this session";
-		return undefined;
+		const frameSite = siteOf(url).key;
+		if (await control.allowed(sessionId, frameSite)) return undefined;
+		if (need === "read" && (await control.readAllowed(sessionId, frameSite, now()))) return undefined;
+		return "site not allowed for this session";
 	}
 
 	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
@@ -1379,7 +1417,7 @@ export function createPwExtHandler({
 		const frame = frames.find((entry) => entry.frameId === frameId);
 		if (!tab || !frame) return FRAME_GONE;
 		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
-		return (await frameBlock(sessionId, tab, frame, byId, phiSites ?? [])) ?? { ...bindFrame(frame), address: effectiveFrameUrl(frame, byId, tab.url) };
+		return (await frameBlock(sessionId, tab, frame, byId, "full", phiSites ?? [])) ?? { ...bindFrame(frame), address: effectiveFrameUrl(frame, byId, tab.url) };
 	};
 
 	/** Builds the frame numbering and ambiguity flags off to the side and publishes them only when the snapshot succeeds; frame writes wait out the refresh. */
@@ -1414,7 +1452,7 @@ export function createPwExtHandler({
 					? undefined
 					: reasons[parent]
 						? "inside a frame that was not read"
-						: await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+						: await frameBlock(context.sessionId, tab, frame, byId, "read", context.phiSites);
 		}
 		const frameGrants = await Promise.all(
 			frames.map((frame, n) =>
@@ -1528,7 +1566,7 @@ export function createPwExtHandler({
 		const byId = new Map(frames.map((entry) => [entry.frameId, entry]));
 		const frame = byId.get(located.frameId);
 		if (!frame) return notFound;
-		const block = await frameBlock(context.sessionId, tab, frame, byId, context.phiSites);
+		const block = await frameBlock(context.sessionId, tab, frame, byId, "full", context.phiSites);
 		if (block) return { ok: false, error: `${target} is in a frame pw --ext may not use (${block}). Nothing ran.` };
 		const url = effectiveFrameUrl(frame, byId, tab.url);
 		context.gate.use(url);
@@ -1571,7 +1609,7 @@ export function createPwExtHandler({
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
-		await assertTargetUnchanged(tab, frame, origin);
+		await assertTargetUnchanged(tab, frame, origin, context.sessionId);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 		const granted: UnmaskGrant = { origin, groupId: tab.groupId ?? -1, until: now() + PW_EXT_UNMASK_DEFAULT_MINUTES * 60_000, frame: true };
@@ -1579,8 +1617,8 @@ export function createPwExtHandler({
 		return { granted };
 	}
 
-	/** After an approval: the tab is still in its group on its page, and a frame is still the same document on the same origin. */
-	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string): Promise<void> {
+	/** After an approval: the tab is still in its group on its page, a frame is still the same document on the same origin, and each site still has full access. */
+	async function assertTargetUnchanged(tab: LiveTab, frame: FrameBinding | undefined, origin: string, sessionId: string): Promise<void> {
 		const live = await api.tabs.get(tab.id).catch(() => undefined);
 		let stillThere = live !== undefined && live.groupId === tab.groupId && live.url === tab.url;
 		if (stillThere && frame !== undefined) {
@@ -1590,6 +1628,9 @@ export function createPwExtHandler({
 			stillThere = same !== undefined && new URL(effectiveFrameUrl(same, byId, live?.url)).origin === origin;
 		}
 		if (!stillThere) throw new Refusal("The page changed while the approval was open; nothing was filled. Retry.");
+		for (const url of [tab.url as string, origin])
+			if (!(await siteStillAllowed("fill", url, sessionId)))
+				throw new Refusal(`${siteOf(url).key} is no longer allowed for this session; nothing was filled.`);
 	}
 
 	/**
@@ -1620,7 +1661,7 @@ export function createPwExtHandler({
 		});
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		if (choice.answer !== "allow") return { suffix: withReason("", choice) };
-		await assertTargetUnchanged(tab, where.frame, origin);
+		await assertTargetUnchanged(tab, where.frame, origin, context.sessionId);
 		if (tab.signal?.aborted) throw new Refusal(STOPPED_WORK);
 		return { granted: { until: now() + EXTRA_SITE_FILL_MS } };
 	}
@@ -1634,7 +1675,7 @@ export function createPwExtHandler({
 			const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
 			const here = frame === undefined ? (listed[0] ?? { frameId: 0, parentFrameId: -1, url: tab.url }) : byId.get(frame.frameId);
 			if (!here) return uncertain("The focused frame is gone.");
-			const block = await frameBlock(context.sessionId, tab, here, byId, context.phiSites);
+			const block = await frameBlock(context.sessionId, tab, here, byId, "full", context.phiSites);
 			if (block) return { ok: false, error: `The focus is in a frame pw --ext may not use (${block}). Nothing was sent.` };
 			const injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
@@ -1716,7 +1757,7 @@ export function createPwExtHandler({
 			});
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (choice.answer !== "allow") return refuse(withReason(trustedRefused, choice));
-			await assertTargetUnchanged(tab, where.frame, origin);
+			await assertTargetUnchanged(tab, where.frame, origin, context.sessionId);
 			if (tab.signal?.aborted || signal?.aborted) return CANCELED;
 			if (context.gate.revoked()) throw new Refusal(REVOKED_DURING);
 			await grants.grant(context.sessionId, {
@@ -1733,7 +1774,7 @@ export function createPwExtHandler({
 		const topInfo: FrameInfo = { frameId: 0, parentFrameId: -1, url: tab.url as string };
 		const holds = async (): Promise<boolean> => {
 			if (!(await approved())) return false;
-			if ((await frameBlock(context.sessionId, tab, topInfo, new Map(), context.phiSites)) !== undefined) return false;
+			if ((await frameBlock(context.sessionId, tab, topInfo, new Map(), "full", context.phiSites)) !== undefined) return false;
 			if (where.ok && where.frame) {
 				const gated = await frameGate({ sessionId: context.sessionId, tabId: tab.id, frameId: where.frame.frameId, phiSites: context.phiSites });
 				return typeof gated !== "string" && gated.documentId === where.frame.documentId;
@@ -2212,7 +2253,7 @@ export function createPwExtHandler({
 		};
 		const closedMeanwhile = async (): Promise<PwExtResult | undefined> =>
 			(await context.gate.open()) ? ended() : { ok: false, error: PHI_CHANGED_DURING };
-		const approveValues = async () => (await allowValues(tab, context, signal)) ?? (await closedMeanwhile());
+		const approveValues = async () => (await allowValues(request.verb, tab, context, signal)) ?? (await closedMeanwhile());
 		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(phiPageAddress(tab.url as string)) : undefined;
 		const page = () => [
 			...pageLines(tab, unmasked, secrets, phi),
@@ -2388,6 +2429,7 @@ export function createPwExtHandler({
 			}
 			case "dialog": {
 				if (request.answer === undefined) {
+					await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 					const state = await dialogs(tab, context, { kind: "read", markSeen: true }, { unmasked, secrets });
 					const last = state.dialogs.at(-1);
 					return shown(
@@ -3206,11 +3248,12 @@ export function createPwExtHandler({
 			if (!allowedPage(tab.url)) throw new Refusal(PW_EXT_BLOCKED_ERROR);
 			if (mailbox(tab.url)) throw new Refusal(PW_EXT_MAILBOX_ERROR);
 			if (tab.discarded) throw new Refusal(discardedTab(tab.id));
-			await allowSite(tab.url, context, signal, verb);
+			await allowSite(tab.url, context, signal, verb, request);
 			const live = await api.tabs.get(tab.id).catch(() => undefined);
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);
 			if (live.url !== tab.url) throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
+			request = { ...request, tabId: tab.id };
 			if (request.trusted === true) {
 				tab.signal = signal;
 				tab.sessionId = context.sessionId;
@@ -3245,7 +3288,7 @@ export function createPwExtHandler({
 		if (isWebMcpVerb(request)) return webMcp(request, context, signal);
 		if (isModuleRequest(request)) return moduleVerb(request, context, signal, verb);
 		if (request.verb === "new") {
-			await allowSite(request.url, context, signal, verb);
+			await allowSite(request.url, context, signal, verb, request);
 			if (signal.aborted) return CANCELED;
 			return openInGroup(request.url ?? NEW_TAB_URL, context, signal);
 		}
@@ -3289,7 +3332,7 @@ export function createPwExtHandler({
 			const rows = await agentTabs.list({ sessionId: context.sessionId });
 			if (rows.length) throw new Refusal(SELECTED_GONE);
 			if (request.verb === "open") {
-				await allowSite(request.url, context, signal, verb);
+				await allowSite(request.url, context, signal, verb, request);
 				if (signal.aborted) return CANCELED;
 				return openInGroup(request.url as string, context, signal);
 			}
@@ -3299,7 +3342,7 @@ export function createPwExtHandler({
 		await guard(request.verb, tab, request.tool);
 		if (!NO_SITE_ASK.has(request.verb)) {
 			if (!WEB_MCP_VERBS.has(request.verb))
-				await allowSite(request.verb === "open" ? request.url : tab.url, context, signal, verb);
+				await allowSite(request.verb === "open" ? request.url : tab.url, context, signal, verb, request);
 			const live = await api.tabs.get(tab.id).catch(() => undefined);
 			if (!live || live.groupId !== tab.groupId || !(await agentTabs.owns({ sessionId: context.sessionId, tabId: tab.id })))
 				throw new Refusal(SELECTED_GONE);

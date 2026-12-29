@@ -473,6 +473,7 @@ describe("a daemon with a bound credential", () => {
 				headers: {
 					Host: `127.0.0.1:${daemon.port}`,
 					Origin: DG_CHROME_EXTENSION_ORIGIN,
+					...ownerTokenHeader(daemon.port),
 				},
 			},
 		);
@@ -568,6 +569,7 @@ describe("a daemon with a bound credential", () => {
 			headers: {
 				Host: `127.0.0.1:${daemon.port}`,
 				Origin: DG_CHROME_EXTENSION_ORIGIN,
+				...ownerTokenHeader(daemon.port),
 			},
 		});
 		const text = await status.text();

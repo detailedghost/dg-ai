@@ -9,7 +9,7 @@ export type StoredScope = "all" | "group";
 /** Which sessions an Allow answer covers: only the asking one, or every agent session. */
 export type AnswerScope = "session" | "all";
 export type AnswerDuration = "session" | "30d";
-export type GrantChoice = "allow" | "phi" | "deny";
+export type GrantChoice = "allow" | "read" | "phi" | "deny";
 export type GrantAnswer = { choice: GrantChoice; scope: AnswerScope; remember: AnswerDuration; reason?: string };
 
 export const REMEMBER_DAYS = 30;
@@ -47,11 +47,11 @@ const parseScope = (value: unknown): AnswerScope => (value === "all" ? "all" : "
 /** An unknown choice reads as deny, so a malformed answer never grants. */
 export function parseGrantAnswer(message: Record<string, unknown>): GrantAnswer {
 	const { choice, scope, remember, reason } = message;
-	const known: GrantChoice = choice === "allow" || choice === "phi" ? choice : "deny";
+	const known: GrantChoice = choice === "allow" || choice === "read" || choice === "phi" ? choice : "deny";
 	return {
 		choice: known,
-		scope: parseScope(scope),
-		remember: parseDuration(remember),
+		scope: known === "read" ? "session" : parseScope(scope),
+		remember: known === "read" ? "session" : parseDuration(remember),
 		...(typeof reason === "string" && reason.trim() !== "" ? { reason } : {}),
 	};
 }
@@ -149,10 +149,14 @@ export function createGrantStore({
 	const failed = (): "unknown" => "unknown";
 
 	/** The stored grants whose signature is not known to be false. One without its nonce was revoked or is being replaced. */
-	async function held(): Promise<{ entry: StoredGrant; state: "verified" | "unknown" | "revoked" }[]> {
+	async function held(
+		match: (entry: StoredGrant) => boolean = () => true,
+	): Promise<{ entry: StoredGrant; state: "verified" | "unknown" | "revoked" }[]> {
 		const at = now();
 		const value = (await storage.local.get(storageKey))[storageKey];
-		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
+		const raw = (Array.isArray(value) ? value : []).filter(
+			(entry): entry is StoredGrant => isStored(entry, kind) && match(entry),
+		);
 		const checks = await Promise.all(
 			raw.map(async (entry) => {
 				const legacy = entry.kind === undefined;
@@ -183,9 +187,9 @@ export function createGrantStore({
 		expiresAt,
 	});
 
-	/** Verifies the grants once and answers each query from that moment. */
-	async function read(): Promise<GrantLookup> {
-		const all = (await held()).map(({ entry, state }) => ({ entry: normalize(entry), verified: state === "verified" }));
+	/** Verifies the grants once and answers each query from that moment. A match limits which stored grants it verifies. */
+	async function read(match?: (entry: StoredGrant) => boolean): Promise<GrantLookup> {
+		const all = (await held(match)).map(({ entry, state }) => ({ entry: normalize(entry), verified: state === "verified" }));
 		const covering = ({ site, tool, groupKey }: GrantQuery) =>
 			all.filter(
 				({ entry }) =>
@@ -210,7 +214,7 @@ export function createGrantStore({
 
 		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find(query: GrantQuery): Promise<GrantRecord | undefined> {
-			return (await read()).find(query);
+			return (await read((entry) => entry.site === query.site && entry.tool === query.tool)).find(query);
 		},
 
 		/** stale is asked right before the write; a true answer writes nothing. */

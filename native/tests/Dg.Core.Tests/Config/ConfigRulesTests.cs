@@ -24,6 +24,21 @@ public sealed class ConfigRulesTests
 
         """;
 
+    [Fact]
+    public void Defaults_TrayKeys_HoldDocumentedValues()
+    {
+        Assert.Equal("dg", ConfigRules.Defaults["tray.style"]);
+        Assert.Equal("full", ConfigRules.Defaults["tray.motion"]);
+    }
+
+    [Fact]
+    public void DefaultKeys_TrayKeys_FollowPhiSitesInOrder()
+    {
+        var at = Array.IndexOf(ConfigRules.DefaultKeys, "pw.phi_sites");
+
+        Assert.Equal(["pw.phi_sites", "tray.style", "tray.motion"], ConfigRules.DefaultKeys[at..(at + 3)]);
+    }
+
     [Theory]
     [InlineData("inbox.gmail.clientSecret", true)]
     [InlineData("plugins.a.settings.token", true)]

@@ -596,6 +596,11 @@ export function registerDaemonLink(
 
 	async function revokeGrant(site: string, grant: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
 		const { kind, sessionId, tool, scope, groupKey } = grant;
+		if (kind === "scoped") {
+			if (typeof sessionId !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			await sessionControl.revokeScoped(sessionId, site);
+			return { ok: true };
+		}
 		if (kind === "site") {
 			if (scope === "all") await sessionControl.dropSite(site, undefined, () => rememberedSiteGrants.revoke({ scope, site }));
 			else if (scope === "group" && typeof groupKey === "string")
@@ -640,11 +645,12 @@ export function registerDaemonLink(
 			if (cleared.status === "rejected") throw cleared.reason;
 			return revoked.value;
 		}
-		const [held, remembered, sites, shared] = await Promise.all([
+		const [held, remembered, sites, shared, scoped] = await Promise.all([
 			webmcpGrants.list(),
 			rememberedWebMcpGrants.list(),
 			rememberedSiteGrants.list(),
 			sharedGrants.list(),
+			sessionControl.listScoped(),
 		]);
 		const grants: WebMcpGrantView[] = [
 			...held.map((grant) => ({ kind: "session" as const, ...grant })),
@@ -664,6 +670,14 @@ export function registerDaemonLink(
 				site,
 				phi: phi === true,
 				expiresAt,
+			})),
+			...scoped.map(({ sessionId, site, access, source, expiresAt }) => ({
+				kind: "scoped" as const,
+				sessionId,
+				site,
+				access,
+				source,
+				...(expiresAt === undefined ? {} : { expiresAt }),
 			})),
 		];
 		return { grants } satisfies WebMcpGrantsReply;
