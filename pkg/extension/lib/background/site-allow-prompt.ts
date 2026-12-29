@@ -251,7 +251,7 @@ export function createSiteAllow({
 
 	async function mayBePhi(siteKey: string, groupKey: string | undefined, pass: CapturePass): Promise<boolean> {
 		if (!grants) return false;
-		pass.remembered ??= grants.remembered.read();
+		pass.remembered ??= grants.remembered.read((grant) => grant.phi === true);
 		pass.shared ??= grants.shared.read();
 		const [shared, remembered] = await Promise.all([pass.shared, pass.remembered]);
 		return shared({ kind: "site", site: siteKey })?.phi === true || remembered.mayBePhi({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) });
@@ -262,7 +262,7 @@ export function createSiteAllow({
 		const revoked = control.revokeMark();
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const groupKey = await grants?.groupKeyOf(request.sessionId);
-		const stale = () => epochOf(request.sessionId) !== epoch || revoked(request.siteKey, groupKey);
+		const stale = () => epochOf(request.sessionId) !== epoch || revoked(request.siteKey, request.sessionId, groupKey);
 		const granted = await grantedBefore(request.siteKey, groupKey);
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, stale) };
 		return asking.share(`${request.sessionId}\n${request.siteKey}`, stale, () => ask(request, groupKey, stale));

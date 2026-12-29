@@ -320,6 +320,7 @@ describe("site grants by scope and duration", () => {
 
 	function grantSetup(options: Parameters<typeof setup>[0] & { onGroupKey?: (call: number) => void } = {}) {
 		const down = { nonces: false, signer: false };
+		const verified = { count: 0 };
 		const ifUp = <A extends unknown[], T>(part: keyof typeof down, run: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
 			if (down[part]) throw new Error("the database is unavailable");
 			return run(...args);
@@ -342,7 +343,13 @@ describe("site grants by scope and duration", () => {
 			storage,
 			storageKey: "siteRemembered",
 			kind: "site",
-			signer: { ...signer, verify: ifUp("signer", signer.verify) },
+			signer: {
+				...signer,
+				verify: ifUp("signer", (...args: Parameters<typeof signer.verify>) => {
+					verified.count++;
+					return signer.verify(...args);
+				}),
+			},
 			nonces: { ...nonces, has: ifUp("nonces", nonces.has) },
 			now: () => clock.now,
 		});
@@ -388,7 +395,7 @@ describe("site grants by scope and duration", () => {
 			return pending;
 		};
 		const opened = () => ids;
-		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down };
+		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down, verified };
 	}
 
 	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
@@ -411,9 +418,9 @@ describe("site grants by scope and duration", () => {
 		const s = grantSetup();
 		let reads = 0;
 		const read = s.remembered.read;
-		s.remembered.read = () => {
+		s.remembered.read = (match) => {
 			reads++;
-			return read();
+			return read(match);
 		};
 		const pass = {};
 
@@ -424,6 +431,18 @@ describe("site grants by scope and duration", () => {
 		await s.remembered.add({ scope: "all", site: SITE, phi: true });
 		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`, {})).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 		expect(reads).toBe(2);
+	});
+
+	it("verifies only the PHI grants when it checks a page read", async () => {
+		const s = grantSetup();
+		for (const site of [SITE, "https://a.test", "https://b.test"]) await s.remembered.add({ scope: "all", site });
+		await s.remembered.add({ scope: "all", site: "https://phi.test", phi: true });
+		s.verified.count = 0;
+
+		await s.allow.assertCaptureAllowed("s1", `${SITE}/a`);
+		await expect(s.allow.assertCaptureAllowed("s1", "https://phi.test/")).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+
+		expect(s.verified.count).toBe(2);
 	});
 
 	it("keeps a remembered PHI grant of the group after a reload cleared the live binding, and gives no site back", async () => {

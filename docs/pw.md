@@ -320,7 +320,9 @@ Rules:
 - Approve the sites before you go away. A prompt that waits for an answer holds
   the agent for 60 seconds, then the verb fails with `Nothing ran.`
 - The grants panel lists a read-only grant as `Site access (read-only)` for
-  this session. Revoke removes it, and the next read verb asks again.
+  this session. Revoke removes it with the values, unmask,
+  iframe password and trusted input approvals of that site in this session, and
+  the next read verb asks again.
 
 ### Scope and Remember
 
@@ -372,8 +374,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   update the extension or pass `--local`.
 - Local mode is weaker than `--ext` mode, and the review of this change found
   gaps that are not closed yet. The refusal checks the address of the current
-  page before the verb runs. It does not look at frames or a
-  popup that a listed page filled in. `route` can serve a script to a listed
+  page before the verb runs. It does not look at frames. A
+  blank popup counts by the page that opened it, but not when that page moved
+  to another site or closed before a command saw it. `route` can serve a script to a listed
   origin, and `run-code` and a download can reach page content. A listed page
   gets no automatic snapshot, and the page header shows the origin only. Local
   mode refuses `snapshot`, `screenshot`, `eval`, `run-code`, `console`,

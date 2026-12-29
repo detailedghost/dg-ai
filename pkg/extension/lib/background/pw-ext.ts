@@ -1345,8 +1345,9 @@ export function createPwExtHandler({
 		const addressOf = (frame: FrameInfo) => effectiveFrameUrl(frame, byId, tab.url);
 		const siblings = listed.filter((entry) => entry.parentFrameId === parent.frameId);
 		const probes = new Map<number, FrameProbe | undefined>();
+		const pass: CapturePass = {};
 		for (const sibling of siblings) {
-			const blocked = await frameBlock(context.sessionId, tab, sibling, byId, "full", context.phiSites);
+			const blocked = await frameBlock(context.sessionId, tab, sibling, byId, "full", context.phiSites, pass);
 			probes.set(sibling.frameId, blocked ? undefined : await probeFrame(tab, bindFrame(sibling), context, addressOf(sibling)));
 		}
 		const parentProbe = await probeFrame(tab, parent.frameId === listed[0]?.frameId ? undefined : bindFrame(parent), context, addressOf(parent));
@@ -1362,11 +1363,12 @@ export function createPwExtHandler({
 		byId: ReadonlyMap<number, FrameInfo>,
 		need: "read" | "full",
 		phiSites?: readonly string[],
+		pass?: CapturePass,
 	): Promise<string | undefined> {
 		if (frameAddressUnknown(frame, byId)) return "frame address unknown";
 		const url = effectiveFrameUrl(frame, byId, tab.url);
 		if (!allowedPage(url) || mailbox(url)) return "not a page pw --ext may use";
-		if (phiSites && (await phiRefusal(sessionId, url, phiSites))) return "protected site";
+		if (phiSites && (await phiRefusal(sessionId, url, phiSites, pass))) return "protected site";
 		const frameSite = siteOf(url).key;
 		if (await control.allowed(sessionId, frameSite)) return undefined;
 		if (need === "read" && (await control.readAllowed(sessionId, frameSite, now()))) return undefined;
@@ -1434,6 +1436,7 @@ export function createPwExtHandler({
 		const frames: FrameInfo[] = listed.length > 0 ? listed : [{ frameId: 0, parentFrameId: -1 }];
 		const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
 		const reasons: (string | undefined)[] = [];
+		const pass: CapturePass = {};
 		for (const [n, frame] of frames.entries()) {
 			const parent = frames.findIndex((entry) => entry.frameId === frame.parentFrameId);
 			reasons[n] =
@@ -1441,7 +1444,7 @@ export function createPwExtHandler({
 					? undefined
 					: reasons[parent]
 						? "inside a frame that was not read"
-						: await frameBlock(context.sessionId, tab, frame, byId, "read", context.phiSites);
+						: await frameBlock(context.sessionId, tab, frame, byId, "read", context.phiSites, pass);
 		}
 		const frameGrants = await Promise.all(
 			frames.map((frame, n) =>
@@ -3360,7 +3363,7 @@ export function createPwExtHandler({
 		const revokes: Revokes = {
 			site(url) {
 				const site = siteKeyOf(url);
-				return site !== undefined && siteRevoked(site, groupKey);
+				return site !== undefined && siteRevoked(site, sessionId, groupKey);
 			},
 			tool: (grant, grantedBy = sessionId) => toolRevoked(grant, grantedBy),
 		};
