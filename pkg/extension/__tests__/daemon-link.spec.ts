@@ -3136,3 +3136,38 @@ describe("sessions that hold access in dg's own browser", () => {
 		expect(Object.keys(sessionData)).toEqual([`dgBrowserUse:${SECOND.sessionId}`]);
 	});
 });
+
+test("the popup lists read-only site grants of live sessions and revokes one, a Revoke all removes them", async () => {
+	const stores = webMcpStores();
+	const live = { site: "https://example.test", access: "read", source: "prompt" };
+	stores.sessionData[`pwExtScoped:${FIRST.sessionId}`] = [live, { ...live, site: "https://other.test" }];
+	stores.sessionData[`pwExtScoped:${SECOND.sessionId}`] = [live];
+	stores.sessionData[`pwExtStopped:${SECOND.sessionId}`] = Date.now();
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: stores.remembered });
+	Object.assign(api.storage.session, stores.session);
+	await settle();
+	const listener = getOnMessage();
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+	const send = (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!listener?.(message, popup, resolve)) resolve(undefined);
+		});
+
+	const listed = (await send({ type: MSG.webmcpGrantsRequest })) as { grants: unknown[] };
+	expect(listed.grants.filter((grant) => (grant as { kind: string }).kind === "scoped")).toEqual([
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live },
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live, site: "https://other.test" },
+	]);
+
+	expect(
+		await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", sessionId: FIRST.sessionId, site: "https://example.test", access: "read", source: "prompt" } }),
+	).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtScoped:${FIRST.sessionId}`]).toEqual([{ ...live, site: "https://other.test" }]);
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", site: "https://other.test" } })).toEqual({
+		ok: false,
+		error: "Unknown Web MCP grant.",
+	});
+
+	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(Object.keys(stores.sessionData).filter((key) => key.startsWith("pwExtScoped:"))).toEqual([]);
+});

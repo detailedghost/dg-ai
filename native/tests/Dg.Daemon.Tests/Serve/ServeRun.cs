@@ -14,9 +14,13 @@ internal sealed class FakeShutdownSignals : IShutdownSignals
 {
     private Action<string>? _handler;
 
+    public string? RaiseOnSubscribe { get; init; }
+
     public IDisposable Subscribe(Action<string> onSignal)
     {
         _handler = onSignal;
+        if (RaiseOnSubscribe is { } name)
+            onSignal(name);
         return new Subscription(this);
     }
 
@@ -47,9 +51,11 @@ internal sealed class ServeRun : IAsyncDisposable
         Action<Dictionary<string, string?>>? tweak = null,
         bool start = true,
         ICoreRunner? runner = null,
-        bool unfenced = false
+        bool unfenced = false,
+        string? signalOnSubscribe = null
     )
     {
+        Signals = new FakeShutdownSignals { RaiseOnSubscribe = signalOnSubscribe };
         Port = int.TryParse(port, out var parsed) ? parsed : ServeHarness.FreePort();
         Env = ServeHarness.Env(Root, Port, "1");
         if (port is not null)
@@ -81,7 +87,7 @@ internal sealed class ServeRun : IAsyncDisposable
 
     public Dictionary<string, string?> Env { get; }
 
-    public FakeShutdownSignals Signals { get; } = new();
+    public FakeShutdownSignals Signals { get; }
 
     public Task<int> Exit { get; private set; } = Task.FromResult(-1);
 

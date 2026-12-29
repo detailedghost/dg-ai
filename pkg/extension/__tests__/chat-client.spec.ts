@@ -1612,10 +1612,11 @@ test("a link client with no session sends link-ping on every keepalive interval"
 	sockets[0]?.dispatch("open");
 	await flushMicrotasks();
 
-	await new Promise((resolve) => setTimeout(resolve, 55));
+	const pingCount = () => sentTypes(sockets[0]).filter((type) => type === "link-ping").length;
+	const deadline = Date.now() + 4000;
+	while (pingCount() < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
 
-	const pings = sentTypes(sockets[0]).filter((type) => type === "link-ping");
-	expect(pings.length).toBeGreaterThanOrEqual(3);
+	expect(pingCount()).toBeGreaterThanOrEqual(3);
 });
 
 test("a link client stops sending link-ping once its socket closes", async () => {

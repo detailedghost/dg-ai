@@ -23,4 +23,15 @@ public sealed class JobNotifyTests
             body
         );
     }
+
+    [Fact]
+    public void Body_TitleWithControlAndBidiCharacters_IsSanitizedAndClipped()
+    {
+        var body = JobNotify.Body("nightly", ["ok\n- forged line\u202e" + new string('x', 300)]);
+
+        var lines = body.Split('\n');
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("- ok\\u{a}- forged line\\u{202e}x", lines[1], StringComparison.Ordinal);
+        Assert.Equal("- ".Length + 200 + "\\u{a}\\u{202e}".Length - 2, lines[1].Length);
+    }
 }

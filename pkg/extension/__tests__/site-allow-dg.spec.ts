@@ -42,6 +42,8 @@ function setup({ timeoutMs = 60_000 }: { timeoutMs?: number } = {}) {
 		allow: async (...args: Parameters<typeof real.allow>) => (touched.push("allow"), real.allow(...args)),
 		removeSite: real.removeSite,
 		groupKey: real.groupKey,
+		grantScoped: real.grantScoped,
+		revokeScoped: real.revokeScoped,
 	};
 	const opened: string[] = [];
 	const closed: number[] = [];

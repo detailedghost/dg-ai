@@ -23,6 +23,7 @@ import {
 	PW_EXT_CREDENTIAL_SOURCES,
 	type PwExtCredentialSource,
 } from "./pw-ext-credential-format";
+import { REMOTE_READ_VERBS } from "./remote-approval-format";
 import type { RelayWire } from "./relay-format";
 import { isDgToolName } from "./webmcp-format";
 
@@ -104,6 +105,14 @@ export function dgSiteAnswer(answer: { mode: PwExtDgSiteMode; id?: string; url?:
 }
 const DG_SITE_SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
 const DG_SITE_ID = /^[0-9a-f]{8,64}$/;
+
+/** Verbs the read-only site grant covers; reload and history moves can send a form again, so they need a full Allow. */
+export const PW_EXT_READ_GRANT_VERBS = REMOTE_READ_VERBS satisfies readonly PwExtVerb[];
+
+/** True when a read-only site grant covers the request; values never ride on it. */
+export function pwExtReadGrantCovers(request: Pick<PwExtRequest, "verb" | "values">): boolean {
+	return (PW_EXT_READ_GRANT_VERBS as readonly PwExtVerb[]).includes(request.verb) && request.values !== true;
+}
 
 /** Relay deadline used when the caller omits timeoutMs. */
 export const PW_EXT_DEFAULT_TIMEOUT_MS = 120_000;
@@ -223,6 +232,8 @@ const HEADER_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/;
 const JSON_PATH = /^[A-Za-z0-9_$-]+(?:\.[A-Za-z0-9_$-]+)*$/;
 
 export const PW_EXT_NO_TAB_ERROR = "This agent has no tab yet. Run pw --ext new <url> first.";
+export const PW_EXT_READ_ONLY_LEAD = "The person allowed read-only access;";
+export const PW_EXT_READ_ONLY_TAIL = " Read-only verbs still run.";
 
 export const PW_EXT_MAX_TOOLS = 100;
 

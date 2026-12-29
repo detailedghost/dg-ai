@@ -2112,10 +2112,11 @@ export class ChatStore extends EventEmitter implements SessionPersistence {
 			for (const row of rows) {
 				scanned++;
 				const message = this.#toPeekedMessage(row, sessionId);
-				if (used + historyItemCost(message) > CHAT_MAX_PAYLOAD_BYTES) {
+				const cost = historyItemCost(message);
+				if (used + cost > CHAT_MAX_PAYLOAD_BYTES) {
 					return newestFirst.reverse();
 				}
-				used += historyItemCost(message);
+				used += cost;
 				newestFirst.push(message);
 			}
 			cursorSeq = rows[rows.length - 1].seq;

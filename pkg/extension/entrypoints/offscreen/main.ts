@@ -215,7 +215,9 @@ async function start(
 			}
 			const take = currentTake;
 			currentTake = undefined;
-			void persist(new Blob(chunks, { type: "video/webm" }), target, take);
+			const parts = chunks;
+			chunks = [];
+			void persist(new Blob(parts, { type: "video/webm" }), target, take);
 		};
 		recorder.start();
 		starting = false;

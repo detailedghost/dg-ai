@@ -7,6 +7,8 @@ public sealed class JobRoutesTests
 {
     private const string Config = """{"jobs":{"svc":{"continuous":true,"argv":["run"],"cwd":"/srv","enabled":false},"nightly":{"every":"1h","argv":["run"],"cwd":"/srv","enabled":false}}}""";
 
+    private const string ExtensionOrigin = "chrome-extension://gnjpjelfpbmfphhloebocaafhkfmflhd";
+
     private static SessionRig Rig() => new() { JobsConfig = JsJson.Parse(System.Text.Encoding.UTF8.GetBytes(Config)) };
 
     [Fact]
@@ -35,6 +37,29 @@ public sealed class JobRoutesTests
 
         Assert.Equal(400, answer.Status);
         Assert.Equal("refused: requires the DeeGee extension Origin", SessionRig.Text(answer));
+    }
+
+    [Theory]
+    [InlineData("GET", "/jobs")]
+    [InlineData("POST", "/jobs/svc/start")]
+    [InlineData("POST", "/jobs/svc/stop")]
+    public void Request_WithThePinnedExtensionOriginAndNoOwnerToken_IsRefused(string method, string path)
+    {
+        var rig = Rig();
+        rig.PinnedOrigin = ExtensionOrigin;
+
+        var answer = rig.Request(method, path, headers: new Dictionary<string, string> { ["Origin"] = ExtensionOrigin }, owner: false);
+
+        Assert.Equal(403, answer.Status);
+        Assert.Equal("refused", SessionRig.Text(answer));
+    }
+
+    [Fact]
+    public void Get_WithTheExtensionOriginAndTheOwnerToken_Passes()
+    {
+        var answer = Rig().Request("GET", "/jobs", headers: new Dictionary<string, string> { ["Origin"] = ExtensionOrigin }, owner: true);
+
+        Assert.Equal(200, answer.Status);
     }
 
     [Fact]

@@ -46,6 +46,8 @@ public static class HttpRoutes
 {
     public static long JsonBodyCap => ChatFormat.MaxAssetBytes;
 
+    public const long ExchangeBodyCap = 1024;
+
     public static IReadOnlyList<HttpRoute> Table { get; } =
         [
             new(RouteId.Health, null, ChatFormat.HealthPath, BeforeHostGuard: true),
@@ -60,7 +62,7 @@ public static class HttpRoutes
             new(RouteId.Start, "POST", ChatFormat.StartPath, BodyCap: JsonBodyCap, NeedsOwner: true),
             new(RouteId.Attach, "POST", SessionConnect.AttachPath, BodyCap: JsonBodyCap),
             new(RouteId.ChatCode, "POST", SessionConnect.CodePath, BodyCap: JsonBodyCap, NeedsOwner: true, NeedsPinned: true, NeedsRandom: true),
-            new(RouteId.ChatExchange, "POST", SessionConnect.ExchangePath, BodyCap: JsonBodyCap),
+            new(RouteId.ChatExchange, "POST", SessionConnect.ExchangePath, BodyCap: ExchangeBodyCap),
             new(RouteId.SecretIntakeGet, "GET", CredentialsFormat.SecretIntakePath),
             new(RouteId.SecretIntakePost, "POST", CredentialsFormat.SecretIntakePath),
             new(RouteId.Reserved, null, CredentialsFormat.SecretIntakePath),

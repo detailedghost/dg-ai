@@ -225,6 +225,30 @@ describe("session control stop expiry", () => {
 		expect(await control.stoppedIds()).toEqual(["s1"]);
 	});
 
+	it("prunes ended sessions without reading every stored value", async () => {
+		setSystemTime(new Date(START));
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.stop("s1", "last-tab");
+		storage.kept["webmcpScriptCode:big"] = "x".repeat(1000);
+		const reads: unknown[] = [];
+		const local = {
+			...storage.local,
+			get: async (keys: string | string[] | null) => {
+				reads.push(keys);
+				const names = keys === null ? Object.keys(storage.kept) : Array.isArray(keys) ? keys : [keys];
+				return Object.fromEntries(names.filter((key) => key in storage.kept).map((key) => [key, storage.kept[key]]));
+			},
+			getKeys: async () => Object.keys(storage.kept),
+		};
+		setSystemTime(new Date(START + STOP_TTL_MS + 1));
+
+		await createSessionControl({ storage: { ...storage, local } }).releaseGone(new Set());
+
+		expect(reads).not.toContain(null);
+		expect(Object.keys(storage.kept)).toEqual(["webmcpScriptCode:big"]);
+	});
+
 	it("keeps a tombstone past 24 hours when nothing reports the session gone", async () => {
 		setSystemTime(new Date(START));
 		const control = createSessionControl({ storage: memoryStorage() });

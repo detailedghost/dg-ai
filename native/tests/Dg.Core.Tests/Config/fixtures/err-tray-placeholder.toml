@@ -1,0 +1,2 @@
+[tray]
+style = "{{resolve:secretsmanager:x}}"

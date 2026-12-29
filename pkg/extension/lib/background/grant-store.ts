@@ -9,7 +9,7 @@ export type StoredScope = "all" | "group";
 /** Which sessions an Allow answer covers: only the asking one, or every agent session. */
 export type AnswerScope = "session" | "all";
 export type AnswerDuration = "session" | "30d";
-export type GrantChoice = "allow" | "phi" | "deny";
+export type GrantChoice = "allow" | "read" | "phi" | "deny";
 export type GrantAnswer = { choice: GrantChoice; scope: AnswerScope; remember: AnswerDuration; reason?: string; always?: true };
 
 export const REMEMBER_DAYS = 30;
@@ -45,11 +45,11 @@ const parseScope = (value: unknown): AnswerScope => (value === "all" ? "all" : "
 /** An unknown choice reads as deny, so a malformed answer never grants. */
 export function parseGrantAnswer(message: Record<string, unknown>): GrantAnswer {
 	const { choice, scope, remember, reason, always } = message;
-	const known: GrantChoice = choice === "allow" || choice === "phi" ? choice : "deny";
+	const known: GrantChoice = choice === "allow" || choice === "read" || choice === "phi" ? choice : "deny";
 	return {
 		choice: known,
-		scope: parseScope(scope),
-		remember: parseDuration(remember),
+		scope: known === "read" ? "session" : parseScope(scope),
+		remember: known === "read" ? "session" : parseDuration(remember),
 		...(typeof reason === "string" && reason.trim() !== "" ? { reason } : {}),
 		...(always === true ? { always: true as const } : {}),
 	};
@@ -145,10 +145,12 @@ export function createGrantStore({
 						]),
 		);
 
-	async function live(): Promise<StoredGrant[]> {
+	async function live(match: (entry: StoredGrant) => boolean = () => true): Promise<StoredGrant[]> {
 		const at = now();
 		const value = (await storage.local.get(storageKey))[storageKey];
-		const raw = (Array.isArray(value) ? value : []).filter((entry): entry is StoredGrant => isStored(entry, kind));
+		const raw = (Array.isArray(value) ? value : []).filter(
+			(entry): entry is StoredGrant => isStored(entry, kind) && match(entry),
+		);
 		const checks = await Promise.all(
 			raw.map(async (entry) => {
 				const legacy = entry.kind === undefined;
@@ -179,7 +181,7 @@ export function createGrantStore({
 	return {
 		/** The live grant covering the query: the group's own first, then one for all sessions; phi holds if any covering grant has it. */
 		async find({ site, tool, groupKey }: GrantQuery): Promise<GrantRecord | undefined> {
-			const held = (await live()).map(normalize).filter((entry) => entry.site === site && entry.tool === tool);
+			const held = (await live((entry) => entry.site === site && entry.tool === tool)).map(normalize);
 			const covering = held.filter(
 				(entry) => entry.scope === "all" || (entry.scope === "group" && groupKey !== undefined && entry.groupKey === groupKey),
 			);

@@ -13,27 +13,24 @@ OUT: `agents`, `extraContext`, `roundNumber`, `verdictsPath`, `includeCi` (defau
 
 ## Phase 0.25 — Worktree Cleanup
 
-Search `.agents/spec/*/plan.md` and the durable spec/sdlc dirs for a spec whose `worktree.path == pwd` or `worktree.pr_url` matches the PR:
+Skip this phase when `localOnly` is true.
+
+The target PR is the PR of the current branch. Then look for the cleanup record in `$(dg stash -s sdlc)/cleanup-*.json` whose `pr_url` is that PR. Never use the record of another PR, also when its `checkout` is `pwd`. With no target PR, use the `waiting` record whose `branch` is the current branch, when there is exactly one. With more than one, name them in the report and continue with the next phase. With no record, search `.agents/spec/*/plan.md` and the durable spec/sdlc dirs for a spec whose `worktree.pr_url` is the target PR. Only with no target PR, a spec whose `worktree.path` is `pwd` also matches:
 
 ```sh
 ls "$(dg stash -s spec)"/*.md "$(dg stash -s sdlc)"/*.md 2>/dev/null
 ```
 
-`dg stash -s` buckets by the **main worktree**, so it resolves the same from the worktree and from the origin repo — which is what makes step 3g below able to find what the run wrote.
+`dg stash -s` buckets by the **main worktree**, so it resolves the same from the worktree and from the origin repo. That is how the cleanup finds what the run wrote.
 
-Skip when: no spec has `worktree:` block; `worktree.pr_url` empty; `pr_strategy: cross-repo`.
+Continue with the next phase when nothing matches.
 
-1. `dg address view-pr "$worktree.pr_url"` — prints the PR/MR as JSON on both providers. Read the normalized `.merged` boolean, not `.state`, so the same check works for a GitHub PR and a GitLab MR. A non-zero exit means the lookup failed: skip the cleanup rather than treating the failure as a state.
-1. `.merged == false` → continue.
-1. `.merged == true`:
-   - a. `git -C "$worktree.path" status --porcelain` non-empty → print instructions, exit non-zero.
-   - b. `git -C "$worktree.path" log @{u}..HEAD` non-empty → print instructions, exit non-zero. If the upstream cannot be resolved or either safety check fails, retain the worktree and report the failed check.
-   - c. Honor cleanup authorization already granted in this session or `permissions.auto_cleanup_worktree=true`. Otherwise ask through the host's question facility: "PR merged. Remove worktree + branch?" → Remove (Recommended) / Keep / Abort. Keep or Abort retains the worktree.
-   - c.5. Relocate the session and any active tool working directories to `worktree.origin_repo` using the host's available working-directory controls before deleting the worktree. Verify that later commands run from that surviving directory. If the host cannot safely relocate an active session, retain the worktree and report the blocker.
-   - d. `git -C "$worktree.origin_repo" worktree remove "$worktree.path"`
-   - e. `git -C "$worktree.origin_repo" branch -D "$worktree.branch"`
-   - f. Clear `worktree.path`/`worktree.branch` in spec (preserve `pr_url`, `origin_repo`). Commit: `chore(specs): worktree cleanup for <slug> (pr <num> merged)`.
-   - g. From the verified `worktree.origin_repo` working directory, remove the run's durable scratchpad — `$(dg stash -s spec)/<NNN>_<slug>-scratch.md` for a spec run, `$(dg stash -s sdlc)/<slug>.md` plus `<slug>-scratch.md` for a bare `/dg:sdlc` one (silent if absent; slug from `feature_snake_case` or derived from branch). Run `dg stash -s` **after** relocating; it is keyed to the main worktree, so it is unchanged by moving out of the worktree. This is the only place these files get reaped before the 30-day TTL — merge is the right moment, since `/dg:sdlc` finish.md's Hold-and-resume path still reads them until then. Print summary. Exit zero.
+Skip when: the record has `result` `done` or `kept`; or there is no record, and no spec matches, its `worktree.pr_url` is empty, or it has `pr_strategy: cross-repo`.
+
+1. `dg address view-pr <pr_url of the record or spec>` — prints the PR/MR as JSON on both providers. Read the normalized `.merged` boolean, not `.state`, so the same check works for a GitHub PR and a GitLab MR. A non-zero exit means the lookup failed: skip the cleanup rather than treating the failure as a state.
+1. `.merged == false` and `.state` is `CLOSED` (any letter case) → run the [required cleanup](../../sdlc/references/cleanup.md). Its 9.1 asks to keep or remove the work. Then exit zero.
+1. `.merged == false` and still open → continue.
+1. `.merged == true` → run the [required cleanup](../../sdlc/references/cleanup.md), then exit zero. When its 9.2 finds work that is not in the merge, print the instructions, retain the worktree and exit non-zero. If the host cannot move an active session out of the worktree, retain it and report the blocker.
 
 GATE: cleanup complete, deferred, or aborted.
 
@@ -63,7 +60,7 @@ When `localOnly=true`: `reviewDir = $PWD`.
 
 When `localOnly=false` (PR-targeted run), resolve in order — use the first that yields a path:
 
-1. Check specs in `.agents/spec/*/plan.md` and `$(dg stash -s spec)/*.md` plus `$(dg stash -s sdlc)/*.md` for a `worktree.path` or `worktree.pr_url` that matches the current PR (same lookup as Phase 0.25 — reuse its `dg stash` snippet). If found, `reviewDir = worktree.path`.
+1. Check specs in `.agents/spec/*/plan.md` and `$(dg stash -s spec)/*.md` plus `$(dg stash -s sdlc)/*.md` for a `worktree.path` or `worktree.pr_url` that matches the current PR (same lookup as Phase 0.25 — reuse its `dg stash` snippet). If found, and `git worktree list --porcelain` shows that path with the head branch of the PR, `reviewDir = worktree.path`. A path can be used again for another branch.
 1. Get the head branch: `dg address view-pr <pr>` and read `.headRefName`. Then scan `git worktree list --porcelain` for a worktree whose checked-out branch matches. If found, `reviewDir = <that worktree path>`. Works on both providers — `headRefName` is the MR's source branch on GitLab. A non-zero exit means no match: fall through to step 3.
 1. Fall back: `reviewDir = $PWD`.
 

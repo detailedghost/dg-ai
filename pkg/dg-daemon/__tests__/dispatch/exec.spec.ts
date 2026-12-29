@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeCommand } from "../../src/dispatch/exec";
@@ -36,6 +36,16 @@ describe("executeCommand", () => {
 		expect(result.exitOk).toBe(false);
 		expect(result.failureReason ?? "").toMatch(/timed out/i);
 		expect(result.stdout).toContain("hello-before-timeout");
+	}, 10_000);
+
+	it.skipIf(process.platform === "win32")("closes the output pipes on return when a background child still holds them", async () => {
+		const marker = join(freshTempDir("dg-exec-marker"), "wrote");
+		const scriptPath = writeScript(`(sleep 1; echo late || exit; echo yes > '${marker}') &\nexit 0`);
+
+		await executeCommand([scriptPath], tmpdir(), { timeoutMs: 5000, maxOutputBytes: 262_144 });
+		await Bun.sleep(2000);
+
+		expect(existsSync(marker)).toBe(false);
 	}, 10_000);
 
 	it("kills the process tree immediately on win32 when the timeout fires", async () => {

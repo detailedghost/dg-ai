@@ -55,6 +55,21 @@ describe("grant store", () => {
 		expect((await store.find({ site: SITE, groupKey: "other" }))?.phi).toBe(true);
 	});
 
+	it("verifies only the grants for the queried site and tool", async () => {
+		const { store, signer } = setup();
+		for (let index = 0; index < 5; index++) await store.add({ scope: "all", site: `https://other${index}.test` });
+		await store.add({ scope: "all", site: SITE });
+		let verified = 0;
+		const verify = signer.verify.bind(signer);
+		signer.verify = (...args: Parameters<typeof signer.verify>) => {
+			verified++;
+			return verify(...args);
+		};
+
+		expect(await store.find({ site: SITE })).toMatchObject({ site: SITE });
+		expect(verified).toBe(1);
+	});
+
 	it("finds a grant for all sessions from any group key", async () => {
 		const { store } = setup();
 		await store.add({ scope: "all", site: SITE });
