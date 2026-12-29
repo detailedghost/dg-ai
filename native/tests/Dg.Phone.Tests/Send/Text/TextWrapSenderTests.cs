@@ -58,6 +58,70 @@ public sealed class TextWrapSenderTests
         }
     }
 
+    [Fact]
+    public async Task SendAsync_ListenerDropsARequestItRead_AndTheOwnRelaysFail_KeepsTheSendUnconfirmed()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var sender = new TextWrapSender(
+                client,
+                static _ => ValueTask.FromResult<LocalClient?>(null),
+                new WrapRouter([new Failing()]),
+                LocalProtocol.PublishLimit,
+                10_000
+            );
+            var request = new WrapRequest(TestKeys.Wrap(TestKeys.New("to"), "hi", 1_800_000_000), "npub", ["wss://card.example"], true);
+
+            var sending = sender.SendAsync(request, Ct).AsTask();
+            await served.ReadAsync(Ct);
+            await served.DisposeAsync();
+            var outcome = await sending.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+            Assert.Equal(["wss://card.example"], outcome.Report.Unconfirmed);
+            Assert.True(outcome.Report.ShouldSaveOutgoing);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task SendAsync_ListenerRefusesTheRequest_AndTheOwnRelaysFail_ReportsTheFailure()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var _ = served;
+            await using var sender = new TextWrapSender(
+                client,
+                static _ => ValueTask.FromResult<LocalClient?>(null),
+                new WrapRouter([new Failing()]),
+                LocalProtocol.PublishLimit,
+                10_000
+            );
+            var request = new WrapRequest(TestKeys.Wrap(TestKeys.New("to"), "hi", 1_800_000_000), "npub", ["wss://card.example"], true);
+
+            var sending = sender.SendAsync(request, Ct).AsTask();
+            await AnswerAsync(served, "{\"op\":\"publish\",\"ok\":false,\"error\":\"bad-recipient\"}");
+            var outcome = await sending.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+            Assert.Empty(outcome.Report.Unconfirmed);
+            Assert.False(outcome.Report.ShouldSaveOutgoing);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData("[null]")]
     [InlineData("[{\"status\":\"ok\"}]")]
@@ -133,6 +197,22 @@ public sealed class TextWrapSenderTests
     {
         var asked = (await served.ReadAsync(Ct))!.Value;
         await served.WriteAsync(FrameFlags.Response, asked.Header.RequestId, System.Text.Encoding.UTF8.GetBytes(json), Ct);
+    }
+
+    private sealed class Failing : IWrapRoute
+    {
+        public ValueTask<WrapOutcome?> TrySendAsync(WrapRequest request, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<WrapOutcome?>(
+                new WrapOutcome(
+                    RouteVia.Relay,
+                    new PublishReport(
+                        [],
+                        [],
+                        [new RelayFailure("wss://card.example", "down")],
+                        [new RelayResult("wss://card.example", RelayStatus.Rejected, "down")]
+                    )
+                )
+            );
     }
 
     private sealed class Capture(List<WrapRequest> seen) : IWrapRoute

@@ -57,8 +57,41 @@ internal sealed class TextWrapSender(
             }
             if (reply is { Ok: true, Via: { } via, Results: { } results })
                 return new WrapOutcome(via, Report(results));
+            if (reply is not { Ok: false })
+                return await ResendAsync(request, cancellationToken).ConfigureAwait(false);
         }
         return await router.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<WrapOutcome> ResendAsync(WrapRequest request, CancellationToken cancellationToken)
+    {
+        WrapOutcome outcome;
+        try
+        {
+            outcome = await router.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return Unknown(RouteVia.Relay, request.CardRelays, []);
+        }
+        var report = outcome.Report;
+        return report.Ok.Count > 0 || report.Unconfirmed.Count > 0
+            ? outcome
+            : Unknown(outcome.Via, request.CardRelays, [.. report.Failed.Select(static f => f.Relay)]);
+    }
+
+    private static WrapOutcome Unknown(string via, IReadOnlyList<string> card, IReadOnlyList<string> tried)
+    {
+        IReadOnlyList<string> relays = tried.Count > 0 ? tried : card.Count > 0 ? card : ["listener"];
+        return new(
+            via,
+            new PublishReport(
+                [],
+                relays,
+                [],
+                [.. relays.Select(static relay => new RelayResult(relay, RelayStatus.Unconfirmed, "the listener did not answer"))]
+            )
+        );
     }
 
     public async ValueTask DisposeAsync()
