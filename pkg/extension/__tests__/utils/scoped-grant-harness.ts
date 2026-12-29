@@ -43,7 +43,7 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 		find: async () => undefined,
 		add: async () => undefined,
 		list: async () => [],
-		read: async () => ({ find: () => undefined, mayBePhi: () => false }),
+		read: async () => ({ find: () => undefined, mayBePhi: () => false, phiSites: [] }),
 	} as unknown as GrantStore;
 	const build = () => {
 		const control = createSessionControl({ storage: fake.api.storage });
@@ -79,6 +79,7 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 							return answers.shift() ?? { answer: "deny" };
 						},
 						assertCaptureAllowed: async () => undefined,
+						siteMarked: async () => false,
 					},
 		});
 		return { control, prompted, handler };

@@ -464,7 +464,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
     no site, and frames are applied in the order they arrive.
   - Local mode has no allowance. `dg demo` in local mode refuses a plan whose
     start, steps or setup touch a site in `pw.phi_sites`, and drops a run that
-    reaches one. The demo profile keeps nothing of a dropped run.
+    reaches one. The run uses the saved demo profile, so a visit that the
+    watch catches late can leave browser data in it. Do not release the
+    recording permission before the demo browser blocks listed hosts at
+    launch (the browser-block part).
     `dg proto --ext` has no check of its own: the extension
     decides, and an allowance from the popup reaches a site from the list.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)

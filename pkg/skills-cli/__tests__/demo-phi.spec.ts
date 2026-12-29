@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
@@ -10,7 +10,6 @@ import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
-import { holdProfile } from "../src/demo/trial-profile";
 import { demoWorld, type DemoWorld } from "./demo-local-fixtures";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
 import { isolatedHome } from "./demo-run-fixtures";
@@ -189,29 +188,6 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(result().error).toContain("phi_sites");
 	});
 
-	test.each([
-		["the setup reaches a listed page", { clickPasses: { "#login": [`${LISTED}/login`, START] } }],
-		["the setup reaches a listed page as it closes", { setupClosePasses: `${LISTED}/late` }],
-		["the tour reaches a listed page", { clickPasses: { "#go": [`${LISTED}/embed`] } }],
-	])("lets the profile keep nothing of a run when %s", async (_, moves) => {
-		const browser = fakeBrowser({ dir, ...moves });
-		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };
-
-		await runPlayer(job({ script: { ...job().script, setup } }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
-
-		expect(browser.log.at(-1)).toBe("session dropped");
-	});
-
-	test.each([[SITES, true], [[], false]])("works on a copy of the profile only when sites are listed (%p)", async (sites, trial) => {
-		const browser = fakeBrowser({ dir });
-		const jobs: PlayerJob[] = [];
-
-		await runPlayer(job(), { launch: async (given) => (jobs.push(given), browser.session), encode: fakeEncode().deps, phiSites: () => sites });
-
-		expect(jobs.map((given) => given.trial)).toEqual([trial]);
-		expect(browser.log.at(-1)).toBe("session closed");
-	});
-
 	test("reads the listed sites itself, whatever the job says", async () => {
 		const config = resolveDgPaths().configTomlPath;
 		mkdirSync(dirname(config), { recursive: true });
@@ -260,190 +236,5 @@ describe("a local recording that reaches a PHI site", () => {
 
 		expect(await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => [] } as never)).toBe(0);
 		expect(result().outcome).toBe("done");
-	});
-});
-
-describe("the profile copy of a run", () => {
-	const seed = (): string => {
-		const profile = join(dir, "demo-profile");
-		mkdirSync(join(profile, "Default", "Cache"), { recursive: true });
-		writeFileSync(join(profile, "Default", "Cookies"), "before");
-		writeFileSync(join(profile, "Default", "Cache", "page"), "page");
-		return profile;
-	};
-	const work = () => join(dir, ".demo-profile-trial");
-	const killed = async (profile: string) => {
-		const run = await holdProfile(profile, true);
-		renameSync(work(), join(dir, "left"));
-		await run.end(false);
-		renameSync(join(dir, "left"), work());
-	};
-	const cookies = (profile: string) => readFileSync(join(profile, "Default", "Cookies"), "utf8");
-	const names = () => readdirSync(dir).filter((name) => name.includes("demo-profile"));
-
-	test.each([[true, "after"], [false, "before"]])("ends with keep %p and leaves one profile", async (keep, held) => {
-		const profile = seed();
-		const trial = await holdProfile(profile, true);
-		expect(cookies(trial.path)).toBe("before");
-		expect(existsSync(join(trial.path, "Default", "Cache"))).toBe(false);
-		writeFileSync(join(trial.path, "Default", "Cookies"), "after");
-		expect(cookies(profile)).toBe("before");
-
-		await trial.end(keep);
-
-		expect(cookies(profile)).toBe(held);
-		expect(names()).toEqual(["demo-profile"]);
-	});
-
-	test("is the profile itself when no site is listed", async () => {
-		const profile = seed();
-		const run = await holdProfile(profile, false);
-
-		expect(run.path).toBe(profile);
-		await run.end(false);
-		expect(cookies(profile)).toBe("before");
-		expect(names()).toEqual(["demo-profile"]);
-	});
-
-	test("starts from an empty profile when there is none", async () => {
-		const trial = await holdProfile(join(dir, "demo-profile"), true);
-
-		expect(readdirSync(trial.path)).toEqual([]);
-		await trial.end(true);
-	});
-
-	test("lets a second run start only after the first one ended, from the state that it kept", async () => {
-		const profile = seed();
-		const first = await holdProfile(profile, true);
-		const second = holdProfile(profile, true);
-		writeFileSync(join(first.path, "Default", "Cookies"), "first");
-		await first.end(true);
-
-		const later = await second;
-
-		expect(cookies(later.path)).toBe("first");
-		await later.end(false);
-	});
-
-	test("refuses a second run while the first one goes on", async () => {
-		const first = await holdProfile(seed(), true);
-
-		await expect(holdProfile(join(dir, "demo-profile"), true)).rejects.toThrow("another demo uses the browser profile");
-
-		await first.end(false);
-	}, 15_000);
-
-	test("removes the copy that a killed run left, and no other folder", async () => {
-		const profile = seed();
-		await killed(profile);
-		mkdirSync(join(dir, "demo-profile-trial-backup"));
-
-		await (await holdProfile(profile, false)).end(false);
-
-		expect(names().sort()).toEqual(["demo-profile", "demo-profile-trial-backup"]);
-	});
-
-	test("never deletes a folder of that name that dg did not make", async () => {
-		const profile = seed();
-		mkdirSync(work());
-		writeFileSync(join(work(), "mine"), "mine");
-
-		await (await holdProfile(profile, false)).end(false);
-		await expect(holdProfile(profile, true)).rejects.toThrow(work());
-
-		expect(readFileSync(join(work(), "mine"), "utf8")).toBe("mine");
-		await (await holdProfile(profile, false)).end(false);
-	});
-
-	test.skipIf(process.platform === "win32")("leaves the mode of the parent folder alone", async () => {
-		const profile = seed();
-		chmodSync(dir, 0o755);
-
-		await (await holdProfile(profile, true)).end(true);
-
-		expect(statSync(dir).mode & 0o777).toBe(0o755);
-		expect(statSync(profile).mode & 0o777).toBe(0o700);
-	});
-
-	test.skipIf(process.platform === "win32")("keeps a profile that is a link to a folder", async () => {
-		const profile = seed();
-		const link = join(dir, "linked");
-		symlinkSync(profile, link);
-		const run = await holdProfile(link, true);
-		writeFileSync(join(run.path, "Default", "Cookies"), "after");
-
-		await run.end(true);
-
-		expect(cookies(profile)).toBe("after");
-		expect(cookies(link)).toBe("after");
-	});
-
-	test("puts the old profile back when the copy cannot take its place, and frees the lock", async () => {
-		const profile = seed();
-		const run = await holdProfile(profile, true);
-		rmSync(run.path, { recursive: true });
-
-		await expect(run.end(true)).rejects.toThrow();
-
-		expect(cookies(profile)).toBe("before");
-		expect(names()).toEqual(["demo-profile"]);
-	});
-
-	test("keeps the old profile when it can neither be replaced nor put back", async () => {
-		const profile = seed();
-		const run = await holdProfile(profile, true);
-		let moves = 0;
-		const move: typeof renameSync = (from, to) => {
-			if (++moves > 1) throw new Error("the disk is busy");
-			renameSync(from, to);
-		};
-
-		await expect(run.end(true, move)).rejects.toThrow("busy");
-		expect(existsSync(profile)).toBe(false);
-
-		await (await holdProfile(profile, false)).end(false);
-		expect(cookies(profile)).toBe("before");
-	});
-
-	test("keeps the old profile when another program made the folder again", async () => {
-		const profile = seed();
-		const run = await holdProfile(profile, true);
-		const old = join(work(), "old");
-		const move: typeof renameSync = (from, to) => {
-			renameSync(from, to);
-			if (from !== profile) return;
-			mkdirSync(profile);
-			writeFileSync(join(profile, "theirs"), "theirs");
-		};
-
-		await expect(run.end(true, move)).rejects.toThrow(old);
-
-		expect(cookies(old)).toBe("before");
-		await (await holdProfile(profile, false)).end(false);
-		await expect(holdProfile(profile, true)).rejects.toThrow(old);
-		expect(cookies(old)).toBe("before");
-	});
-
-	test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("leaves no part of a copy that failed, and frees the lock", async () => {
-		const profile = seed();
-		const locked = join(profile, "Default", "Locked");
-		writeFileSync(locked, "locked");
-		chmodSync(locked, 0o000);
-
-		await expect(holdProfile(profile, true)).rejects.toThrow();
-
-		expect(names()).toEqual(["demo-profile"]);
-		chmodSync(locked, 0o600);
-		await (await holdProfile(profile, true)).end(false);
-	});
-
-	test("takes the old profile back when a run was killed while it put the new one in place", async () => {
-		const profile = seed();
-		await killed(profile);
-		renameSync(profile, join(dir, ".demo-profile-trial", "old"));
-
-		await (await holdProfile(profile, true)).end(false);
-
-		expect(cookies(profile)).toBe("before");
 	});
 });

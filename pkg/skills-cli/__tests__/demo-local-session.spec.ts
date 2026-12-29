@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlayerJob } from "../src/demo/player-job";
@@ -73,37 +73,7 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 		}
 	});
 
-	test("keeps a sign-in in the profile after a kept run and none after a dropped run", async () => {
-		const origin = `http://127.0.0.1:${server.port}`;
-		const job: PlayerJob = {
-			slug: "s",
-			planPath: join(dir, "p.md"),
-			dir,
-			startUrl: `${origin}/`,
-			script: { startUrl: `${origin}/`, steps: [{ body: "a" }] },
-			profile: join(dir, "kept-profile"),
-			trial: true,
-			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
-		};
-		const titleAfter = async (path: string, drop: boolean): Promise<string> => {
-			const session = await openSession(job);
-			try {
-				const page = await (await session.open(false)).newPage();
-				await page.goto(`${origin}/${path}`);
-				await page.goto(`${origin}/whoami`);
-				return await page.title();
-			} finally {
-				await session.close(drop);
-			}
-		};
-
-		expect(await titleAfter("login", true)).toBe("sid=abc|t1");
-		expect(await titleAfter("whoami", true)).toBe("|null");
-		await titleAfter("login", false);
-		expect(await titleAfter("whoami", false)).toContain("|t1");
-	});
-
-	test("ends a browser that still starts before it gives the profile free", async () => {
+	test("ends a browser that still starts when the run closes", async () => {
 		const profile = join(dir, "slow-profile");
 		const session = await openSession({
 			slug: "s",
@@ -112,7 +82,6 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 			startUrl: "http://127.0.0.1/",
 			script: { startUrl: "http://127.0.0.1/", steps: [{ body: "a" }] },
 			profile,
-			trial: true,
 			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
 		});
 		let started = false;
@@ -121,11 +90,10 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 			() => void (started = true),
 		);
 
-		await session.close(true);
+		await session.close();
 
 		expect(started).toBe(true);
 		await opening;
-		expect(existsSync(join(dir, ".slow-profile-trial"))).toBe(false);
 		await expect(session.open(false)).rejects.toThrow("stopped");
 	});
 });

@@ -43,7 +43,6 @@ import {
 import { type DemoResult, writeResult } from "./result";
 import { clearOverlays, showCaption, THEME } from "./recorder/overlays";
 import { loadCompanion } from "../install/companion";
-import { holdProfile } from "./trial-profile";
 
 export { VIEWPORT };
 
@@ -51,8 +50,7 @@ export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 export type PlayerSession = {
 	open(record: boolean, state?: StorageState): Promise<BrowserContext>;
-	/** With drop, the profile keeps nothing of this run. */
-	close(drop?: boolean): Promise<void>;
+	close(): Promise<void>;
 };
 
 type LocalPlan = Extract<BrowserPlan, { mode: "local" }>;
@@ -124,14 +122,14 @@ export async function launchLocal(
 	plan: LocalPlan,
 ): Promise<PlayerSession> {
 	const { chromium } = await loadCompanion("pw");
-	const saved = job.profile ?? guardedDest("demo-profile", profileDir());
-	const held = await holdProfile(saved, job.trial === true);
+	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
+	ensurePrivateDir(profile);
 	let launching: Promise<BrowserContext> | undefined;
 	let ended = false;
 	return {
 		async open(record, state) {
 			if (ended) throw new Error("the run was stopped");
-			launching = chromium.launchPersistentContext(held.path, {
+			launching = chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
@@ -144,15 +142,10 @@ export async function launchLocal(
 			if (state) await restoreState(current, state);
 			return current;
 		},
-		close: async (drop = false) => {
+		close: async () => {
 			ended = true;
 			const current = await launching?.catch(() => undefined);
-			let unclosed: unknown;
-			await current?.close().catch((error: unknown) => {
-				unclosed = error;
-			});
-			await held.end(!drop && unclosed === undefined);
-			if (unclosed !== undefined) throw new Error("the browser did not close, so its profile keeps nothing of this run", { cause: unclosed });
+			await current?.close().catch(() => undefined);
 		},
 	};
 }
@@ -440,20 +433,12 @@ export async function runPlayer(
 		});
 		return context;
 	};
-	const visits: Array<() => string | undefined> = [];
-	const watch = (context: BrowserContext, sites: readonly string[]) => {
-		const reached = watchForListed(context, sites, refuse);
-		visits.push(reached);
-		return reached;
-	};
+	const watch = (context: BrowserContext, sites: readonly string[]) => watchForListed(context, sites, refuse);
 	const refuse = (url: string): void => stop(new DemoPhiRefusedError(url));
 	const close = async (context: BrowserContext): Promise<void> => {
 		closing.add(context);
-		await context.close().catch((error: unknown) => {
-			unclosed ??= new Error(`the browser did not close: ${messageOf(error)}`);
-		});
+		await context.close().catch(() => undefined);
 	};
-	let unclosed: Error | undefined;
 	const freshPage = async (context: BrowserContext) => {
 		const initial = context.pages()[0];
 		const page = await context.newPage();
@@ -470,9 +455,9 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
-		const launched = await (hooks.launch ?? openSession)({ ...job, trial: sites.length > 0 });
+		const launched = await (hooks.launch ?? openSession)(job);
 		if (cancelled) {
-			await launched.close(true).catch((error: unknown) => console.log(`demo ${job.slug}: ${messageOf(error)}`));
+			await launched.close().catch(() => undefined);
 			return;
 		}
 		session = launched;
@@ -573,15 +558,9 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	const fail = (error: unknown): void => {
-		console.log(`demo ${job.slug}: ${messageOf(error)}`);
-		end = { outcome: "error", error: [end.error, messageOf(error)].filter(Boolean).join("; ") };
-	};
-	if (unclosed) fail(unclosed);
-	const drop = unclosed !== undefined || winner instanceof DemoPhiRefusedError || visits.some((reached) => reached() !== undefined);
-	await session?.close(drop).catch(fail);
+	await session?.close().catch(() => undefined);
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
-	if (!finished.video && !keepRaw) rmSync(voiceFile, { force: true });
+	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
 
 	const result: DemoResult = {
 		slug: job.slug,
