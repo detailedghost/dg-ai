@@ -39,6 +39,14 @@ describe("the /dg:verify board notice", () => {
 	});
 });
 
+describe("the /dg:land stop notice", () => {
+	test("is sent by the main loop when a gate stops the run after step 2 started", () => {
+		expect(readRepoFile("plugins", "dg", "skills", "land", "references", "workflow.md")).toMatch(
+			/A gate is a hard stop:[^\n]*\n?[^\n]*In the main loop, a stop after step 2 started sends the SKILL\.md notice first\./,
+		);
+	});
+});
+
 describe("the /dg:land final report notice", () => {
 	test("is sent only by the main loop", () => {
 		expect(readRepoFile("plugins", "dg", "skills", "land", "references", "workflow.md")).toMatch(
@@ -48,9 +56,9 @@ describe("the /dg:land final report notice", () => {
 });
 
 describe("the /dg:proto pick notice", () => {
-	test("goes out once a round, only when a live waiter or a served plan can claim the pick", () => {
+	test("goes out once a round from the owner of the wait, only when a live waiter can claim a pending pick", () => {
 		expect(skill("proto")).toMatch(
-			/Once a round, when the pick can be claimed \(`dg prototype status <chain> --require-waiter` passes, or a plan is served\), run `dg notify /,
+			/Once a round, the agent that owns the wait starts it in the background\. When `dg prototype status <chain> --require-waiter --require-pending` passes \(a plan: once served\), it runs `dg notify [^\n]+`, then awaits that waiter\./,
 		);
 	});
 

@@ -3,7 +3,7 @@
 # /dg:land Workflow
 
 Each step lists `IN:` and `OUT:`. A gate is a hard stop: print
-`land: <state>: <diagnostic>`, then the suggested next step, and exit.
+`land: <state>: <diagnostic>`, then the suggested next step, and exit. In the main loop, a stop after step 2 started sends the SKILL.md notice first.
 
 ## Step 0 — Parse the arguments
 
