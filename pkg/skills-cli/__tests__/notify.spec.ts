@@ -135,7 +135,7 @@ describe("dg notify off switch", () => {
 		configure(line);
 		const f = fakeSend("sent");
 		await expect(main(argv, f.send, () => noticesEnabled(env))).rejects.toThrow(
-			"plugins.notify.settings.enabled must be true or false",
+			"plugins.notify.settings.enabled must be a boolean",
 		);
 		expect(f.sent).toEqual([]);
 	});

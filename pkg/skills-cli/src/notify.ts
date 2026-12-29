@@ -1,4 +1,3 @@
-import { DgCliError } from "@dg/common";
 import {
 	type DesktopNotice,
 	type NoticeResult,
@@ -20,11 +19,7 @@ Turn notices on:  ${NOTICES_ON_COMMAND}
 `;
 
 export function noticesEnabledIn(config: DgToml): boolean {
-	const value = config.plugins.notify?.settings.enabled;
-	if (value === undefined) return true;
-	if (typeof value !== "boolean")
-		throw new DgCliError(`${SWITCH_KEY} must be true or false`);
-	return value;
+	return config.plugins.notify?.settings.enabled !== false;
 }
 
 export function noticesEnabled(
