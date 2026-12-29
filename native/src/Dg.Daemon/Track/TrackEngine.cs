@@ -66,7 +66,8 @@ public sealed class TrackEngine(
                 continue;
             }
             checkedCount++;
-            dueCount++;
+            if (due)
+                dueCount++;
             var (next, outcome) = await OneAsync(feed, now, cancellationToken)
                 .ConfigureAwait(false);
             file = file.Replace(next);
@@ -214,8 +215,6 @@ public sealed class TrackEngine(
         var keptIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in current)
         {
-            if (kept.Count == seenCap)
-                break;
             if (keptIds.Add(id))
                 kept.Add(id);
         }

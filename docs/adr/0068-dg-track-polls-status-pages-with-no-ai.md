@@ -88,8 +88,9 @@ dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
 - The entry id is the Atom `id`, else the RSS `guid`, else the link, else
   `sha256:` plus the lowercase hex SHA-256 of the title, the date and the
   summary. An id or link longer than 512 characters is stored as that same
-  `sha256:` form. Seen ids live in `track.json`, capped at 2000 per feed.
-  Ids in the current document are kept first, then previously seen ids.
+  `sha256:` form. Seen ids live in `track.json`. Every id from the current
+  document is kept, then previously seen ids, and the set stays at 2000
+  unless the current document itself is larger.
 - The built feed file is `{"version":1,"last_check_at":...,"feeds":[...]}`.
   Each feed holds `id`, `name`, `url`, `every_s`, `failures`, `baselined` and
   `seen`, plus `to`, `job` and `http` when those are set. The status-page

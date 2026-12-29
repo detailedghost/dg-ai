@@ -14,8 +14,9 @@ dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
 The first successful fetch records the entries it sees and sends nothing.
 A later fetch treats an entry as new when its Atom `id`, RSS `guid`, link,
 or `sha256:` hash was not stored. An id or link longer than 512 characters
-is stored as `sha256:` plus lowercase hex. The file keeps ids from the
-current document first, then previously seen ids, up to 2000 per feed.
+is stored as `sha256:` plus lowercase hex. The file keeps every id from
+the current document, then previously seen ids, and stays at 2000 unless
+the current document itself is larger.
 `--state DIR` selects the directory that holds `track.json`. The default
 is the dg state directory.
 
@@ -28,7 +29,7 @@ use an HTTP proxy, so the connect-time address check pins the feed host.
 
 `--to IDENTITY` records a subscriber and writes a disabled daemon job named
 `track-<id>` with `feed: true` and `notify` set to that identity. If the
-job write fails, `add` exits 1 and prints the manual `dg job add` line.
+job write fails, `add` exits 1.
 Enable a written job with `dg job enable track-<id>`. A later rewrite of
 that job keeps its `enabled` value. The job runs
 `dg track check <id> --items --state <stateDir>`, which prints one JSON

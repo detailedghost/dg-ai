@@ -36,8 +36,8 @@ public interface ITrackScheduler
 }
 
 /// <summary>
-/// Writes a disabled <c>feed: true</c> job into the daemon config. It does not start the daemon.
-/// <c>dg job enable</c> is what arms the schedule.
+/// Writes a <c>feed: true</c> job into the daemon config. A new job is disabled.
+/// A rewrite keeps the existing <c>enabled</c> value. It does not start the daemon.
 /// </summary>
 public sealed class DaemonTrackScheduler : ITrackScheduler
 {

@@ -68,6 +68,8 @@ internal sealed class TrackArgs
                 case "--every":
                     if (!Take(args, ref index, inline, out var value))
                         return parsed.Bad($"{name} needs a value");
+                    if (string.IsNullOrWhiteSpace(value))
+                        return parsed.Bad($"{name} needs a value");
                     if (!parsed.SetValue(name, value))
                         return parsed.Bad($"{name} was given twice");
                     break;
@@ -79,6 +81,8 @@ internal sealed class TrackArgs
                         parsed.To = inline;
                     else if (index + 1 < args.Length && !args[index + 1].StartsWith('-'))
                         parsed.To = args[++index];
+                    if (parsed.To is not null && string.IsNullOrWhiteSpace(parsed.To))
+                        return parsed.Bad("--to needs an identity");
                     break;
                 default:
                     return parsed.Bad($"unknown option {name}");

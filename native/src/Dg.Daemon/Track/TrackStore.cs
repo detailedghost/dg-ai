@@ -56,6 +56,25 @@ internal sealed class TrackLock : IDisposable
     public void Dispose() => _stream.Dispose();
 }
 
+public sealed class TrackUndo
+{
+    public Func<CancellationToken, Task<string?>>? Run { get; set; }
+
+    public async Task<string?> RunAsync(CancellationToken cancellationToken)
+    {
+        if (Run is null)
+            return null;
+        try
+        {
+            return await Run(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+}
+
 public sealed class TrackStore(string directory)
 {
     internal static readonly AsyncLocal<Action?> WriteFault = new();
@@ -85,11 +104,7 @@ public sealed class TrackStore(string directory)
 
     public async Task<int> WithAsync(
         TimeSpan wait,
-        Func<
-            TrackFile,
-            CancellationToken,
-            Task<(TrackFile? Next, int Exit, Func<CancellationToken, Task>? Undo)>
-        > body,
+        Func<TrackFile, TrackUndo, CancellationToken, Task<(TrackFile? Next, int Exit)>> body,
         CancellationToken cancellationToken
     )
     {
@@ -100,7 +115,20 @@ public sealed class TrackStore(string directory)
             .ConfigureAwait(false);
         if (held is null)
             return 2;
-        var (next, exit, undo) = await body(Read(), cancellationToken).ConfigureAwait(false);
+        var undo = new TrackUndo();
+        TrackFile? next;
+        int exit;
+        try
+        {
+            (next, exit) = await body(Read(), undo, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            var rollback = await undo.RunAsync(cancellationToken).ConfigureAwait(false);
+            if (rollback is not null)
+                throw new TrackStateException(ex.Message + "; rollback failed: " + rollback);
+            throw;
+        }
         if (next is null)
             return exit;
         try
@@ -109,9 +137,11 @@ public sealed class TrackStore(string directory)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (undo is not null)
-                await undo(cancellationToken).ConfigureAwait(false);
-            throw new TrackStateException("cannot write track.json: " + ex.Message);
+            var rollback = await undo.RunAsync(cancellationToken).ConfigureAwait(false);
+            var message = "cannot write track.json: " + ex.Message;
+            if (rollback is not null)
+                message += "; rollback failed: " + rollback;
+            throw new TrackStateException(message);
         }
         return exit;
     }

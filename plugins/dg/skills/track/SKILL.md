@@ -5,10 +5,10 @@ description: Watch RSS and Atom feeds and notify a bot when a new entry appears.
 
 # Track
 
-`dg track` fetches RSS 2.0 and Atom feeds. It makes no AI call. The first fetch
-records every current entry and sends nothing. A later `check` prints entries
-that were not seen before. Notify happens only after `--to`, a written job, and
-`dg job enable`.
+`dg track` fetches RSS 2.0 and Atom feeds. It makes no AI call. The first
+successful fetch records every current entry and sends nothing. A later
+successful `check` prints entries that were not seen before. Notify happens
+only after `--to`, a written job, and `dg job enable`.
 
 The state file is `track.json` in the dg state directory. Seen entry ids, the ETag and Last-Modified are kept there.
 
@@ -34,7 +34,7 @@ If a step fails, run dg doctor track.
 
 | Flag | Short | Effect | Default |
 |---|---|---|---|
-| `--name` | none | Label stored for the feed. | the host name, then the feed title after the first fetch |
+| `--name` | none | Label stored for the feed. | the host name, then the feed title after the first successful fetch |
 | `--to` | none | Notify identity. Writes disabled `track-<id>`. A rewrite keeps `enabled`. | none |
 | `--every` | none | Minimum time between checks. At least `300s`. | `5m` |
 | `--json` | none | One JSON document on stdout. | off |

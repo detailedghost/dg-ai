@@ -41,11 +41,11 @@ internal sealed class TrackOutput(OutputWriter output, OutputWriter error)
     }
 
     public void WriteAdd(
-        string directory,
         TrackFeed feed,
         bool created,
         TrackJobOutcome? job,
-        bool json
+        bool json,
+        bool jobEnabled
     )
     {
         if (json)
@@ -72,14 +72,10 @@ internal sealed class TrackOutput(OutputWriter output, OutputWriter error)
         {
             output.WriteLine($"{(created ? "added" : "updated")} {feed.Id} {feed.Name} {feed.Url}");
         }
-        if (job is { Ok: true } && feed.To is not null && feed.Job is not null)
+        if (job is { Ok: true } && feed.To is not null && feed.Job is not null && !jobEnabled)
             error.WriteLine($"next: dg job enable {feed.Job}");
         else if (job is { Ok: false, Detail: { } jobError })
-        {
             error.WriteLine($"dg track: job was not added: {jobError}");
-            if (feed.To is not null)
-                error.WriteLine(ManualJob(directory, feed));
-        }
     }
 
     public void WriteList(TrackFile file, bool json)
@@ -270,24 +266,4 @@ internal sealed class TrackOutput(OutputWriter output, OutputWriter error)
     private void Line(List<KeyValuePair<string, JsValue>> properties) =>
         output.WriteLine(Encoding.UTF8.GetString(JsJson.Stringify(JsRecords.Object(properties))));
 
-    private static string ManualJob(string directory, TrackFeed feed) =>
-        "dg job add --name "
-        + Quote(feed.Job ?? "track-" + feed.Id)
-        + " --every "
-        + TrackJson.EveryText(feed.EverySeconds)
-        + " --feed --notify "
-        + Quote(feed.To ?? "")
-        + " --cwd "
-        + Quote(directory)
-        + " -- "
-        + Quote(Environment.ProcessPath ?? "dg")
-        + " track check "
-        + Quote(feed.Id)
-        + " --items --state "
-        + Quote(directory);
-
-    private static string Quote(string value) =>
-        value.Any(character => char.IsWhiteSpace(character) || character == '"')
-            ? "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\""
-            : value;
 }

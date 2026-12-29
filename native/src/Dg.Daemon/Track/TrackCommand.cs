@@ -119,7 +119,7 @@ public sealed class TrackCommand : ICommand
     {
         if (parsed.Positionals.Count != 1)
             return _print.Fail(
-                "usage: dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m]"
+                "usage: dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--state DIR] [--json]"
             );
         if (!FeedUrls.TryCanonical(parsed.Positionals[0], out var uri, out var urlError))
             return _print.Fail(urlError!);
@@ -139,10 +139,11 @@ public sealed class TrackCommand : ICommand
         TrackFeed? saved = null;
         var created = false;
         TrackJobOutcome? job = null;
+        var jobEnabled = false;
         var code = await store
             .WithAsync(
                 TrackLimits.LockWait,
-                async (file, ct) =>
+                async (file, undo, ct) =>
                 {
                     var existing = file.FindUrl(uri.AbsoluteUri);
                     created = existing is null;
@@ -170,21 +171,26 @@ public sealed class TrackCommand : ICommand
                         feed = feed with { To = parsed.To };
                     }
                     var retimed = !created && every is not null && original?.Job is not null;
-                    Func<CancellationToken, Task>? undo = null;
                     if (parsed.ToSet || retimed)
                     {
-                        (feed, job, undo) = await ScheduleAsync(
+                        (feed, job, jobEnabled) = await ScheduleAsync(
                                 scheduler,
                                 store,
                                 original,
                                 feed,
+                                undo,
                                 ct
                             )
                             .ConfigureAwait(false);
                         if (!created && job is { Ok: false })
                         {
+                            if (original?.Job is not null && feed.Job is null)
+                            {
+                                saved = feed;
+                                return (file.Replace(feed), 1);
+                            }
                             saved = original;
-                            return (null, 1, null);
+                            return (null, 1);
                         }
                     }
                     saved = feed;
@@ -194,13 +200,13 @@ public sealed class TrackCommand : ICommand
                             Feeds = file.Feeds.Add(feed),
                         }
                         : file.Replace(feed);
-                    return (next, job is { Ok: false } ? 1 : 0, undo);
+                    return (next, job is { Ok: false } ? 1 : 0);
                 },
                 cancellationToken
             )
             .ConfigureAwait(false);
         if (saved is not null && code != 2 && (created || code == 0))
-            _print.WriteAdd(store.Directory, saved, created, job, parsed.Json);
+            _print.WriteAdd(saved, created, job, parsed.Json, jobEnabled);
         else if (job is { Ok: false, Detail: { } detail })
             _print.JobError("job was not added: " + detail);
         return Locked(code);
@@ -213,17 +219,15 @@ public sealed class TrackCommand : ICommand
     )
     {
         if (parsed.Positionals.Count != 0)
-            return _print.Fail("usage: dg track list [--json]");
+            return _print.Fail("usage: dg track list [--state DIR] [--json]");
         TrackFile? listed = null;
         var code = await store
             .WithAsync(
                 TrackLimits.LockWait,
-                (file, _) =>
+                (file, _, _) =>
                 {
                     listed = file;
-                    return Task.FromResult<(TrackFile?, int, Func<CancellationToken, Task>?)>(
-                        (null, 0, null)
-                    );
+                    return Task.FromResult<(TrackFile?, int)>((null, 0));
                 },
                 cancellationToken
             )
@@ -241,7 +245,7 @@ public sealed class TrackCommand : ICommand
     )
     {
         if (parsed.Positionals.Count != 1)
-            return _print.Fail("usage: dg track remove <id> [--to]");
+            return _print.Fail("usage: dg track remove <id> [--to [IDENTITY]] [--state DIR] [--json]");
         var id = parsed.Positionals[0];
         TrackFeed? changed = null;
         var removed = false;
@@ -249,7 +253,7 @@ public sealed class TrackCommand : ICommand
         var code = await store
             .WithAsync(
                 TrackLimits.LockWait,
-                async (file, ct) =>
+                async (file, undo, ct) =>
                 {
                     var feed = file.Find(id);
                     if (feed is null)
@@ -273,21 +277,20 @@ public sealed class TrackCommand : ICommand
                         if (!outcome.Ok)
                         {
                             jobError = outcome.Detail ?? "the job was not removed";
-                            return (null, 1, null);
+                            return (null, 1);
                         }
+                        undo.Run = token => RestoreAsync(scheduler, restore, token);
+                        ct.ThrowIfCancellationRequested();
                     }
-                    Func<CancellationToken, Task>? undo = restore is null
-                        ? null
-                        : token => RestoreAsync(scheduler, restore, token);
                     if (parsed.ToSet)
                     {
                         changed = feed with { To = null, Job = null };
                         removed = false;
-                        return (file.Replace(changed), 0, undo);
+                        return (file.Replace(changed), 0);
                     }
                     changed = feed;
                     removed = true;
-                    return (file.Without(id), 0, undo);
+                    return (file.Without(id), 0);
                 },
                 cancellationToken
             )
@@ -308,29 +311,47 @@ public sealed class TrackCommand : ICommand
     {
         if (parsed.Positionals.Count > 1)
             return _print.Fail(
-                "usage: dg track check [<id>] [--dry-run] [--force] [--items] [--json]"
+                "usage: dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]"
             );
         if (parsed.Items && parsed.Json)
             return _print.Fail("use one of --items and --json");
         var id = parsed.Positionals.Count == 0 ? null : parsed.Positionals[0];
         var engine = new TrackEngine(transport, _clock);
-        var existed = File.Exists(store.FilePath);
-        TrackReport? report = null;
-        var code = await store
+        TrackFile? snapshot = null;
+        var read = await store
             .WithAsync(
                 TimeSpan.Zero,
-                async (file, ct) =>
+                (file, _, _) =>
                 {
-                    var (next, checkedReport) = await engine
-                        .CheckAsync(file, new TrackCheckOptions(id, parsed.Force), ct)
-                        .ConfigureAwait(false);
-                    report = checkedReport;
-                    var write = !parsed.DryRun && (existed || next.Feeds.Length > 0);
-                    return (write ? next : null, 0, null);
+                    snapshot = file;
+                    return Task.FromResult<(TrackFile?, int)>((null, 0));
                 },
                 cancellationToken
             )
             .ConfigureAwait(false);
+        if (read != 0 || snapshot is null)
+            return Locked(read);
+        var (checkedFile, checkedReport) = await engine
+            .CheckAsync(snapshot, new TrackCheckOptions(id, parsed.Force), cancellationToken)
+            .ConfigureAwait(false);
+        TrackReport? report = checkedReport;
+        var code = 0;
+        if (!parsed.DryRun)
+        {
+            code = await store
+                .WithAsync(
+                    TrackLimits.LockWait,
+                    (current, _, _) =>
+                    {
+                        var merged = MergeCheck(current, snapshot, checkedFile);
+                        report = FilterReport(checkedReport, snapshot, current);
+                        var write = File.Exists(store.FilePath) || merged.Feeds.Length > 0;
+                        return Task.FromResult<(TrackFile?, int)>((write ? merged : null, 0));
+                    },
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
         if (report is not null && code == 0)
         {
             if (parsed.Items)
@@ -349,15 +370,12 @@ public sealed class TrackCommand : ICommand
         return 2;
     }
 
-    private static async Task<(
-        TrackFeed Feed,
-        TrackJobOutcome Outcome,
-        Func<CancellationToken, Task>? Undo
-    )> ScheduleAsync(
+    private static async Task<(TrackFeed Feed, TrackJobOutcome Outcome, bool Enabled)> ScheduleAsync(
         ITrackScheduler scheduler,
         TrackStore store,
         TrackFeed? original,
         TrackFeed feed,
+        TrackUndo undo,
         CancellationToken cancellationToken
     )
     {
@@ -366,12 +384,12 @@ public sealed class TrackCommand : ICommand
             return (
                 feed with { Job = null },
                 TrackJobOutcome.Failed($"\"{name}\" is not a job name"),
-                null
+                false
             );
         if (feed.To is null)
         {
             if (original?.Job is null)
-                return (feed with { Job = null }, TrackJobOutcome.Done(), null);
+                return (feed with { Job = null }, TrackJobOutcome.Done(), false);
             var previousEnabled =
                 await scheduler.ReadEnabledAsync(original.Job, cancellationToken)
                     .ConfigureAwait(false) ?? false;
@@ -380,12 +398,10 @@ public sealed class TrackCommand : ICommand
                 .RemoveAsync(original.Job, cancellationToken)
                 .ConfigureAwait(false);
             if (!cleared.Ok)
-                return (original, cleared, null);
-            return (
-                feed with { Job = null },
-                cleared,
-                token => RestoreAsync(scheduler, previousClear, token)
-            );
+                return (original, cleared, previousEnabled);
+            undo.Run = token => RestoreAsync(scheduler, previousClear, token);
+            cancellationToken.ThrowIfCancellationRequested();
+            return (feed with { Job = null }, cleared, false);
         }
         var previous = original?.Job;
         TrackJobSpec? previousSpec = null;
@@ -400,17 +416,19 @@ public sealed class TrackCommand : ICommand
                 .RemoveAsync(previous, cancellationToken)
                 .ConfigureAwait(false);
             if (!removed.Ok)
-                return (original, removed, null);
+                return (original, removed, enabled);
+            undo.Run = token => RestoreAsync(scheduler, previousSpec, token);
+            cancellationToken.ThrowIfCancellationRequested();
         }
         var spec = Spec(name, feed, store, enabled);
         var added = await scheduler.AddAsync(spec, cancellationToken).ConfigureAwait(false);
         if (added.Ok)
         {
-            var stored = feed with { Job = name };
-            Func<CancellationToken, Task> undo = previousSpec is null
+            undo.Run = previousSpec is null
                 ? token => DropAsync(scheduler, name, token)
                 : token => ReplaceAsync(scheduler, name, previousSpec, token);
-            return (stored, added, undo);
+            cancellationToken.ThrowIfCancellationRequested();
+            return (feed with { Job = name }, added, enabled);
         }
         if (previousSpec is not null)
         {
@@ -418,38 +436,105 @@ public sealed class TrackCommand : ICommand
                 .AddAsync(previousSpec, cancellationToken)
                 .ConfigureAwait(false);
             if (restored.Ok)
-                return (original!, added, null);
+            {
+                undo.Run = null;
+                return (original!, added, enabled);
+            }
+            undo.Run = null;
+            return (
+                original! with { Job = null },
+                TrackJobOutcome.Failed(
+                    (added.Detail ?? "the job was not added") + "; the previous job was not restored"
+                ),
+                false
+            );
         }
-        return (feed with { Job = null }, added, null);
+        return (feed with { Job = null }, added, false);
     }
 
-    private static async Task RestoreAsync(
+    private static TrackFile MergeCheck(TrackFile current, TrackFile snapshot, TrackFile checkedFile)
+    {
+        var merged = current;
+        foreach (var fetched in checkedFile.Feeds)
+        {
+            var before = snapshot.Find(fetched.Id);
+            var now = current.Find(fetched.Id);
+            if (before is null || now is null)
+                continue;
+            if (
+                !string.Equals(now.Url, before.Url, StringComparison.Ordinal)
+                || now.FetchedAt != before.FetchedAt
+            )
+                continue;
+            merged = merged.Replace(
+                now with
+                {
+                    Name = before.Baselined ? now.Name : fetched.Name,
+                    Etag = fetched.Etag,
+                    LastModified = fetched.LastModified,
+                    FetchedAt = fetched.FetchedAt,
+                    Failures = fetched.Failures,
+                    Baselined = fetched.Baselined,
+                    Seen = fetched.Seen,
+                }
+            );
+        }
+        return merged with { LastCheckAt = checkedFile.LastCheckAt ?? current.LastCheckAt };
+    }
+
+    private static TrackReport FilterReport(TrackReport report, TrackFile snapshot, TrackFile current)
+    {
+        bool Keep(string id)
+        {
+            var before = snapshot.Find(id);
+            var now = current.Find(id);
+            return before is not null
+                && now is not null
+                && string.Equals(now.Url, before.Url, StringComparison.Ordinal)
+                && now.FetchedAt == before.FetchedAt;
+        }
+
+        return report with
+        {
+            NewItems = [.. report.NewItems.Where(item => Keep(item.FeedId))],
+            Baselined = [.. report.Baselined.Where(item => Keep(item.FeedId))],
+            Unchanged = [.. report.Unchanged.Where(Keep)],
+            Failed = [.. report.Failed.Where(item => Keep(item.FeedId))],
+        };
+    }
+
+    private static async Task<string?> RestoreAsync(
         ITrackScheduler scheduler,
         TrackJobSpec spec,
         CancellationToken cancellationToken
     )
     {
-        await scheduler.AddAsync(spec, cancellationToken).ConfigureAwait(false);
+        var outcome = await scheduler.AddAsync(spec, cancellationToken).ConfigureAwait(false);
+        return outcome.Ok ? null : outcome.Detail ?? "the previous job was not restored";
     }
 
-    private static async Task DropAsync(
+    private static async Task<string?> DropAsync(
         ITrackScheduler scheduler,
         string name,
         CancellationToken cancellationToken
     )
     {
-        await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
+        var outcome = await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
+        return outcome.Ok ? null : outcome.Detail ?? "the job was not removed";
     }
 
-    private static async Task ReplaceAsync(
+    private static async Task<string?> ReplaceAsync(
         ITrackScheduler scheduler,
         string name,
         TrackJobSpec previous,
         CancellationToken cancellationToken
     )
     {
-        await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
-        await scheduler.AddAsync(previous, cancellationToken).ConfigureAwait(false);
+        var removed = await scheduler.RemoveAsync(name, cancellationToken).ConfigureAwait(false);
+        if (!removed.Ok)
+            return removed.Detail ?? "the rewritten job was not removed";
+        var restored = await scheduler.AddAsync(previous, cancellationToken).ConfigureAwait(false);
+        return restored.Ok ? null : restored.Detail ?? "the previous job was not restored";
     }
 
     private static TrackJobSpec Spec(
@@ -479,8 +564,17 @@ public sealed class TrackCommand : ICommand
     {
         if (state is not null)
         {
-            directory = Path.GetFullPath(state);
-            return true;
+            try
+            {
+                directory = Path.GetFullPath(state);
+                return true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                _print.Fail("--state needs a directory");
+                directory = "";
+                return false;
+            }
         }
         var paths = DgPaths.Resolve(DgPathSeams.Current(_env));
         if (!paths.IsOk)
