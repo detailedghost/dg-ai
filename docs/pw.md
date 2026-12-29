@@ -375,8 +375,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
 - Local mode is weaker than `--ext` mode, and the review of this change found
   gaps that are not closed yet. The refusal checks the address of the current
   page before the verb runs. It does not look at frames. A
-  blank popup counts by the page that opened it, but not when that page moved
-  to another site or closed before a command saw it. `route` can serve a script to a listed
+  blank popup counts by the page that opened it, also when that page moved
+  to another site or closed later. `route` can serve a script to a listed
   origin, and `run-code` and a download can reach page content. A listed page
   gets no automatic snapshot, and the page header shows the origin only. Local
   mode refuses `snapshot`, `screenshot`, `eval`, `run-code`, `console`,

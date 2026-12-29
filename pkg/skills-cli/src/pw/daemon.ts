@@ -21,7 +21,7 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { pingText } from "./core/phi";
+import { pingText, trackOpeners } from "./core/phi";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { Ctx, DaemonHandler } from "./core/spec";
 import {
@@ -42,6 +42,7 @@ import { readPhiSites } from "@dg/common/node";
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const handle = await start(spec);
 	const events = attach(handle.context, spec.outputDir);
+	trackOpeners(handle.context);
 	const state: DispatchState = {};
 
 	let current: Page | undefined = await startupPage(spec, handle.context);

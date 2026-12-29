@@ -31,7 +31,7 @@ import tabList from "../../../src/pw/commands/tab-list/run";
 import tabListSpec from "../../../src/pw/commands/tab-list/spec";
 import tabSelect from "../../../src/pw/commands/tab-select/run";
 import tabSelectSpec from "../../../src/pw/commands/tab-select/spec";
-import { pingText } from "../../../src/pw/core/phi";
+import { pingText, trackOpeners } from "../../../src/pw/core/phi";
 import { listTabs } from "../../../src/pw/core/tabs";
 import { argsFor, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
 
@@ -574,6 +574,54 @@ describe("a blank popup of a listed page", () => {
 
 		expect(out.text).toContain(`(current) [(${HIDDEN})](https://example.test)`);
 		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+	});
+
+	test.each([
+		["its opener", undefined],
+		["a blank popup between them", "about:blank"],
+	])("the listed opener still counts after it moved to another site, by %s", async (_name, between) => {
+		const { ctx, page, popup } = popupOf("https://example.test/patients/jane-doe", between);
+		await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+		page.navigated("https://other.org/");
+
+		const list = await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+		const read = await dispatch(takeSnapshot, snapshot, argsFor(snapshot), ctx, options({ phiSites }));
+
+		expect(list.text).toContain(`(current) [(${HIDDEN})](https://example.test)`);
+		expect(list.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+		expect(read.text).toContain("is refused there");
+		expect(popup.snapshotCalls).toEqual([]);
+	});
+
+	test("the address of the opener at the time the popup opened counts, also with no command in between", async () => {
+		const { ctx, page, context } = fakeCtx(scratch.dir, undefined, leaks);
+		page.navigated("https://example.test/patients/jane-doe");
+		trackOpeners(ctx.context);
+		const popup = new FakePage();
+		popup.navigated("about:blank");
+		popup.opener = async () => (page.isClosed() ? null : page);
+		context.pages().push(popup as never);
+		for (const listener of context.pageListeners) listener(popup as never);
+		await Promise.resolve();
+		await Promise.resolve();
+		page.navigated("https://other.org/");
+		page.isClosed = () => true;
+		ctx.selectTab(1);
+
+		const out = await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, options({ phiSites }));
+
+		expect(out.text).toContain(`(current) [(${HIDDEN})](https://example.test)`);
+		expect(out.text).not.toMatch(/patient 42|jane-doe|Jane Doe/);
+	});
+
+	test("a popup that moved to a page of its own is not listed because of its opener", async () => {
+		const { ctx, popup } = popupOf("https://example.test/patients/jane-doe");
+		await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+		popup.navigated("https://other.org/home");
+
+		const out = await dispatch(returning({}), click, argsFor(click, "#go"), ctx, options({ phiSites }));
+
+		expect(out.text).toContain("patient 42");
 	});
 
 	test("lines do not come out when the command opens the popup and takes it", async () => {

@@ -1,5 +1,5 @@
 import { isPhiSafeTarget, isPhiSite, PHI_HIDDEN, phiAddress, phiLookupRefusal, phiPageAddress } from "@dg/common";
-import type { Frame, Page } from "playwright-core";
+import type { BrowserContext, Frame, Page } from "playwright-core";
 import { type PageHeader, render } from "./response";
 import type { CommandSpec, Ctx, ParsedArgs } from "./spec";
 
@@ -10,25 +10,33 @@ const PHI_SELECT_REFUSED = `pw select finds an option by its text, so a PHI site
 /** The one reply of a text or value target when the page turned listed during the wait, so it does not say if the target was found. */
 export const PHI_MOVED_LOOKUP = `The page moved to a PHI site while the command ran (details ${PHI_HIDDEN}). The target searches by text or value, so this reply does not say if it was found.`;
 
-const openers = new WeakMap<Page, Page>();
+const openers = new WeakMap<Page, { page: Page; addresses: string[] }>();
 
-/** Keeps the page that opened this one, because the browser forgets it when it closes. */
+/** Keeps the page that opened this one and its addresses at that time, because a blank page keeps the origin of its opener when that page moves or closes. */
 export async function learnOpener(page: Page): Promise<void> {
 	if (openers.has(page)) return;
 	const opener = await page.opener();
-	if (opener) openers.set(page, opener);
+	if (opener && !openers.has(page)) openers.set(page, { page: opener, addresses: addressesOf(opener) });
 }
 
-function addressOf(page: Page): string {
+/** Learns the opener of each tab when the tab opens. */
+export function trackOpeners(context: BrowserContext): void {
+	const learn = (page: Page) => void learnOpener(page).catch(() => undefined);
+	for (const page of context.pages()) learn(page);
+	context.on("page", learn);
+}
+
+function addressesOf(page: Page): string[] {
 	const opener = openers.get(page);
-	return phiPageAddress(page.url(), opener && addressOf(opener));
+	if (!opener) return [phiPageAddress(page.url())];
+	return [...new Set([...opener.addresses, ...addressesOf(opener.page)].map((address) => phiPageAddress(page.url(), address)))];
 }
 
 /** The origin of a page on a listed site, or undefined. A blank page counts by the page that opened it, when learnOpener ran for it. */
 export function phiOrigin(page: Page | undefined, sites: readonly string[] | undefined): string | undefined {
 	if (!page || !sites?.length) return undefined;
-	const address = addressOf(page);
-	return isPhiSite(address, sites) ? phiAddress(address) : undefined;
+	const listed = addressesOf(page).find((address) => isPhiSite(address, sites));
+	return listed === undefined ? undefined : phiAddress(listed);
 }
 
 /** Records a listed address that the page loads, so a page that comes and goes during one command is seen. */
