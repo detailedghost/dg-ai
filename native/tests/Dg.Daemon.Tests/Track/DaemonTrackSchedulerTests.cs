@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Dg.Core.Daemon;
-using Dg.Core.Output;
 using Dg.Daemon.Commands;
 using Dg.Daemon.Store;
 using Dg.Daemon.Tests.Commands;
@@ -45,8 +44,17 @@ public sealed class DaemonTrackSchedulerTests
         Assert.True(job.GetProperty("feed").GetBoolean());
         Assert.Equal("sentinel", job.GetProperty("notify").GetString());
         Assert.Equal("5m", job.GetProperty("every").GetString());
-        Assert.False(job.TryGetProperty("enabled", out _));
+        Assert.False(job.GetProperty("enabled").GetBoolean());
+        Assert.False(File.Exists(rig.Paths.PidPath));
         Assert.Equal(cwd, job.GetProperty("cwd").GetString());
+        var argv = job.GetProperty("argv");
+        Assert.Equal(Environment.ProcessPath, argv[0].GetString());
+        Assert.Equal("track", argv[1].GetString());
+        Assert.Equal("check", argv[2].GetString());
+        Assert.Equal("t1", argv[3].GetString());
+        Assert.Equal("--items", argv[4].GetString());
+        Assert.Equal("--state", argv[5].GetString());
+        Assert.Equal(cwd, argv[6].GetString());
 
         var removed = await scheduler.RemoveAsync(
             "track-t1",

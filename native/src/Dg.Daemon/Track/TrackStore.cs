@@ -8,12 +8,26 @@ internal sealed class TrackLock : IDisposable
 
     private TrackLock(FileStream stream) => _stream = stream;
 
-    public static TrackLock? TryAcquire(string path, TimeSpan wait)
+    public static Task<TrackLock?> TryAcquireAsync(
+        string path,
+        TimeSpan wait,
+        CancellationToken cancellationToken
+    ) => AcquireAsync(path, wait, cancellationToken);
+
+    public static TrackLock? TryAcquire(string path, TimeSpan wait) =>
+        TryAcquireAsync(path, wait, CancellationToken.None).GetAwaiter().GetResult();
+
+    private static async Task<TrackLock?> AcquireAsync(
+        string path,
+        TimeSpan wait,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(path);
         var deadline = Environment.TickCount64 + (long)wait.TotalMilliseconds;
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 return new TrackLock(
@@ -25,15 +39,17 @@ internal sealed class TrackLock : IDisposable
                     )
                 );
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new TrackStateException(
+                    "cannot write the track state directory: " + ex.Message
+                );
+            }
             catch (IOException) when (Environment.TickCount64 < deadline)
             {
-                Thread.Sleep(50);
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             }
             catch (IOException)
-            {
-                return null;
-            }
-            catch (UnauthorizedAccessException)
             {
                 return null;
             }
@@ -75,7 +91,9 @@ public sealed class TrackStore(string directory)
     {
         ArgumentNullException.ThrowIfNull(body);
         PrivateFile.EnsureDirectory(Directory);
-        using var held = TrackLock.TryAcquire(LockPath, wait);
+        using var held = await TrackLock
+            .TryAcquireAsync(LockPath, wait, cancellationToken)
+            .ConfigureAwait(false);
         if (held is null)
             return 2;
         var (next, exit) = await body(Read(), cancellationToken).ConfigureAwait(false);

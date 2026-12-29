@@ -156,6 +156,7 @@ public sealed class DaemonTrackScheduler : ITrackScheduler
             new("every", JsRecords.String(spec.Every)),
             new("feed", JsValue.True),
             new("notify", JsRecords.String(spec.Notify)),
+            new("enabled", JsValue.False),
         };
         return JsRecords.Object(properties);
     }

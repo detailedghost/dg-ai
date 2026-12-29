@@ -1,7 +1,7 @@
-const HELP = `Usage: dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--json]
-       dg track list [--json]
-       dg track remove <id> [--to [IDENTITY]] [--json]
-       dg track check [<id>] [--dry-run] [--force] [--items] [--json]
+const HELP = `Usage: dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--state DIR] [--json]
+       dg track list [--state DIR] [--json]
+       dg track remove <id> [--to [IDENTITY]] [--state DIR] [--json]
+       dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
 
 The native dg runs this command. A build started with the native front door off cannot fetch feeds.
 `;

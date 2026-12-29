@@ -11,7 +11,7 @@ public interface IFeedAddresses
     );
 }
 
-/// <summary>Resolves a host and refuses private, loopback and link-local answers.</summary>
+/// <summary>Resolves a host. The caller applies the private-address check.</summary>
 public sealed class DnsFeedAddresses : IFeedAddresses
 {
     public async Task<(IPAddress[] Addresses, string? Error)> ResolveAsync(
@@ -70,6 +70,7 @@ public static class FeedAddresses
             if (
                 address.IsIPv6LinkLocal
                 || address.IsIPv6SiteLocal
+                || address.IsIPv6Multicast
                 || address.Equals(IPAddress.IPv6Any)
             )
                 return true;

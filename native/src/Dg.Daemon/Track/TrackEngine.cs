@@ -15,7 +15,7 @@ public sealed record TrackNewItem(
 
 public sealed record TrackFailure(string FeedId, string Error, int Failures)
 {
-    public bool Unreachable => Failures >= 3;
+    public bool Unreachable => Failures >= TrackLimits.UnreachableAfter;
 }
 
 public sealed record TrackBaseline(string FeedId, int Count);
@@ -59,7 +59,6 @@ public sealed class TrackEngine(
         {
             if (options.FeedId is not null && feed.Id != options.FeedId)
                 continue;
-            checkedCount++;
             var due =
                 feed.FetchedAt is null || now >= feed.FetchedAt.Value.AddSeconds(feed.EverySeconds);
             if (options.FeedId is null && !options.Force && !due)
@@ -67,6 +66,7 @@ public sealed class TrackEngine(
                 skipped.Add(feed.Id);
                 continue;
             }
+            checkedCount++;
             dueCount++;
             var (next, outcome) = await OneAsync(feed, now, cancellationToken)
                 .ConfigureAwait(false);
@@ -186,7 +186,7 @@ public sealed class TrackEngine(
         if (
             !feed.Baselined
             && parsed.Document.Title is { Length: > 0 } titleText
-            && HostName(url) == feed.Name
+            && url.IdnHost == feed.Name
         )
             name = SyndicationParse.Truncate(titleText, TrackLimits.NameCap);
         var updated = feed with
@@ -209,8 +209,6 @@ public sealed class TrackEngine(
         DateTimeOffset now,
         string error
     ) => (feed with { FetchedAt = now, Failures = feed.Failures + 1 }, new FailedOutcome(error));
-
-    private static string HostName(Uri url) => url.IdnHost;
 
     private abstract record CheckOutcome;
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
@@ -63,13 +64,13 @@ public static class SyndicationParse
         CloseInput = true,
     };
 
-    public static SyndicationResult Parse(ReadOnlySpan<byte> xml)
+    public static SyndicationResult Parse(ReadOnlyMemory<byte> xml)
     {
         if (xml.IsEmpty)
             return SyndicationResult.Fail("empty document");
         try
         {
-            using var stream = new MemoryStream(xml.ToArray());
+            using var stream = StreamOf(xml);
             using var reader = XmlReader.Create(stream, Settings);
             return Read(reader);
         }
@@ -79,6 +80,21 @@ public static class SyndicationParse
         }
     }
 
+    private static MemoryStream StreamOf(ReadOnlyMemory<byte> xml)
+    {
+        if (
+            MemoryMarshal.TryGetArray(xml, out var segment)
+            && segment.Array is not null
+        )
+            return new MemoryStream(
+                segment.Array,
+                segment.Offset,
+                segment.Count,
+                writable: false
+            );
+        return new MemoryStream(xml.ToArray(), writable: false);
+    }
+
     private static SyndicationResult Read(XmlReader reader)
     {
         string? root = null;
@@ -86,6 +102,7 @@ public static class SyndicationParse
         var entries = ImmutableArray.CreateBuilder<SyndicationEntry>();
         var inEntry = false;
         var entryDepth = 0;
+        var inChannel = false;
         string? id = null;
         string? link = null;
         var linkIsAlternate = false;
@@ -102,9 +119,23 @@ public static class SyndicationParse
                 linkIsAlternate = false;
                 continue;
             }
+            if (
+                reader.NodeType == XmlNodeType.EndElement
+                && inChannel
+                && reader.LocalName == "channel"
+            )
+            {
+                inChannel = false;
+                continue;
+            }
             if (reader.NodeType != XmlNodeType.Element)
                 continue;
             root ??= reader.LocalName;
+            if (!inEntry && reader.LocalName == "channel" && reader.Depth == 1)
+            {
+                inChannel = true;
+                continue;
+            }
             if (!inEntry && reader.LocalName is "item" or "entry")
             {
                 if (reader.IsEmptyElement)
@@ -141,12 +172,17 @@ public static class SyndicationParse
                         summary ??= Text(reader);
                         break;
                     default:
-                        reader.Skip();
+                        SkipElement(reader);
                         break;
                 }
                 continue;
             }
-            if (!inEntry && reader.LocalName == "title" && feedTitle is null)
+            if (
+                !inEntry
+                && reader.LocalName == "title"
+                && feedTitle is null
+                && IsFeedTitle(root, inChannel, reader.Depth)
+            )
                 feedTitle = Text(reader);
         }
         if (inEntry)
@@ -154,6 +190,21 @@ public static class SyndicationParse
         if (root is not ("rss" or "feed"))
             return SyndicationResult.Fail("not an RSS 2.0 or Atom feed");
         return SyndicationResult.Ok(new SyndicationDocument(feedTitle, entries.ToImmutable()));
+    }
+
+    private static bool IsFeedTitle(string? root, bool inChannel, int depth) =>
+        root == "feed" ? depth == 1 : inChannel && depth == 2;
+
+    private static void SkipElement(XmlReader reader)
+    {
+        if (reader.IsEmptyElement)
+            return;
+        var depth = reader.Depth;
+        while (reader.Read())
+        {
+            if (reader.Depth <= depth)
+                break;
+        }
     }
 
     private static void ConsiderLink(XmlReader reader, ref string? link, ref bool alternate)

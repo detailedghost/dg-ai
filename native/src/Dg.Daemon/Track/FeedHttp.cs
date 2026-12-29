@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 
 namespace Dg.Daemon.Track;
 
@@ -13,7 +14,8 @@ public sealed record FeedResponse(
 {
     public bool IsNotModified => Error is null && Status == 304;
 
-    public bool IsOk => Error is null && Status == 200;
+    public bool IsOk =>
+        Error is null && Status is >= 200 and <= 299 && Status != 204 && Body is not null;
 
     public static FeedResponse Fail(string error) => new(0, null, null, null, null, error);
 }
@@ -34,7 +36,10 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
     private readonly IFeedAddresses _addresses;
 
     public FeedHttpClient()
-        : this(DefaultHandler(), new DnsFeedAddresses(), TrackLimits.TotalTimeout) { }
+        : this(new DnsFeedAddresses()) { }
+
+    internal FeedHttpClient(IFeedAddresses addresses)
+        : this(DefaultHandler(addresses), addresses, TrackLimits.TotalTimeout) { }
 
     public FeedHttpClient(HttpMessageHandler handler, IFeedAddresses addresses, TimeSpan timeout)
     {
@@ -112,13 +117,13 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
                         null,
                         null
                     );
-                if (status != 200)
+                if (status is < 200 or > 299 || status == 204)
                     return new FeedResponse(status, current, null, null, null, $"HTTP {status}");
                 var body = await ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
                 if (body.Error is not null)
                     return FeedResponse.Fail(body.Error);
                 return new FeedResponse(
-                    200,
+                    status,
                     current,
                     responseEtag,
                     responseModified,
@@ -156,7 +161,7 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
             .Content.ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);
         using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
+        var chunk = new byte[TrackLimits.ReadBufferBytes];
         while (true)
         {
             int read;
@@ -206,7 +211,7 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
         return null;
     }
 
-    private static SocketsHttpHandler DefaultHandler() =>
+    private static SocketsHttpHandler DefaultHandler(IFeedAddresses addresses) =>
         new()
         {
             AllowAutoRedirect = false,
@@ -214,5 +219,55 @@ public sealed class FeedHttpClient : IFeedTransport, IDisposable
             ConnectTimeout = TrackLimits.ConnectTimeout,
             UseCookies = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            ConnectCallback = (context, cancellationToken) =>
+                ConnectAsync(addresses, context, cancellationToken),
         };
+
+    private static async ValueTask<Stream> ConnectAsync(
+        IFeedAddresses addresses,
+        SocketsHttpConnectionContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        var (resolved, error) = await addresses
+            .ResolveAsync(context.DnsEndPoint.Host, cancellationToken)
+            .ConfigureAwait(false);
+        if (error is not null)
+            throw new HttpRequestException(error);
+        if (resolved.Length == 0)
+            throw new HttpRequestException("does not resolve");
+        foreach (var address in resolved)
+        {
+            if (FeedAddresses.IsPrivate(address))
+                throw new HttpRequestException(
+                    "the feed host resolves to a private, loopback or link-local address"
+                );
+        }
+        Exception? last = null;
+        foreach (var address in resolved)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+            {
+                NoDelay = true,
+            };
+            try
+            {
+                await socket
+                    .ConnectAsync(
+                        new IPEndPoint(address, context.DnsEndPoint.Port),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+            {
+                socket.Dispose();
+                last = ex;
+                if (ex is OperationCanceledException)
+                    throw;
+            }
+        }
+        throw new HttpRequestException("connect failed", last);
+    }
 }

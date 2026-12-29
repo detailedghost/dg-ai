@@ -5,6 +5,10 @@ public static class TrackLimits
 {
     public const int MaxBodyBytes = 2 * 1024 * 1024;
 
+    public const int ReadBufferBytes = 8192;
+
+    public const int UnreachableAfter = 3;
+
     public const int MaxRedirects = 3;
 
     public const int MinIntervalSeconds = 300;
