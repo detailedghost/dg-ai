@@ -458,6 +458,24 @@ Two limits follow. The grant proves the prefix and not the job, so a holder of t
 `refresh` request, and jobs that share a prefix trust each other. And `refresh` is not a sandbox against a running job: the
 `envFile` of the job can set `PATH` or `AWS_*` for the `aws` process.
 
+## Desktop notices from a job
+
+A job can show a desktop notice to the owner with `dg notify`:
+
+```sh
+dg notify --title "dg channel review" --body "AWS SSO is signed out."
+```
+
+The command uses the notice tool of the platform: `powershell.exe` on Windows and WSL, `osascript` on macOS, and
+`notify-send` on Linux. It prints `sent`, `failed` or `off`, and exits 0 only when the notice was sent. `off` means that
+no notice tool was found. A job must not fail its work when the notice is not sent.
+
+The tool must be on the `PATH` of the job, and on Linux the job needs the desktop session bus. `--env` copies a
+variable only when the daemon has it. When the daemon starts from a login unit, write the values in the job's
+`envFile`: `DBUS_SESSION_BUS_ADDRESS` for `notify-send` on Linux, and a `PATH` with the Windows folder of
+`powershell.exe` on WSL. `dg doctor notify` finds the tool of your platform, but it does not show a notice. To test the whole path, run
+`dg notify` once as the job.
+
 ## Removed forms
 
 The `service` command group, the `/services` route and the alias forms `--label`,

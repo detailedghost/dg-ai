@@ -62,6 +62,7 @@ function lines(stderr: string): string[] {
 posix("commands that skip the layout move", () => {
 	it.each([
 		["dg hooks run", "dg-skills", ["hooks", "run", "nothing"]],
+		["dg notify", "dg-skills", ["notify", "--title", "t"]],
 		["dg-skills --help", "dg-skills", ["--help"]],
 		["dg-skills --version", "dg-skills", ["--version"]],
 		["dg daemon status", "dg-daemon", ["status"]],
