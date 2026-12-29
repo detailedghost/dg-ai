@@ -98,6 +98,7 @@ export async function resolveCliSession(
 	explicitSessionId?: string,
 	paths: DgPaths = resolveDgPaths(),
 	env: NodeJS.ProcessEnv = process.env,
+	options: { identityChecked?: boolean } = {},
 ): Promise<ResolvedSession & { agentIdentity: string; friendlyName?: string }> {
 	const handle = readPidFile(paths);
 	const noDaemon = "no live dg daemon pid file was found";
@@ -107,7 +108,7 @@ export async function resolveCliSession(
 		'Run "dg install" so both binaries come from the same release, ' +
 			`then stop the daemon (pid ${handle.pid}) once nothing depends on it.`,
 	);
-	if (!(await isTrustedDaemon(handle))) throw new DgCliError(noDaemon);
+	if (options.identityChecked !== true && !(await isTrustedDaemon(handle))) throw new DgCliError(noDaemon);
 
 	let records: SessionTokenRecord[] = [];
 	try {

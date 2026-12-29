@@ -45,12 +45,15 @@ afterEach(() => {
 
 function fixtureDaemon(store: Map<string, string>) {
 	const requests: Record<string, unknown>[] = [];
+	let healthChecks = 0;
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		fetch(request, server) {
-			if (new URL(request.url).pathname === CHAT_HEALTH_PATH)
+			if (new URL(request.url).pathname === CHAT_HEALTH_PATH) {
+				healthChecks += 1;
 				return Response.json({ instanceId: "fixture-credentials-daemon" });
+			}
 			const sessionOk =
 				request.headers.get(CLI_SESSION_ID_HEADER) === sessionId &&
 				request.headers.get(CLI_SESSION_TOKEN_HEADER) === token;
@@ -117,7 +120,7 @@ function fixtureDaemon(store: Map<string, string>) {
 		cwd: dgHome,
 		agentIdentity: "fixture-model",
 	});
-	return { requests, stop: () => server.stop(true) };
+	return { requests, healthChecks: () => healthChecks, stop: () => server.stop(true) };
 }
 
 describe("the identity check of a daemon", () => {
@@ -147,6 +150,31 @@ describe("the identity check of a daemon", () => {
 		try {
 			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
 			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow("no live dg daemon pid file was found");
+			expect(daemon.requests).toEqual([]);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("asks a daemon for its identity once when a session connects", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		const client = createCredentialClient({ paths, session: sessionId });
+		try {
+			expect((await client.get("consumer/key"))?.value).toBe("value");
+			expect(daemon.healthChecks()).toBe(1);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("gives a session no connection when the health answer names another instance", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		claim(process.pid, "another-instance");
+		const client = createCredentialClient({ paths, session: sessionId });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
 			expect(daemon.requests).toEqual([]);
 		} finally {
 			client.close();
