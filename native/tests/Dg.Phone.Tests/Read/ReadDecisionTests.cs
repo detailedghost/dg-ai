@@ -581,6 +581,32 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_NewMessageArrivesDuringTheKeyCheck_IsNotBacklog()
+    {
+        SeedRoom();
+        AddIn("old", PhoneDbHarness.Start - 10);
+        LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        var seams = _rig.Seams();
+        var arriving = new ReadSeams
+        {
+            Time = seams.Time,
+            Sleep = seams.Sleep,
+            Random = seams.Random,
+            Listen = false,
+            Keys = (_, _) =>
+            {
+                AddIn("reply", PhoneDbHarness.Start);
+                return new FixedKeys(new KeyEntry("default", "aa11", new byte[32]));
+            },
+        };
+
+        var result = await _rig.RunAsync(arriving, ["watch", "--new", "--until-message", "--for", "3"]);
+
+        Assert.Equal(["reply"], Ids(result));
+        Assert.Equal(["old"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    [Fact]
     public async Task Watch_WriterReleasesTheLockWithinATick_CountsTheWaitTowardTheBound()
     {
         SeedRoom();

@@ -1829,6 +1829,20 @@ describe("watch", () => {
 		await expect(phoneWatch({ for: "0" }, d, () => 0)).rejects.toThrow("--for must be a positive number of seconds");
 	});
 
+	it("prints a message that arrives during the listener check when --new is set", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
+		add("old");
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, sleep: async () => {}, kill: () => void add("reply"), isOurListener: () => true }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual([expect.stringContaining("listener binary changed"), "reply"]);
+		expect(d.db.unreadMessages().map((row) => row.id)).toEqual(["old"]);
+	});
+
 	it("prints the unread backlog by default and skips it when --new is set", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);

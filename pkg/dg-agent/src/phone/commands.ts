@@ -1222,11 +1222,11 @@ export async function phoneWatch(
 	if (!Number.isFinite(seconds) || seconds <= 0) {
 		throw new DgCliError(`--for must be a positive number of seconds, got "${opts.for}"`);
 	}
-	await restartStaleListener(deps, { spawn: true });
 	const skip = watchSkipIds(
 		deps.db.unreadFor(ext ?? null).map((row) => row.id),
 		opts.new === true,
 	);
+	await restartStaleListener(deps, { spawn: true });
 	// The bound counts time slept, not `deps.now()`: that clock is whole seconds, and re-reading it every
 	// 250 ms tick would end the watch up to a second early. The wall clock still caps it, one second late at most,
 	// so a suspended machine or slow reads cannot stretch the watch.

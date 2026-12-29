@@ -86,8 +86,11 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         foreach (var key in UniqueKeys(relays))
             queries.Add(QueryRelayAsync(key, filter, sink, maxWait, dialCounts, cancellationToken));
         var ended = await Task.WhenAll(queries);
+        var complete =
+            relays.All(static relay => RelayUrl.Normalize(relay) is not null)
+            && Array.TrueForAll(ended, static answered => answered);
         lock (found)
-            return new RelayAnswer([.. found], Array.TrueForAll(ended, static answered => answered));
+            return new RelayAnswer([.. found], complete);
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(

@@ -23,7 +23,7 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
         var ext = ReadArgs.Extension(ReadArgs.Text(parsed, "as"), run.Home.Env);
         var seconds = ReadArgs.Seconds(ReadArgs.Text(parsed, "for"));
         using var db = ReadHost.Open(run.Home, seams.Time, prune: false);
-        if (db is null || await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
+        if (db is null)
             return ExitCodes.NotNative;
         var loop = new WatchLoop(
             seams,
@@ -37,6 +37,8 @@ internal sealed class WatchCommand(ReadSeams seams) : IPhoneVerb
             ReadArgs.Flag(parsed, "new"),
             ReadArgs.Flag(parsed, "untilMessage")
         );
+        if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
+            return ExitCodes.NotNative;
         var feed = seams.Listen ? ListenerFeed.Start(run.Home.Paths.PhoneRoot, ct) : null;
         try
         {

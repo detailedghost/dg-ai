@@ -238,6 +238,22 @@ public sealed class SendRelaysTests
     }
 
     [Fact]
+    public async Task LookupInboxAsync_ARelayUrlCannotBeDialed_UsesTheLastKnownList()
+    {
+        await using var empty = new FakeRelay();
+        await using var pool = new Dg.Phone.Relay.RelayPool(TimeProvider.System);
+        using var harness = new PhoneDbHarness();
+        using var db = harness.Open();
+        var pubkey = new string('a', 64);
+        var now = PhoneFixtureNow();
+        db.WriteInboxRelayCache(pubkey, ["wss://last.example"], now - 86_400);
+
+        Assert.Equal(["wss://last.example"], await LookupAsync(pool, [empty.Url, "wss://bad host"], pubkey, db, now));
+
+        Assert.Null(db.ReadInboxRelayCache(pubkey, now, SendRelays.InboxCacheSeconds));
+    }
+
+    [Fact]
     public async Task LookupInboxAsync_NoRelayAnswers_UsesTheLastKnownList()
     {
         await using var silent = new FakeRelay { StallEose = true };
