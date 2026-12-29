@@ -122,6 +122,86 @@ public sealed class TextWrapSenderTests
         }
     }
 
+    [Fact]
+    public async Task SendAsync_WrapTooLargeForTheListener_ReportsTheOwnRelaysFailure()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (client, served) = await ConnectAsync(root, server);
+            await using var _ = served;
+            await using var sender = new TextWrapSender(
+                client,
+                static _ => ValueTask.FromResult<LocalClient?>(null),
+                new WrapRouter([new Failing()]),
+                LocalProtocol.PublishLimit,
+                10_000
+            );
+            var request = new WrapRequest(
+                TestKeys.Wrap(TestKeys.New("to"), new string('"', 300_000), 1_800_000_000),
+                "npub",
+                ["wss://card.example"],
+                true
+            );
+
+            var outcome = await sender.SendAsync(request, Ct);
+
+            Assert.Empty(outcome.Report.Unconfirmed);
+            Assert.False(outcome.Report.ShouldSaveOutgoing);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task SendAsync_AnEarlierPublishTimedOut_SendsLaterWrapsOnTheOwnRelaysAndKeepsTheirFailure()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        var root = Directory.CreateTempSubdirectory("dgs").FullName;
+        try
+        {
+            await using var server = IpcUnixServer.Bind(LocalEndpoint.SocketPath(root)).Server!;
+            var (first, firstServed) = await ConnectAsync(root, server);
+            await using var _ = firstServed;
+            LocalClient? second = null;
+            LocalConnection? secondServed = null;
+            await using var sender = new TextWrapSender(
+                first,
+                async ct =>
+                {
+                    var connecting = LocalClient.ConnectAsync(root, ct).AsTask();
+                    secondServed = new LocalConnection(await server.AcceptAsync(ct));
+                    await AnswerAsync(secondServed, $"{{\"op\":\"hello\",\"ok\":true,\"protocol\":{LocalProtocol.Version}}}");
+                    return second = await connecting;
+                },
+                new WrapRouter([new Failing()]),
+                TimeSpan.FromMilliseconds(400),
+                10_000
+            );
+            var request = new WrapRequest(TestKeys.Wrap(TestKeys.New("to"), "hi", 1_800_000_000), "npub", ["wss://card.example"], true);
+
+            var slow = sender.SendAsync(request, Ct).AsTask();
+            var fast = sender.SendAsync(request, Ct).AsTask();
+            await AnswerAsync(firstServed, "{\"op\":\"publish\",\"ok\":true,\"via\":\"relay\",\"results\":[{\"relay\":\"wss://card.example\",\"status\":\"ok\"}]}");
+            await fast.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            await slow.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            var later = await sender.SendAsync(request, Ct);
+
+            Assert.Empty(later.Report.Unconfirmed);
+            Assert.False(later.Report.ShouldSaveOutgoing);
+            if (secondServed is not null)
+                await secondServed.DisposeAsync();
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData("[null]")]
     [InlineData("[{\"status\":\"ok\"}]")]

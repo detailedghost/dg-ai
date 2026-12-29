@@ -169,7 +169,7 @@ internal sealed class LocalClient : IAsyncDisposable
         var id = ++_next;
         var payload = LocalJson.Write(request);
         if (payload.Length > LocalProtocol.MaxFrameBytes)
-            return (id, null);
+            return (id, new LocalReply { Op = request.Op, Ok = false, Error = "too-large" });
         LocalReply? answer = null;
         try
         {

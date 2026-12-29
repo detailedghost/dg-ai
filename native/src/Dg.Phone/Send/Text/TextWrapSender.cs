@@ -103,10 +103,10 @@ internal sealed class TextWrapSender(
 
     private async ValueTask<LocalClient?> AcquireAsync(CancellationToken cancellationToken)
     {
-        if (_idle.TryPop(out var idle))
-            return idle;
         if (_down)
             return null;
+        if (_idle.TryPop(out var idle))
+            return idle;
         var opened = await connect(cancellationToken).ConfigureAwait(false);
         if (opened is null)
             _down = true;
