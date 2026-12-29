@@ -406,6 +406,15 @@ describe("the Shop Pay page", () => {
 		expect(result).toMatchObject({ status: "stopped", reason: "already-ordered" });
 	});
 
+	test.each(['<input type="password">', '<input autocomplete="one-time-code">'])("%s that shows after two equal reads gives no order and no proof", async (field) => {
+		await use(directRecipe(), false);
+		let confirmations = 0;
+		const { result } = await run(TEST_DRIVE, (verb, target) => void (verb === "count" && target === "#confirmation" && fake.url() === PAY_PAGE && ++confirmations === 4 && fake.add(field)));
+		expect(confirmations).toBeGreaterThan(4);
+		expect(result).toMatchObject({ status: "at-review", reason: "checkout-not-ready", step: "sign-in or code", total: null });
+		expect(readState(home.paths).proofs["fake-shop"]).toBeUndefined();
+	});
+
 	test("a page change after two equal reads needs two new ones", async () => {
 		let [confirmations, totals] = [0, 0];
 		const { result } = await run({}, (verb, target) => {

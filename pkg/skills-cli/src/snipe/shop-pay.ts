@@ -368,15 +368,18 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(Math.max(0, Math.min(next, end ?? next) - time()));
 		}
 	};
-	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearStops` stops. */
-	const clearCheckout = async (): Promise<void> => {
-		await clearSite();
+	/** Stops the run on a confirmation on each page but the one of the item, and then on all that `clearStops` stops. The PHI check comes before it. */
+	const clearDone = async (): Promise<void> => {
 		const page = clearStops();
 		const [shown] = await Promise.allSettled([count(review.confirmation), page]);
 		if (shown.status === "fulfilled" && shown.value.matches > 0 && strangeField(identity, "item", shown.value.address) !== undefined) throw new Stop("already-ordered");
 		await page;
 		if (shown.status === "rejected") throw shown.reason;
 		noChallenge();
+	};
+	const clearCheckout = async (): Promise<void> => {
+		await clearSite();
+		await clearDone();
 	};
 	/** Waits until the tab shows the Shop Pay page of the checkout that the link opened. False when the shop keeps the checkout. */
 	const reachShopPay = async (): Promise<boolean> => {
@@ -452,7 +455,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			wanted: review.item.text,
 		};
 	};
-	/** Reads the order until two whole reads after each other show the same at one address and pass each check, and no confirmation shows after them. The last look at the tab comes after all reads, because a reply has the address from before its read. A fault counts when it is still there at the last read. */
+	/** Reads the order until two whole reads after each other show the same at one address and pass each check, and no confirmation, sign-in field or code field shows after them. The last look at the tab comes after all reads, because a reply has the address from before its read. A fault counts when it is still there at the last read. */
 	const steadyOrder = async (): Promise<OrderFacts | undefined> => {
 		let before: string | undefined;
 		let steady: OrderFacts | undefined;
@@ -464,10 +467,11 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			const shown = calm() ? JSON.stringify([...looks, facts]) : undefined;
 			steady = shown !== undefined && shown === before ? facts : undefined;
 			if (steady && !faultOf(ORDER_CHECKS, steady)) {
-				await clearCheckout();
+				await clearSite();
+				const [, prompts] = await all<[void, Awaited<ReturnType<typeof count>>]>([clearDone(), count(PROMPTS)]);
 				await look();
 				if (strange !== undefined) throw new Elsewhere(strange);
-				if (calm()) return steady;
+				if (calm() && prompts.matches === 0) return steady;
 				steady = undefined;
 				before = undefined;
 			} else before = shown;
