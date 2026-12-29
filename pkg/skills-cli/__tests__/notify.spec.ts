@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DesktopNotice, type NoticeResult, resolveDgPaths } from "@dg/common/node";
@@ -145,6 +145,16 @@ describe("dg notify off switch", () => {
 		writeFileSync(join(home, "config", "ssms", "config.yaml"), "a: [\n");
 		expect(noticesEnabled(env)).toBe(true);
 		expect((await switchCheck()).status).toBe("ok");
+	});
+
+	test("sends nothing when config.toml is there but cannot be reached", async () => {
+		mkdirSync(join(home, "config"), { recursive: true });
+		const file = join(home, "config", "config.toml");
+		symlinkSync(file, file);
+		const f = fakeSend("sent");
+		await expect(main(argv, f.send, () => noticesEnabled(env))).rejects.toThrow("ELOOP");
+		expect(f.sent).toEqual([]);
+		expect((await switchCheck()).status).toBe("fail");
 	});
 
 	test("--help names the commands that turn notices off and on", async () => {

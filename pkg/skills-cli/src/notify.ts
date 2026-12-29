@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import {
 	type DesktopNotice,
 	type DgPaths,
@@ -21,11 +21,21 @@ Turn notices off: ${NOTICES_OFF_COMMAND}
 Turn notices on:  ${NOTICES_ON_COMMAND}
 `;
 
+function isAbsent(path: string): boolean {
+	try {
+		statSync(path);
+		return false;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+		throw error;
+	}
+}
+
 export function noticesEnabled(
 	env: Record<string, string | undefined> = process.env,
 	paths: DgPaths = resolveDgPaths({ env }),
 ): boolean {
-	if (!existsSync(paths.configTomlPath)) return true;
+	if (isAbsent(paths.configTomlPath)) return true;
 	return readDgTomlFor(paths, { env }).plugins.notify?.settings.enabled !== false;
 }
 
