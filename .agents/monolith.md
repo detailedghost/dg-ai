@@ -33,6 +33,7 @@
 | **Fragment handoff** | The CLI puts local payloads in URL fragments that the extension strips. _src:_ pkg/skills-cli/src/utils/proto-marker.ts |
 | **Downloads handoff** | Extension downloads move browser results back to the waiting CLI. _src:_ pkg/skills-cli/src/commands/proto.ts |
 | **Inert content script** | The all-page content script stays idle without a marker or active tour. _src:_ pkg/extension/entrypoints/demo-tour.content.ts |
+| **Desktop notice** | One utility shows each desktop notice: `sendDesktopNotice` in TypeScript, `dg notify` from anything else. _src:_ pkg/common/src/node/notice.ts |
 | **Serial queue** | Marker-driven tab work runs in order and continues after failures. _src:_ pkg/common/src/serial-queue.ts |
 
 ## Concepts
