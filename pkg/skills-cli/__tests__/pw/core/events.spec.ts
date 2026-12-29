@@ -366,26 +366,26 @@ describe("a download that is being saved when its address joins the list", () =>
 	});
 });
 
-describe("a download that changed after it was saved, when its address joins the list", () => {
-	const saveChart = async () => {
-		let on = false;
-		const { existing, events, asPage } = setup(scratch.dir, () => on);
-		let file = "";
-		existing.emit("download", {
-			suggestedFilename: () => "chart.pdf",
-			url: () => "http://ehr.test/chart.pdf",
-			cancel: async () => undefined,
-			saveAs: async (target: string) => {
-				file = target;
-				writeFileSync(target, "PHI");
-			},
-		});
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		return { events, file, tab: asPage(existing), list: (state: boolean) => void (on = state) };
-	};
+const saveChartOf = async () => {
+	let on = false;
+	const { existing, events, asPage } = setup(scratch.dir, () => on);
+	let file = "";
+	existing.emit("download", {
+		suggestedFilename: () => "chart.pdf",
+		url: () => "http://ehr.test/chart.pdf",
+		cancel: async () => undefined,
+		saveAs: async (target: string) => {
+			file = target;
+			writeFileSync(target, "PHI");
+		},
+	});
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	return { events, file, tab: asPage(existing), list: (state: boolean) => void (on = state) };
+};
 
+describe("a download that changed after it was saved, when its address joins the list", () => {
 	test.each(["my own notes", "own"])("stays without any access and is named until it is gone (%s)", async (text) => {
-		const { events, file, tab, list } = await saveChart();
+		const { events, file, tab, list } = await saveChartOf();
 		writeFileSync(file, text);
 		list(true);
 		events.purgeDownloads();
@@ -404,6 +404,29 @@ describe("a download that changed after it was saved, when its address joins the
 		rmSync(file);
 		events.purgeDownloads();
 		expect(events.undeleted()).toEqual([]);
+	});
+});
+
+describe("a changed download on Windows", () => {
+	test("is kept and named as still readable, because mode 000 has no effect there", async () => {
+		const platform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+		const { events, file, tab, list } = await saveChartOf();
+		writeFileSync(file, "my own notes");
+		list(true);
+		Object.defineProperty(process, "platform", { value: "win32" });
+		try {
+			events.purgeDownloads();
+		} finally {
+			Object.defineProperty(process, "platform", platform);
+		}
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		expect(events.undeleted()).toEqual([file]);
+		const notices = events.drainNotices(tab);
+		expect(notices).toHaveLength(1);
+		expect(notices[0]).toMatch(/still readable/);
+		expect(notices[0]).toContain(file);
+		expect(notices[0]).not.toContain("my own notes");
+		expect(readFileSync(file, "utf8")).toBe("my own notes");
 	});
 });
 

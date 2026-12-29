@@ -529,7 +529,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that is still being saved is canceled, and its file goes also when its site leaves the list before the
   save ends. A download that changed
   after it was saved, or that pw could not check then, can hold work of the person, so pw does not delete it: it takes away all access
-  to the file (mode 000) while the browser runs and names it in the same way. Edge is reported to serve that page
+  to the file (mode 000), keeps it in place and names its path, never its content, in each reply until it is gone.
+  The mode stays after the browser ends. It stops a normal read of the file. It does not stop a program that runs as
+  you and unlocks the file again. On Windows mode 000 has no effect, so pw keeps the file and names it as still readable;
+  the person must look at it and delete it. `pw kill-all` checks the downloads of each live session against the list
+  before it kills the daemon, for up to three seconds a session; a daemon that does not answer in that time is killed with
+  its downloads as they are. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

@@ -120,6 +120,9 @@ const undeletedNotice = (file: string): string =>
 const changedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites changed after it was saved, or could not be checked then, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
 
+const readableNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, or could not be checked then, so pw did not delete it. Windows has no mode 000, so it is still readable and may hold the listed page: ${file}. Ask the person to look at it and delete it]`;
+
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
 /** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. */
@@ -172,8 +175,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const now = stateOf(file);
 			const same = now !== undefined && (state === "unknown" || now.identity === state.identity);
 			if (same && (state === "unknown" || now.content !== state.content)) {
-				chmodSync(file, 0);
-				push(tab.notices, changedNotice(file));
+				const locked = process.platform !== "win32";
+				if (locked) chmodSync(file, 0);
+				push(tab.notices, locked ? changedNotice(file) : readableNotice(file));
 				return false;
 			}
 			if (same) rmSync(file, { force: true });
