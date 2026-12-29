@@ -73,7 +73,8 @@ set before planting it. Revise and re-present when requested.
 
 ## Phase 5 — Plant
 
-From the target project root, run `proto --ext plant` with the approved scratch plan.
+Once a round, run `dg notify --title "dg proto" --body "Pick ready." || true`.
+Then, from the target project root, run `proto --ext plant` with the approved scratch plan.
 The command blocks while the extension plants the choices and the user cycles,
 selects, and approves or rejects them. The picker also offers a "Show original"
 toggle so the user can compare each variation against the real, unmodified

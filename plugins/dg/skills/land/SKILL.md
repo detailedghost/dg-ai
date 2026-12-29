@@ -93,5 +93,5 @@ Read [references/workflow.md](references/workflow.md) for each step's commands a
 - **Move the children first.** GitHub does not move the open PRs of a deleted branch. It can close them. GitLab moves only up to four. Before `gh pr merge`, set each child's base to the PR's base. When a move fails, do not merge. When the merge fails, set each child back.
 - **Do not resolve conflicts here.** A behind or conflicting PR goes to `/dg:catchup`. A stacked PR goes to its parent first, or to `/dg:chain`.
 - **No unreviewed CI fix.** Every CI-fix commit gets a review loop before CI runs on it again.
-- **Notice.** The main loop runs `dg notify --title "dg land" --body "Look at the land run." || true` before the step 5 question. A run that asks nothing runs it at its end, but only when step 2 started.
+- **Notice.** The main loop runs `dg notify --title "dg land" --body "Look at the land run." || true` before the step 5 question. A main-loop run that asks nothing runs it at its end, but only when step 2 started.
 - **Edit nothing directly.** All code changes happen inside `/dg:address`.

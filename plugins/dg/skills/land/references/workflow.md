@@ -179,7 +179,7 @@ GitHub does not move the children of a deleted branch, and it can close them. La
 
 ## Step 7 — Final report
 
-When the run asked nothing and step 2 started, send the SKILL.md notice with this report. Print one block:
+In the main loop, when the run asked nothing and step 2 started, send the SKILL.md notice with this report. Print one block:
 
 ```text
 land: #<n> <merged|ready for your review|stopped at <state>>

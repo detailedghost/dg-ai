@@ -70,11 +70,11 @@ A single state machine or data model is logic. One page or component is UI. A mu
 
 ## Rendering
 
-A prototype that does not render is worthless. Never load an external URL (CDN script, web font): vendor or inline every dependency. The local mode never reaches the network at run time and never installs a package. The `--ext` mode never writes a browser download; a `~/Downloads/dg-proto/` folder from an older dg is safe to delete. Mount a prototype of an existing app's page in that app, never in a look-alike. Confirm it renders before hand-over, and never install Playwright or download a browser to check. Rules: "Rendering: local first, always" in [references/local-build.md](references/local-build.md).
+Never load an external URL (CDN script, web font): vendor or inline every dependency. The local mode never reaches the network at run time and never installs a package. The `--ext` mode never writes a browser download; a `~/Downloads/dg-proto/` folder from an older dg is safe to delete. Mount a prototype of an existing app's page in that app, never in a look-alike. Confirm it renders before hand-over, and never install Playwright or download a browser to check. Rules: "Rendering: local first, always" in [references/local-build.md](references/local-build.md).
 
 ## Hand over: arm a waiter first
 
-A pick that no process waits on stays unclaimed. Once a round, before blocking on a pick (`wait`, `ui`, `await-decision`), run `dg notify --title "dg proto" --body "Pick ready." || true`; not for a `--no-open` check.
+A pick that no process waits on stays unclaimed. Once a round, after the page is served and before blocking on its pick (`wait`, `await-decision`), run `dg notify --title "dg proto" --body "Pick ready." || true`; not for a `--no-open` check.
 
 - **Builder RETURN contract.** A builder subagent that mounts or serves a prototype does one of two things. It blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json` in its result. A render check on a copy uses `--no-open` and is stopped before hand-over. No `wait` field is incomplete.
 - **The main loop arms the waiter.** Before it reports the prototype live, the main loop starts `dg prototype wait <chain> --json` in the background. Then it runs `dg prototype status <chain> --require-waiter`. A non-zero exit means no waiter is alive: arm one first. When the builder blocks on wait itself, it reports the pick: arm no second waiter.

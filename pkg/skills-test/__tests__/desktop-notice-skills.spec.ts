@@ -39,8 +39,21 @@ describe("the /dg:verify board notice", () => {
 	});
 });
 
+describe("the /dg:land final report notice", () => {
+	test("is sent only by the main loop", () => {
+		expect(readRepoFile("plugins", "dg", "skills", "land", "references", "workflow.md")).toMatch(
+			/## Step 7 — Final report\n\nIn the main loop, when the run asked nothing and step 2 started, send the SKILL\.md notice/,
+		);
+	});
+});
+
 describe("the /dg:proto pick notice", () => {
-	test("goes out once a round, before the agent blocks on a pick", () => {
-		expect(skill("proto")).toMatch(/Once a round, before blocking on a pick \(`wait`, `ui`, `await-decision`\), run `dg notify /);
+	test("goes out once a round, after the page is served and before the agent blocks on its pick", () => {
+		expect(skill("proto")).toMatch(/Once a round, after the page is served and before blocking on its pick \(`wait`, `await-decision`\), run `dg notify /);
+	});
+
+	test("also goes out in extension mode, before plant blocks on the verdict", () => {
+		const extension = readRepoFile("plugins", "dg", "skills", "proto", "references", "extension.md");
+		expect(extension).toMatch(/## Phase 5 — Plant\n[^#]*`dg notify --title "dg proto" --body "Pick ready\." \|\| true`[^#]*run `proto --ext plant`/);
 	});
 });
