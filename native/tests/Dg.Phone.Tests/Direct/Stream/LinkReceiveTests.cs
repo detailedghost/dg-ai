@@ -32,8 +32,6 @@ public sealed class LinkReceiveTests : IDisposable
         _client = new LinkSide(_linkTime, new RecordingPipeline());
     }
 
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     public void Dispose()
     {
         _client.Dispose();
@@ -42,7 +40,7 @@ public sealed class LinkReceiveTests : IDisposable
         _relayed.Dispose();
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Receive_SameWrapByLinkAndByRelay_GivesTheSameRowAndNoSecondRow()
     {
         var wrap = Wraps.Chat(_alice, _me.Pub, "hello", ReceiveRig.Start);
@@ -64,9 +62,9 @@ public sealed class LinkReceiveTests : IDisposable
         await using var _ = client;
         await using var __ = server;
 
-        var first = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var first = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         var rows = _direct.Rows("messages");
-        var second = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var second = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _direct.Live(wrap);
 
         Assert.True(first.Accepted);
@@ -76,7 +74,7 @@ public sealed class LinkReceiveTests : IDisposable
         Assert.Equivalent(rows, _direct.Rows("messages"), strict: true);
     }
 
-    [Theory]
+    [Theory(Timeout = 60_000)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Receive_PhiSentAgain_IsAcceptedOnlyWhileItsRowIsKept(bool isRoom)
@@ -89,36 +87,36 @@ public sealed class LinkReceiveTests : IDisposable
         await using var _ = client;
         await using var __ = server;
 
-        var first = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
-        var kept = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var first = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var kept = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _direct.Time.Seconds = ReceiveRig.Start + PhoneDb.PhiTtlSeconds + 1;
-        var expired = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var expired = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal([true, true, false], new[] { first, kept, expired }.Select(static ack => ack.Accepted));
         _direct.Db.PruneMessages();
         Assert.Empty(_direct.Texts());
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Receive_KeptMessageSentAgain_IsAcceptedWithNoPruneOfOtherRows()
     {
         string[] phi = [NostrTags.Phi, "1"];
         var (client, server) = await LinkRig.OpenAsync(_client, _server);
         await using var _ = client;
         await using var __ = server;
-        await client.SendAsync(Wraps.Chat(_alice, _me.Pub, "old", ReceiveRig.Start, phi), TimeSpan.FromSeconds(10), Token);
+        await client.SendAsync(Wraps.Chat(_alice, _me.Pub, "old", ReceiveRig.Start, phi), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _direct.Time.Seconds = ReceiveRig.Start + 10;
         var kept = Wraps.Chat(_alice, _me.Pub, "new", ReceiveRig.Start + 10, phi);
-        await client.SendAsync(kept, TimeSpan.FromSeconds(10), Token);
+        await client.SendAsync(kept, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         _direct.Time.Seconds = ReceiveRig.Start + PhoneDb.PhiTtlSeconds + 1;
 
-        var again = await client.SendAsync(kept, TimeSpan.FromSeconds(10), Token);
+        var again = await client.SendAsync(kept, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.True(again.Accepted);
         Assert.Equal(2, _direct.Rows("messages").Count);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Receive_BadSignature_AnswersOkFalseAndAddsNoRow()
     {
         var wrap = Wraps.Chat(_alice, _me.Pub, "forged", ReceiveRig.Start) with
@@ -129,13 +127,13 @@ public sealed class LinkReceiveTests : IDisposable
         await using var _ = client;
         await using var __ = server;
 
-        var ack = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), Token);
+        var ack = await client.SendAsync(wrap, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.False(ack.Accepted);
         Assert.Empty(_direct.Rows("messages"));
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Receive_StoreRejectsAnAdmittedWrap_AnswersOkFalseAndAddsNoRow()
     {
         var (client, server) = await LinkRig.OpenAsync(_client, _server);
@@ -145,13 +143,13 @@ public sealed class LinkReceiveTests : IDisposable
         PhoneDbHarness.Seed(_direct.Db, "DELETE FROM contacts");
         var late = Wraps.Chat(_alice, _me.Pub, "late", ReceiveRig.Start);
 
-        var ack = await client.SendAsync(late, TimeSpan.FromSeconds(10), Token);
+        var ack = await client.SendAsync(late, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal(new PublishAck(false, "blocked: not admitted"), ack);
         Assert.Equal(["first"], _direct.Texts());
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Receive_HeldThreadDroppedByThePendingCap_AnswersOkFalse()
     {
         var (client, server) = await LinkRig.OpenAsync(_client, _server);
@@ -173,7 +171,7 @@ public sealed class LinkReceiveTests : IDisposable
                         [_me.Pub, Person.New().Pub]
                     ),
                     TimeSpan.FromSeconds(10),
-                    Token
+                    TestContext.Current.CancellationToken
                 )
             );
         }
@@ -182,14 +180,14 @@ public sealed class LinkReceiveTests : IDisposable
         Assert.Equal(5, _direct.Db.ListPending().Count);
     }
 
-    [Fact]
+    [Fact(Timeout = 60_000)]
     public async Task Link_OpenAndUsed_LeavesTheCertificateKeyInNoPhoneFileAndNoLog()
     {
         var (client, server) = await LinkRig.OpenAsync(_client, _server);
         await client.SendAsync(
             Wraps.Chat(_alice, _me.Pub, "hello", ReceiveRig.Start),
             TimeSpan.FromSeconds(10),
-            Token
+            TestContext.Current.CancellationToken
         );
         await client.DisposeAsync();
         await server.DisposeAsync();
