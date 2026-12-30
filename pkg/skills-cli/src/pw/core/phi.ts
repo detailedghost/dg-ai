@@ -87,6 +87,20 @@ export const redactListed = (text: string, listed: (url: string) => boolean): st
 /** The same for a text that a reply shows. An empty list reads nothing in the text. */
 export const hideListed = (text: string, sites: readonly string[]): string => (sites.length === 0 ? text : redactListed(text, (url) => phiOrigin(url, sites) !== undefined));
 
+/** Names an address in an error text. A listed address gives no part of itself. */
+export const addressText = (url: string, sites: readonly string[]): string => (phiOrigin(url, sites) === undefined ? hideListed(url, sites) : "a site in [pw] phi_sites");
+
+/** Runs work whose error a command prints, and hides the text of an error that names a listed host. */
+export async function hidingListed<T>(sites: readonly string[], work: () => Promise<T>): Promise<T> {
+	try {
+		return await work();
+	} catch (error) {
+		const text = error instanceof Error ? error.message : String(error);
+		const shown = hideListed(text, sites);
+		throw shown === text ? error : new Error(shown);
+	}
+}
+
 /** Stands in for the address of a page of the browser itself. */
 export const BROWSER_PAGE_LABEL = "a browser page";
 
@@ -128,8 +142,15 @@ export function refusedAddress(url: string, sites: readonly string[]): string | 
 
 /** The origin of a listed page, or the label of a page of the browser itself, whose title, address and content stay hidden from the agent. */
 export function hiddenPage(url: string | undefined, sites: readonly string[]): string | undefined {
-	return phiOrigin(url, sites) ?? (sites.length > 0 && url !== undefined && (isBrowserPage(url) || isNewTab(url)) ? BROWSER_PAGE_LABEL : undefined);
+	return phiOrigin(url, sites) ?? (sites.length > 0 && url !== undefined && isHiddenBrowserPage(url) ? BROWSER_PAGE_LABEL : undefined);
 }
+
+/** True for an address that holds a page of the browser itself, which can name the sites that this profile visited. */
+export const isHiddenBrowserPage = (url: string): boolean => isBrowserPage(url) || isNewTab(url);
+
+/** True when a tab or one of its frames shows a listed page or a page of the browser itself. A blank tab counts by the page that opened it. */
+export const showsHidden = (page: Page, listed: (url: string) => boolean): boolean =>
+	[...addressesOf(page), ...page.frames().map((frame) => frame.url())].some((url) => listed(url) || isHiddenBrowserPage(url));
 
 /** Records a listed address or a page of the browser itself that the page or one of its frames loads, so a page that comes and goes during one command is seen. A frame that is open at the start counts too; the caller checks the address of the page. */
 export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {

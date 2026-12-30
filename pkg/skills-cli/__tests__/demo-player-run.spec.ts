@@ -550,6 +550,21 @@ describe("servePlayer", () => {
 	});
 });
 
+describe("runPlayer and an error of the browser", () => {
+	test("hides the text when it names a listed site, in the result and in the log", async () => {
+		const launch = fakeBrowser({ dir, gotoError: 'navigated to "https://ehr.example.org/chart?name=jane"' }).launch;
+		expect(await runPlayer(job({ phiSites: ["https://ehr.example.org"] }), { launch, encode: fakeEncode().deps })).toBe(1);
+		expect(result().outcome).toBe("error");
+		expect(`${JSON.stringify(result())}${logged()}`).not.toMatch(/jane|ehr\.example/);
+	});
+
+	test("still names the site of a plan that it refuses", async () => {
+		const plan = job({ phiSites: ["https://example.test"] });
+		expect(await runPlayer(plan, { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps })).toBe(1);
+		expect(result().error).toContain("https://example.test is listed");
+	});
+});
+
 describe("runPlayer and a list that changes during the recording", () => {
 	const listed = ["https://ehr.example.org"];
 	const changing = (after: () => { sites: string[]; failure?: string }) => {

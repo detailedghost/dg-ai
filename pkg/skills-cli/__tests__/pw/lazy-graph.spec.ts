@@ -132,6 +132,7 @@ describe("pw lazy loading", () => {
 			path.join("rerun", "doctor.ts"),
 			path.join("snipe", "driver.ts"),
 			path.join("verify", "capture.ts"),
+			path.join("verify", "http-capturer.ts"),
 			path.join("verify", "manifest.ts"),
 			path.join("verify", "playwright-capturer.ts"),
 		]);

@@ -9,7 +9,7 @@ import type {
 	Request,
 } from "playwright-core";
 import { discardStaged, publishStaged, stagingPathFor } from "./files";
-import { namesListed, redactListed } from "./phi";
+import { isHiddenBrowserPage, namesListed, redactListed, showsHidden } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -152,10 +152,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	const shown = (text: string): string => (listEmpty() ? text : redactListed(text, listed));
 	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: shown(text) });
 
-	const showsListed = (page: Page): boolean => !listEmpty() && page.frames().some((frame) => listed(frame.url()));
+	const hides = (page: Page): boolean => !listEmpty() && showsHidden(page, listed);
 
 	const record = (page: Page, reported: ConsoleEntry, source: string): void => {
-		if (showsListed(page) || names(source)) return;
+		if (hides(page) || names(source) || (!listEmpty() && isHiddenBrowserPage(source))) return;
 		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);
@@ -251,7 +251,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (request.serviceWorker()) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
-			if (showsListed(page) || names(request.url())) return;
+			if (hides(page) || names(request.url())) return;
 			push(tab.requests, request);
 		});
 		page.on("framenavigated", (frame) => {

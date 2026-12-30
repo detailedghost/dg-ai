@@ -26,6 +26,7 @@ import {
 	DEFAULT_TIMEOUT_MIN,
 	type BrowserPlan,
 	EnvRefusedError,
+	type PlayerArgv,
 	type PlayerJob,
 	SetupRefusedError,
 	setupNeedsPerson,
@@ -33,9 +34,13 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
+import { hideListed } from "../pw/core/phi";
 import { clearSharedLogins } from "../pw/core/cookies";
 import { phiCookieListed } from "../utils/phi-cookie";
 import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
+import { liveSites, type PhiList } from "../utils/phi-config";
+import type { TourScript } from "../utils/plan-format";
+import { loadScript } from "./plan-file";
 import { holdProfile } from "../utils/profile-lock";
 import { proveBlock } from "../utils/phi-probe";
 import { forgetSharedLogins } from "../utils/stored-logins";
@@ -496,6 +501,7 @@ export async function runPlayer(
 	let startOffsetMs: number | undefined;
 	let end: { outcome: DemoResult["outcome"]; error?: string } = { outcome: "done" };
 	let refusal: number | undefined;
+	let refusedPlan: string | undefined;
 	let keepRaw = false;
 
 	const open = async (record: boolean, state?: StorageState): Promise<BrowserContext> => {
@@ -538,8 +544,8 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
-		const refused = phiPlanRefusal(job.script, job.phiSites);
-		if (refused) throw new Error(refused);
+		refusedPlan = phiPlanRefusal(job.script, job.phiSites);
+		if (refusedPlan) throw new Error(refusedPlan);
 		const launched = await (hooks.launch ?? openSession)(job);
 		if (cancelled) {
 			await launched.close().catch(() => undefined);
@@ -625,7 +631,7 @@ export async function runPlayer(
 	else if (winner === "stopped") end = { outcome: "stopped" };
 	else if (winner !== undefined) {
 		const error = winner;
-		end = { outcome: "error", error: messageOf(error) };
+		end = { outcome: "error", error: refusedPlan ?? hideListed(messageOf(error), job.phiSites) };
 		if (error instanceof SetupRefusedError || error instanceof EnvRefusedError) {
 			refusal = error.exitCode;
 			console.error(error.message);
@@ -654,4 +660,24 @@ export async function runPlayer(
 	writeResult(result, job.dir);
 	if (refusal !== undefined) return refusal;
 	return end.outcome === "error" ? 1 : 0;
+}
+
+/** Plays a job. The list comes from the reader of the caller, and a list or a profile in the job is dropped. A list or a plan that cannot be read is the result of the run. */
+export async function servePlayer(json: string, readList: () => PhiList): Promise<number> {
+	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
+	const startedAt = new Date().toISOString();
+	let list: PhiList;
+	let phiSites: readonly string[];
+	let script: TourScript;
+	try {
+		list = readList();
+		script = await loadScript(argv.planPath);
+		phiSites = liveSites(list);
+	} catch (cause) {
+		const error = messageOf(cause);
+		console.error(`demo ${argv.slug}: ${error}`);
+		writeResult({ slug: argv.slug, outcome: "error", mode: "video", steps: 0, encoded: false, audio: "none", plan: argv.planPath, startedAt, endedAt: new Date().toISOString(), error }, argv.dir);
+		return 1;
+	}
+	return runPlayer({ ...argv, script, phiSites }, { list });
 }

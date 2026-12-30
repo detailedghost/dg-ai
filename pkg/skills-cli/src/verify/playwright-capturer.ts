@@ -1,5 +1,5 @@
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
-import { phiOrigin } from "../pw/core/phi";
+import { addressText, hidingListed, phiOrigin } from "../pw/core/phi";
 import { phiBlock } from "../utils/phi-block";
 import { proveBlock } from "../utils/phi-probe";
 import { readPhiSites } from "../utils/phi-config";
@@ -88,106 +88,107 @@ export async function openPlaywrightCapturer(options?: {
 		await browser.close().catch(() => undefined);
 		throw error;
 	}
-	return {
-		async shot(request: CaptureRequest): Promise<CaptureShot> {
-			const saved = request.stateName ? loadState(request.stateName) : undefined;
-			const context = await browser.newContext({
-				...(saved ? { storageState: loopbackStorageState(saved, block.sites) } : {}),
-				viewport: { width: request.width, height: request.height },
-				deviceScaleFactor: 1,
-				colorScheme: request.theme,
-				extraHTTPHeaders: request.headers,
-				ignoreHTTPSErrors: true,
-			});
-			try {
-				if (request.cookies.length > 0) {
-					const pageUrl = new URL(request.url);
-					await context.addCookies(
-						request.cookies.map((cookie) => ({
-							name: cookie.name,
-							value: cookie.value,
-							url: `${pageUrl.protocol}//${pageUrl.host}`,
-						})),
-					);
-				}
-				const refused: string[] = [];
-				await context.route("**/*", async (route) => {
-					const url = route.request().url();
-					if (!isLoopbackUrl(new URL(url)) || phiOrigin(url, block.sites)) {
-						refused.push(url);
-						return route.abort("blockedbyclient");
-					}
-					if (!route.request().isNavigationRequest()) return route.continue();
-					const response = await route.fetch({ maxRedirects: 0 });
-					const location = response.headers().location;
-					if (location && (!isLoopbackUrl(new URL(location, url)) || phiOrigin(new URL(location, url).href, block.sites))) {
-						refused.push(new URL(location, url).toString());
-						return route.abort("blockedbyclient");
-					}
-					return route.fulfill({ response });
-				});
-				await context.routeWebSocket(/.*/, (socket) => {
-					if (isLoopbackOrigin(socket.url().replace(/^ws/, "http"))) socket.connectToServer();
-					else socket.close();
-				});
-				const page = await context.newPage();
-				if (request.signIn) {
-					const signInPath = new URL(request.signIn).pathname;
-					await page.goto(request.signIn, { waitUntil: "commit", timeout: 10_000 }).catch(() => {
-						throw new Error("verify sign-in page did not load");
-					});
-					await page
-						.waitForURL((url) => url.pathname !== signInPath, { waitUntil: "load", timeout: 10_000 })
-						.catch(() => {
-							throw new Error("verify sign-in page did not redirect");
-						});
-					if (!isLoopbackUrl(new URL(page.url()))) throw new Error("verify sign-in left the machine");
-					refused.length = 0;
-				}
-				const target = withCaptureQuery(request.url, request.theme, request.state);
-				const response = await page.goto(target, { waitUntil: "domcontentloaded", timeout: 10_000 }).catch((error) => {
-					if (refused.length > 0) throw new Error(`verify refused a request to ${refused[0]}`);
-					throw error;
-				});
-				if (!isLoopbackUrl(new URL(page.url()))) throw new Error(`verify refused a navigation to ${page.url()}`);
-				if (response && !response.ok()) throw new Error(`verify capture HTTP ${response.status()} for ${page.url()}`);
-				let menuFound = false;
-				if (request.state === "scrolled")
-					await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-				if (request.state === "menu") {
-					const control = page.locator(request.menuSelector).first();
-					if (await control.isVisible()) {
-						await control.click();
-						menuFound = true;
-					}
-				}
-				if (request.fingerprintRoot) {
-					await page.waitForSelector(request.fingerprintRoot, { state: "attached", timeout: 5_000 }).catch(() => undefined);
-					await page.evaluate(() => document.fonts.ready).catch(() => undefined);
-					await page.evaluate(settleAnimations, { root: request.fingerprintRoot, timeoutMs: 2_000 }).catch(() => undefined);
-				}
-				const fingerprint = request.fingerprintRoot
-					? await page.evaluate(collectLayout, {
-							root: request.fingerprintRoot,
-							chrome: PROTOTYPE_CHROME_SELECTOR,
-						})
-					: undefined;
-				const png = new Uint8Array(await page.screenshot({ type: "png", fullPage: false }));
-				const html = await page.content();
-				const scrollY = await page.evaluate(() => window.scrollY);
-				return {
-					png,
-					html,
-					finalUrl: page.url(),
-					menuFound: request.state === "menu" && (menuFound || menuIsOpen(html)),
-					scrolled: request.state === "scrolled" && (scrollY > 0 || pageMarkedScrolled(html)),
-					engine: "playwright",
-					...(fingerprint ? { fingerprint } : {}),
-				};
-			} finally {
-				await context.close();
+	const shoot = async (request: CaptureRequest): Promise<CaptureShot> => {
+		const saved = request.stateName ? loadState(request.stateName) : undefined;
+		const context = await browser.newContext({
+			...(saved ? { storageState: loopbackStorageState(saved, block.sites) } : {}),
+			viewport: { width: request.width, height: request.height },
+			deviceScaleFactor: 1,
+			colorScheme: request.theme,
+			extraHTTPHeaders: request.headers,
+			ignoreHTTPSErrors: true,
+		});
+		try {
+			if (request.cookies.length > 0) {
+				const pageUrl = new URL(request.url);
+				await context.addCookies(
+					request.cookies.map((cookie) => ({
+						name: cookie.name,
+						value: cookie.value,
+						url: `${pageUrl.protocol}//${pageUrl.host}`,
+					})),
+				);
 			}
-		},
+			const refused: string[] = [];
+			await context.route("**/*", async (route) => {
+				const url = route.request().url();
+				if (!isLoopbackUrl(new URL(url)) || phiOrigin(url, block.sites)) {
+					refused.push(addressText(url, block.sites));
+					return route.abort("blockedbyclient");
+				}
+				if (!route.request().isNavigationRequest()) return route.continue();
+				const response = await route.fetch({ maxRedirects: 0 });
+				const location = response.headers().location;
+				if (location && (!isLoopbackUrl(new URL(location, url)) || phiOrigin(new URL(location, url).href, block.sites))) {
+					refused.push(addressText(new URL(location, url).href, block.sites));
+					return route.abort("blockedbyclient");
+				}
+				return route.fulfill({ response });
+			});
+			await context.routeWebSocket(/.*/, (socket) => {
+				if (isLoopbackOrigin(socket.url().replace(/^ws/, "http"))) socket.connectToServer();
+				else socket.close();
+			});
+			const page = await context.newPage();
+			if (request.signIn) {
+				const signInPath = new URL(request.signIn).pathname;
+				await page.goto(request.signIn, { waitUntil: "commit", timeout: 10_000 }).catch(() => {
+					throw new Error("verify sign-in page did not load");
+				});
+				await page
+					.waitForURL((url) => url.pathname !== signInPath, { waitUntil: "load", timeout: 10_000 })
+					.catch(() => {
+						throw new Error("verify sign-in page did not redirect");
+					});
+				if (!isLoopbackUrl(new URL(page.url()))) throw new Error("verify sign-in left the machine");
+				refused.length = 0;
+			}
+			const target = withCaptureQuery(request.url, request.theme, request.state);
+			const response = await page.goto(target, { waitUntil: "domcontentloaded", timeout: 10_000 }).catch((error) => {
+				if (refused.length > 0) throw new Error(`verify refused a request to ${refused[0]}`);
+				throw error;
+			});
+			if (!isLoopbackUrl(new URL(page.url()))) throw new Error(`verify refused a navigation to ${page.url()}`);
+			if (response && !response.ok()) throw new Error(`verify capture HTTP ${response.status()} for ${page.url()}`);
+			let menuFound = false;
+			if (request.state === "scrolled")
+				await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+			if (request.state === "menu") {
+				const control = page.locator(request.menuSelector).first();
+				if (await control.isVisible()) {
+					await control.click();
+					menuFound = true;
+				}
+			}
+			if (request.fingerprintRoot) {
+				await page.waitForSelector(request.fingerprintRoot, { state: "attached", timeout: 5_000 }).catch(() => undefined);
+				await page.evaluate(() => document.fonts.ready).catch(() => undefined);
+				await page.evaluate(settleAnimations, { root: request.fingerprintRoot, timeoutMs: 2_000 }).catch(() => undefined);
+			}
+			const fingerprint = request.fingerprintRoot
+				? await page.evaluate(collectLayout, {
+						root: request.fingerprintRoot,
+						chrome: PROTOTYPE_CHROME_SELECTOR,
+					})
+				: undefined;
+			const png = new Uint8Array(await page.screenshot({ type: "png", fullPage: false }));
+			const html = await page.content();
+			const scrollY = await page.evaluate(() => window.scrollY);
+			return {
+				png,
+				html,
+				finalUrl: page.url(),
+				menuFound: request.state === "menu" && (menuFound || menuIsOpen(html)),
+				scrolled: request.state === "scrolled" && (scrollY > 0 || pageMarkedScrolled(html)),
+				engine: "playwright",
+				...(fingerprint ? { fingerprint } : {}),
+			};
+		} finally {
+			await context.close();
+		}
+	};
+	return {
+		shot: (request) => hidingListed(block.sites, () => shoot(request)),
 		async close() {
 			await browser.close();
 		},

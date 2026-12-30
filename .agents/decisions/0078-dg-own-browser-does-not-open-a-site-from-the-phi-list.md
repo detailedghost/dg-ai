@@ -27,4 +27,4 @@ covers: ["pkg/common/src/phi-sites.ts","pkg/skills-cli/src/pw/core/phi.ts","pkg/
 - A job argv never carries `profile` or `phiSites`; `servePlayer` drops both.
 - A stale `dg-phi-cache-<pid>-*` directory is removed by `removeStaleCaches` (same user, real directory, dead pid, the marker file `.dg-phi-cache`). Name a new temp directory of dg the same way.
 - End a session through `closeSession`, never `handle.close()` alone: it deletes what a list change since the last check covers. A file that cannot be deleted goes in `VerbGate.undeleted`; delete a staged file with `discardStaged`, which tries again.
-- Test an address that a reply shows with `namesListed` or `redactListed`, which also see an address inside another one. `network` hides each `cookie` header while the list is not empty.
+- Test an address that a reply shows with `namesListed` or `redactListed`, which also see an address inside another one. A command outside pw that prints a browser error runs it in `hidingListed` or gives the text to `hideListed`. `network` hides each `cookie` header while the list is not empty.

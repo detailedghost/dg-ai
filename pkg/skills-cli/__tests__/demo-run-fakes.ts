@@ -20,6 +20,7 @@ export type FakeOptions = {
 	notPassword?: string[];
 	navigatesOnPrompt?: boolean;
 	gotoDelayMs?: number;
+	gotoError?: string;
 	untypable?: string[];
 	initialCloseMs?: number;
 	clickNavigates?: Record<string, string>;
@@ -69,6 +70,7 @@ export function fakeBrowser(options: FakeOptions) {
 		goto: async (url: string) => {
 			log.push(`goto ${url}`);
 			current = url;
+			if (options.gotoError) throw new Error(options.gotoError);
 			if (options.hang) await new Promise(() => undefined);
 			if (options.gotoDelayMs) await new Promise((r) => setTimeout(r, options.gotoDelayMs));
 		},

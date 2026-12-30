@@ -12,7 +12,7 @@ import {
 	safeExtension,
 } from "../../../src/pw/core/events";
 import { deleteLeftovers } from "../../../src/pw/core/files";
-import { phiOrigin } from "../../../src/pw/core/phi";
+import { learnOpener, phiOrigin } from "../../../src/pw/core/phi";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
@@ -21,6 +21,10 @@ class FakeTab extends EventEmitter {
 
 	mainFrame() {
 		return this.main;
+	}
+
+	url(): string {
+		return this.shown[0] ?? "https://ok.test/";
 	}
 
 	frames() {
@@ -530,6 +534,33 @@ describe("the request log of a page whose address names a listed host", () => {
 		existing.shown = ["https://ok.test/", ...frames];
 		send(next, true);
 		expect(events.requests(asPage(existing))).toEqual([]);
+	});
+});
+
+describe("a page of the browser itself while the list is not empty", () => {
+	test.each(["chrome://newtab/", "https://ntp.msn.com/edge/ntp", "chrome://history/"])("%s records no console line and no request, also after the person left it", (address) => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		const send = (url: string) => existing.emit("request", { url: () => url, isNavigationRequest: () => false, serviceWorker: () => null, frame: () => existing.main });
+		existing.shown = [address];
+		existing.log("log", "tile: Jane Chart");
+		existing.emit("pageerror", new Error("Jane Chart"));
+		send("https://tiles.test/jane");
+		existing.shown = ["https://ok.test/"];
+		existing.log("log", "tile: Jane Chart", "chrome://resources/tiles.js");
+		existing.log("log", "ok line");
+		expect(events.drain(asPage(existing))).toEqual([{ type: "log", text: "ok line" }]);
+		expect(events.requests(asPage(existing))).toEqual([]);
+	});
+
+	test("a blank popup of a listed page records nothing", async () => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => url.startsWith("https://ehr.test"));
+		const opener = new FakeTab();
+		opener.shown = ["https://ehr.test/chart"];
+		existing.shown = ["about:blank"];
+		Object.assign(existing, { opener: async () => asPage(opener) });
+		await learnOpener(asPage(existing));
+		existing.log("log", "Jane Chart");
+		expect(events.drain(asPage(existing))).toEqual([]);
 	});
 });
 

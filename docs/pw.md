@@ -517,9 +517,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   change of the list, or a read of it that fails, discards both. `network` leaves out
   each request to a listed host or with a listed address inside its own address. It hides the
   value of each `cookie` header while the list is not empty, and the whole value of a header or a
-  body that names a listed host. The address of an unlisted page that holds a listed one is cut to its origin, and a console line, a page title, a dialog text, a download name or a browser error that names a listed host is hidden in full, because a text does not say where an address ends. A
+  body that names a listed host. The address of an unlisted page that holds a listed one is cut to its origin, and a console line, a page title, a dialog text, a download name, a response status text or a browser error that names a listed host is hidden in full (also in the errors of `dg verify` and `dg demo`), because a text does not say where an address ends. A
   host name counts anywhere in an address or a text, also without a scheme. While a tab
-  shows a listed frame, pw records no console line and no request of that tab, and the cut forgets what came during it. A
+  shows a listed frame, pw records no console line and no request of that tab, and the same holds for a page of the browser itself. The cut forgets what came during it. A
   verb that ran while the list changed in any way, or while the list could not be
   read for a moment, gives no reply; run it again. A verb that goes on after its reply
   because a dialog opened writes no file when the list changed. When the list changes during the

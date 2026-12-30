@@ -29,10 +29,10 @@ export function renderRequest(
 ): string {
 	const shown = (text: string): string => hideListed(text, phiSites);
 	const response = request.existingResponse();
-	let text = `[${request.method().toUpperCase()}] ${request.url()}`;
-	if (response) text += ` => [${response.status()}] ${response.statusText()}`;
+	let text = `[${shown(request.method().toUpperCase())}] ${request.url()}`;
+	if (response) text += ` => [${response.status()}] ${shown(response.statusText())}`;
 	else if (request.failure())
-		text += ` => [FAILED] ${request.failure()?.errorText ?? "Unknown error"}`;
+		text += ` => [FAILED] ${shown(request.failure()?.errorText ?? "Unknown error")}`;
 	if (withHeaders) {
 		const headers = Object.entries(request.headers())
 			.filter(([name]) => !allowHeaders || allowHeaders.includes(name))
