@@ -233,7 +233,7 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 
 		clearSite,
 
-		/** Ends Everything for the site and keeps recording only, unless a later choice for the site was kept. */
+		/** Ends Everything for the site, unless a later choice for the site was kept. */
 		async endEverything(url: string, turn: number): Promise<void> {
 			const origin = originOf(url);
 			if (!origin) return;
