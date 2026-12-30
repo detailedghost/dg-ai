@@ -15,6 +15,7 @@ internal static class Cases
         "get-tray-style-bad-value",
         "get-retired-browser-mode",
         "get-pw-phi-sites-bad-item",
+        "get-pw-blood-bad-type",
         "get-unknown-section-in-file",
         "set-on-invalid-file",
         "set-on-syntax-error-file",
