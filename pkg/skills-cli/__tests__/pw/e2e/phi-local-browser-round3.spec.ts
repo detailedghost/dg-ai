@@ -187,16 +187,16 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				}
 			}
 		};
-		const home = (): string => {
+		const home = (entry = "http://ehr.test"): string => {
 			const dir = path.join(root, `cdp-home${counter++}`);
 			mkdirSync(path.join(dir, "config"), { recursive: true });
-			writeFileSync(path.join(dir, "config", "config.toml"), `[pw]\nphi_sites = ["http://ehr.test"]\n`);
+			writeFileSync(path.join(dir, "config", "config.toml"), `[pw]\nphi_sites = ["${entry}"]\n`);
 			return dir;
 		};
-		const gnome = (port: number): Record<string, string> => {
+		const gnome = (port: number, ignored = "@as []"): Record<string, string> => {
 			const dir = path.join(root, `cdp-gn${counter++}`);
 			mkdirSync(path.join(dir, "glib-2.0", "settings"), { recursive: true });
-			writeFileSync(path.join(dir, "glib-2.0", "settings", "keyfile"), `[system/proxy]\nmode='manual'\n\n[system/proxy/http]\nhost='127.0.0.1'\nport=${port}\n`);
+			writeFileSync(path.join(dir, "glib-2.0", "settings", "keyfile"), `[system/proxy]\nmode='manual'\nignore-hosts=${ignored}\n\n[system/proxy/http]\nhost='127.0.0.1'\nport=${port}\n`);
 			return { XDG_CURRENT_DESKTOP: "GNOME", DESKTOP_SESSION: "gnome", GSETTINGS_BACKEND: "keyfile", XDG_CONFIG_HOME: dir };
 		};
 		const launch = (env: Record<string, string>) =>
@@ -215,8 +215,17 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			}
 		}, 90_000);
 
-		test("a browser with no proxy starts", async () => {
-			const page = await launch({});
+		test("a system proxy that answers with a redirect to an address that has no name stops the start", async () => {
+			const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: ({ url }) => (new URL(url).hostname.includes("ehr.test") ? new Response(null, { status: 302, headers: { location: "http://nowhere.invalid/" } }) : new Response("x")) });
+			try {
+				await expect(launch(gnome(proxy.port as number, "['*.invalid']"))).rejects.toThrow(/proxy/i);
+			} finally {
+				proxy.stop(true);
+			}
+		}, 90_000);
+
+		test.each(["http://ehr.test", "https://ehr.fixture-zz.dev"])("a browser with no proxy starts with %s on the list", async (entry) => {
+			const page = await launch({ DG_HOME: home(entry) });
 			await page.close();
 		}, 90_000);
 	});

@@ -11,6 +11,7 @@ import {
 	meetsLevel,
 	safeExtension,
 } from "../../../src/pw/core/events";
+import { deleteLeftovers } from "../../../src/pw/core/files";
 import { phiOrigin } from "../../../src/pw/core/phi";
 import { useTempScratch } from "../../../src/pw/test-support";
 
@@ -227,7 +228,7 @@ describe("downloads", () => {
 			suggestedFilename: () => "report.csv",
 			url: () => "http://ok.test/report.csv",
 			saveAs: async (file: string) => {
-				saved.push(file);
+				saved.push(path.join(scratch.dir, path.basename(file)));
 				writeFileSync(file, "a,b");
 			},
 		});
@@ -300,7 +301,7 @@ describe("downloads from a listed address", () => {
 			url: () => "http://ehr.test/chart.pdf",
 			cancel: async () => undefined,
 			saveAs: async (target: string) => {
-				file = target;
+				file = path.join(scratch.dir, path.basename(target));
 				writeFileSync(target, "PHI");
 			},
 		});
@@ -312,6 +313,8 @@ describe("downloads from a listed address", () => {
 		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
 	});
 });
+
+const leftFiles = (): string[] => readdirSync(scratch.dir).filter((name) => /^(download-|\.pw-)/.test(name));
 
 describe("a download that is being saved when its address joins the list", () => {
 	const begin = (saveAs: (target: string, canceled: Promise<void>) => Promise<void>, hidden = false) => {
@@ -354,24 +357,23 @@ describe("a download that is being saved when its address joins the list", () =>
 		list.on = true;
 		events.purgeDownloads();
 		await events.savesEnded();
-		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(leftFiles()).toEqual([]);
 		expect(events.drainNotices(tab)).toEqual([]);
 	});
 
 	test("loses the part that is on the disk at once, also when the save never ends", async () => {
-		const { events, list, tab } = begin(async (target) => {
+		const { events, list } = begin(async (target) => {
 			writeFileSync(target, "PH");
 			await new Promise(() => undefined);
 		});
 		list.on = true;
 		events.purgeDownloads();
 		events.purgeDownloads();
-		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
-		expect(events.undeleted()).toEqual([]);
-		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+		expect(leftFiles()).toEqual([]);
+		expect(deleteLeftovers()).toEqual([]);
 	});
 
-	test("names the part that it cannot delete", async () => {
+	test("lets pw name the part that it cannot delete", async () => {
 		let part = "";
 		const { events, list } = begin(async (target) => {
 			part = target;
@@ -380,12 +382,32 @@ describe("a download that is being saved when its address joins the list", () =>
 		});
 		list.on = true;
 		chmodSync(scratch.dir, 0o500);
+		chmodSync(path.dirname(part), 0o500);
 		try {
 			events.purgeDownloads();
-			expect(events.undeleted()).toEqual([part]);
+			expect(deleteLeftovers()).toEqual([part]);
 		} finally {
 			chmodSync(scratch.dir, 0o700);
+			chmodSync(path.dirname(part), 0o700);
 		}
+		expect(deleteLeftovers()).toEqual([]);
+		expect(leftFiles()).toEqual([]);
+	});
+
+	test("does not touch a file of the person that has the name of the download", async () => {
+		let part = "";
+		const { events, list } = begin(async (target, canceled) => {
+			part = target;
+			writeFileSync(target, "PH");
+			await canceled;
+		});
+		const own = path.join(scratch.dir, path.basename(part));
+		writeFileSync(own, "my own notes");
+		list.on = true;
+		events.purgeDownloads();
+		await events.savesEnded();
+		expect(readFileSync(own, "utf8")).toBe("my own notes");
+		expect(leftFiles()).toEqual([path.basename(own)]);
 	});
 
 	test("leaves no file when it still ends after its address left the list again", async () => {
@@ -397,48 +419,17 @@ describe("a download that is being saved when its address joins the list", () =>
 		events.purgeDownloads();
 		list.on = false;
 		await events.savesEnded();
-		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(leftFiles()).toEqual([]);
 		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
 	});
 
-	test("is tried again and named when its file cannot be checked after the save", async () => {
-		const folder = path.join(scratch.dir, "out");
-		let on = false;
-		const { existing, events } = setup(folder, () => on);
-		let file = "";
-		existing.emit("download", {
-			suggestedFilename: () => "chart.pdf",
-			url: () => "http://ehr.test/chart.pdf",
-			cancel: async () => undefined,
-			saveAs: async (target: string) => {
-				file = target;
-				writeFileSync(target, "PHI");
-				chmodSync(folder, 0);
-			},
-		});
-		try {
-			await events.savesEnded();
-			on = true;
-			events.purgeDownloads();
-			expect(events.undeleted()).toEqual([file]);
-		} finally {
-			chmodSync(folder, 0o700);
-		}
-		events.purgeDownloads();
-		expect(statSync(file).mode & 0o777).toBe(0);
-		expect(events.undeleted()).toEqual([file]);
-	});
-
 	test("leaves no part of a file when the save failed", async () => {
-		const { events, list } = begin(async (target) => {
+		const { events } = begin(async (target) => {
 			writeFileSync(target, "PH");
 			throw new Error("disk full");
 		});
 		await events.savesEnded();
-		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toHaveLength(1);
-		list.on = true;
-		events.purgeDownloads();
-		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(leftFiles()).toEqual([]);
 	});
 });
 
@@ -451,7 +442,7 @@ const saveChartOf = async () => {
 		url: () => "http://ehr.test/chart.pdf",
 		cancel: async () => undefined,
 		saveAs: async (target: string) => {
-			file = target;
+			file = path.join(scratch.dir, path.basename(target));
 			writeFileSync(target, "PHI");
 		},
 	});
@@ -775,10 +766,10 @@ describe("a download of a listed address that cannot be deleted", () => {
 		}));
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		chmodSync(scratch.dir, 0o700);
-		expect(downloads()).toHaveLength(1);
-		expect(events.drainNotices(asPage(existing)).join()).not.toContain("jane-doe");
-		events.purgeDownloads();
 		expect(downloads()).toEqual([]);
+		expect(events.drainNotices(asPage(existing)).join()).not.toContain("jane-doe");
+		expect(deleteLeftovers()).toEqual([]);
+		expect(leftFiles()).toEqual([]);
 	});
 
 	test("does not name the file when the save fails", async () => {
@@ -805,7 +796,7 @@ describe("a saved download whose path holds another file later", () => {
 			url: () => "http://ehr.test/chart.pdf",
 			cancel: async () => undefined,
 			saveAs: async (target: string) => {
-				file = target;
+				file = path.join(scratch.dir, path.basename(target));
 				writeFileSync(target, "PHI");
 			},
 		});

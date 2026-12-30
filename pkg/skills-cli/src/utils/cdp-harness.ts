@@ -18,7 +18,7 @@ import { phiListedHosts, wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import { spawnVerifyBrowser, type VerifyBrowser } from "./browser-guard";
 import { phiBlock } from "./phi-block";
-import { PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
+import { ANSWERED, isOwnUpgrade, PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
 import { forgetStoredPages, freshCache } from "./stored-pages";
 import { holdProfile } from "./profile-lock";
 import { readPhiSites } from "./phi-config";
@@ -332,9 +332,13 @@ async function proveBlockCdp(conn: CdpConnection, sites: readonly string[]): Pro
 	const { sessionId } = (await conn.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
 	const first = new Map<string, string>();
 	const errors = new Map<string, string>();
+	const answered = new Set<string>();
 	const offSent = conn.on("Network.requestWillBeSent", sessionId, (params) => {
 		const id = String(params.requestId);
-		if (!first.has(id)) first.set(id, String((params.request as { url?: string } | undefined)?.url ?? ""));
+		const url = String((params.request as { url?: string } | undefined)?.url ?? "");
+		const from = params.redirectResponse as { url?: string; remoteIPAddress?: string } | undefined;
+		if (!first.has(id)) first.set(id, url);
+		if (from && !isOwnUpgrade(String(from.url ?? ""), url, from.remoteIPAddress)) answered.add(first.get(id) ?? "");
 	});
 	const offFailed = conn.on("Network.loadingFailed", sessionId, (params) => {
 		errors.set(first.get(String(params.requestId)) ?? "", String(params.errorText ?? ""));
@@ -347,6 +351,7 @@ async function proveBlockCdp(conn: CdpConnection, sites: readonly string[]): Pro
 		offFailed();
 		await conn.send("Target.closeTarget", { targetId }).catch(() => undefined);
 	}
+	for (const url of answered) errors.set(url, ANSWERED);
 	probeVerdict(sites, nonce, errors);
 }
 

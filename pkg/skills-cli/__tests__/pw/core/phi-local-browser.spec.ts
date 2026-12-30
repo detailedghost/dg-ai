@@ -918,7 +918,10 @@ describe("the end of a session", () => {
 			context.emit("page", tab);
 			tab.emit("download", { suggestedFilename: () => "chart.pdf", url: () => "https://ehr.test/chart.pdf", cancel: async () => undefined, saveAs });
 		};
-		const save = async (file: string) => writeFileSync(file, "PHI");
+		const save = async (file: string) => {
+			mkdirSync(path.dirname(file), { recursive: true });
+			writeFileSync(file, "PHI");
+		};
 		return { session, moving, download, save, grow: () => void (current = sites), fail: () => void (failure = "bad toml") };
 	};
 	const downloads = () => readdirSync(scratch.dir).filter((name) => name.startsWith("download-"));
@@ -955,7 +958,7 @@ describe("the end of a session", () => {
 		});
 		grow();
 		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
-		expect(downloads()).toEqual([]);
+		expect(readdirSync(scratch.dir)).toEqual([]);
 	});
 
 	test("the check before a kill deletes a download at once and names one that changed", async () => {

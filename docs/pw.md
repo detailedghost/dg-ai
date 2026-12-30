@@ -431,7 +431,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   `ssms` and the extension check of `dg demo --verify --ext` run the same
   probe over raw CDP. `ssms` refuses to start when `messages.google.com` is
   listed. A site with preloaded HSTS counts: the answer is read from the
-  first address of the redirect. A proxy that the browser takes from the system, a PAC file, or the
+  first address of the redirect, and only the upgrade to https that the browser makes itself counts; a redirect that a
+  proxy answers fails the start. A proxy that the browser takes from the system, a PAC file, or the
   Windows proxy cannot be skipped, so the start fails
   with a text that says so. A PAC file that matches on the port or the path of
   the exact host is not found. An empty list changes nothing: no flag, no `no_proxy`, no probe.
@@ -498,7 +499,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
   are open. A cache directory that a killed daemon left behind
   (`dg-phi-cache-<pid>-...` in the temp directory) is removed at the next
-  start by a dg process of the same user, when the pid in its name is gone. A process in a container with its own pid
+  start by a dg process of the same user, when the pid in its name is gone and the directory holds the marker of dg. A process in a container with its own pid
   space can see a live pid as gone and delete that cache, so the browser loses
   its cache; nothing leaks. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
@@ -534,8 +535,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   runs, of a site that joined since the last check. When pw cannot delete such a
   file, each reply and `pw close` name it, so the person can delete it. A download
   that is still being saved is canceled, and its file goes also when its site leaves the list before the
-  save ends. Each read of the list that finds a change checks the downloads at once, also the read after a verb. A download that changed
-  after it was saved, or that pw could not check then, can hold work of the person, so pw does not delete it: it takes away all access
+  save ends. Each read of the list that finds a change checks the downloads at once, also the read after a verb. A download is
+  written to a private folder (`.pw-*`) beside its place first, and pw moves it when it is complete. A download that changed
+  after it was saved can hold work of the person, so pw does not delete it: it takes away all access
   to the file (mode 000), keeps it in place and names its path, never its content, in each reply until it is gone.
   The mode stays after the browser ends. It stops a normal read of the file. It does not stop a program that runs as
   you and unlocks the file again. On Windows mode 000 has no effect, so pw keeps the file and names it as still readable;

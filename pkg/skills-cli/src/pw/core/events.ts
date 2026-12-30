@@ -8,7 +8,7 @@ import type {
 	Page,
 	Request,
 } from "playwright-core";
-import { noteSaved, restrictFile } from "./files";
+import { discardStaged, publishStaged, stagingPathFor } from "./files";
 import { namesListed, redactListed } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
@@ -103,30 +103,21 @@ function stateOf(file: string): FileState | undefined {
 	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
-/** The state of a file after its save, "unknown" when it cannot be read, or undefined when there is no file. */
-function savedState(file: string): SavedDownload["state"] | undefined {
-	try {
-		return stateOf(file);
-	} catch {
-		return "unknown";
-	}
-}
-
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
 type Tracked = { url: string; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
 
-type Incoming = Tracked & { file?: string; cancel(): Promise<void> };
+type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
-type SavedDownload = Tracked & { file: string; state: FileState | "unknown" };
+type SavedDownload = Tracked & { file: string; state: FileState };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
 
 const changedNotice = (file: string): string =>
-	`- [A saved download from a site in [pw] phi_sites changed after it was saved, or could not be checked then, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
 
 const readableNotice = (file: string): string =>
-	`- [A saved download from a site in [pw] phi_sites changed after it was saved, or could not be checked then, so pw did not delete it. Windows has no mode 000, so it is still readable and may hold the listed page: ${file}. Ask the person to look at it and delete it]`;
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it. Windows has no mode 000, so it is still readable and may hold the listed page: ${file}. Ask the person to look at it and delete it]`;
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
@@ -179,8 +170,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
 			const now = stateOf(file);
-			const same = now !== undefined && (state === "unknown" || now.identity === state.identity);
-			if (same && (state === "unknown" || now.content !== state.content)) {
+			const same = now?.identity === state.identity;
+			if (same && now.content !== state.content) {
 				const locked = process.platform !== "win32";
 				if (locked) chmodSync(file, 0);
 				push(tab.notices, locked ? changedNotice(file) : readableNotice(file));
@@ -197,23 +188,13 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 
 	const condemn = (download: Tracked): boolean => (download.condemned ||= listed(download.url));
 
-	/** The part of a file that a save has written so far. */
-	const partOf = ({ file, url, page, condemned, quiet }: Incoming): SavedDownload | undefined => {
-		const state = file === undefined ? undefined : savedState(file);
-		return file === undefined || state === undefined ? undefined : { file, state, url, page, condemned, quiet };
-	};
-
 	const purgeDownloads = (): void => {
-		undeleted = [];
 		for (const download of incoming) {
 			if (!condemn(download)) continue;
 			void download.cancel().catch(() => undefined);
-			const part = partOf(download);
-			if (part === undefined) continue;
-			if (discard(part)) download.quiet = true;
-			else undeleted.push(part);
+			if (download.staging !== undefined) discardStaged(download.staging);
 		}
-		undeleted.push(...saved.filter(condemn).filter((download) => !discard(download)));
+		undeleted = saved.filter(condemn).filter((download) => !discard(download));
 		saved = saved.filter((download) => !download.condemned || undeleted.includes(download));
 	};
 
@@ -232,28 +213,28 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			return;
 		}
 		incoming.add(entry);
-		let failure: unknown;
+		let staging: string | undefined;
 		try {
 			const file = resolveOutput(
 				outputDir,
 				timestampedName("download", safeExtension(name)),
 			);
-			entry.file = file;
-			await download.saveAs(file);
-			noteSaved(file);
-			restrictFile(file);
+			staging = entry.staging = stagingPathFor(file);
+			await download.saveAs(staging);
+			const state = stateOf(staging);
+			if (!condemn(entry)) {
+				if (!state) throw new Error("the browser saved no file");
+				publishStaged(staging, file);
+				staging = undefined;
+				saved.push({ file, state, url: entry.url, page: entry.page, condemned: false, quiet: entry.quiet });
+				note(`- Downloaded ${name} to ${file}`);
+			}
 		} catch (error) {
-			failure = error;
+			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		const listedNow = condemn(entry);
-		const kept = partOf(entry);
-		if (kept) saved.push(kept);
-		if (listedNow) {
-			if (kept) purgeDownloads();
-			else note(BLOCKED_DOWNLOAD_NOTICE);
-		} else if (failure === undefined) note(`- Downloaded ${name} to ${entry.file}`);
-		else note(`- Download of ${name} failed: ${failure instanceof Error ? failure.message : String(failure)}`);
+		if (staging !== undefined) discardStaged(staging);
+		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};
 
 	const track = (page: Page): void => {

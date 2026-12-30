@@ -14,7 +14,7 @@ import { configFile } from "../../../src/utils/phi-config";
 import { holdProfile } from "../../../src/utils/profile-lock";
 import { phiHostListed } from "@dg/common";
 import { canaryHost, phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
-import { FLAG_MISSING_ERROR, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
+import { FLAG_MISSING_ERROR, isOwnUpgrade, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR, OTHER_CONFIG_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
@@ -650,6 +650,18 @@ describe("holdProfile", () => {
 	});
 });
 
+describe("the redirect that the probe takes as a step of the browser itself", () => {
+	const from = "http://dg-probe-n1.ehr.test/";
+	test.each([
+		["the upgrade of a site with HSTS", "https://dg-probe-n1.ehr.test/", undefined, true],
+		["the same upgrade from a server", "https://dg-probe-n1.ehr.test/", "127.0.0.1", false],
+		["another address", "http://nowhere.invalid/", undefined, false],
+		["another name over https", "https://nowhere.invalid/", undefined, false],
+	])("%s", (_name, to, server, own) => {
+		expect(isOwnUpgrade(from, to, server)).toBe(own);
+	});
+});
+
 describe("removeStaleCaches", () => {
 	const deadPid = (): number => {
 		const probe = Bun.spawnSync(["true"]);
@@ -663,9 +675,10 @@ describe("removeStaleCaches", () => {
 			rmSync(root, { recursive: true, force: true });
 		}
 	};
-	const make = (root: string, name: string): string => {
+	const make = (root: string, name: string, marked = true): string => {
 		const dir = path.join(root, name);
 		mkdirSync(path.join(dir, "Cache"), { recursive: true });
+		if (marked) writeFileSync(path.join(dir, ".dg-phi-cache"), "");
 		writeFileSync(path.join(dir, "Cache", "f"), "x");
 		return dir;
 	};
@@ -680,11 +693,20 @@ describe("removeStaleCaches", () => {
 		});
 	});
 
+	test("keeps a directory of the person whose name only looks like one of dg", () => {
+		withRoot((root) => {
+			const longer = make(root, `dg-phi-cache-${deadPid()}-my-backup`);
+			const unmarked = make(root, `dg-phi-cache-${deadPid()}-backup`, false);
+			removeStaleCaches(root);
+			expect([longer, unmarked].map((dir) => existsSync(dir))).toEqual([true, true]);
+		});
+	});
+
 	test("keeps a directory that dg did not name, and a link that has the name", () => {
 		withRoot((root) => {
 			const other = make(root, "dg-phi-cache-other");
 			const target = make(root, "target");
-			symlinkSync(target, path.join(root, `dg-phi-cache-${deadPid()}-link`));
+			symlinkSync(target, path.join(root, `dg-phi-cache-${deadPid()}-link12`));
 			removeStaleCaches(root);
 			expect(existsSync(other)).toBe(true);
 			expect(existsSync(path.join(target, "Cache", "f"))).toBe(true);
@@ -696,7 +718,7 @@ describe("removeStaleCaches", () => {
 		const dir = cache.args[0]?.replace("--disk-cache-dir=", "") ?? "";
 		try {
 			expect(path.basename(dir)).toStartWith(`dg-phi-cache-${process.pid}-`);
-			expect(existsSync(dir)).toBe(true);
+			expect(existsSync(path.join(dir, ".dg-phi-cache"))).toBe(true);
 		} finally {
 			cache.remove();
 		}

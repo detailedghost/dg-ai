@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
@@ -26,7 +26,8 @@ export function forgetStoredPages(profileDir: string): void {
 }
 
 const CACHE_PREFIX = "dg-phi-cache-";
-const OWNED_CACHE = new RegExp(`^${CACHE_PREFIX}(\\d+)-`);
+const OWNED_CACHE = new RegExp(`^${CACHE_PREFIX}(\\d+)-[A-Za-z0-9]{6}$`);
+const CACHE_MARKER = ".dg-phi-cache";
 
 export const alive = (pid: number): boolean => {
 	try {
@@ -37,7 +38,7 @@ export const alive = (pid: number): boolean => {
 	}
 };
 
-/** Deletes cache directories that a dg process made, owns and left behind when it died. A directory that has no pid in its name, or that belongs to a live process, stays. */
+/** Deletes cache directories that a dg process made, owns and left behind when it died. A directory without the full name or the marker of dg, or that belongs to a live process, stays. */
 export function removeStaleCaches(root: string = tmpdir()): void {
 	let names: string[];
 	try {
@@ -51,7 +52,7 @@ export function removeStaleCaches(root: string = tmpdir()): void {
 		try {
 			const dir = join(root, name);
 			const info = lstatSync(dir);
-			if (info.isDirectory() && info.uid === process.getuid?.()) rmSync(dir, { recursive: true, force: true });
+			if (info.isDirectory() && info.uid === process.getuid?.() && existsSync(join(dir, CACHE_MARKER))) rmSync(dir, { recursive: true, force: true });
 		} catch {}
 	}
 }
@@ -63,5 +64,6 @@ export function freshCache(sites: readonly string[]): FreshCache {
 	if (sites.length === 0) return { args: [], remove: () => undefined };
 	removeStaleCaches();
 	const dir = mkdtempSync(join(tmpdir(), `${CACHE_PREFIX}${process.pid}-`));
+	writeFileSync(join(dir, CACHE_MARKER), "");
 	return { args: [`--disk-cache-dir=${dir}`], remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

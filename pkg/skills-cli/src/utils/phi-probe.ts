@@ -28,6 +28,12 @@ const firstAddress = (request: Request): string => {
 	return first.url();
 };
 
+/** True for the upgrade to https that the browser makes itself for a site with HSTS. It asks no server, so it has no server address. Another redirect is the answer of a proxy. */
+export const isOwnUpgrade = (from: string, to: string, server: string | undefined): boolean => !server && from.startsWith("http:") && to === from.replace("http:", "https:");
+
+export const ANSWERED = "answered by a server";
+const UNKNOWN_SERVER = { ipAddress: "unknown", port: 0 };
+
 export type ProbeTarget = { host: string; url: string };
 
 /** The addresses to load: a nonce name below each listed host, the exact host on port 5 (a port that Chromium allows and no web server uses, so a proxy that takes it asks for a closed port and never for a page), and the flag canary. */
@@ -73,12 +79,26 @@ export async function proveBlock(context: BrowserContext, sites: readonly string
 	const urls = probeUrls(sites, nonce);
 	const page = await context.newPage();
 	const errors = new Map<string, string>();
+	const answered = new Set<string>();
+	const redirects: Promise<void>[] = [];
+	const checkRedirect = async (request: Request, from: Request): Promise<void> => {
+		const server = await from.response().then((response) => response?.serverAddr()).catch(() => UNKNOWN_SERVER);
+		if (!isOwnUpgrade(from.url(), request.url(), server?.ipAddress)) answered.add(firstAddress(request));
+	};
+	page.on("request", (request) => {
+		const from = request.redirectedFrom();
+		if (from) redirects.push(checkRedirect(request, from));
+	});
 	page.on("requestfailed", (request) => errors.set(firstAddress(request), request.failure()?.errorText ?? ""));
 	try {
 		await page.goto("about:blank");
-		await runProbes(urls, (batch) => page.evaluate(PROBE_FETCH, batch));
+		await runProbes(urls, async (batch) => {
+			await page.evaluate(PROBE_FETCH, batch);
+			await Promise.all(redirects);
+		});
 	} finally {
 		await page.close().catch(() => undefined);
 	}
+	for (const url of answered) errors.set(url, ANSWERED);
 	probeVerdict(sites, nonce, errors);
 }

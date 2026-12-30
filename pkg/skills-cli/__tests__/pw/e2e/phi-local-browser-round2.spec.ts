@@ -123,6 +123,21 @@ describe.skipIf(executablePath === undefined)("round 2 of the PHI block in dg's 
 			}
 		}, 60_000);
 
+		test.each([
+			["an address that has no name", () => "http://nowhere.invalid/"],
+			["the same address over https", (url: string) => url.replace("http:", "https:")],
+		])("the probe fails the start when a proxy answers with a redirect to %s", async (_name, to) => {
+			const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: ({ url }) => (new URL(url).hostname.includes("ehr.test") ? new Response(null, { status: 307, headers: { location: to(url), "access-control-allow-origin": "*", "non-authoritative-reason": "HSTS" } }) : new Response("x")) });
+			const proxy = { port: server.port as number, seen: [], stop: () => void server.stop(true) };
+			const browser = await probeBrowser("dg-flag-canary.invalid,invalid", proxy);
+			try {
+				await expect(proveBlock(await browser.newContext(), ["http://ehr.test"])).rejects.toThrow(/proxy/i);
+			} finally {
+				await browser.close();
+				proxy.stop();
+			}
+		}, 60_000);
+
 		test("the probe fails the start when the mapped IPv6 form of an IPv4 entry goes through a proxy", async () => {
 			const proxy = startProxy();
 			const browser = await probeBrowser("10.9.8.7", proxy);
