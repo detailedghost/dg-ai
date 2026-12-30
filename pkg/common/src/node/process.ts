@@ -278,7 +278,10 @@ export function runCaptureBytes(
 /** Wait for stdout to accept the text, propagating write errors. */
 export function writeStdout(value: string | Uint8Array): Promise<void> {
 	return new Promise((resolve, reject) => {
+		const onError = (error: Error) => reject(error);
+		process.stdout.on("error", onError);
 		process.stdout.write(value, (error) => {
+			setImmediate(() => process.stdout.off("error", onError));
 			if (error) reject(error);
 			else resolve();
 		});
