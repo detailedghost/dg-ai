@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Dg.Core.Abstractions;
 using Dg.Phone.Cli;
@@ -31,6 +30,23 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
 
     private void OfferBacklog(string phoneRoot, IReadOnlySet<string> seen)
     {
+        DeleteStaleHandoffs(phoneRoot);
+        var token = seams.HandoffToken();
+        try
+        {
+            using var stream = new StreamWriter(new FileStream(Path.Join(phoneRoot, $"watch-cutoff-{token}"), PrivateFile.Options(FileMode.CreateNew)));
+            foreach (var id in seen)
+                stream.Write($"{id}\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new ReadFailure("could not pass the list of unread messages to the fallback; run the command again");
+        }
+        CoreHandoff.Offer(WatchCutoffEnv, $"v2:{token}");
+    }
+
+    private void DeleteStaleHandoffs(string phoneRoot)
+    {
         try
         {
             foreach (var old in Directory.EnumerateFiles(phoneRoot, "watch-cutoff-*"))
@@ -38,13 +54,6 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
                 if (HandoffName().IsMatch(Path.GetFileName(old)) && seams.Time.GetUtcNow() - File.GetLastWriteTimeUtc(old) > StaleHandoff)
                     File.Delete(old);
             }
-            var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
-            using (var stream = new StreamWriter(new FileStream(Path.Join(phoneRoot, $"watch-cutoff-{token}"), PrivateFile.Options(FileMode.CreateNew))))
-            {
-                foreach (var id in seen)
-                    stream.Write($"{id}\n");
-            }
-            CoreHandoff.Offer(WatchCutoffEnv, $"v2:{token}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

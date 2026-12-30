@@ -17,6 +17,9 @@ internal sealed record ReadSeams
     public Func<PhoneRun, PhoneDb, IKeySource> Keys { get; init; } =
         static (run, db) => new KeyStore(db, new GrantCredentialStore(run.Home.Paths));
 
+    public Func<string> HandoffToken { get; init; } =
+        static () => Convert.ToHexStringLower(global::System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
     public bool Listen { get; init; } = true;
 
     public TimeSpan ReleaseWait { get; init; } = TimeSpan.FromSeconds(30);

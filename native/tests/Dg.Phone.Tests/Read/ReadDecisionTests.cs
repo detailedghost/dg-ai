@@ -848,6 +848,22 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_StaleListenerAndNoHandoffFile_FailsInsteadOfRestartingTheCutoff()
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("m1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        var token = new string('b', 32);
+        Directory.CreateDirectory(Path.Join(_rig.Paths.PhoneRoot, $"watch-cutoff-{token}"));
+        CoreHandoff.Begin();
+
+        var result = await _rig.RunAsync(WithKeys(_rig.Seams()) with { HandoffToken = () => token }, ["watch", "--new"]);
+
+        Assert.Equal(1, result.Exit);
+        Assert.Empty(CoreHandoff.Pending);
+    }
+
+    [Fact]
     public async Task Unread_LiveListenerWithOtherKeys_IsNotNative()
     {
         LiveListener(ReadRig.Version, PidFile.Fingerprint([new KeyPub("default", "bb22")]));
