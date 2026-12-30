@@ -192,6 +192,7 @@ export const INSTALLED_SKILL_FILES = [
 	"snipe/SKILL.md",
 	"snipe/references/recipe.md",
 	"snipe/references/run.md",
+	"snipe/references/shop-pay.md",
 	"spec/SKILL.md",
 	"spec/references/bg.md",
 	"spec/references/decision-blob.md",

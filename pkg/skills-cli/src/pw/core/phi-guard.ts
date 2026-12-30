@@ -6,7 +6,7 @@ import { clearSharedLogins } from "./cookies";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const MOVE_MS = 3_000;
-const ENFORCE_MS = 15_000;
+export const ENFORCE_MS = 15_000;
 
 export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL

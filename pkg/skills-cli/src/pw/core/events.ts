@@ -10,7 +10,7 @@ import type {
 	Request,
 } from "playwright-core";
 import { discardStaged, publishStaged, stagingPathFor } from "./files";
-import { isHiddenBrowserPage, namesListed, redactListed, shownAddresses, showsHidden } from "./phi";
+import { isHiddenBrowserPage, namesListed, openerAddresses, redactListed, shownAddresses, showsHidden } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -106,16 +106,27 @@ function stateOf(file: string): FileState | undefined {
 	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
-/** The addresses that a download counts as. One that names no host, such as a data: address, counts as the pages that its tab shows. */
-function sourcesOf(url: string, page: Page): readonly string[] {
+const namesHost = (url: string): boolean => {
 	try {
-		if (new URL(phiPageAddress(url)).hostname !== "") return [url];
-	} catch {}
-	return [url, ...shownAddresses(page)];
+		return new URL(phiPageAddress(url)).hostname !== "";
+	} catch {
+		return false;
+	}
+};
+
+/** A navigation that can become a download: its last address, the tab that asked, and what the tab showed then with each redirect since. */
+type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[]; ended: boolean };
+
+function pageOf(request: Request): Page | undefined {
+	try {
+		return request.frame().page();
+	} catch {
+		return undefined;
+	}
 }
 
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
-type Tracked = { sources: readonly string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
+type Tracked = { sources: string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
 
 type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
@@ -140,6 +151,40 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	const saving = new Set<Promise<void>>();
 	const incoming = new Set<Incoming>();
 	const announced = new Set<string>();
+
+	let starts: Start[] = [];
+	const startOf = new WeakMap<Request, Start>();
+
+	const noteStart = (request: Request): void => {
+		if (!request.isNavigationRequest() || !namesHost(request.url())) return;
+		const from = request.redirectedFrom();
+		const before = from ? startOf.get(from) : undefined;
+		const page = pageOf(request);
+		const start: Start = {
+			url: request.url(),
+			page: before?.page ?? (page && new WeakRef(page)),
+			sources: [request.url(), ...(before?.sources ?? (page ? shownAddresses(page) : []))],
+			ended: false,
+		};
+		startOf.set(request, start);
+		starts.push(start);
+	};
+
+	/** Keeps a start that ended for a while, because its download can begin after that. One that still waits is never dropped. */
+	const endStart = (request: Request): void => {
+		const start = startOf.get(request);
+		if (!start) return;
+		start.ended = true;
+		const ended = starts.filter((other) => other.ended);
+		if (ended.length > MAX_BUFFER) starts = starts.filter((other) => other !== ended[0]);
+	};
+
+	/** The addresses that a download counts as: its own, and the pages of the tab when it asked for the file, or now when no request tells that. */
+	const sourcesOf = (url: string, page: Page): string[] => {
+		const at = namesHost(url) ? starts.findLastIndex((start) => start.url === url && (start.page === undefined || start.page.deref() === page)) : -1;
+		const [start] = at < 0 ? [] : starts.splice(at, 1);
+		return [url, ...(start?.sources ?? []), ...(start?.page ? [] : shownAddresses(page))];
+	};
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -224,17 +269,30 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	): Promise<void> => {
 		const name = shown(download.suggestedFilename());
 		const { hidden } = tabFor(page);
+		const blank = !namesHost(page.url());
 		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
-		const dropCopy = (): void => void Promise.resolve()
+		const copyPath = (): Promise<string | undefined> =>
+			Promise.resolve()
+				.then(() => download.path())
+				.catch(() => undefined);
+		const dropCopy = async (): Promise<void> => {
+			const copy = await copyPath();
+			await Promise.resolve()
 				.then(() => download.delete())
 				.catch(() => undefined);
+			const state = copy === undefined ? undefined : stateOf(copy);
+			if (copy === undefined || !state) return;
+			const left: SavedDownload = { file: copy, state, sources: entry.sources, page: entry.page, condemned: entry.condemned, quiet: true, copy: undefined };
+			saved.push(left);
+			if (left.condemned && !discard(left)) undeleted.push(left);
+		};
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
 		};
 		if (condemn(entry)) {
 			await download.cancel().catch(() => undefined);
-			dropCopy();
 			note(BLOCKED_DOWNLOAD_NOTICE);
+			await dropCopy();
 			return;
 		}
 		incoming.add(entry);
@@ -247,9 +305,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			);
 			staging = entry.staging = stagingPathFor(file);
 			await download.saveAs(staging);
-			const copy = await Promise.resolve()
-				.then(() => download.path())
-				.catch(() => undefined);
+			if (blank) entry.sources.push(...(await openerAddresses(page)));
+			const copy = await copyPath();
 			const state = stateOf(staging);
 			if (!condemn(entry)) {
 				if (!state) throw new Error("the browser saved no file");
@@ -263,9 +320,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		if (!kept) dropCopy();
 		if (staging !== undefined) discardStaged(staging);
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
+		if (!kept) await dropCopy();
 	};
 
 	const track = (page: Page): void => {
@@ -304,6 +361,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 
 	for (const page of context.pages()) track(page);
 	context.on("page", track);
+	context.on("request", noteStart);
+	context.on("requestfinished", endStart);
+	context.on("requestfailed", endStart);
 
 	return {
 		drain(page) {
