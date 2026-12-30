@@ -1,5 +1,5 @@
 import { phiPageAddress } from "@dg/common";
-import { chmodSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, statSync } from "node:fs";
 import type {
 	BrowserContext,
 	ConsoleMessage,
@@ -180,9 +180,15 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
-		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
+		tab.notices = tab.notices.filter((notice) => !notice.includes(file) && (copy === undefined || !notice.includes(copy)));
+		let copyGone = true;
 		try {
 			if (copy !== undefined) rmSync(copy, { force: true });
+		} catch {
+			copyGone = false;
+			push(tab.notices, undeletedNotice(copy as string));
+		}
+		try {
 			const now = stateOf(file);
 			const same = now?.identity === state.identity;
 			if (same && now.content !== state.content) {
@@ -192,8 +198,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				return false;
 			}
 			if (same) rmSync(file, { force: true });
-			if (!quiet) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-			return true;
+			if (!quiet && copyGone) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			return copyGone;
 		} catch {
 			push(tab.notices, undeletedNotice(file));
 			return false;
@@ -233,6 +239,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		}
 		incoming.add(entry);
 		let staging: string | undefined;
+		let kept = false;
 		try {
 			const file = resolveOutput(
 				outputDir,
@@ -249,16 +256,15 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				publishStaged(staging, file);
 				staging = undefined;
 				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, copy });
+				kept = true;
 				note(`- Downloaded ${name} to ${file}`);
 			}
 		} catch (error) {
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		if (staging !== undefined) {
-			dropCopy();
-			discardStaged(staging);
-		}
+		if (!kept) dropCopy();
+		if (staging !== undefined) discardStaged(staging);
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};
 
@@ -363,7 +369,11 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			return chooser;
 		},
 		purgeDownloads,
-		undeleted: () => undeleted.map(({ file }) => file),
+		undeleted: () =>
+			undeleted.flatMap(({ file, copy }) => {
+				if (copy === undefined || !existsSync(copy)) return [file];
+				return existsSync(file) ? [file, copy] : [copy];
+			}),
 		kept: () => saved.filter(({ condemned }) => !condemned).map(({ file }) => file),
 		savesEnded: async () => void (await Promise.all(saving)),
 		hideEvents(page) {

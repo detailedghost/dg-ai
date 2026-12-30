@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PHI_HIDDEN } from "@dg/common";
 import type { BrowserContext, Page } from "playwright-core";
@@ -265,8 +265,41 @@ describe("downloads", () => {
 		expect(leftFiles()).toEqual([]);
 	});
 
-	test("deletes the copy of the browser when the save fails, because no later check knows it", async () => {
-		const { existing, events } = setup(scratch.dir);
+	test.skipIf(process.getuid?.() === 0)("deletes the saved file and names the copy of the browser when only that copy stays", async () => {
+		let on = false;
+		const { existing, events, asPage } = setup(scratch.dir, () => on);
+		const locked = path.join(scratch.dir, "locked");
+		const copy = path.join(locked, "browser-copy");
+		mkdirSync(locked);
+		writeFileSync(copy, "a,b");
+		existing.emit("download", {
+			suggestedFilename: () => "report.csv",
+			url: () => "http://ok.test/report.csv",
+			path: async () => copy,
+			saveAs: async (file: string) => writeFileSync(file, "a,b"),
+		});
+		await events.savesEnded();
+		on = true;
+		chmodSync(locked, 0o500);
+		try {
+			events.purgeDownloads();
+			events.purgeDownloads();
+			expect(leftFiles()).toEqual([]);
+			expect(events.undeleted()).toEqual([copy]);
+			expect(events.drainNotices(asPage(existing)).filter((notice) => notice.includes(copy))).toHaveLength(1);
+		} finally {
+			chmodSync(locked, 0o700);
+		}
+		events.purgeDownloads();
+		expect(existsSync(copy)).toBe(false);
+		expect(events.undeleted()).toEqual([]);
+	});
+
+	test.each([
+		["the save fails", () => scratch.dir],
+		["the output folder cannot be used", () => "/dev/null/out"],
+	])("deletes the copy of the browser when %s, because no later check knows it", async (_name, folder) => {
+		const { existing, events } = setup(folder());
 		let deletes = 0;
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
