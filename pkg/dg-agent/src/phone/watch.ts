@@ -9,7 +9,7 @@ export function watchSkipIds(existingUnreadIds: readonly string[], onlyNew: bool
 
 export const WATCH_CUTOFF_ENV = "DG_PHONE_WATCH_CUTOFF";
 
-const HANDED_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+const HANDED_ID = /^[^\r\n]+$/;
 const HANDED_TOKEN = /^v2:([0-9a-f]{32})$/;
 
 /** The unread ids that the native watch saw at its start. It names a file in the phone folder as `v2:<token>`. The value is removed from `env` so no child inherits it, and the file is deleted. A value or file of another form is ignored. */

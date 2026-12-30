@@ -511,6 +511,29 @@ public sealed class PhoneDbTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void PruneMessages_WithLockWaitAndAFileThatCannotBeRemoved_KeepsTheRowDeletions()
+    {
+        _db.AddMessage(new MessageWrite("old", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true));
+        var orphan = Place(PhoneDb.FilesDir, $"{Other}.png", PhoneDb.PhiTtlSeconds + 1);
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+        var folder = Folder(PhoneDb.FilesDir);
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => _db.PruneMessages(TimeSpan.FromSeconds(1)));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        Assert.Null(_db.GetMessage("old"));
+        Assert.True(File.Exists(orphan));
+    }
+
+    [Fact]
     public void PruneMessages_SymlinkInFiles_IsNeverFollowedOrRemoved()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");

@@ -848,6 +848,28 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_StaleListener_HandsOverAnIdOfAnyTextAndFailsOnOneWithALineBreak()
+    {
+        SeedRoom();
+        _rig.Db.AddMessage(new MessageWrite("legacy id/1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        LiveListener("0.0.1", PidFile.Fingerprint([new KeyPub("default", "aa11")]));
+        CoreHandoff.Begin();
+
+        var handed = await _rig.RunAsync(WithKeys(_rig.Seams()), ["watch", "--new"]);
+
+        Assert.Equal(ExitCodes.NotNative, handed.Exit);
+        Assert.Single(CoreHandoff.Pending);
+
+        _rig.Db.AddMessage(new MessageWrite("two\nlines", "in", PhoneDbHarness.Start - 10, Bob, Bob, "hi", 0));
+        CoreHandoff.Begin();
+
+        var refused = await _rig.RunAsync(WithKeys(_rig.Seams()), ["watch", "--new"]);
+
+        Assert.Equal(1, refused.Exit);
+        Assert.Empty(CoreHandoff.Pending);
+    }
+
+    [Fact]
     public async Task Watch_StaleListenerAndNoHandoffFile_FailsInsteadOfRestartingTheCutoff()
     {
         SeedRoom();

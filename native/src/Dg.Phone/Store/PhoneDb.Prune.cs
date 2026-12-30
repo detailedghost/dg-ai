@@ -29,15 +29,7 @@ public sealed partial class PhoneDb
             ("$phiCutoff", Now - PhiTtlSeconds)
         );
 
-    public void PruneMessages(TimeSpan lockWait) =>
-        Transaction(
-            () =>
-            {
-                PruneMessages();
-                return true;
-            },
-            lockWait
-        );
+    public void PruneMessages(TimeSpan lockWait) => PruneMessagesWithin(lockWait);
 
     /// <summary>For a message that already left: a failed cleanup must not lose its row. The next prune tries again.</summary>
     private void TryPruneMessages()
@@ -60,8 +52,10 @@ public sealed partial class PhoneDb
         PruneMessages();
     }
 
+    public void PruneMessages() => PruneMessagesWithin(null);
+
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public void PruneMessages()
+    private void PruneMessagesWithin(TimeSpan? lockWait)
     {
         var now = Now;
         _lastPrune = now;
@@ -90,7 +84,8 @@ public sealed partial class PhoneDb
             Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
             Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
             PruneHeldThreads();
-        });
+            return true;
+        }, lockWait);
         PruneOutbox(cutoff, phiCutoff);
         PruneFiles(doomed, phiCutoff, now);
         PruneVault(now);

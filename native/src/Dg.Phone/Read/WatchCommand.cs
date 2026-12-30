@@ -13,7 +13,7 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
     [GeneratedRegex("^watch-cutoff-[0-9a-f]{32}$")]
     private static partial Regex HandoffName();
 
-    [GeneratedRegex("^[A-Za-z0-9._:-]{1,200}$")]
+    [GeneratedRegex("^[^\\r\\n]+$")]
     private static partial Regex HandedId();
 
     public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
@@ -30,6 +30,8 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
 
     private void OfferBacklog(string phoneRoot, IReadOnlySet<string> seen)
     {
+        if (!seen.All(static id => HandedId().IsMatch(id)))
+            throw new ReadFailure("an unread message id cannot be passed to the fallback; run the command again without --new");
         DeleteStaleHandoffs(phoneRoot);
         var token = seams.HandoffToken();
         try
@@ -81,7 +83,7 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
         );
         if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
         {
-            if (loop.Skipped is { } seen && seen.All(static id => HandedId().IsMatch(id)))
+            if (loop.Skipped is { } seen)
                 OfferBacklog(run.Home.Paths.PhoneRoot, seen);
             return ExitCodes.NotNative;
         }

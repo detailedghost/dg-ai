@@ -1926,6 +1926,20 @@ describe("watch", () => {
 		expect(existsSync(join(d.paths.phoneRoot, `watch-cutoff-${TOKEN}`))).toBe(false);
 	});
 
+	it("takes a handed over id of any text, as a migrated message can hold", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string, text: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text, call: 0 });
+		add("legacy id/1", "old");
+		add("arrived", "arrived-during-the-native-check");
+		const env = handOver(d, TOKEN, "legacy id/1\n");
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["arrived-during-the-native-check"]);
+	});
+
 	it("takes a handed over backlog of more than a thousand ids", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
@@ -1941,7 +1955,7 @@ describe("watch", () => {
 	it.each([
 		["a value of another form", "x", "seen\n"],
 		["a token of the wrong length", "v2:abc", "seen\n"],
-		["a file that holds a bad id", `v2:${TOKEN}`, "se en\n"],
+		["a file that holds a bad id", `v2:${TOKEN}`, "se\ren\n"],
 		["a missing file", `v2:${"f".repeat(32)}`, undefined],
 	])("ignores %s and takes its own", async (_name, value, body) => {
 		const d = deps(freshHome());
