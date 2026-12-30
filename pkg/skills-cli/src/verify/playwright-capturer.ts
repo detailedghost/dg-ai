@@ -62,6 +62,8 @@ export function verifyBrowserAvailable(): boolean {
 	}
 }
 
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
 /** Launch playwright-core against a local Chromium and screenshot one viewport at a time. */
 export async function openPlaywrightCapturer(options?: {
 	noSandbox?: boolean;
@@ -134,8 +136,9 @@ export async function openPlaywrightCapturer(options?: {
 					return route.abort("blockedbyclient");
 				}
 				if (!route.request().isNavigationRequest()) return route.continue();
-				const response = await route.fetch({ maxRedirects: 0 });
-				const location = response.headers().location;
+				const response = await route.fetch({ maxRedirects: 0 }).catch(() => undefined);
+				if (!response) return route.abort("connectionfailed");
+				const location = REDIRECTS.has(response.status()) ? response.headers().location : undefined;
 				if (location && (!isLoopbackUrl(new URL(location, url)) || phiOrigin(new URL(location, url).href, block.sites))) {
 					refused.push(addressText(new URL(location, url).href, block.sites));
 					return route.abort("blockedbyclient");

@@ -35,6 +35,7 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 				during();
 				if (url.pathname === "/page") return new Response("<title>t</title>PHI-PAGE", { headers: { "content-type": "text/html" } });
 				if (url.pathname === "/frames") return new Response('<iframe src="/page"></iframe><img src="/image">', { headers: { "content-type": "text/html" } });
+				if (url.pathname === "/created") return new Response("CREATED", { status: 201, headers: { "content-type": "text/html", location: "https://ehr.example.org/chart/1" } });
 				if (url.pathname === "/away") return Response.redirect("https://ehr.example.org/chart?name=jane", 302);
 				if (url.pathname === "/local") return Response.redirect(`http://localhost:${server.port}/chart?name=jane`, 302);
 				return new Response("gone", { status: 404 });
@@ -44,8 +45,8 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 
 	afterEach(() => void server.stop(true));
 
-	const shotOf = (capturer: Capturer, path: string) =>
-		capturer.shot({ url: `http://127.0.0.1:${server.port}${path}`, headers: {}, cookies: [], width: 800, height: 600, theme: "light", state: "default", menuSelector: "x" }).then(({ html }) => html, String);
+	const shotOf = (capturer: Capturer, path: string, port = server.port) =>
+		capturer.shot({ url: `http://127.0.0.1:${port}${path}`, headers: {}, cookies: [], width: 800, height: 600, theme: "light", state: "default", menuSelector: "x" }).then(({ html }) => html, String);
 
 	test.skipIf(!runs)("gives no page of a host that joined the list after an earlier capture, or while one ran", async () => {
 		const list = () => writeFileSync(join(home.dir, "config", "config.toml"), '[pw]\nphi_sites = ["http://127.0.0.1"]\n');
@@ -75,6 +76,28 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 			during = () => writeFileSync(join(home.dir, "config", "config.toml"), text);
 			expect(await shotOf(capturer, "/frames")).toContain("Error");
 			expect(reached).toHaveLength(1);
+		} finally {
+			await capturer.close();
+		}
+	});
+
+	test.skipIf(!runs)("give the page of an answer that names another address and is no redirect", async () => {
+		const capturer = await open();
+		try {
+			expect(await shotOf(capturer, "/created")).toContain("CREATED");
+		} finally {
+			await capturer.close();
+		}
+	});
+
+	test.skipIf(!runs)("name a failed connection at once", async () => {
+		const capturer = await open();
+		try {
+			const { port } = server;
+			await server.stop(true);
+			const startedAt = Date.now();
+			expect(await shotOf(capturer, "/page", port)).toMatch(/connect/i);
+			expect(Date.now() - startedAt).toBeLessThan(8_000);
 		} finally {
 			await capturer.close();
 		}
