@@ -33,6 +33,7 @@ import {
 	lookupInboxRelays,
 	INBOX_RELAY_LOOKUP_MS,
 	publishRelaySet,
+	recipientRelaySet,
 	resolvePublishConfirmMs,
 	PUBLISH_CONFIRM_ENV,
 } from "./delivery";
@@ -361,7 +362,7 @@ async function outgoingRelays(
 	);
 	const relays = inbox.current ? publishRelaySet({ inbox: inbox.relays, card: cardRelays, own }) : addOutdatedRelays(queried, inbox.relays);
 	// Relays the recipient reads: its current inbox list and its card. Only their OK may end a first-OK send early.
-	const theirs = new Set(publishRelaySet({ inbox: inbox.current ? inbox.relays : [], card: cardRelays, own: [] }));
+	const theirs = recipientRelaySet({ inbox: inbox.current ? inbox.relays : [], card: cardRelays });
 	return { relays, queried, recipient: relays.filter((relay) => theirs.has(relay)) };
 }
 

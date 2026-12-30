@@ -97,6 +97,11 @@ export function publishRelaySet(input: { inbox: string[]; card: string[]; own: s
 	return out;
 }
 
+/** Every relay the recipient reads: its inbox list and its card, before any cap. */
+export function recipientRelaySet(input: { inbox: string[]; card: string[] }): Set<string> {
+	return new Set([...canonicalList(input.inbox), ...canonicalList(input.card)]);
+}
+
 /** An outdated list only fills the places that the card and our own relays leave free. */
 export function addOutdatedRelays(relays: string[], outdated: string[]): string[] {
 	return [...new Set([...relays, ...canonicalList(outdated)])].slice(0, MAX_PUBLISH_RELAYS);

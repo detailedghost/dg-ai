@@ -16,6 +16,7 @@ import {
 	createPhonePool,
 	lookupInboxRelays,
 	publishRelaySet,
+	recipientRelaySet,
 	relaysFromInboxEvent,
 	resolvePublishConfirmMs,
 } from "../../src/phone/delivery";
@@ -149,6 +150,17 @@ describe("resolvePublishConfirmMs", () => {
 		expect(resolvePublishConfirmMs("  ", 20_000)).toBe(20_000);
 		expect(resolvePublishConfirmMs("\n", undefined)).toBe(10_000);
 		expect(MIN_PUBLISH_CONFIRM_MS).toBeGreaterThan(4400);
+	});
+});
+
+describe("recipientRelaySet", () => {
+	it("holds every inbox and card relay, however many the publish cap leaves out", () => {
+		const inbox = Array.from({ length: 9 }, (_, n) => `wss://inbox${n}.example`);
+
+		const theirs = recipientRelaySet({ inbox, card: ["wss://card1.example", "wss://card2.example"] });
+
+		expect(theirs.has("wss://card2.example")).toBe(true);
+		expect(theirs.size).toBe(11);
 	});
 });
 

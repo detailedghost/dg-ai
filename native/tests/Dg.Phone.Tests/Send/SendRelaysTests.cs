@@ -16,6 +16,17 @@ public sealed class SendRelaysTests
     public static TheoryData<int> Lookups => SendFixtures.Indexes(SendFixtures.Lookup, "rows");
 
     [Fact]
+    public void RecipientRelaySet_NineInboxRelaysAndTwoCardRelays_HoldsAllEleven()
+    {
+        var inbox = Enumerable.Range(0, 9).Select(static n => $"wss://inbox{n}.example").ToList();
+
+        var theirs = SendRelays.RecipientRelaySet(inbox, ["wss://card1.example", "wss://card2.example"]);
+
+        Assert.Contains("wss://card2.example", theirs);
+        Assert.Equal(11, theirs.Count);
+    }
+
+    [Fact]
     public void Limits_MatchTheBunConstants()
     {
         Assert.Equal(10, SendRelays.MaxPublishRelays);
