@@ -1819,6 +1819,55 @@ describe("PHI allowance in the popup", () => {
 		harness.handle.destroy();
 	});
 
+	test.each(["before", "after"])("keeps the new choice when a read that began %s it answers late with the old one", async (order) => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view(), [SET]: view("all") } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		const late = Promise.withResolvers<unknown>();
+		const choice = Promise.withResolvers<unknown>();
+		harness.world.replies[GET] = late.promise;
+		harness.world.replies[SET] = choice.promise;
+		const read = async () => {
+			jest.advanceTimersByTime(2000);
+			await flush();
+		};
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything")?.querySelector("input") as HTMLInputElement;
+
+		if (order === "before") await read();
+		everything.dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await flush();
+		if (order === "after") await read();
+		choice.resolve(view("all"));
+		await flush();
+		late.resolve(view());
+		await flush();
+
+		expect((harness.root.querySelector(".phi input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Everything");
+		harness.handle.destroy();
+	});
+
+	test("shows the last of two quick choices", async () => {
+		const harness = await mounted({ replies: { [GET]: view() } }, { tabId: 9 });
+		const pick = (label: string) => {
+			const input = byText<HTMLElement>(harness.root, "label", label)?.querySelector("input") as HTMLInputElement;
+			input.dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		};
+		const first = Promise.withResolvers<unknown>();
+		harness.world.replies[SET] = first.promise;
+		pick("Everything");
+		await settle();
+		harness.world.replies[SET] = view("capture");
+		pick("Recording and prototypes only");
+		await settle();
+		first.resolve({ ok: false });
+		await settle();
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Recording and prototypes only");
+		expect(box.textContent).not.toContain("not saved");
+	});
+
 	test("takes the choices away when the tab moves to another site while the popup is open", async () => {
 		jest.useFakeTimers();
 		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });

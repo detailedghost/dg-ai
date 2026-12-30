@@ -397,6 +397,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let phiDrawn: { tabId: number; origin: string | undefined } | undefined;
 	let phiStale = false;
 	let phiFailed: string | undefined;
+	let phiTurn = 0;
+	let phiChoosing: number | undefined;
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
@@ -454,18 +456,23 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (phiBox.parentElement !== root) header.after(phiBox);
 	}
 
+	/** The answer to a choice shows the state itself, so a read does not draw while one is open or after a newer read or choice. */
 	async function readPhi(): Promise<void> {
+		if (phiChoosing !== undefined) return;
+		const turn = ++phiTurn;
 		const [tab] = await queryActiveTab().catch(() => []);
 		if (destroyed || tab?.id === undefined) return;
 		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.get, tabId: tab.id }).catch(() => undefined);
-		if (!destroyed) showPhi(tab.id, parsePhi(reply), phiFailed);
+		if (!destroyed && turn === phiTurn) showPhi(tab.id, parsePhi(reply), phiFailed);
 	}
 
 	async function choosePhi(tabId: number, choice: PhiAllowanceChoice, origin: string | undefined): Promise<void> {
+		const turn = (phiChoosing = ++phiTurn);
 		const reply = (await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice, origin }).catch(() => undefined)) as
 			| { ok?: unknown; reason?: unknown }
 			| undefined;
-		if (destroyed) return;
+		if (destroyed || turn !== phiChoosing) return;
+		phiChoosing = undefined;
 		phiShown = "";
 		const view = parsePhi(reply);
 		const reason = typeof reply?.reason === "string" ? reply.reason : undefined;
