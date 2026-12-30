@@ -224,6 +224,20 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect(await h.allowances.all()).toEqual({});
 	});
 
+	it.each(["capture", "all"])("refuses %s when the tab moved to another site while the PHI state was read", async (choice) => {
+		const h = popup();
+		h.marks.read = async () => {
+			h.moveTo(`${OTHER}/chart/42`);
+			return true;
+		};
+
+		const reply = await h.send(give(choice, SHOWN));
+
+		expect(reply?.ok).toBe(false);
+		expect(reply?.reason).toContain(OTHER);
+		expect(await h.allowances.all()).toEqual({});
+	});
+
 	it("answers a refused choice with the site that the tab shows now and says why", async () => {
 		const h = popup();
 		h.moveTo(`${OTHER}/chart/42`);

@@ -489,17 +489,20 @@ export function registerPhiAllowance({
 			if (type === PHI_ALLOWANCE_MSG.set) {
 				if (choice === "capture" && shown !== undefined && url !== undefined && turn !== undefined) await allowances.endEverything(shown, turn);
 				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && !off)) return { ok: false };
-				const live = originOf(url);
-				if (url !== undefined && live === shown) {
-					const view = await gate.viewOf(url);
-					if (off) return { ok: true, view };
-					if (view.unknown) return { ok: false, reason: `The PHI state of ${shown} could not be read, so nothing was allowed. Try again.`, view };
-					if (!view.phi) return { ok: false, reason: `${shown} is not a PHI site, so it needs no allowance.`, view };
-					if (!(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
-					return { ok: true, view: await gate.viewOf(url) };
-				}
-				const outcome = off ? `The allowance for ${shown} is off.` : "Nothing was allowed.";
-				return { ok: off, reason: `The tab now shows ${live ?? "another page"}, not ${shown}. ${outcome}`, view: await gate.viewOf(url) };
+				const moved = async (now: string | undefined) => ({
+					ok: off,
+					reason: `The tab now shows ${originOf(now) ?? "another page"}, not ${shown}. ${off ? `The allowance for ${shown} is off.` : "Nothing was allowed."}`,
+					view: await gate.viewOf(now),
+				});
+				if (url === undefined || originOf(url) !== shown) return moved(url);
+				const view = await gate.viewOf(url);
+				if (off) return { ok: true, view };
+				if (view.unknown) return { ok: false, reason: `The PHI state of ${shown} could not be read, so nothing was allowed. Try again.`, view };
+				if (!view.phi) return { ok: false, reason: `${shown} is not a PHI site, so it needs no allowance.`, view };
+				const now = await tabUrl(tabId);
+				if (originOf(now) !== shown) return moved(now);
+				if (!(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
+				return { ok: true, view: await gate.viewOf(url) };
 			}
 			return { ok: true, view: await gate.viewOf(url) };
 		})().then(sendResponse, () => sendResponse({ ok: false }));
