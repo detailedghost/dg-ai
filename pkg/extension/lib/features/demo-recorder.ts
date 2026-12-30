@@ -94,6 +94,9 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 
 const checks = new Set<Promise<void>>();
 
+/** Counts the checks that began, so the release of a take can tell that a new one began after its last check. */
+let checksBegun = 0;
+
 /** True when a check of the running take failed, so nobody knows what the take showed. */
 let checkFailed = false;
 
@@ -111,6 +114,7 @@ function track(check: Promise<void>): void {
 	const since = started;
 	const tracked: Promise<void> = check.catch(() => dropUnchecked(since)).finally(() => checks.delete(tracked));
 	checks.add(tracked);
+	checksBegun++;
 }
 
 /** Why a finished take may not be kept, after each check that still runs is done. */
@@ -464,12 +468,21 @@ async function endTake(
 		return;
 	}
 	const tabId = active?.tabId ?? null;
-	if (saved && gate && active && tabId != null) {
-		const refusal = await finalRefusal(gate, active);
+	let released = false;
+	while (saved && active && tabId != null && !released) {
+		const begun = checksBegun;
+		const refusal = gate && (await finalRefusal(gate, active));
 		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(logNotDeleted);
 		if ((await getActive())?.takeId !== active.takeId) return;
 		if (refusal) {
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });
+			await releaseSlot(active);
+			return;
+		}
+		try {
+			released = await releaseTake(tabId, take?.takeId, () => checksBegun === begun);
+		} catch (err) {
+			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
 			await releaseSlot(active);
 			return;
 		}
@@ -484,15 +497,6 @@ async function endTake(
 		// An abort tore its own stream down and left the document healthy — keep it warm.
 		await releaseSlot(active);
 		return;
-	}
-	if (tabId != null) {
-		try {
-			await releaseTake(tabId, take?.takeId);
-		} catch (err) {
-			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
-			await releaseSlot(active);
-			return;
-		}
 	}
 	void pruneStaleRecordings();
 	await releaseSlot(active);

@@ -64,9 +64,10 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 	const handler = createProtoHandler({ browserApi: api, gate });
 	const start = (phase: "scrape" | "plant" = "scrape", markedUrl = `${PHI}/chart`, extra: Record<string, unknown> = {}) =>
 		handler({ request: { phase, slug: "s", markedUrl, ...extra }, progress: () => {}, signal: new AbortController().signal } as never);
+	const send = (message: unknown, reply: (value: unknown) => void, url = state.url) => listener(message, { tab: { id: TAB, windowId: WINDOW, url } }, reply);
 	const report = async (message: unknown, url = state.url) => {
 		let reply: unknown;
-		listener(message, { tab: { id: TAB, windowId: WINDOW, url } }, (value) => (reply = value));
+		send(message, (value) => (reply = value), url);
 		await flush();
 		return reply;
 	};
@@ -74,7 +75,7 @@ function harness({ tabUrl = `${PHI}/chart`, list = { readable: true, sites: [] }
 		if (windowId === WINDOW) state.shown = tabId;
 		for (const fn of [...activated]) fn({ tabId, windowId });
 	};
-	return { activate, activated, allowances, gate, api, created, state, start, report, committed, TAB };
+	return { activate, activated, allowances, gate, api, created, state, start, send, report, committed, TAB };
 }
 
 const refused = (result: unknown) => (result as { ok: boolean; error?: string });
@@ -492,6 +493,30 @@ describe("dg proto --ext judges the address of the navigation event", () => {
 		const result = refused(await pending);
 
 		expect(result.error).toContain(PHI);
+	});
+
+	it("does not let the page script begin while the check of a short visit still runs", async () => {
+		const h = harness({ tabUrl: `${OTHER}/page` });
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const check = h.gate.captureRefusal;
+		h.gate.captureRefusal = async (url, ...rest) => {
+			if (url?.startsWith(PHI)) await held;
+			return check(url, ...rest);
+		};
+		const pending = h.start("plant", `${OTHER}/page`);
+		await flush();
+		const replies: unknown[] = [];
+
+		for (const listener of h.committed) listener({ tabId: h.TAB, frameId: 3, url: `${PHI}/embed` });
+		h.send({ type: PROTO_HAS_PENDING }, (value) => replies.push(value));
+		await flush();
+		expect(replies).toEqual([]);
+		release();
+		await flush();
+
+		expect(replies).toEqual([{ pending: false }]);
+		expect(refused(await pending).error).toContain(PHI);
 	});
 
 	it("returns no result when the allowance ends while the report is checked", async () => {

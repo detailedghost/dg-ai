@@ -255,6 +255,45 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["right after the last check", (end: () => void) => {
+			const local = (globalThis as any).chrome.storage.local;
+			const get = local.get;
+			return () => {
+				local.get = async (key: string) => ((local.get = get), end(), get(key));
+			};
+		}],
+		["while the video is released", (end: () => void) => {
+			const db = (globalThis as any).indexedDB;
+			const open = db.open.bind(db);
+			return () => {
+				db.open = (...args: unknown[]) => ((db.open = open), end(), open(...args));
+			};
+		}],
+	])("is deleted when the allowance ends %s", async (when, arm) => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: when };
+		const { gate, allowances } = harness();
+		tabUrl = `${PHI}/chart`;
+		await allowances.set(PHI, "capture");
+		await saveRecording({ tabId: TAB, takeId: when, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now(), unreleased: true });
+		watchRecordingForPhi(gate);
+		const next = arm(() => void allowances.set(PHI, "off"));
+		let armed = false;
+		const tabRefusal: typeof gate.tabRefusal = async (...args) => {
+			const refusal = await gate.tabRefusal(...args);
+			if (!armed) next();
+			armed = true;
+			return refusal;
+		};
+
+		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal }, { tabId: TAB, takeId: when });
+
+		expect(await hasRecording(TAB)).toBe(false);
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain(PHI);
+		expect(storageData.demo_active_recording).toBeUndefined();
+	});
+
 	it("may not be written to disk", async () => {
 		const h = slow(harness().gate);
 		watchRecordingForPhi(h.gate);

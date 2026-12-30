@@ -133,9 +133,10 @@ export async function removeTake(tabId: number, takeId: string): Promise<void> {
 	});
 }
 
-/** Lets readers get the stored recording of the tab, only when it belongs to this take. */
-export async function releaseTake(tabId: number, takeId: string | undefined): Promise<void> {
+/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write; a false answer writes nothing and comes back. */
+export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean = () => true): Promise<boolean> {
 	const db = await openDb();
+	let released = true;
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readwrite");
 		const store = tx.objectStore(STORE);
@@ -143,10 +144,12 @@ export async function releaseTake(tabId: number, takeId: string | undefined): Pr
 		req.onsuccess = () => {
 			const entry = req.result as RecordingEntry | undefined;
 			if (!entry?.unreleased || entry.takeId !== takeId) return;
-			const { unreleased: _, ...released } = entry;
-			store.put(released);
+			released = mayRelease();
+			if (!released) return;
+			const { unreleased: _, ...readable } = entry;
+			store.put(readable);
 		};
-		bindTxLifecycle(db, tx, reject, resolve);
+		bindTxLifecycle(db, tx, reject, () => resolve(released));
 	});
 }
 
