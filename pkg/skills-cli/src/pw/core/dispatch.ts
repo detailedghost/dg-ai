@@ -174,16 +174,12 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	};
 }
 
-const withUndeleted = (gate: VerbGate, reason: string | undefined): string | undefined => (reason === undefined ? undefined : `${reason}${undeletedNote(gate.undeleted())}`);
-
 function undeletedNotices(gate: VerbGate): string[] {
 	const note = undeletedNote(gate.undeleted()).trim();
 	return note ? [`- [${note}]`] : [];
 }
 
-/** The refusal that holds for each verb and for the ping, or undefined. A refusal drops the notices of a tab, so it names the undeleted files itself. */
-const gateRefusal = (gate: VerbGate): string | undefined => withUndeleted(gate, gateReason(gate));
-
+/** The refusal that holds for each verb and for the ping, or undefined. */
 function gateReason({ configError, clearError, blockError, phiSites, unguarded, launchSites }: VerbGate): string | undefined {
 	if (configError !== undefined) return CONFIG_ERROR(configError);
 	if (clearError !== undefined) return CLEAR_ERROR(clearError);
@@ -194,21 +190,22 @@ function gateReason({ configError, clearError, blockError, phiSites, unguarded, 
 
 type Announcer = Pick<Ctx["events"], "drainAnnouncements">;
 
-function withAnnouncements(events: Announcer, { text, exitCode }: Dispatched): Dispatched {
-	const announced = events.drainAnnouncements();
-	return { text: announced.length === 0 ? text : [text, "### Notice", ...announced].filter(Boolean).join("\n"), exitCode };
-}
+const withNotices = ({ text, exitCode }: Dispatched, notices: readonly string[]): Dispatched => ({
+	text: notices.length === 0 ? text : [text, "### Notice", ...notices].filter(Boolean).join("\n"),
+	exitCode,
+});
 
 /** Runs the page read of the ping behind the same gate as a verb. */
 export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>, events: Announcer): Promise<Dispatched> {
-	const refused = gateRefusal(gate);
+	const refused = gateReason(gate);
 	const text = refused === undefined ? await read(gate.phiSites) : "";
-	const error = refused ?? staleAfterVerb(gate);
-	return withAnnouncements(events, error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 });
+	const error = refused ?? staleReason(gate);
+	const reply = error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 };
+	return withNotices(reply, [...events.drainAnnouncements(), ...undeletedNotices(gate)]);
 }
 
 function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
-	const refused = gateRefusal(options);
+	const refused = gateReason(options);
 	if (refused !== undefined) return refused;
 	const sites = options.phiSites;
 	if (sites.length === 0) return undefined;
@@ -219,8 +216,6 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
-
-const staleAfterVerb = (gate: VerbGate): string | undefined => withUndeleted(gate, staleReason(gate));
 
 function staleReason(options: VerbGate): string | undefined {
 	try {
@@ -233,10 +228,12 @@ function staleReason(options: VerbGate): string | undefined {
 	}
 }
 
-/** Runs a verb and adds what waits for the person to know, also to a refusal. A raw reply cannot show that, so it waits. */
+/** Runs a verb and adds what waits for the person to know, also to a refusal. A raw reply cannot show an announcement, so it waits, and names an undeleted file only in an error. A verb that hides its outcome names the files from before it. */
 export async function dispatch(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): Promise<Dispatched> {
+	const before = undeletedNotices(options);
 	const reply = await dispatchUnchanged(handler, spec, args, ctx, options);
-	return options.raw ? reply : withAnnouncements(ctx.events, reply);
+	const undeleted = spec.hidesOutcome ? before : undeletedNotices(options);
+	return withNotices(reply, [...(options.raw ? [] : ctx.events.drainAnnouncements()), ...(options.raw && reply.exitCode === 0 ? [] : undeleted)]);
 }
 
 /** When the list changed while the verb ran, the reply is dropped, because the verb may have read a listed host. */
@@ -250,7 +247,7 @@ async function dispatchUnchanged(
 	const recorder = recordSaved();
 	try {
 		const result = await dispatchVerb(handler, spec, args, ctx, options);
-		const stale = staleAfterVerb(options);
+		const stale = staleReason(options);
 		if (!stale) return result;
 		const saved = recorder.files();
 		const note = saved.length > 0 ? ` This verb saved ${saved.join(", ")}. A saved file can hold a listed page, so delete it.` : "";
@@ -272,11 +269,11 @@ async function dispatchVerb(
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	if (options.phiSites.length > 0) {
 		await Promise.all(ctx.context.pages().map(learnOpener));
-		const moved = staleAfterVerb(options);
+		const moved = staleReason(options);
 		if (moved) return { text: render({ error: moved }, options), exitCode: 1 };
 	}
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
-	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleAfterVerb(options) !== undefined };
+	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleReason(options) !== undefined };
 	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
 	let running = false;
 	let replied = false;
@@ -303,7 +300,6 @@ async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: P
 	if (events.hasDialog(page))
 		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
 	const parts: Parts = {};
-	const undeleted = undeletedNotices(options);
 	const askedBefore = new Set(ctx.context.pages().filter((tab) => events.hasDialog(tab)));
 	const showEvents = events.hideEvents(page);
 	try {
@@ -318,7 +314,7 @@ async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: P
 		showEvents();
 	}
 	events.drain(page);
-	parts.notices = [...(events.drainNotices(page).length ? [WITHHELD_NOTICE] : []), ...undeleted];
+	parts.notices = events.drainNotices(page).length ? [WITHHELD_NOTICE] : [];
 	if (events.hasChooser(page)) parts.modal = [WITHHELD_MODAL];
 	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
 }
@@ -396,7 +392,7 @@ async function dispatchWatched(
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = options.raw && !listedSince ? [] : ctx.events.drainNotices(page);
-		parts.notices = [...(listedSince && notices.length ? [WITHHELD_NOTICE] : notices), ...undeletedNotices(options)];
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
 		parts.modal = modalOf(listedSince);
 	}
 

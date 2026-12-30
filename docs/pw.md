@@ -32,7 +32,8 @@ default, while `[pw] phi_sites` lists a site or cannot be read, because that
 browser has no fresh page cache; the text names the reason and says to use
 `pw open --browser=chrome` (add `--wsl-headed` to see it) or `pw --ext`. The
 Proton inbox uses this browser on WSL, so it does not open on WSL while
-`[pw] phi_sites` holds a site.
+`[pw] phi_sites` holds a site. `dg demo` does not record in it either then: it uses
+headless Chromium inside WSL and says so.
 `--wsl-headed` opens a headed browser through WSLg and is experimental. Agents
 never pass it unless the human asks.
 
@@ -536,7 +537,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
   `pw close` reads the list a last time and deletes a download, or a video that still
   runs, of a site that joined since the last check. When pw cannot delete such a
-  file, each reply and `pw close` name it, so the person can delete it. A download
+  file, each reply and `pw close` name it, so the person can delete it (a `--raw` reply only when the command fails). A download
   that is still being saved is canceled, and its file goes also when its site leaves the list before the
   save ends. Each read of the list that finds a change checks the downloads at once, also the read after a verb. A download is
   written to a private folder (`.pw-*`) beside its place first, and pw moves it when it is complete. A download that changed

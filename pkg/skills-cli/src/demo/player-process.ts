@@ -212,10 +212,13 @@ export async function launchLocal(
 	};
 }
 
+const WINDOWS_LIST_ERROR = "the Windows profile can hold a stored page of a site in [pw] phi_sites";
+
 async function launchWindows(
 	job: PlayerJob,
 	plan: WindowsPlan,
 ): Promise<PlayerSession> {
+	if (job.phiSites.length > 0) throw new Error(WINDOWS_LIST_ERROR);
 	const { browserSurvived, closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
 		await import("../pw/core/windows");
 	const { chromium } = await loadCompanion("pw");
@@ -224,7 +227,6 @@ async function launchWindows(
 	let visible: boolean | undefined;
 	let started = false;
 	let ended = false;
-	let launchSites: readonly string[] | undefined;
 	let stopping: Promise<void> = Promise.resolve();
 	const stopOnce = async (): Promise<void> => {
 		if (!started) return;
@@ -247,12 +249,11 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
-		launchSites = job.phiSites;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
 			headless: !show,
-			phiSites: launchSites,
+			phiSites: job.phiSites,
 		});
 		started = true;
 		visible = show;
@@ -266,19 +267,11 @@ async function launchWindows(
 		return browser;
 	};
 	const open = async (record: boolean, state?: StorageState) => {
-		const sites = launchSites ?? job.phiSites;
-		const context = await (await connect(showsWindow(job, record, false))).newContext({
+		return (await connect(showsWindow(job, record, false))).newContext({
 			viewport: VIEWPORT,
-			...(state ? { storageState: withoutListed(state, sites) } : {}),
+			...(state ? { storageState: state } : {}),
 			...contextOptions(job, record),
 		});
-		try {
-			await proveBlock(context, sites);
-		} catch (error) {
-			await context.close().catch(() => undefined);
-			throw error;
-		}
-		return context;
 	};
 	try {
 		await (await open(true)).close();
@@ -289,7 +282,7 @@ async function launchWindows(
 	return { open, close };
 }
 
-const DEFAULT_LAUNCHERS: Launchers = {
+export const DEFAULT_LAUNCHERS: Launchers = {
 	pick: () => pickLaunch(),
 	local: launchLocal,
 	windows: launchWindows,

@@ -939,6 +939,33 @@ describe("a file of a listed site that pw could not delete", () => {
 		}
 	});
 
+	test.each([
+		["run-code", CODE_COMMAND.spec, ["async (page) => 1"]],
+		["tracing-start", tracingStartSpec, []],
+		["a listed address", goto, ["https://ehr.test/"]],
+	] as const)("is named one time when %s is refused, also in a raw reply", async (_name, spec, positionals) => {
+		for (const raw of [false, true]) {
+			const { ran, out } = await refusesBeforeRunning(spec, [...positionals], { ...kept, raw })();
+			expect(ran).toBe(false);
+			expect(out.text.split("/out/download-1.bin")).toHaveLength(2);
+		}
+	});
+
+	test("is named by a ping that works, and not in the raw result of a verb", async () => {
+		expect((await pingReply(options(kept), async () => "header", fakeEvents())).text).toContain("/out/download-1.bin");
+		const { out } = await refusesBeforeRunning(goto, ["https://ok.test/"], { ...kept, raw: true })();
+		expect(out).toMatchObject({ exitCode: 0 });
+		expect(out.text).not.toContain("/out/download-1.bin");
+	});
+
+	test("is not named by the reply of a check that left it, because that tells what the check did", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		let files: string[] = [];
+		const hiding = { ...goto, hidesOutcome: true as const };
+		const out = await dispatch(async () => ((files = ["/out/new.bin"]), {}), hiding, argsFor(goto, "https://ok.test/"), ctx, options({ undeleted: () => files }));
+		expect(out.text).not.toContain("/out/new.bin");
+	});
+
 	test("is named when the list changed while the verb ran", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://ok.test/"), ctx, options({ ...kept, changed: later(false, () => true) }));
