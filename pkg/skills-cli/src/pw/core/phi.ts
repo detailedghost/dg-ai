@@ -148,9 +148,12 @@ export function hiddenPage(url: string | undefined, sites: readonly string[]): s
 /** True for an address that holds a page of the browser itself, which can name the sites that this profile visited. */
 export const isHiddenBrowserPage = (url: string): boolean => isBrowserPage(url) || isNewTab(url);
 
+/** The addresses of a tab and its frames. A blank tab counts by the page that opened it. */
+export const shownAddresses = (page: Page): string[] => [...addressesOf(page), ...page.frames().map((frame) => frame.url())];
+
 /** True when a tab or one of its frames shows a listed page or a page of the browser itself. A blank tab counts by the page that opened it. */
 export const showsHidden = (page: Page, listed: (url: string) => boolean): boolean =>
-	[...addressesOf(page), ...page.frames().map((frame) => frame.url())].some((url) => listed(url) || isHiddenBrowserPage(url));
+	shownAddresses(page).some((url) => listed(url) || isHiddenBrowserPage(url));
 
 /** Records a listed address or a page of the browser itself that the page or one of its frames loads, so a page that comes and goes during one command is seen. A frame that is open at the start counts too; the caller checks the address of the page. */
 export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {

@@ -1,3 +1,4 @@
+import { phiPageAddress } from "@dg/common";
 import { chmodSync, rmSync, statSync } from "node:fs";
 import type {
 	BrowserContext,
@@ -9,7 +10,7 @@ import type {
 	Request,
 } from "playwright-core";
 import { discardStaged, publishStaged, stagingPathFor } from "./files";
-import { isHiddenBrowserPage, namesListed, redactListed, showsHidden } from "./phi";
+import { isHiddenBrowserPage, namesListed, redactListed, shownAddresses, showsHidden } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -105,8 +106,16 @@ function stateOf(file: string): FileState | undefined {
 	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
 }
 
+/** The addresses that a download counts as. One that names no host, such as a data: address, counts as the pages that its tab shows. */
+function sourcesOf(url: string, page: Page): readonly string[] {
+	try {
+		if (new URL(phiPageAddress(url)).hostname !== "") return [url];
+	} catch {}
+	return [url, ...shownAddresses(page)];
+}
+
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
-type Tracked = { url: string; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
+type Tracked = { sources: readonly string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
 
 type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
@@ -190,7 +199,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		}
 	};
 
-	const condemn = (download: Tracked): boolean => (download.condemned ||= listed(download.url));
+	const condemn = (download: Tracked): boolean => (download.condemned ||= download.sources.some(listed));
 
 	const purgeDownloads = (): void => {
 		for (const download of incoming) {
@@ -207,7 +216,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		download: Download,
 	): Promise<void> => {
 		const name = shown(download.suggestedFilename());
-		const entry: Incoming = { url: download.url(), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
+		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
 		};
@@ -230,7 +239,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				if (!state) throw new Error("the browser saved no file");
 				publishStaged(staging, file);
 				staging = undefined;
-				saved.push({ file, state, url: entry.url, page: entry.page, condemned: false, quiet: entry.quiet });
+				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet });
 				note(`- Downloaded ${name} to ${file}`);
 			}
 		} catch (error) {

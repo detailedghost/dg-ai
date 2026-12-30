@@ -318,6 +318,41 @@ describe("downloads from a listed address", () => {
 	});
 });
 
+describe("a saved download whose address names no host", () => {
+	const save = async (address: string, shown: string[]) => {
+		const list = { on: false };
+		const { existing, events } = setup(scratch.dir, (url) => list.on && new URL(url).hostname === "ehr.test");
+		existing.shown = shown;
+		existing.emit("download", {
+			suggestedFilename: () => "chart.csv",
+			url: () => address,
+			cancel: async () => undefined,
+			saveAs: async (target: string) => writeFileSync(target, "PHI"),
+		});
+		await events.savesEnded();
+		existing.shown = ["https://ok.test/"];
+		expect(events.kept()).toHaveLength(1);
+		list.on = true;
+		events.purgeDownloads();
+		return events.kept().length;
+	};
+
+	test.each([
+		["the page", "data:text/csv,PHI", ["https://ehr.test/chart"]],
+		["a frame of the page", "data:text/csv,PHI", ["https://ok.test/", "https://ehr.test/chart"]],
+		["the page, from a blob with no origin", "blob:null/1b2c", ["https://ehr.test/chart"]],
+	])("is deleted when the site of %s joins the list", async (_name, address, shown) => {
+		expect(await save(address, shown)).toBe(0);
+	});
+
+	test.each([
+		["no page of the site was open", "data:text/csv,x", ["https://ok.test/"]],
+		["the address names another host", "https://files.test/x.csv", ["https://ehr.test/chart"]],
+	])("stays when %s", async (_name, address, shown) => {
+		expect(await save(address, shown)).toBe(1);
+	});
+});
+
 const leftFiles = (): string[] => readdirSync(scratch.dir).filter((name) => /^(download-|\.pw-)/.test(name));
 
 describe("a download that is being saved when its address joins the list", () => {
