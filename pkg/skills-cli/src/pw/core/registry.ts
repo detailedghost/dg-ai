@@ -268,11 +268,11 @@ export function uncheckedNote(record: Pick<SessionRecord, "name" | "outputDir" |
 	}
 }
 
-/** The text of a daemon about the files that it left, or the note above when it gave none or is too old to check them. */
+/** The text of a daemon about the files that it left, and the note above when it did not check them against this list. */
 export function fileWarning(record: SessionRecord, reply: DaemonResponse | undefined): string | undefined {
 	if (!reply || !("result" in reply)) return uncheckedNote(record);
 	const checked = (record.guard ?? 0) >= GUARD_VERSION && (record.config === undefined || record.config === configFile());
-	return reply.result.text || (checked ? undefined : uncheckedNote(record));
+	return [reply.result.text, checked ? undefined : uncheckedNote(record)].filter(Boolean).join("\n") || undefined;
 }
 
 export type StopOptions = {

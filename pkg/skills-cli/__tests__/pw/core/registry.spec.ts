@@ -506,6 +506,18 @@ describe("stopSession force path", () => {
 		}
 	});
 
+	test("shows the undeleted files of a daemon of another config and also says that it did not use this list", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml", guard: GUARD_VERSION }, undefined, { stopText: "could not delete /out/a.bin" });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
+			expect(warnings.join()).toContain("could not delete /out/a.bin");
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
+		} finally {
+			daemon.dispose();
+		}
+	});
+
 	test("skips the Windows close when the daemon exits on its own", async () => {
 		const daemon = await startFakeDaemon("gh", {
 			mode: "cdp",
