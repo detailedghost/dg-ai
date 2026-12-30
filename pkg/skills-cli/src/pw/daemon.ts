@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Page } from "playwright-core";
+import { setImmediate } from "node:timers/promises";
 import { CODE_COMMAND } from "./code/index";
 import { COMMANDS } from "./commands/index";
 import {
@@ -9,21 +9,22 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { chromiumExecutable, type LaunchSpec, start } from "./core/browser";
-import { type DispatchState, describeError, dispatch } from "./core/dispatch";
-import { attach } from "./core/events";
-import { NO_OPEN_TABS_ERROR, startupPage } from "./core/tabs";
+import { chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { describeError, dispatch } from "./core/dispatch";
+import { configPhiList } from "./core/phi-guard";
+import { checkFiles, closeSession, openSession, ping, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
+	GUARD_VERSION,
 	remove,
 	socketPathFor,
 	touch,
 	write,
 } from "./core/registry";
-import { pingText, trackOpeners } from "./core/phi";
+import { configFile } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
-import type { Ctx, DaemonHandler } from "./core/spec";
+import type { DaemonHandler } from "./core/spec";
 import {
 	isProtectedProfile,
 	isProtectedSession,
@@ -36,55 +37,25 @@ import {
 	isWindowsPath,
 	WINDOWS_BROWSERS,
 } from "./core/windows";
+import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
 import { exitAfterDrain } from "@dg/common/exit";
-import { readPhiSites } from "@dg/common/node";
 
 async function serveSession(spec: LaunchSpec): Promise<void> {
-	const handle = await start(spec);
-	const events = attach(handle.context, spec.outputDir);
-	trackOpeners(handle.context);
-	const state: DispatchState = {};
+	const list = configPhiList();
+	const session = await openSession(spec, list);
+	const { handle, ctx, state } = session;
+	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
+	watchList.unref();
 
-	let current: Page | undefined = await startupPage(spec, handle.context);
-	handle.context.on("page", (page) => {
-		current = page;
-	});
-	const page = (): Page => {
-		if (current && !current.isClosed()) return current;
-		const open = handle.context.pages();
-		current = open[open.length - 1];
-		if (!current) throw new Error(NO_OPEN_TABS_ERROR);
-		return current;
-	};
-	const ctx: Ctx = {
-		context: handle.context,
-		page,
-		selectTab(index) {
-			const target = handle.context.pages()[index];
-			if (!target) throw new Error(`Tab ${index} does not exist`);
-			current = target;
-		},
-		outputDir: spec.outputDir,
-		clientCwd: spec.cwd,
-		events,
-		state: { routes: [], tracing: false },
-		restricted: isProtectedSession(spec.name),
-	};
-
-	let cleanup: Promise<boolean> | undefined;
+	let cleanup: ReturnType<typeof closeSession> | undefined;
+	const close = (): ReturnType<typeof closeSession> =>
+		(cleanup ??= closeSession(session, list).then((ended) => {
+			if (ended.closed) remove(spec.key);
+			return ended;
+		}));
 	const shutdown = async (code: number): Promise<never> => {
-		cleanup ??= (async () => {
-			const closed = await handle.close().then(
-				() => true,
-				(error) => {
-					console.error(`browser close failed: ${describeError(error)}`);
-					return false;
-				},
-			);
-			if (closed) remove(spec.key);
-			return closed;
-		})();
-		const closed = await cleanup;
+		const { closed } = await close();
+		await setImmediate();
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
@@ -116,13 +87,14 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			const args = parse(argv, entry.spec);
 			ctx.clientCwd = request.params.cwd;
 			const handler = (await entry.load()).default as DaemonHandler;
+			const gate = await prepareVerb(session, list);
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
 				codegen: args.codegen || spec.codegen,
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
-				phiSites: readPhiSites(process.env),
+				...gate,
 			});
 			return { id: request.id, result };
 		} catch (error) {
@@ -136,22 +108,21 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
-			setImmediate(() => void shutdown(0));
-			return { id: request.id, result: { text: "", exitCode: 0 } };
+			const { left } = await close();
+			void shutdown(0);
+			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
+		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, list), exitCode: 0 } };
 		if (request.method === "ping") {
-			const text = await enqueue(async () => {
-				const tab = page();
-				return pingText(tab, events.totals(tab), readPhiSites(process.env));
-			});
-			return { id: request.id, result: { text, exitCode: 0 } };
+			const result = await enqueue(() => ping(session, list));
+			return { id: request.id, result };
 		}
 		return enqueue(() => run(request));
 	};
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, startedAt: new Date().toISOString() });
+		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;
@@ -222,6 +193,17 @@ function snapshotDepth(wire: Wire): Pick<LaunchSpec, "snapshotDepth"> {
 		invalid("snapshotDepth", "must be a non-negative integer");
 	}
 	return { snapshotDepth: depth };
+}
+
+function launchSites(wire: Wire): Pick<LaunchSpec, "launchSites"> {
+	const sites = wire["launchSites"];
+	if (sites === undefined) return {};
+	const valid =
+		Array.isArray(sites) &&
+		sites.length <= PHI_SITES_MAX &&
+		sites.every((site) => typeof site === "string" && isSiteKey(site));
+	if (!valid) invalid("launchSites", "must be a list of site keys");
+	return { launchSites: sites };
 }
 
 function storageState(wire: Wire): Pick<LaunchSpec, "storageState"> {
@@ -330,6 +312,7 @@ export function validateSpec(input: unknown): LaunchSpec {
 		codegen: bool(wire, "codegen"),
 		...snapshotDepth(wire),
 		...storageState(wire),
+		...launchSites(wire),
 		...target,
 	};
 }

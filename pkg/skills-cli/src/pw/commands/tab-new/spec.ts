@@ -8,4 +8,5 @@ export default defineCommand({
 	flags: [],
 	help: "Create a new tab",
 	changesPage: true,
+	opensAddress: true,
 });

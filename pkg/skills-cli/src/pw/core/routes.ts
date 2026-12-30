@@ -1,5 +1,6 @@
 import type { Route } from "playwright-core";
 import { MULTIPLE_SEPARATOR, UsageError } from "./args";
+import { phiOrigin } from "./phi";
 import type { Ctx, RouteEntry } from "./spec";
 
 export type RouteOptions = {
@@ -113,8 +114,15 @@ export function routeCode(entry: RouteEntry): string {
 }
 
 export async function addRoute(ctx: Ctx, entry: RouteEntry): Promise<void> {
-	await ctx.context.route(entry.pattern, entry.handler);
-	ctx.state.routes.push(entry);
+	const guarded: RouteEntry = {
+		...entry,
+		handler: (route) =>
+			ctx.phiSites.length > 0 && phiOrigin(route.request().url(), ctx.phiSites)
+				? route.fallback()
+				: entry.handler(route),
+	};
+	await ctx.context.route(guarded.pattern, guarded.handler);
+	ctx.state.routes.push(guarded);
 }
 
 export async function removeRoutes(

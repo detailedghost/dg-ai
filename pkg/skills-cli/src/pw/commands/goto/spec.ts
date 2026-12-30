@@ -8,4 +8,5 @@ export default defineCommand({
 	flags: [],
 	help: "Navigate to a URL",
 	changesPage: true,
+	opensAddress: true,
 });

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlayerJob } from "../src/demo/player-job";
@@ -41,6 +41,7 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 	test("restores cookies and local storage from the setup context's state", async () => {
 		const job: PlayerJob = {
 			slug: "s",
+			phiSites: [],
 			planPath: join(dir, "p.md"),
 			dir,
 			startUrl: `http://127.0.0.1:${server.port}/`,
@@ -81,6 +82,7 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 			dir,
 			startUrl: "http://127.0.0.1/",
 			script: { startUrl: "http://127.0.0.1/", steps: [{ body: "a" }] },
+			phiSites: [],
 			profile,
 			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
 		});
@@ -92,8 +94,9 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 
 		await session.close();
 
-		expect(started).toBe(true);
+		expect(lstatSync(join(profile, "SingletonLock"), { throwIfNoEntry: false })).toBeUndefined();
 		await opening;
+		expect(started).toBe(true);
 		await expect(session.open(false)).rejects.toThrow("stopped");
 	});
 });

@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TourScript } from "@dg/common";
 import { verifyLocal, type VerifyLocalDeps } from "../src/demo/verify-local";
 import { findInstalledChromium } from "../src/utils/find-browser";
+import { useTempEnv } from "../src/pw/test-support";
 import { fakeBrowser } from "./demo-run-fakes";
 
 setDefaultTimeout(90_000);
+
+const home = useTempEnv("DG_HOME");
 
 let dir: string;
 beforeEach(() => {
@@ -41,6 +44,15 @@ function opening(options: Parameters<typeof fakeBrowser>[0], env: VerifyLocalDep
 }
 
 describe("verifyLocal", () => {
+	test("hides a browser error that names a listed site", async () => {
+		mkdirSync(join(home.dir, "config"), { recursive: true });
+		writeFileSync(join(home.dir, "config", "config.toml"), '[pw]\nphi_sites = ["https://ehr.example.org"]\n');
+		const { deps } = opening({ dir, gotoError: 'navigated to "https://ehr.example.org/chart?name=jane"' });
+		const result = await verifyLocal(script(), deps);
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result)).not.toMatch(/jane|ehr\.example/);
+	});
+
 	test("reports ok for a plan whose selectors all resolve", async () => {
 		const { deps, closed } = opening({ dir });
 		expect(await verifyLocal(script(), deps)).toEqual({ ok: true, findings: [] });

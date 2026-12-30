@@ -15,19 +15,13 @@ import {
 	fakeCtx,
 	FakePage,
 	fakeEvents,
+	gateOptions,
 	useTempScratch,
 } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 
-const options = (
-	overrides: Partial<DispatchOptions> = {},
-): DispatchOptions => ({
-	raw: false,
-	codegen: false,
-	state: {},
-	...overrides,
-});
+const options = gateOptions;
 
 const returning =
 	(outcome: HandlerResult): DaemonHandler =>
@@ -228,12 +222,7 @@ describe("dispatch depth and modal state", () => {
 			goto,
 			argsFor(goto, "a.test"),
 			ctx,
-			{
-				raw: false,
-				codegen: false,
-				state: {},
-				...options,
-			},
+			gateOptions(options),
 		);
 		return (page.snapshotCalls[0] as { depth: number }).depth;
 	};
@@ -376,13 +365,14 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
-	test("tells the person to edit config.toml and does not tell the agent to remove the site", async () => {
+	test("promises no allowance, names a way forward and does not tell the agent to remove the site", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const handler: DaemonHandler = async () => ({ result: "x" });
 
 		const out = await dispatch(handler, { ...evalSpec, name: "snapshot", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
 
-		expect(out.text).toContain("the person edits config.toml");
+		expect(out.text).not.toMatch(/can allow|allow this site|allow it/i);
+		expect(out.text).toContain("use pw --ext");
 		expect(out.text).not.toMatch(/remove the site/i);
 	});
 
@@ -455,6 +445,24 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
 		expect(out.text).not.toContain("chart row 42");
 		expect(out.text).not.toContain("jane-doe");
+	});
+
+	test.each([
+		["stays there", false],
+		["is gone again", true],
+	])("replaces the result when the page reaches a listed site while the header is read and %s", async (_name, leaves) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.title = async () => {
+			page.navigated("https://example.test/patients/jane-doe");
+			if (leaves) page.url = () => "https://other.org/";
+			return "Jane Doe chart";
+		};
+		const out = await dispatch(returning({ result: "chart row 42" }), evalSpec, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("chart row 42");
+		expect(out.text).not.toMatch(/jane.doe/i);
 	});
 
 	test("reduces the page header to the origin on a listed site", async () => {

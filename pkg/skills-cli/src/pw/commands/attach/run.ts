@@ -1,6 +1,8 @@
+import { readPhiSites } from "../../../utils/phi-config";
 import { stringFlag, UsageError } from "../../core/args";
 import type { LaunchSpec } from "../../core/browser";
 import { launch, releaseKey } from "../../core/launch";
+import { UNGUARDED_ERROR } from "../../core/phi-guard";
 import { protectedCdpOwner } from "../../core/protected-session";
 import {
 	defaultOutputDir,
@@ -22,6 +24,10 @@ const attach: ClientHandler = async (args, env) => {
 		env.err(
 			`### Error\npw refuses to attach to the ${guarded.name} browser: it holds a signed-in mailbox. Use dg inbox.`,
 		);
+		return 1;
+	}
+	if (readPhiSites().length > 0) {
+		env.err(`### Error\n${UNGUARDED_ERROR}`);
 		return 1;
 	}
 	const key = sessionKey({ name: args.session, scratch: false });

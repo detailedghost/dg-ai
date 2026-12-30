@@ -14,9 +14,14 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { wait } from "@dg/common";
+import { phiListedHosts, wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import { spawnVerifyBrowser, type VerifyBrowser } from "./browser-guard";
+import { phiBlock } from "./phi-block";
+import { ANSWERED, isOwnUpgrade, PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
+import { forgetStoredPages, freshCache } from "./stored-pages";
+import { holdProfile } from "./profile-lock";
+import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
 export type OverlayState =
@@ -318,6 +323,38 @@ async function evaluate(
 	return (result.result as { value?: unknown } | undefined)?.value;
 }
 
+/** The probe of `proveBlock` over a raw CDP connection, for the browsers that dg starts without Playwright. */
+async function proveBlockCdp(conn: CdpConnection, sites: readonly string[]): Promise<void> {
+	if (phiListedHosts(sites).length === 0) return;
+	const nonce = Math.random().toString(36).slice(2, 8);
+	const urls = probeUrls(sites, nonce);
+	const { targetId } = (await conn.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
+	const { sessionId } = (await conn.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+	const first = new Map<string, string>();
+	const errors = new Map<string, string>();
+	const answered = new Set<string>();
+	const offSent = conn.on("Network.requestWillBeSent", sessionId, (params) => {
+		const id = String(params.requestId);
+		const url = String((params.request as { url?: string } | undefined)?.url ?? "");
+		const from = params.redirectResponse as { url?: string; remoteIPAddress?: string } | undefined;
+		if (!first.has(id)) first.set(id, url);
+		if (from && !isOwnUpgrade(String(from.url ?? ""), url, from.remoteIPAddress)) answered.add(first.get(id) ?? "");
+	});
+	const offFailed = conn.on("Network.loadingFailed", sessionId, (params) => {
+		errors.set(first.get(String(params.requestId)) ?? "", String(params.errorText ?? ""));
+	});
+	try {
+		await conn.send("Network.enable", {}, sessionId);
+		await runProbes(urls, (batch) => conn.send("Runtime.evaluate", { expression: `(${PROBE_FETCH.toString()})(${JSON.stringify(batch)})`, awaitPromise: true }, sessionId));
+	} finally {
+		offSent();
+		offFailed();
+		await conn.send("Target.closeTarget", { targetId }).catch(() => undefined);
+	}
+	for (const url of answered) errors.set(url, ANSWERED);
+	probeVerdict(sites, nonce, errors);
+}
+
 /** One attached page target: the mechanics `demo-verify` drives the tour through. */
 export class CdpPageHandle {
 	/** Main-frame URLs navigated to since the last `drainNavigations()` call. A tour's
@@ -455,14 +492,17 @@ export class DemoVerifyHarness {
 		const bin = resolveBrowserBinary();
 		const profileDir = join(tmpdir(), `dg-verify-profile-${randomUUID()}`);
 		try {
+			const block = phiBlock(readPhiSites());
 			const browser = await spawnVerifyBrowser(
 				[
 					bin,
 					...browserArgs(profileDir, extensionDir, sandboxDisabled()),
 					...wslChromiumArgs(),
+					...block.args,
 					"about:blank",
 				],
 				profileDir,
+				block.env,
 			);
 			try {
 				const wsUrl = await waitForDevtoolsUrl(
@@ -470,6 +510,12 @@ export class DemoVerifyHarness {
 					DEVTOOLS_URL_TIMEOUT_MS,
 				);
 				const conn = await CdpConnection.connect(wsUrl);
+				try {
+					await proveBlockCdp(conn, block.sites);
+				} catch (err) {
+					conn.close();
+					throw err;
+				}
 				return new DemoVerifyHarness(browser, conn);
 			} catch (err) {
 				await browser.stop();
@@ -571,18 +617,42 @@ export async function launchCdpBrowser(options: {
 }): Promise<{ evaluate<T>(expression: string): Promise<T>; close(): Promise<void> }> {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
+	const block = phiBlock(readPhiSites());
+	const releaseProfile = await holdProfile(options.profileDir);
+	try {
+		return await launchHeld(options, bin, block, releaseProfile);
+	} catch (error) {
+		await releaseProfile();
+		throw error;
+	}
+}
+
+async function launchHeld(
+	options: Parameters<typeof launchCdpBrowser>[0],
+	bin: string,
+	block: ReturnType<typeof phiBlock>,
+	releaseProfile: () => Promise<void>,
+): ReturnType<typeof launchCdpBrowser> {
+	if (block.sites.length > 0) forgetStoredPages(options.profileDir);
+	const cache = freshCache(block.sites);
 	const proc = Bun.spawn(
 		[
 			bin,
 			...browserArgs(options.profileDir, undefined, sandboxDisabled(), options.headless),
 			...wslChromiumArgs(),
+			...block.args,
+			...cache.args,
 			"about:blank",
 		],
-		{ stdout: "ignore", stderr: "pipe" },
+		{ stdout: "ignore", stderr: "pipe", env: block.env },
 	);
 	try {
 		const wsUrl = await waitForDevtoolsUrl(proc.stderr, DEVTOOLS_URL_TIMEOUT_MS);
 		const conn = await CdpConnection.connect(wsUrl);
+		await proveBlockCdp(conn, block.sites).catch((error) => {
+			conn.close();
+			throw error;
+		});
 		const { targetId } = (await conn.send("Target.createTarget", { url: options.url })) as {
 			targetId: string;
 		};
@@ -602,10 +672,13 @@ export async function launchCdpBrowser(options: {
 				page.dispose();
 				conn.close();
 				await killAndWait(proc);
+				cache.remove();
+				await releaseProfile();
 			},
 		};
 	} catch (error) {
-		proc.kill();
+		await killAndWait(proc);
+		cache.remove();
 		throw error;
 	}
 }

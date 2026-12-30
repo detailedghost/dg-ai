@@ -34,13 +34,13 @@ import tabSelect from "../../../src/pw/commands/tab-select/run";
 import tabSelectSpec from "../../../src/pw/commands/tab-select/spec";
 import { pingText, trackOpeners } from "../../../src/pw/core/phi";
 import { listTabs } from "../../../src/pw/core/tabs";
-import { argsFor, FakePage, fakeCtx, useTempScratch } from "../../../src/pw/test-support";
+import { argsFor, FakePage, fakeCtx, gateOptions, useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 const phiSites = ["https://example.test"];
 const HIDDEN = "hidden: PHI site";
 
-const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => ({ raw: false, codegen: false, state: {}, ...overrides });
+const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => gateOptions(overrides);
 const returning =
 	(outcome: HandlerResult): DaemonHandler =>
 	async () =>
@@ -519,7 +519,7 @@ describe("console, notices and dialogs of a page that was listed before the acti
 	test("lines of a page that is not listed come out as before", async () => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, { drain: () => lines });
 
-		const out = await dispatch(returning({}), goto, argsFor(goto, "https://other.org"), ctx, options({ phiSites: ["https://other.org"] }));
+		const out = await dispatch(returning({}), goto, argsFor(goto, "https://third.org"), ctx, options({ phiSites: ["https://other.org"] }));
 
 		expect(out.text).toContain("patient 42");
 	});

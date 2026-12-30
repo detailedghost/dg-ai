@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
 import type { TourScript } from "@dg/common";
-import { playLocal } from "../src/demo/local";
+import { playLocal, servePlayer } from "../src/demo/local";
 import { localPhiSites } from "../src/demo/local-phi-sites";
 import { listedUrl } from "../src/demo/phi";
 import type { PlayerJob } from "../src/demo/player-job";
 import { runPlayer } from "../src/demo/player-process";
+import { fakePhiList } from "../src/pw/test-support";
+import { configPhiList } from "../src/utils/phi-config";
 import type { DemoResult } from "../src/demo/result";
 import { demoWorld, type DemoWorld } from "./demo-local-fixtures";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
@@ -115,16 +117,18 @@ describe("a local recording that reaches a PHI site", () => {
 		planPath: join(dir, "phi-tour.demo.md"),
 		dir,
 		startUrl: START,
+		phiSites: SITES,
 		script: script({ steps: [{ title: "Open", body: "x", selector: "#go", action: { do: "click" as const }, advance: 0 }, { title: "Look", body: "y", advance: 0 }] }),
 		...over,
 	});
+	const list = fakePhiList(() => SITES);
 	const result = (): DemoResult => JSON.parse(readFileSync(join(dir, "phi-tour.result.json"), "utf8"));
 
 	test("stops, keeps no video and says why when a step moves the page onto a listed site", async () => {
 		const browser = fakeBrowser({ dir, clickNavigates: { "#go": `${LISTED}/chart` } });
 		const encode = fakeEncode();
 
-		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => SITES } as never);
+		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, list });
 
 		expect(code).toBe(1);
 		expect(result().outcome).toBe("error");
@@ -143,7 +147,7 @@ describe("a local recording that reaches a PHI site", () => {
 		const browser = fakeBrowser({ dir, ...moves });
 		const encode = fakeEncode();
 
-		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => SITES });
+		const code = await runPlayer(job(), { launch: browser.launch, encode: encode.deps, list });
 
 		expect(code).toBe(1);
 		expect(result().error).toContain("phi_sites");
@@ -156,7 +160,7 @@ describe("a local recording that reaches a PHI site", () => {
 		const browser = fakeBrowser({ dir, clickPasses: { "#login": [`${LISTED}/login`, START] } });
 		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };
 
-		const code = await runPlayer(job({ script: script({ setup }) }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+		const code = await runPlayer(job({ script: script({ setup }) }), { launch: browser.launch, encode: fakeEncode().deps, list });
 
 		expect(code).toBe(1);
 		expect(browser.opens.map(({ record }) => record)).toEqual([false]);
@@ -169,7 +173,7 @@ describe("a local recording that reaches a PHI site", () => {
 		const steps = ["#login", "#next"].map((selector) => ({ body: "go", selector, action: { do: "click" as const }, advance: 0 }));
 		const plan = part === "setup" ? script({ setup: { includeInTour: false, steps } }) : script({ steps });
 
-		const code = await runPlayer(job({ script: plan }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+		const code = await runPlayer(job({ script: plan }), { launch: browser.launch, encode: fakeEncode().deps, list });
 
 		expect(code).toBe(1);
 		expect(browser.locators.get("#login")?.clicked).toBe(1);
@@ -181,7 +185,7 @@ describe("a local recording that reaches a PHI site", () => {
 		const browser = fakeBrowser({ dir, setupClosePasses: `${LISTED}/late` });
 		const setup = { includeInTour: false, steps: [{ body: "sign in", selector: "#login", action: { do: "click" as const } }] };
 
-		const code = await runPlayer(job({ script: script({ setup }) }), { launch: browser.launch, encode: fakeEncode().deps, phiSites: () => SITES });
+		const code = await runPlayer(job({ script: script({ setup }) }), { launch: browser.launch, encode: fakeEncode().deps, list });
 
 		expect(code).toBe(1);
 		expect(browser.opens.map(({ record }) => record)).toEqual([false]);
@@ -192,12 +196,12 @@ describe("a local recording that reaches a PHI site", () => {
 		const config = resolveDgPaths().configTomlPath;
 		mkdirSync(dirname(config), { recursive: true });
 		writeFileSync(config, `[pw]\nphi_sites = ["${SITES[0]}"]\n`);
-		const browser = fakeBrowser({ dir });
+		const planPath = join(dir, "phi-tour.json");
+		writeFileSync(planPath, JSON.stringify(script({ startUrl: `${LISTED}/chart` })));
 
-		const code = await runPlayer(job({ script: script({ startUrl: `${LISTED}/chart` }), phiSites: [] } as never), { launch: browser.launch, phiSites: localPhiSites });
+		const code = await servePlayer(JSON.stringify(job({ planPath, phiSites: [] })), configPhiList);
 
 		expect(code).toBe(1);
-		expect(browser.opens).toHaveLength(0);
 		expect(result().error).toContain("phi_sites");
 	});
 
@@ -205,12 +209,13 @@ describe("a local recording that reaches a PHI site", () => {
 		const config = resolveDgPaths().configTomlPath;
 		mkdirSync(dirname(config), { recursive: true });
 		writeFileSync(config, "[pw\nphi_sites = ");
-		const browser = fakeBrowser({ dir });
+		const planPath = join(dir, "phi-tour.json");
+		writeFileSync(planPath, JSON.stringify(script()));
 
-		expect(await runPlayer(job(), { launch: browser.launch, phiSites: localPhiSites })).toBe(1);
+		expect(await servePlayer(JSON.stringify(job({ planPath })), configPhiList)).toBe(1);
 
-		expect(browser.opens).toHaveLength(0);
-		expect(result().error).toContain("cannot tell which sites are PHI");
+		expect(result()).toMatchObject({ outcome: "error", steps: 0 });
+		expect(result().error).toContain("config.toml");
 	});
 
 	test("opens no browser when it is not told how to read the listed sites", async () => {
@@ -219,12 +224,26 @@ describe("a local recording that reaches a PHI site", () => {
 		expect(await runPlayer(job(), { launch: browser.launch })).toBe(1);
 
 		expect(browser.opens).toHaveLength(0);
+		expect(result().error).toContain("cannot tell which sites are PHI");
+	});
+
+	test("counts a listed host on another scheme and port, as the block of the browser does", () => {
+		expect(listedUrl("http://chart.phi.test:8080/chart", SITES)).toBe(true);
+	});
+
+	test("does not name the address that a page of the run reached", async () => {
+		const browser = fakeBrowser({ dir, clickNavigates: { "#go": `${LISTED}/chart` } });
+
+		await runPlayer(job(), { launch: browser.launch, encode: fakeEncode().deps, list });
+
+		expect(result().error).toContain("a site that the recording reached");
+		expect(result().error).not.toContain("chart.phi.test");
 	});
 
 	test("opens no browser when the plan starts on a listed site", async () => {
 		const browser = fakeBrowser({ dir });
 
-		await runPlayer(job({ startUrl: `${LISTED}/chart`, script: script({ startUrl: `${LISTED}/chart` }) }), { launch: browser.launch, phiSites: () => SITES } as never);
+		await runPlayer(job({ startUrl: `${LISTED}/chart`, script: script({ startUrl: `${LISTED}/chart` }) }), { launch: browser.launch, list });
 
 		expect(browser.opens).toHaveLength(0);
 		expect(result().outcome).toBe("error");
@@ -234,7 +253,7 @@ describe("a local recording that reaches a PHI site", () => {
 		const browser = fakeBrowser({ dir });
 		const encode = fakeEncode();
 
-		expect(await runPlayer(job(), { launch: browser.launch, encode: encode.deps, phiSites: () => [] } as never)).toBe(0);
+		expect(await runPlayer(job({ phiSites: [] }), { launch: browser.launch, encode: encode.deps, list: fakePhiList(() => []) })).toBe(0);
 		expect(result().outcome).toBe("done");
 	});
 });

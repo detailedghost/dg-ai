@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parse as parseStrict, stringify } from "smol-toml";
 import { CREDENTIAL_NAME_PATTERN } from "../credentials-format";
 import { DgCliError } from "../errors";
-import { isSiteKey, PHI_SITES_MAX, phiSitesDropped } from "../phi-sites";
+import { isSiteKey, PHI_SITES_MAX, phiRulesTooLong, phiSitesDropped } from "../phi-sites";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
 import { withinRoot, writeFilePreserving, writeTarget } from "./fs";
 import { withInstallLockSync } from "./install-lock";
@@ -247,6 +247,8 @@ function siteKeys(where: Where, key: string, value: unknown): string[] {
 	value.forEach((item, index) => {
 		if (typeof item !== "string" || !isSiteKey(item)) mustBe(where, `${key}.${index}`, SITE_KEY_EXAMPLE, item);
 	});
+	const tooLong = phiRulesTooLong(value as string[]);
+	if (tooLong) fail(where, key, `${key} ${tooLong}. ${NEXT_EDIT} ${key} <value>.`);
 	return value as string[];
 }
 

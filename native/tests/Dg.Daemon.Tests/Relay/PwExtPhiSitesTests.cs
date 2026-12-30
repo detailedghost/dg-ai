@@ -76,11 +76,17 @@ public sealed class PwExtPhiSitesTests
     }
 
     [Fact]
-    public void Request_WithNoReadAtAll_IsSentAsReceived()
+    public void Request_WithNoReadAtAll_IsRefusedAndNothingIsForwarded()
     {
         using var rig = new RelayRig();
+        rig.Rig.PwPhi = null;
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
 
-        Assert.Null(Sent(rig, null, null)!["phiSites"]);
+        rig.Post(cli, RelayRig.PwRequest("r-1"));
+
+        Assert.Empty(rig.Sent(extension, Forward));
+        Assert.Equal(PwExtRelay.PhiConfigUnreadable, Assert.Single(rig.Sent(cli, "cli-pw-ext-result")).GetProperty("error").GetString());
     }
 
     [Theory]
@@ -100,6 +106,20 @@ public sealed class PwExtPhiSitesTests
         var text = Encoding.UTF8.GetString(sent.Payload.Span);
         Assert.Contains(nested, text, StringComparison.Ordinal);
         Assert.Equal(listed, text.Contains(Phi, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Request_WithTwoSiteLists_UsesOnlyTheLastOne()
+    {
+        using var rig = new RelayRig();
+        rig.Rig.PwPhi = new PhiSitesRead([Phi], false);
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
+
+        rig.PostText(cli, """{"type":"cli-pw-ext-request","requestId":"r-1","timeoutMs":60000,"request":{"verb":"tabs","phiSites":["not a site"],"phiSites":["https://records.phi.test"]}}""");
+
+        var request = JsonNode.Parse(Assert.Single(rig.Sent(extension, Forward)).GetProperty("request").GetRawText());
+        Assert.Equal([Phi, Other], request!["phiSites"]!.AsArray().Select(site => site!.GetValue<string>()));
     }
 
     [Fact]

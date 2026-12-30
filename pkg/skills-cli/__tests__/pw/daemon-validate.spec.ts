@@ -319,6 +319,15 @@ describe("validateSpec CDP sessions", () => {
 		});
 	});
 
+	test("keeps the hosts that the Windows browser started with, so the daemon compares the live list with them", () => {
+		expect(validateSpec({ ...windows, launchSites: ["https://ehr.test", "http://10.0.0.5:81"] }).launchSites).toEqual(["https://ehr.test", "http://10.0.0.5:81"]);
+	});
+
+	test("rejects launch hosts that are not a list of site keys", () => {
+		const bad: unknown[] = ["https://ehr.test", ["ehr.test"], [7], Array.from({ length: 257 }, (_, index) => `https://h${index}.test`)];
+		for (const launchSites of bad) expect(() => validateSpec({ ...windows, launchSites })).toThrow("launchSites must be a list of site keys");
+	});
+
 	test.each([0, -3, 1.5, "42"])("rejects the Windows pid %p", (winPid) => {
 		expect(() => validateSpec({ ...windows, winPid })).toThrow(
 			"winPid must be a positive integer",

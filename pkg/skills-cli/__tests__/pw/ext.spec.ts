@@ -57,6 +57,7 @@ function deps(
 	const value: ExtDeps = {
 		connect: async () => client,
 		cliOnly: () => false,
+		phiSites: () => [],
 		onInterrupt: (handler) => {
 			interrupt = handler;
 			return () => {

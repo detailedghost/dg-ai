@@ -33,6 +33,14 @@ export type CommandSpec = {
 	targets?: readonly number[];
 	/** The verb picks an option by its text. */
 	looksUpValue?: true;
+	/** The first positional is an address the browser will load. */
+	opensAddress?: true;
+	/** The verb runs agent code with the real Playwright page. */
+	runsCode?: true;
+	/** The verb starts a recording of pages, which would hold a new tab page that is open. */
+	recordsPages?: true;
+	/** The verb starts a trace, which can hold a login that a listed site shares with other sites. */
+	startsTrace?: true;
 	/** On a listed page the reply must not depend on what the verb did there, so the dialogs that it opens are dismissed. */
 	hidesOutcome?: true;
 };
@@ -59,7 +67,9 @@ export type RouteEntry = {
 export type DaemonState = {
 	routes: RouteEntry[];
 	tracing: boolean;
-	video?: { page: Page; file: string; recording: string };
+	traceDiscarded?: true;
+	videoDiscarded?: true;
+	video?: { page: Page; file: string; recording: string; discarded?: true; stopping?: Promise<void> | undefined };
 };
 
 export type Ctx = {
@@ -71,9 +81,11 @@ export type Ctx = {
 	events: Events;
 	state: DaemonState;
 	restricted?: boolean;
-	phiSites?: readonly string[];
-	/** The listed origin that the page was on since the command began, or undefined. */
+	phiSites: readonly string[];
+	/** The listed origin or the browser page label of a page that the command used since it began, or undefined. */
 	listedSince?(): string | undefined;
+	/** True when the list changed, or could not be read, since the command began. */
+	listMoved?(): boolean;
 };
 
 export type SnapshotRequest = {

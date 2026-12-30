@@ -8,9 +8,10 @@ import type { PlayerJob } from "../src/demo/player-job";
 import { type PlayerSession, runPlayer as runPlayerWith } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
 import { OVERLAY_IDS } from "../src/demo/recorder/overlays";
+import { fakePhiList } from "../src/pw/test-support";
 import { findInstalledChromium } from "../src/utils/find-browser";
 
-const runPlayer: typeof runPlayerWith = (job, hooks) => runPlayerWith(job, { phiSites: () => [], ...hooks });
+const runPlayer: typeof runPlayerWith = (job, hooks) => runPlayerWith(job, { list: fakePhiList(() => job.phiSites), ...hooks });
 
 setDefaultTimeout(180_000);
 
@@ -69,6 +70,7 @@ describe.skipIf(!executablePath)("runPlayer against a local login", () => {
 
 	const job = (script: TourScript): PlayerJob => ({
 		slug: "e2e-tour",
+		phiSites: [],
 		planPath: join(dir, "e2e-tour.demo.md"),
 		dir,
 		startUrl: script.startUrl,

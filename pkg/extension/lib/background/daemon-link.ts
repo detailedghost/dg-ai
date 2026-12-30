@@ -745,8 +745,8 @@ export function registerDaemonLink(
 	}
 
 	async function closeIdleGroups(): Promise<void> {
-		const keys = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
-		await Promise.allSettled(keys.flatMap((groupKey) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]));
+		const closed = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
+		await Promise.allSettled(closed.flatMap(({ groupKey, sessionId }) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey, sessionId)]));
 	}
 
 	async function closeSessionGroup(sessionId: string): Promise<void> {

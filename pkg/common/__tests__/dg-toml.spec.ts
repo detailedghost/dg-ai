@@ -532,6 +532,40 @@ describe("pw and front keys", () => {
 		);
 	});
 
+	describe("the size of the block that pw.phi_sites needs", () => {
+		const host = (number: number, length: number) =>
+			[...`h${number}`.padEnd(length, "a")].map((letter, at) => (at % 64 === 63 ? "." : letter)).join("");
+		const long = Array.from({ length: 120 }, (_, n) => `https://${host(n, 253)}`);
+		const full = (last: string) => [...long, `https://${host(120, 177)}`, `https://${host(121, 177)}`, "http://[::1]", last];
+		const ipv4 = (count: number) => Array.from({ length: count }, (_, n) => `http://10.0.0.${n + 1}`);
+		const save = (sites: string[]) => writeFileSync(file, `[pw]\nphi_sites = ${JSON.stringify(sites)}\n`);
+
+		test("accepts a list that needs exactly the most bytes", () => {
+			save(full("http://[::12]"));
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(124);
+		});
+
+		test("rejects a list that needs one byte more", () => {
+			save(full("http://[::123]"));
+			expect(caught(() => readPhiSitesFor(resolveDgPaths({ env }), { env })).message).toBe(
+				`dg config: ${file}:2: pw.phi_sites needs 130945 bytes of browser rules; the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.`,
+			);
+		});
+
+		test("counts the rules of a host once when it is listed again with another scheme or port", () => {
+			save([...full("http://[::12]"), `http://${host(0, 253)}:8080`, "https://[::1]:3000"]);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(126);
+		});
+
+		test("counts the three rules of an IPv4 host", () => {
+			const names = [...long, `https://${host(120, 253)}`];
+			save([...names, ...ipv4(6)]);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(127);
+			save([...names, ...ipv4(7)]);
+			expect(caught(() => readDgToml(env)).message).toContain("needs 130955 bytes");
+		});
+	});
+
 	test("rejects a pw.phi_sites key whose host ends with a dot", () => {
 		writeFileSync(file, ["[pw]", 'phi_sites = ["https://ehr.example.org."]', ""].join("\n"));
 		expect(caught(() => readDgToml(env)).message).toContain("pw.phi_sites.0 must be a site key");

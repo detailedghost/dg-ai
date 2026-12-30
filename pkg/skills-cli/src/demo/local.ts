@@ -17,21 +17,20 @@ import {
 } from "../pw/core/browser";
 import { timestampedName } from "../pw/core/response";
 import { exePath } from "../pw/core/windows";
+import type { PhiList } from "../utils/phi-config";
 import type { TourScript } from "../utils/plan-format";
 import { demosDir, demosWriteDir } from "./paths";
-import { loadScript, savePlan } from "./plan-file";
+import { savePlan } from "./plan-file";
 import {
 	DEFAULT_TIMEOUT_MIN,
 	EnvRefusedError,
 	type BrowserPlan,
 	type PlayerArgv,
-	type PlayerJob,
 	SETUP_NEEDS_PERSON,
 	setupNeedsPerson,
 	unsetFillVariables,
 } from "./player-job";
 import { playbackSteps } from "./recorder/drive";
-import { DEMO_PHI_UNREADABLE, DemoPhiRefusedError, listedInPlan } from "./phi";
 import { playerPid } from "./result";
 
 export type LocalDeps = {
@@ -192,18 +191,7 @@ export async function playLocal(
 		console.error(error.message);
 		return error.exitCode;
 	}
-	let sites: readonly string[];
-	try {
-		sites = deps.phiSites();
-	} catch {
-		console.error(DEMO_PHI_UNREADABLE);
-		return 1;
-	}
-	const listed = listedInPlan(script, sites);
-	if (listed) {
-		console.error(new DemoPhiRefusedError(listed).message);
-		return 1;
-	}
+	if ((await import("./phi")).refuses(script, deps)) return 1;
 	const out = opts.out ? resolve(opts.out) : undefined;
 	if (out && !out.endsWith(".mp4")) {
 		console.error("demo: --out must name a .mp4 file");
@@ -263,17 +251,10 @@ export async function playLocal(
 	);
 	writeFileAtomic(join(dir, "player.pid"), String(pid), 0o600);
 
-	const title = script.title ?? slug;
-	const where = planLabel(plan);
-	console.log(
-		`demo "${title}": recording in ${where}. Results: dg demo status ${slug}`,
-	);
+	console.log(`demo "${script.title ?? slug}": recording in ${planLabel(plan)}. Results: dg demo status ${slug}`);
 	return 0;
 }
 
-export async function servePlayer(json: string, phiSites: () => readonly string[]): Promise<number> {
-	const { runPlayer } = await import("./player-process");
-	const argv = JSON.parse(json) as PlayerArgv;
-	const job: PlayerJob = { ...argv, script: await loadScript(argv.planPath) };
-	return runPlayer(job, { phiSites });
-}
+/** Plays a job in the player module, which loads on demand. */
+export const servePlayer = async (json: string, readList: () => PhiList): Promise<number> =>
+	(await import("./player-process")).servePlayer(json, readList);
