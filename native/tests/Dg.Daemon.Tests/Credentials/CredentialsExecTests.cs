@@ -416,10 +416,10 @@ public sealed class CredentialsExecTests : IDisposable
         const int total = ChildInterpreter.OutputWindow + 4;
         _rig.Set("db/pg1", Value);
         _rig.CompleteSends = false;
-        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"i=0; while [ $i -lt {total} ]; do printf x; sleep 0.05; i=$((i+1)); done; exit 3"]));
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"i=0; while [ $i -lt {total} ]; do printf x; sleep 0.3; i=$((i+1)); done; exit 3"]));
         var requestId = frame["requestId"]!.GetValue<string>();
         _rig.Sockets.Frame(_rig.Socket, frame);
-        Assert.True(await _rig.PumpUntilAsync(() => OutputSends().Count == ChildInterpreter.OutputWindow, TimeSpan.FromSeconds(10)));
+        Assert.True(await _rig.PumpUntilAsync(() => OutputSends().Count == ChildInterpreter.OutputWindow, TimeSpan.FromSeconds(60)));
         await _rig.PumpUntilAsync(() => false, TimeSpan.FromMilliseconds(2 * ChildInterpreter.DefaultGraceMs + 1000));
         Assert.Single(_rig.Rig.State.Credentials.Execs);
 

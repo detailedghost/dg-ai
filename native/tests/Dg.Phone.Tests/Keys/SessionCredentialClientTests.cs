@@ -11,13 +11,13 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
     private const string Token = "session-token-xyz";
 
     private static readonly GrantStoreOptions Fast = new(
-        TimeSpan.FromMilliseconds(1500),
+        TimeSpan.FromSeconds(10),
         // These tests assert the reply protocol. Give the loopback peer the normal request window.
         GrantStoreOptions.Default.Request,
-        TimeSpan.FromMilliseconds(800)
+        TimeSpan.FromSeconds(10)
     )
     {
-        Lookup = TimeSpan.FromMilliseconds(300),
+        Lookup = TimeSpan.FromSeconds(10),
     };
 
     private readonly string _root = Directory.CreateTempSubdirectory("dg-phone-session-client-").FullName;

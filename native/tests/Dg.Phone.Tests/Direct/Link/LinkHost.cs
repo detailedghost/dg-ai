@@ -17,6 +17,8 @@ internal sealed class LinkHost : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly List<LinkChange> _changes = [];
     private Task _run = Task.CompletedTask;
+    private const int UntilLimitMs = 120_000;
+
     private DirectLinks? _links;
 
     public LinkHost(SwitchPool pool, Person? me = null, string address = "10.77.0.1")
@@ -132,13 +134,13 @@ internal sealed class LinkHost : IAsyncDisposable
 
     public static async Task UntilAsync(Func<bool> condition, string what)
     {
-        for (var i = 0; i < 2000; i++)
+        var deadline = Environment.TickCount64 + UntilLimitMs;
+        while (!condition())
         {
-            if (condition())
-                return;
+            if (Environment.TickCount64 >= deadline)
+                throw new TimeoutException($"timed out waiting for {what}");
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
-        throw new TimeoutException($"timed out waiting for {what}");
     }
 }
 

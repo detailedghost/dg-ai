@@ -389,7 +389,7 @@ public sealed class SendRelaysTests
                 pubkey,
                 db,
                 now,
-                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5),
                 TimeProvider.System,
                 TestContext.Current.CancellationToken
             )

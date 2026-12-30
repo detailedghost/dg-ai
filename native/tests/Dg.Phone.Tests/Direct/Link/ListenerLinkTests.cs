@@ -1397,7 +1397,14 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.OptIn([.. peers]);
         await _a.StartAsync();
         int Count(string state) => peers.Count(peer => _a.StateOf(peer) == state);
-        await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
+        try
+        {
+            await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
+        }
+        catch (TimeoutException e)
+        {
+            Assert.Fail($"{e.Message}: {string.Join(' ', peers.Select(_a.StateOf))}\n{_a.Rig.LogText()}");
+        }
         await UntilOffersSentAsync(peers, DirectLinks.MaxOffers);
         _a.Tick();
         await Task.Delay(100, Token);

@@ -169,6 +169,12 @@ internal sealed class ListenerRig : IDisposable
             return Logs.Count(match);
     }
 
+    public string LogText()
+    {
+        lock (_logGate)
+            return string.Join('\n', Logs);
+    }
+
     public bool Logged(Func<string, bool> match)
     {
         lock (_logGate)

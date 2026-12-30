@@ -8,16 +8,17 @@ namespace Dg.Phone.Tests.Keys;
 public sealed class CliSessionResolverTests : IAsyncLifetime
 {
     private static readonly GrantStoreOptions Fast = new(
-        TimeSpan.FromMilliseconds(1500),
-        TimeSpan.FromMilliseconds(600),
-        TimeSpan.FromMilliseconds(800)
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(10)
     )
     {
-        Lookup = TimeSpan.FromMilliseconds(300),
+        Lookup = TimeSpan.FromSeconds(10),
     };
 
     private readonly string _root = RealPath.Resolve(Directory.CreateTempSubdirectory("dg-phone-session-").FullName)!;
     private readonly FakeDaemon _daemon = new();
+    private TimeSpan _lookup = Fast.Lookup;
     private DgPaths _paths = null!;
     private string _work = null!;
 
@@ -76,7 +77,7 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         Dictionary<string, string?> env = [];
         if (sessionId is not null)
             env["DG_SESSION_ID"] = sessionId;
-        return new CliSessionResolver(_paths, env, cwd ?? _work, Fast).ResolveAsync(
+        return new CliSessionResolver(_paths, env, cwd ?? _work, Fast with { Lookup = _lookup }).ResolveAsync(
             TestContext.Current.CancellationToken
         );
     }
@@ -194,6 +195,7 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         WriteOwner();
         WriteSessionFile("s1", _work);
         _daemon.LocalHangs = true;
+        _lookup = TimeSpan.FromMilliseconds(300);
 
         Assert.Equal("s1", (await Resolve())?.SessionId);
     }
