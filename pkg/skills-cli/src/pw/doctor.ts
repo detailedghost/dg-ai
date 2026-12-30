@@ -92,7 +92,11 @@ export function createBloodCheck(seams: {
 			const override = ["DG_BROWSER", "DG_VERIFY_BROWSER"].find((name) => env[name]);
 			if (override) return ok(`${found}, not in use: ${override} is set`);
 			if (!seams.bloodEnabled()) return ok(`${found}, not in use: pw.blood is off`);
-			if (seams.phiSites().length > 0) return ok(`${found}, not in use: [pw] phi_sites is not empty`);
+			try {
+				if (seams.phiSites().length > 0) return ok(`${found}, not in use: [pw] phi_sites is not empty`);
+			} catch {
+				return ok(`${found}, not in use: [pw] phi_sites cannot be read`);
+			}
 			return ok(`${found}, first for a headless --scratch open`);
 		},
 	};

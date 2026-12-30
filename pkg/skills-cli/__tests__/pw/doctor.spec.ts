@@ -299,6 +299,15 @@ describe("pwChecks blood check", () => {
 		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: [pw] phi_sites is not empty" });
 	});
 
+	test("says that phi_sites cannot be read", async () => {
+		const unreadable = check({
+			phiSites: () => {
+				throw new Error("bad toml");
+			},
+		});
+		expect(await unreadable.run(context())).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: [pw] phi_sites cannot be read" });
+	});
+
 	test("says that it is not installed for each BloodMissingError", async () => {
 		for (const message of ["Blood Browser not found.", "x is not Blood Browser: y", "Blood Browser has no Windows build."]) {
 			const result = await check({
