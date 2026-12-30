@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { defaultLocalDeps } from "../src/demo/local";
 import { launchCdpBrowser, resolveBrowserBinary } from "../src/utils/cdp-harness";
 import { DemoVerifyHarness } from "../src/utils/cdp-harness";
 import { resolveVerifyBrowser } from "../src/verify/playwright-capturer";
+import { useTempEnv } from "../src/pw/test-support";
+
+useTempEnv("DG_HOME");
+useTempEnv("XDG_CONFIG_HOME");
 
 const VARIABLES = ["DG_BROWSER", "DG_VERIFY_BROWSER"] as const;
 
@@ -33,8 +38,19 @@ afterEach(() => {
 	}
 });
 
-describe.each(VARIABLES)("%s on Blood Browser, for each command that reads it for a launch", (variable) => {
+const LISTS = [
+	["an empty list", ""],
+	["a listed site", '[pw]\nphi_sites = ["https://ehr.example.org"]\n'],
+	["a list that cannot be read", "[pw\n"],
+] as const;
+
+const CASES = VARIABLES.flatMap((variable) => LISTS.map(([list, config]) => [variable, list, config] as const));
+
+describe.each(CASES)("%s on Blood Browser with %s, for each command that reads it for a launch", (variable, _list, config) => {
 	const use = (): void => {
+		const file = resolveDgPaths({ env: process.env }).configTomlPath;
+		mkdirSync(path.dirname(file), { recursive: true });
+		writeFileSync(file, config);
 		process.env[variable] = blood;
 	};
 

@@ -12,7 +12,6 @@ const LISTED = '[pw]\nphi_sites = ["https://ehr.localhost"]\n';
 const UNREADABLE = "[pw\n";
 const SCRATCH = ["open", "--scratch", "--headless"];
 
-/** A Chromium that answers `--version` as Blood Browser does, so each path to that program runs with no Blood Browser on the machine. */
 describe.skipIf(chromium === undefined)("each path that starts Blood Browser or its Chromium keeps to [pw] phi_sites (real Chromium)", () => {
 	let rig: ReturnType<typeof startBloodRig>;
 	let bin: string;
@@ -64,6 +63,8 @@ exit 0
 		await pw("close-all");
 		rig.stop();
 	});
+
+	const pagesAsked = (): string[] => rig.requests.filter(({ path: asked }) => asked !== "/favicon.ico").map((request) => `${request.path} ${request.userAgent.includes("blood-browser") ? "blood" : "chromium"}`);
 
 	const expectBlocked = async (): Promise<void> => {
 		const browsers = running();
@@ -134,7 +135,16 @@ exit 0
 		expectNothing();
 	}, TIMEOUT_MS);
 
-	test("the Chromium of a switch", async () => {
+	test.each([["a listed site", LISTED], ["a list that cannot be read", UNREADABLE]])("no Chromium starts when the list becomes %s before the switch", async (_name, config) => {
+		const opening = pw(...SCRATCH, `${rig.url}refused`);
+		while (rig.requests.length === 0) await Bun.sleep(1);
+		setConfig(config);
+		expect((await opening).code).toBe(1);
+		expect(pagesAsked()).toEqual(["/refused blood"]);
+		expect(running()).toEqual([]);
+	}, TIMEOUT_MS);
+
+	test("the Chromium of a switch, also when the list changes while Blood Browser closes", async () => {
 		const moved = await pw(...SCRATCH, `${rig.url}refused`);
 		expect([moved.code, moved.err.includes("the site answered 403"), running().length]).toEqual([0, true, 1]);
 		setConfig(LISTED);
@@ -149,6 +159,7 @@ exit 0
 			writeFileSync(at("on-end"), config);
 			const ended = await pw(...SCRATCH, `${rig.url}refused`);
 			expect([ended.code, ended.err.includes(LIST_CHANGED_LINE)]).toEqual([1, true]);
+			expect(pagesAsked()).toEqual(["/refused blood"]);
 			expect(`${ended.out}${ended.err}`).not.toContain("Page URL");
 			expect(running()).toEqual([]);
 			rmSync(at("on-end"));
