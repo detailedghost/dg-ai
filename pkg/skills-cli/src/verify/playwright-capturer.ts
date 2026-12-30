@@ -95,6 +95,14 @@ export async function openPlaywrightCapturer(options?: {
 	const checkList = (): void => {
 		if (phiHostsMissing(block.sites, readPhiSites())) throw new Error(STALE_LIST_ERROR);
 	};
+	const listKept = (): boolean => {
+		try {
+			checkList();
+			return true;
+		} catch {
+			return false;
+		}
+	};
 	const shoot = async (request: CaptureRequest): Promise<CaptureShot> => {
 		checkList();
 		const saved = request.stateName ? loadState(request.stateName) : undefined;
@@ -120,6 +128,7 @@ export async function openPlaywrightCapturer(options?: {
 			const refused: string[] = [];
 			await context.route("**/*", async (route) => {
 				const url = route.request().url();
+				if (!listKept()) return route.abort("blockedbyclient");
 				if (!isLoopbackUrl(new URL(url)) || phiOrigin(url, block.sites)) {
 					refused.push(addressText(url, block.sites));
 					return route.abort("blockedbyclient");
@@ -134,7 +143,7 @@ export async function openPlaywrightCapturer(options?: {
 				return route.fulfill({ response });
 			});
 			await context.routeWebSocket(/.*/, (socket) => {
-				if (isLoopbackOrigin(socket.url().replace(/^ws/, "http"))) socket.connectToServer();
+				if (listKept() && isLoopbackOrigin(socket.url().replace(/^ws/, "http"))) socket.connectToServer();
 				else socket.close();
 			});
 			const page = await context.newPage();
@@ -192,6 +201,9 @@ export async function openPlaywrightCapturer(options?: {
 				engine: "playwright",
 				...(fingerprint ? { fingerprint } : {}),
 			};
+		} catch (error) {
+			checkList();
+			throw error;
 		} finally {
 			await context.close();
 		}

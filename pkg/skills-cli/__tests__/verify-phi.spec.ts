@@ -34,6 +34,7 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 				reached.push(url.hostname);
 				during();
 				if (url.pathname === "/page") return new Response("<title>t</title>PHI-PAGE", { headers: { "content-type": "text/html" } });
+				if (url.pathname === "/frames") return new Response('<iframe src="/page"></iframe><img src="/image">', { headers: { "content-type": "text/html" } });
 				if (url.pathname === "/away") return Response.redirect("https://ehr.example.org/chart?name=jane", 302);
 				if (url.pathname === "/local") return Response.redirect(`http://localhost:${server.port}/chart?name=jane`, 302);
 				return new Response("gone", { status: 404 });
@@ -60,6 +61,20 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 				expect(reply).toContain("phi_sites");
 			}
 			expect(reached).toEqual([]);
+		} finally {
+			await capturer.close();
+		}
+	});
+
+	test.skipIf(!runs).each([
+		["lists the host", '[pw]\nphi_sites = ["http://127.0.0.1"]\n'],
+		["cannot be read", "[pw\nphi_sites = "],
+	])("send no further request when the list %s while the first page loads", async (_case, text) => {
+		const capturer = await open();
+		try {
+			during = () => writeFileSync(join(home.dir, "config", "config.toml"), text);
+			expect(await shotOf(capturer, "/frames")).toContain("Error");
+			expect(reached).toHaveLength(1);
 		} finally {
 			await capturer.close();
 		}
