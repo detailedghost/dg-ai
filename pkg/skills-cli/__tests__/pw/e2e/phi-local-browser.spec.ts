@@ -12,6 +12,7 @@ import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession } from "../../../src/pw/core/session";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { visibleState } from "../../../src/pw/core/states";
+import { holdProfile } from "../../../src/utils/profile-lock";
 
 const SECRET = "LISTED-SECRET";
 
@@ -336,6 +337,24 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 			};
 			expect(await read("none", false)).toContain(`${SECRET}-STORE`);
 			expect(await read("block", true)).not.toContain(`${SECRET}-STORE`);
+		}, 60_000);
+	});
+
+	describe("a persistent browser whose close fails", () => {
+		test("keeps the profile held and its cache until a close works", async () => {
+			const profile = profileDir();
+			const caches = () => readdirSync(tmpdir()).filter((name) => name.startsWith(`dg-phi-cache-${process.pid}-`));
+			const before = caches();
+			const handle = await start(specFor(profile), sitesKey());
+			const close = handle.context.close.bind(handle.context);
+			handle.context.close = () => Promise.reject(new Error("stuck"));
+			await expect(handle.close()).rejects.toThrow("stuck");
+			expect(caches()).toHaveLength(before.length + 1);
+			await expect(holdProfile(profile)).rejects.toThrow(/in use by another dg command/);
+			handle.context.close = close;
+			await handle.close();
+			expect(caches()).toEqual(before);
+			await (await holdProfile(profile))();
 		}, 60_000);
 	});
 

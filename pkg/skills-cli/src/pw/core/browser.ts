@@ -242,7 +242,7 @@ export async function start(
 			await letGo();
 			throw error;
 		}
-		closeBrowser = () => context.close().finally(letGo);
+		closeBrowser = () => context.close().then(letGo);
 	} else {
 		const seed = spec.storageState ? readSeed(spec.storageState, sites) : undefined;
 		loginWithheld = seed?.loginWithheld ?? false;
