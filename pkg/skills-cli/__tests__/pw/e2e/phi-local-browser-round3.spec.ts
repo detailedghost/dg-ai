@@ -5,6 +5,7 @@ import path from "node:path";
 import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { chromium } from "playwright-core";
+import { describeError } from "../../../src/pw/core/dispatch";
 import { savePlan } from "../../../src/demo/plan-file";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { proveBlock } from "../../../src/utils/phi-probe";
@@ -590,9 +591,12 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 		const opening = rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, "locked") }).then(() => "opened", String);
 		const saved = () => readdirSync(out).find((name) => name.startsWith("download-"));
 		try {
-			while (!saved()) await Bun.sleep(20);
+			let settled = false;
+			void opening.then(() => (settled = true));
+			while (!saved() && !settled) await Bun.sleep(20);
+			expect(saved()).toBeDefined();
 			chmodSync(out, 0o500);
-			const error = await opening;
+			const error = describeError(new Error(await opening));
 			expect(error).toContain("could not prove");
 			expect(error).toContain(saved() as string);
 		} finally {

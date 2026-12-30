@@ -251,7 +251,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		dropCopy();
+		if (entry.condemned) dropCopy();
 		if (staging !== undefined) discardStaged(staging);
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};

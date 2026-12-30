@@ -245,7 +245,7 @@ describe("downloads", () => {
 		expect(events.drainNotices(asPage(existing))).toEqual([]);
 	});
 
-	test("keeps no second copy in the browser of a download that it saved", async () => {
+	test("leaves the copy of the browser after a save, so a script can save it too", async () => {
 		const { existing, events } = setup(scratch.dir);
 		const steps: string[] = [];
 		existing.emit("download", {
@@ -255,7 +255,7 @@ describe("downloads", () => {
 			saveAs: async (file: string) => (writeFileSync(file, "a,b"), void steps.push("save")),
 		});
 		await events.savesEnded();
-		expect(steps).toEqual(["save", "delete"]);
+		expect(steps).toEqual(["save"]);
 		expect(events.kept()).toHaveLength(1);
 	});
 

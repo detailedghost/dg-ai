@@ -194,7 +194,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		await within(events.savesEnded(), STOP_MS);
 		events.purgeDownloads();
 		const left = undeletedNote(undeletedFiles({ events }));
-		throw left ? new Error(`${describeError(error)}${left}`) : error;
+		throw left ? new Error(`${describeError(error)}\n${left.trim()}`) : error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
 	if (handle.loginWithheld) events.announce(SHARED_LOGIN_NOTICE);
