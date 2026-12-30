@@ -653,6 +653,28 @@ describe("the check before each verb", () => {
 		expect(session.ctx.state.video).toBeUndefined();
 	});
 
+	test("deletes a discarded video that a slow stop writes after the check gave up on it", async () => {
+		const session = { ...sessionWith(), launchSites: [] };
+		const recording = path.join(scratch.dir, ".pw-slow", "video.webm");
+		const slow = Promise.withResolvers<void>();
+		let stops = 0;
+		const stop = async () => {
+			stops++;
+			await slow.promise;
+			mkdirSync(path.dirname(recording), { recursive: true });
+			writeFileSync(recording, "PHI-PIXELS");
+		};
+		session.ctx.state.video = { page: { isClosed: () => true, screencast: { stop } } as never, file: path.join(scratch.dir, "video.webm"), recording };
+		await prepareVerb(session, list);
+		await prepareVerb(session, list);
+		expect(stops).toBe(1);
+		slow.resolve();
+		await Bun.sleep(20);
+		expect(existsSync(path.dirname(recording))).toBe(false);
+		await prepareVerb(session, list);
+		expect(session.ctx.state.video).toBeUndefined();
+	}, 15_000);
+
 	test("forgets a discarded video of a closed tab, whose stop can never work", async () => {
 		const session = { ...sessionWith(), launchSites: [] };
 		const page = { isClosed: () => true, screencast: { stop: async () => Promise.reject(new Error("closed")) } };

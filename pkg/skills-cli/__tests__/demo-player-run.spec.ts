@@ -80,6 +80,15 @@ describe("runPlayer recording", () => {
 		expect(readFileSync(out, "utf8")).toBe("mp4");
 	});
 
+	test.each([true, false])("keeps the mode of a private file at --out that it replaces (encoded: %p)", async (encoded) => {
+		const out = join(dir, "mine.mp4");
+		const target = encoded ? out : join(dir, "mine.webm");
+		writeFileSync(target, "older", { mode: 0o600 });
+		await runPlayer(job({ out }), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode(encoded).deps });
+		expect(readFileSync(target, "utf8")).not.toBe("older");
+		expect(statSync(target).mode & 0o777).toBe(0o600);
+	});
+
 	test("two runs in one minute keep both videos", async () => {
 		const run = async () => {
 			await runPlayer(job(), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps });

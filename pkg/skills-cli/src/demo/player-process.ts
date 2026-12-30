@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	renameSync,
 	rmSync,
+	statSync,
 	unlinkSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
@@ -336,8 +337,11 @@ function freeName(path: string): string {
 	}
 }
 
+/** Moves a file and keeps the mode of the file that it replaces. */
 function moveFile(from: string, to: string): void {
 	mkdirSync(dirname(to), { recursive: true });
+	const replaced = statSync(to, { throwIfNoEntry: false });
+	if (replaced) chmodSync(from, replaced.mode & 0o777);
 	try {
 		renameSync(from, to);
 	} catch {

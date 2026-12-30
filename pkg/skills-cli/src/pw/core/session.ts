@@ -48,14 +48,19 @@ async function discardTrace({ state, context }: Ctx): Promise<void> {
 	if (await ended(() => context.tracing.stop())) state.tracing = false;
 }
 
-/** Marks a video as discarded, stops it and deletes what it holds, with the same retry as a trace. */
+/** Marks a video as discarded, stops it and deletes what it holds, with the same retry as a trace. A slow stop can write the file late, so one stop runs at a time and its end deletes the file again. */
 async function discardVideo({ state }: Ctx): Promise<void> {
 	const video = state.video;
 	if (!video) return;
 	video.discarded = true;
-	const stopped = await ended(() => video.page.screencast.stop());
+	const stop = async (): Promise<void> => video.page.screencast.stop();
+	const stopping = (video.stopping ??= stop().finally(() => {
+		discardStaged(video.recording);
+		video.stopping = undefined;
+	}));
+	const stopped = await ended(() => stopping);
 	discardStaged(video.recording);
-	if ((stopped || video.page.isClosed()) && state.video === video) state.video = undefined;
+	if ((stopped || (video.page.isClosed() && !video.stopping)) && state.video === video) state.video = undefined;
 }
 
 function markRecordings({ state }: Ctx): void {
@@ -150,7 +155,7 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 			return false;
 		},
 	);
-	await within(session.events.savesEnded(), STOP_MS);
+	await within(Promise.allSettled([session.events.savesEnded(), session.ctx.state.video?.stopping]), STOP_MS);
 	const left = checkFiles(session, list);
 	if (left) console.error(left);
 	return { closed, left };
