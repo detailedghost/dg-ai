@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-20
 Topic: Skills
 
-Related: [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0072](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md).
+Related: [ADR 0028](0028-local-default-extension-opt-in.md), [ADR 0035](0035-pw-ext-real-browser.md), [ADR 0072](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md), and [ADR 0081](0081-dg-snipe-stops-at-the-shop-pay-review-page-and-prints-a-notice-before-each-run.md), which adds a recipe that stops for the person.
 
 ## Context
 

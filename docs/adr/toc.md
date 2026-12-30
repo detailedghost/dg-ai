@@ -140,3 +140,4 @@ belong with their owning private tooling repository.
 - [0066 — The stat ledger is one SQLite file per user](0066-the-stat-ledger-is-one-sqlite-file-per-user.md)
 - [0072 — pw --ext closes an agent tab group at session end and after an hour idle](0072-pw-ext-closes-an-agent-tab-group-at-session-end-and-after-an-hour-idle.md)
 - [0074 — dg snipe runs a saved shop recipe in the real browser and buys once under a limit](0074-dg-snipe-runs-a-saved-shop-recipe-in-the-real-browser-and-buys-once-under-a-limi.md)
+- [0081 — dg snipe stops at the Shop Pay review page and prints a notice before each run](0081-dg-snipe-stops-at-the-shop-pay-review-page-and-prints-a-notice-before-each-run.md)
