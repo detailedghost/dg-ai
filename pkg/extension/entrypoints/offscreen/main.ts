@@ -93,7 +93,7 @@ chrome.runtime.onMessage.addListener(
 		} else if (msg.type === MSG.mintBlobUrl && typeof msg.tabId === "number") {
 			// The one handler whose answer *is* the payload, so it cannot ack up front
 			// like the rest; returning true holds the channel open until it resolves.
-			void mintBlobUrl(msg.tabId).then((url) => sendResponse({ url }));
+			void mintBlobUrl(msg.tabId, msg.takeId).then((url) => sendResponse({ url }));
 			return true;
 		} else if (msg.type === MSG.revokeBlobUrl && msg.url) {
 			sendResponse({ ok: true });
@@ -292,11 +292,11 @@ async function keepRefusal(take: { tabId: number; takeId?: string }): Promise<st
 	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
 }
 
-/** An object URL for a stored recording, for the service worker to download from. */
-async function mintBlobUrl(tabId: number): Promise<string | null> {
+/** An object URL for the stored recording of this take, for the service worker to download from. */
+async function mintBlobUrl(tabId: number, takeId?: string): Promise<string | null> {
 	try {
 		const entry = await getRecording(tabId);
-		return entry ? URL.createObjectURL(entry.blob) : null;
+		return entry && entry.takeId === takeId ? URL.createObjectURL(entry.blob) : null;
 	} catch (e) {
 		console.error("[dg-ai-extension] could not read the stored recording", e);
 		return null;

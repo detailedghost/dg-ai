@@ -25,9 +25,10 @@ import { type DownloadResult, MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { clampPercent } from "@/lib/narration-progress";
 import { toPlanMarkdown } from "@/utils/plan-format";
+import { ACTIVE_KEY, type ActiveRecording, getActive, openableRecording } from "./recording-slot";
 import {
-	getRecording,
 	hasRecording,
+	holdTake,
 	pruneStaleRecordings,
 	releaseTake,
 	removeRecording,
@@ -36,14 +37,7 @@ import {
 
 const OFFSCREEN_URL = "offscreen.html";
 const REVIEW_URL = "review.html";
-const ACTIVE_KEY = "demo_active_recording";
 const REVIEW_TAB_KEY = "demo_review_tab";
-
-type ActiveRecording = {
-	tabId: number;
-	hideBody: boolean;
-	takeId?: string;
-};
 
 /** Which review tab is showing which recording, so an abandoned review can be spotted. */
 type ReviewTab = { reviewTabId: number; tabId: number };
@@ -60,9 +54,12 @@ const GATE_UNREADABLE = "The PHI state of the recorded page could not be checked
 const SHOWN_KEY = "demo_shown_origins";
 let shown: { takeId: string; origins: Promise<Set<string>> } | undefined;
 
+/** A missing or damaged record throws, because the take can have shown a PHI page. */
 async function storedOrigins(takeId: string): Promise<Set<string>> {
-	const held = (await chrome.storage.session?.get(SHOWN_KEY))?.[SHOWN_KEY] as { takeId?: string; origins?: string[] } | undefined;
-	return new Set(held?.takeId === takeId ? held.origins : []);
+	const held = (await chrome.storage.session?.get(SHOWN_KEY))?.[SHOWN_KEY] as { takeId?: unknown; origins?: unknown } | undefined;
+	const origins: unknown[] | undefined = held?.takeId === takeId && Array.isArray(held.origins) ? held.origins : undefined;
+	if (!origins?.every((origin) => typeof origin === "string")) throw new Error("nobody knows what the take showed");
+	return new Set(origins as string[]);
 }
 
 async function shownOrigins({ takeId }: ActiveRecording): Promise<Set<string>> {
@@ -444,6 +441,20 @@ let ending = 0;
 
 const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a refused recording could not be deleted; it cannot be opened", err);
 
+/** Makes sure that nobody can open a refused take. False when its video could not be deleted or held, so the slot has to keep readers out. */
+async function dropTake({ tabId, takeId }: ActiveRecording): Promise<boolean> {
+	try {
+		await removeTake(tabId, takeId);
+		return true;
+	} catch (err) {
+		logNotDeleted(err);
+		return holdTake(tabId, takeId).then(
+			() => true,
+			() => false,
+		);
+	}
+}
+
 /**
  * The recorder finished: free the slot and put the recording in front of the user.
  *
@@ -471,26 +482,24 @@ async function endTake(
 		return;
 	}
 	const tabId = active?.tabId ?? null;
-	let released = false;
-	while (saved && active && tabId != null && !released) {
+	while (saved && active && tabId != null) {
 		const turn = (deciding = { tabId, stale: false });
 		const refusal = gate && (await finalRefusal(gate, active));
-		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(logNotDeleted);
+		const closed = !refusal || (await dropTake(active));
 		if ((await getActive())?.takeId !== active.takeId) return;
 		if (refusal) {
 			notifyTab(tabId, { type: MSG.videoError, error: refusal });
-			await releaseSlot(active);
+			if (closed) await releaseSlot(active);
 			return;
 		}
 		try {
-			const outcome = await releaseTake(tabId, active.takeId, () => !turn.stale);
-			if (outcome === "gone") throw new Error("it is no longer stored");
-			released = outcome === "released";
+			if (!(await releaseTake(tabId, active.takeId))) throw new Error("it is no longer stored");
 		} catch (err) {
 			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
 			await releaseSlot(active);
 			return;
 		}
+		if (await releaseSlot(active, () => !turn.stale)) break;
 	}
 
 	if (!saved) {
@@ -504,7 +513,6 @@ async function endTake(
 		return;
 	}
 	void pruneStaleRecordings();
-	await releaseSlot(active);
 	if (tabId != null) await openReviewTab(tabId);
 }
 
@@ -597,7 +605,7 @@ async function revokeWhenSettled(
  * pressed again — dropping it would cost the user the whole recording.
  */
 export async function confirmDownload(tabId: number): Promise<DownloadResult> {
-	const entry = await getRecording(tabId);
+	const entry = await openableRecording(tabId);
 	if (!entry) return { ok: false, error: "no recording found" };
 	const { slug, planMarkdown } = entry;
 	const folder = `dg-demo/${slug}`;
@@ -611,6 +619,7 @@ export async function confirmDownload(tabId: number): Promise<DownloadResult> {
 				await sendToOffscreen<{ url: string | null }>({
 					type: MSG.mintBlobUrl,
 					tabId,
+					...(entry.takeId === undefined ? {} : { takeId: entry.takeId }),
 				})
 			)?.url ?? undefined;
 	} catch (err) {
@@ -725,11 +734,6 @@ async function recorderBusy(): Promise<boolean> {
 	return answer?.busy === true;
 }
 
-async function getActive(): Promise<ActiveRecording | undefined> {
-	const got = await chrome.storage.local.get(ACTIVE_KEY);
-	return got[ACTIVE_KEY] as ActiveRecording | undefined;
-}
-
 /**
  * Free the single-recording slot but leave the offscreen document running.
  *
@@ -739,11 +743,17 @@ async function getActive(): Promise<ActiveRecording | undefined> {
  * the document left behind holds no stream to block the next start. `cleanup` (which does
  * close it) stays for the paths where the document is unresponsive or still capturing a
  * tab that no longer exists.
+ *
+ * A free slot also lets readers get the stored video, so decided is asked right before
+ * it. False when decided said no.
  */
-async function releaseSlot(ended: ActiveRecording | undefined): Promise<void> {
-	if ((await getActive())?.takeId !== ended?.takeId) return;
+async function releaseSlot(ended: ActiveRecording | undefined, decided: () => boolean = () => true): Promise<boolean> {
+	const held = (await getActive())?.takeId === ended?.takeId;
+	if (!decided()) return false;
+	if (!held) return true;
 	checkFailed = false;
 	await chrome.storage.local.remove(ACTIVE_KEY);
+	return true;
 }
 
 async function cleanup(): Promise<void> {

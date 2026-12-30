@@ -5,6 +5,7 @@ import { createRecordingRouter, maybeStartRecording } from "@/lib/background/rec
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { handleClearForCapture, handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { openableRecording } from "@/lib/features/recording-slot";
 import { getRecording, hasRecording, saveRecording } from "@/utils/recording-db";
 
 const TAB = 42;
@@ -73,6 +74,10 @@ beforeEach(() => {
 		offscreen: { closeDocument: mock(async () => undefined), createDocument: mock(async () => undefined) },
 		commands: { getAll: mock(async () => []) },
 		storage: {
+			session: {
+				get: async (key: string) => ({ [key]: { takeId: (storageData.demo_active_recording as { takeId?: string } | undefined)?.takeId, origins: [] } }),
+				set: async () => undefined,
+			},
 			local: {
 				get: mock(async (key: string) => ({ [key]: storageData[key] })),
 				set: mock(async (items: Record<string, unknown>) => void Object.assign(storageData, items)),
@@ -336,7 +341,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		let read: unknown = "not judged again";
 		let judged = 0;
 		const tabRefusal: typeof gate.tabRefusal = async (...args) => {
-			if (++judged === 2) read = await getRecording(TAB);
+			if (++judged === 2) read = await openableRecording(TAB);
 			return gate.tabRefusal(...args);
 		};
 
@@ -347,6 +352,62 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect(await hasRecording(TAB)).toBe(true);
 		expect(await getRecording(TAB)).toBeUndefined();
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
+	it("cannot be opened between the release of the video and the end of the take", async () => {
+		const { gate } = harness();
+		await storeActiveTake();
+		const { get } = chrome.storage.local;
+		const opened: unknown[] = [];
+		Object.assign(chrome.storage.local, {
+			get: async (key: string) => {
+				const stored = await getRecording(TAB);
+				Object.assign(chrome.storage.local, { get });
+				if (stored) opened.push(await openableRecording(TAB));
+				else Object.assign(chrome.storage.local, { get: watched });
+				return get(key);
+			},
+		});
+		const watched = chrome.storage.local.get;
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+
+		expect(opened).toEqual([undefined]);
+		expect((await openableRecording(TAB))?.takeId).toBe("short");
+	});
+
+	it("keeps the slot when a released video is refused and can be neither deleted nor held", async () => {
+		const { gate } = harness();
+		await saveRecording({ tabId: TAB, takeId: "short", blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+		tabUrl = `${PHI}/chart`;
+		const store = FakeIDBObjectStore.prototype as any;
+		const { put, delete: remove } = store;
+		store.put = store.delete = () => {
+			throw new Error("the disk is full");
+		};
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+		Object.assign(store, { put, delete: remove });
+
+		expect(await getRecording(TAB)).toBeDefined();
+		expect(await openableRecording(TAB)).toBeUndefined();
+	});
+
+	it.each([
+		["is missing", undefined],
+		["belongs to another take", { takeId: "older", origins: [] }],
+		["is damaged", { takeId: "short", origins: [42] }],
+	])("is refused in a new worker when the record of the origins that it showed %s", async (_, held) => {
+		const fresh: typeof import("@/lib/features/demo-recorder") = await import(`@/lib/features/demo-recorder?worker=${crypto.randomUUID()}`);
+		const { gate } = harness();
+		(globalThis as any).chrome.storage.session.get = async (key: string) => (held ? { [key]: held } : {});
+		await storeActiveTake();
+
+		await fresh.handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+
+		expect(await hasRecording(TAB)).toBe(false);
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("could not be checked");
 	});
 
 	it("is opened while another tab loads page after page", async () => {

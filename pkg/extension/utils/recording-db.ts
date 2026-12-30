@@ -120,50 +120,43 @@ export async function removeRecording(tabId: number): Promise<void> {
 }
 
 /** Deletes the stored recording of the tab only when it belongs to this take. */
-export async function removeTake(tabId: number, takeId: string): Promise<void> {
+export async function removeTake(tabId: number, takeId: string | undefined): Promise<void> {
 	const db = await openDb();
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readwrite");
 		const store = tx.objectStore(STORE);
 		const req = store.get(tabId);
 		req.onsuccess = () => {
-			if ((req.result as RecordingEntry | undefined)?.takeId === takeId) store.delete(tabId);
+			const entry = req.result as RecordingEntry | undefined;
+			if (entry && entry.takeId === takeId) store.delete(tabId);
 		};
 		bindTxLifecycle(db, tx, reject, resolve);
 	});
 }
 
-/** Rewrites the stored recording of the tab in one transaction, only when it belongs to this take. keep is asked before the commit, and a false answer undoes the write. */
-async function rewriteTake(tabId: number, takeId: string | undefined, rewrite: (entry: RecordingEntry) => RecordingEntry, keep: () => boolean = () => true): Promise<"written" | "undone" | "gone"> {
+/** Rewrites the stored recording of the tab in one transaction. False when no video of this take is stored. */
+async function rewriteTake(tabId: number, takeId: string | undefined, rewrite: (entry: RecordingEntry) => RecordingEntry): Promise<boolean> {
 	const db = await openDb();
 	return new Promise((resolve, reject) => {
-		let outcome: "written" | "undone" | "gone" = "gone";
+		let found = false;
 		const tx = db.transaction(STORE, "readwrite");
 		const store = tx.objectStore(STORE);
 		const req = store.get(tabId);
 		req.onsuccess = () => {
 			const entry = req.result as RecordingEntry | undefined;
 			if (!entry || entry.takeId !== takeId) return;
-			outcome = "written";
-			store.put(rewrite(entry)).onsuccess = () => {
-				if (keep()) return;
-				outcome = "undone";
-				tx.abort();
-			};
+			found = true;
+			store.put(rewrite(entry));
 		};
-		bindTxLifecycle(db, tx, (error) => (outcome === "undone" ? resolve(outcome) : reject(error)), () => resolve(outcome));
+		bindTxLifecycle(db, tx, reject, () => resolve(found));
 	});
 }
 
-/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked before the write is committed and when it is done; after a false answer the video is still, or again, not readable, and held means that the caller must decide again. gone means that no video of this take is stored. */
-export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean): Promise<"released" | "held" | "gone"> {
-	const outcome = await rewriteTake(tabId, takeId, ({ unreleased: _, ...readable }) => readable, mayRelease);
-	if (outcome === "gone") return "gone";
-	if (outcome === "undone") return "held";
-	if (mayRelease()) return "released";
-	await rewriteTake(tabId, takeId, (entry) => ({ ...entry, unreleased: true })).catch(() => removeRecording(tabId));
-	return "held";
-}
+/** Takes the hold off the stored recording of this take. The recording slot still keeps readers out until it is free. */
+export const releaseTake = (tabId: number, takeId: string | undefined): Promise<boolean> => rewriteTake(tabId, takeId, ({ unreleased: _, ...readable }) => readable);
+
+/** Puts the hold on the stored recording of this take. */
+export const holdTake = (tabId: number, takeId: string | undefined): Promise<boolean> => rewriteTake(tabId, takeId, (entry) => ({ ...entry, unreleased: true }));
 
 /** Delete all entries older than `maxAgeMs` (default 8 hours). */
 export async function pruneStaleRecordings(maxAgeMs = STALE_MS): Promise<void> {

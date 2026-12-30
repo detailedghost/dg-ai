@@ -186,14 +186,29 @@ export function createSiteAllow({
 
 	const markListeners = new Set<() => void>();
 
+	/** The marks of this worker. They count at once, whatever the storage does. */
+	const markedHere = new Set<string>();
+
 	async function captureMarked(siteKey: string): Promise<boolean> {
-		return (await storage.session.get(captureMarkKey(siteKey)))[captureMarkKey(siteKey)] === true;
+		if (markedHere.has(phiSiteKey(siteKey))) return true;
+		const key = captureMarkKey(siteKey);
+		if ((await storage.session.get(key))[key] === true) return true;
+		if ((await storage.local?.get(key))?.[key] !== true) return false;
+		await storage.session.set({ [key]: true }).then(() => storage.local?.remove(key)).catch(() => undefined);
+		return true;
 	}
 
+	/** Marks the site. When storage.session takes no change, storage.local keeps the mark for the next worker, which moves it back. */
 	async function mark(sessionId: string, siteKey: string): Promise<void> {
 		const flag = phiKey(sessionId, siteKey);
-		await storage.session.set({ [flag]: true, [captureMarkKey(siteKey)]: true });
+		markedHere.add(phiSiteKey(siteKey));
 		for (const listener of markListeners) listener();
+		try {
+			await storage.session.set({ [flag]: true, [captureMarkKey(siteKey)]: true });
+		} catch (error) {
+			await storage.local?.set({ [captureMarkKey(siteKey)]: true });
+			throw error;
+		}
 		if (!storage.local) return;
 		await storage.local.set({ [flag]: { at: now() } });
 		const groupKey = await control.phiGroupKey(sessionId);

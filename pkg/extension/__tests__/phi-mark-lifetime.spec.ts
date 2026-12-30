@@ -546,3 +546,48 @@ describe("a PHI site is not kept for the next session of the group, whatever the
 		);
 	});
 });
+
+describe("a mark that storage.session does not take", () => {
+	const full = async () => Promise.reject(new Error("the quota is reached"));
+	const refuse = async (world: World) => {
+		const { set } = world.session;
+		world.session.set = full;
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await expect(asked).rejects.toThrow("the quota is reached");
+		world.session.set = set;
+	};
+
+	it("counts at once and tells the captures", async () => {
+		const world = browser();
+		let told = 0;
+		world.siteAllow.onMark(() => void told++);
+
+		await refuse(world);
+
+		expect(told).toBe(1);
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+		expect(await world.siteAllow.siteMarked("https://plain.test")).toBe(false);
+	});
+
+	it("counts in the next worker, and holds only until the browser restarts once the storage works again", async () => {
+		const world = browser();
+		await refuse(world);
+
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+		expect([...world.local.held.keys()].filter((key) => key.startsWith("phiCaptureMark:"))).toEqual([]);
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+		world.session.held.clear();
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(false);
+	});
+
+	it("counts when neither storage takes it", async () => {
+		const world = browser();
+		world.local.set = full;
+
+		await refuse(world);
+
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+	});
+});

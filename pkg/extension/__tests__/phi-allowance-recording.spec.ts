@@ -72,6 +72,10 @@ beforeEach(() => {
 		offscreen: { closeDocument: mock(async () => undefined), createDocument: mock(async () => undefined) },
 		commands: { getAll: mock(async () => []) },
 		storage: {
+			session: {
+				get: async (key: string) => ({ [key]: { takeId: (storageData.demo_active_recording as { takeId?: string } | undefined)?.takeId, origins: [] } }),
+				set: async () => undefined,
+			},
 			local: {
 				get: mock(async (key: string) => ({ [key]: storageData[key] })),
 				set: mock(async (items: Record<string, unknown>) => void Object.assign(storageData, items)),
@@ -447,7 +451,7 @@ describe("a recording that is running", () => {
 			const { gate } = harness();
 			const takeId = take();
 			(globalThis as any).chrome.storage.session = { get: async (key: string) => ({ [key]: { takeId, origins: [PHI] } }), set: async () => undefined };
-			await saveRecording({ tabId: TAB, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+			await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
 
 			await handleRecordingSaved(true, undefined, gate);
 

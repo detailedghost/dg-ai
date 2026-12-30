@@ -270,6 +270,16 @@ describe("demo-recorder", () => {
 	// ── confirmDownload ──────────────────────────────────────────────────────
 
 	describe("confirmDownload", () => {
+		beforeEach(() => void delete storageData.demo_active_recording);
+
+		it("does not hand out a recording whose take still holds the slot", async () => {
+			storageData.demo_active_recording = { ...ACTIVE_RECORDING };
+			await storeRecording();
+
+			expect(await confirmDownload(TAB_ID)).toEqual({ ok: false, error: "no recording found" });
+			expect(downloadMock).not.toHaveBeenCalled();
+		});
+
 		it("downloads the video and the plan as two separate files under dg-demo/<slug>/; IDB entry absent after success", async () => {
 			await storeRecording();
 
@@ -359,6 +369,8 @@ describe("demo-recorder", () => {
 	// ── confirmDownload: releasing the object URL ────────────────────────────
 
 	describe("confirmDownload — object URL lifetime", () => {
+		beforeEach(() => void delete storageData.demo_active_recording);
+
 		it("does not release the URL when the download is merely created", async () => {
 			// The create callback fires before Chrome has read the bytes; revoking there
 			// truncates exactly the large files a higher preset produces.
@@ -802,6 +814,8 @@ describe("demo-recorder", () => {
 	// ── Additional behavior ─────────────────────────────────────────────────
 
 	describe("confirmDownload — download failure", () => {
+		beforeEach(() => void delete storageData.demo_active_recording);
+
 		it("chrome.runtime.lastError set → reports the failure; both downloads still attempted", async () => {
 			await storeRecording({ slug: "demo", planMarkdown: "" });
 

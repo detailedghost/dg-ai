@@ -12,7 +12,7 @@
  */
 
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
-import { getRecording } from "@/utils/recording-db";
+import { openableRecording } from "@/lib/features/recording-slot";
 import "../options/style.css";
 
 const $ = <T extends HTMLElement>(id: string) =>
@@ -41,7 +41,7 @@ async function load(): Promise<void> {
 		return;
 	}
 	try {
-		const entry = await getRecording(tabId);
+		const entry = await openableRecording(tabId);
 		if (!entry) {
 			unavailable(
 				"That recording is no longer available — it was already saved, discarded, or aged out.",

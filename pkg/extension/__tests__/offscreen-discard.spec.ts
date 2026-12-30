@@ -4,7 +4,7 @@ import { MSG } from "@/lib/demo-messages";
 type Listener = (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
 
 const saveRecording = mock(async (_entry: unknown) => undefined);
-mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording: async () => undefined, getRecording: async () => undefined }));
+mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording: async () => undefined, getRecording: async () => ({ takeId: "stored", blob: new Blob(["v"]) }) }));
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];
@@ -154,5 +154,15 @@ describe("the offscreen recorder discards a take on an abort", () => {
 
 		expect(saveRecording).toHaveBeenCalledTimes(1);
 		expect(saved().map((message) => message.saved)).toEqual([true]);
+	});
+});
+
+describe("the object url of a stored video", () => {
+	it.each([["stored", true], ["another", false]])("is made for the take that was asked for (%s)", async (takeId, made) => {
+		let reply: { url: string | null } | undefined;
+		for (const listener of [...listeners]) listener({ target: "offscreen", type: MSG.mintBlobUrl, tabId: 5, takeId }, {}, (value) => (reply = value as typeof reply));
+		await settle();
+
+		expect(typeof reply?.url === "string").toBe(made);
 	});
 });
