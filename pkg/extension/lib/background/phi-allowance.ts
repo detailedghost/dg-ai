@@ -55,7 +55,7 @@ export function eventAddress(url: string | undefined, frameId: number | undefine
 
 let ends = 0;
 
-/** A moment to compare the end of an allowance with. */
+/** A moment to compare the end of an allowance with. It also moves with each new PHI mark and list. */
 export const allowanceMoment = (): number => ends;
 
 /** The origins that one capture showed, and the moment that it began. A plain set counts as older than every end. */
@@ -281,8 +281,12 @@ export function createPhiGate({
 			} catch {}
 		}
 	};
+	const tightened = () => {
+		ends++;
+		changed();
+	};
 	allowances.onChange(changed);
-	siteAllow.onMark?.(changed);
+	siteAllow.onMark?.(tightened);
 
 	/** Every list that this worker got. It counts from the moment it arrives, whatever the storage holds. */
 	let arrived: ConfigList | undefined;
@@ -320,7 +324,7 @@ export function createPhiGate({
 			const news = JSON.stringify(given) !== JSON.stringify(arrived);
 			arrived = given;
 			if (!given.readable) noteListUnknown();
-			if (news) changed();
+			if (news) tightened();
 			return enqueue(async () => {
 				const held = await storedList().catch(() => undefined);
 				const { readable, sites } = arrived ?? given;

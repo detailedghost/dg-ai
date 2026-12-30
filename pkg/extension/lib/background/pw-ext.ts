@@ -2259,8 +2259,8 @@ export function createPwExtHandler({
 			(await context.gate.open()) ? ended() : { ok: false, error: PHI_CHANGED_DURING };
 		const approveValues = async () => (await allowValues(request.verb, tab, context, signal)) ?? (await closedMeanwhile());
 		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(phiPageAddress(tab.url as string)) : undefined;
-		const page = () => [
-			...pageLines(tab, unmasked, secrets, phi),
+		const page = (bare = unmasked) => [
+			...pageLines(tab, bare, secrets, phi),
 			...(allowance ? [`- PHI allowance: ${PHI_ALLOWANCE_LABELS[allowance].toLowerCase()} (set by the person)`] : []),
 		];
 		const pageError = (error: string): PwExtResult =>
@@ -2728,7 +2728,7 @@ export function createPwExtHandler({
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
 					return { ok: false, error: `Screenshot failed: ${fitted.reason}.` };
-				return ok([...pageLines(tab, false, secrets, phi), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
+				return ok([...page(false), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
 			}
 			default: {
 				if (request.verb === "fill" && request.credential !== undefined) {
@@ -3172,7 +3172,7 @@ export function createPwExtHandler({
 
 	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate => {
 		const since = allowanceMoment();
-		return createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass, since), revoked);
+		return createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass, since), revoked, allowanceMoment);
 	};
 
 	const siteKeyOf = (url: string): string | undefined => {

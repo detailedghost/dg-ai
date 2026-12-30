@@ -13,7 +13,7 @@ export type PhiGate = {
 	watch(url: string): void;
 	/** Adds a grant that the request relies on; revoked tells if the person took it back since the request read it. */
 	rely(revoked: () => boolean): void;
-	/** True while each address that was open to the agent still is; false stays false. Calls that wait at the same time share one pass, which begins after each of them. */
+	/** True while each address that was open to the agent still is; false stays false. A pass counts only when no PHI state changed while it ran. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
 	/** True when the person revoked the site of an address or a grant that the request uses; it needs no wait, so it can be the last check. */
 	revoked(): boolean;
@@ -36,7 +36,10 @@ export async function hiddenAround(gate: PhiGate, before: string | undefined, li
 	return false;
 }
 
-export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>, revoked: (url: string) => boolean = () => false): PhiGate {
+const MAX_PASSES = 5;
+
+/** moment moves with each change of the PHI state. */
+export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>, revoked: (url: string) => boolean = () => false, moment: () => number = () => 0): PhiGate {
 	const hidden = new Set<string | undefined>();
 	const used = new Map<string | undefined, PhiQuestion>();
 	const touched = new Set<string>();
@@ -53,10 +56,15 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	let running: Promise<boolean> | undefined;
 	let waiting: Promise<boolean> | undefined;
 	const check = async () => {
-		const pass: CapturePass = {};
-		const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
-		if (answers.includes(true)) shut = true;
-		return !shut;
+		for (let passes = 0; !shut && passes < MAX_PASSES; passes++) {
+			const began = moment();
+			const pass: CapturePass = {};
+			const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
+			if (answers.includes(true)) break;
+			if (moment() === began) return !shut;
+		}
+		shut = true;
+		return false;
 	};
 	return {
 		use,

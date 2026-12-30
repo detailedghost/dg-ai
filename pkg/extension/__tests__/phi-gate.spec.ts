@@ -360,4 +360,47 @@ describe("createPhiGate", () => {
 		expect(await first).toBe(true);
 		expect(await second).toBe(false);
 	});
+
+	it("asks every address again when the PHI state changed while a pass ran", async () => {
+		let moment = 0;
+		const closed = new Set<string>();
+		const slow = Promise.withResolvers<void>();
+		const gate = createPhiGate(
+			async (url) => {
+				const answer = closed.has(url as string);
+				if (url === "https://slow.test/") await slow.promise;
+				return answer;
+			},
+			undefined,
+			() => moment,
+		);
+		gate.use(PAGE);
+		gate.use("https://slow.test/");
+
+		const open = gate.open();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		closed.add(PAGE);
+		moment++;
+		slow.resolve();
+
+		expect(await open).toBe(false);
+	});
+
+	it("stays open when a change did not touch its addresses, and shuts when the changes do not stop", async () => {
+		let moment = 0;
+		let changes = 1;
+		const gate = createPhiGate(
+			async () => {
+				if (changes-- > 0) moment++;
+				return false;
+			},
+			undefined,
+			() => moment,
+		);
+		gate.use(PAGE);
+
+		expect(await gate.open()).toBe(true);
+		changes = Number.POSITIVE_INFINITY;
+		expect(await gate.open()).toBe(false);
+	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate, SeenOrigins } from "@/lib/background/phi-allowance";
+import { allowanceMoment, CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate, SeenOrigins } from "@/lib/background/phi-allowance";
 
 const PHI_SITE = "https://phi.test";
 const OTHER_SITE = "https://clinic.test";
@@ -529,5 +529,31 @@ describe("a capture that ran while the PHI list was unknown", () => {
 		await gate.noteConfigList({ sites: [], readable: true });
 
 		expect(await gate.tabRefusal(TAB, seen)).toContain("could not be checked");
+	});
+});
+
+describe("the moment that a running pw check compares", () => {
+	it("moves when a list with news arrives, and not when the same list comes again", async () => {
+		const session = area();
+		const gate = createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances: createPhiAllowances({ storage: { session } }), storage: { session } });
+		const before = allowanceMoment();
+
+		await gate.noteConfigList({ sites: ["https://phi.test"], readable: true });
+		const after = allowanceMoment();
+		await gate.noteConfigList({ sites: ["https://phi.test"], readable: true });
+
+		expect(after).toBeGreaterThan(before);
+		expect(allowanceMoment()).toBe(after);
+	});
+
+	it("moves when the person marks a site", () => {
+		const session = area();
+		const listeners: (() => void)[] = [];
+		createPhiGate({ siteAllow: { siteMarked: async () => false, onMark: (listener) => void listeners.push(listener) }, allowances: createPhiAllowances({ storage: { session } }), storage: { session } });
+		const before = allowanceMoment();
+
+		for (const listener of listeners) listener();
+
+		expect(allowanceMoment()).toBeGreaterThan(before);
 	});
 });

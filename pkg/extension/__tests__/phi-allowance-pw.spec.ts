@@ -10,6 +10,7 @@ import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./util
 const SESSION = "session-1";
 const SITE = "https://example.test";
 const PHI = "https://chart.phi.test";
+const PUBLIC = "https://plain.test";
 const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
@@ -128,6 +129,49 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 
 		expect(textOf(await all.run({ verb: "click", target: "button" }))).toContain("PHI allowance: everything (set by the person)");
 		expect(textOf(await capture.run({ verb: "click", target: "button" }))).toContain("PHI allowance: recording and prototypes only (set by the person)");
+	});
+
+	it("names the allowance in the page block of a screenshot too", async () => {
+		const h = await ready(undefined, "all");
+
+		expect(textOf(await h.run({ verb: "screenshot" }))).toContain("PHI allowance: everything (set by the person)");
+	});
+
+	it.each(["off", "clear all"])("drops the reply when the allowance of the page ends by %s while another frame is still checked", async (end) => {
+		const other = "https://other.phi.test";
+		const frames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PHI}/chart` },
+			{ frameId: 4, parentFrameId: 0, url: `${other}/embed` },
+			{ frameId: 5, parentFrameId: 0, url: `${PUBLIC}/ad` },
+		];
+		const state = { captured: false, checks: 0, ended: false };
+		const h = harness({
+			frames,
+			siteAllow: {
+				requestSiteAllow: async () => ({ answer: "allow" }),
+				siteMarked: async () => false,
+				assertCaptureAllowed: async (_session: string, url: string) => {
+					if (!state.captured || !url.startsWith(PUBLIC)) return;
+					state.checks++;
+					await new Promise((resolve) => setTimeout(resolve, 5));
+					if (state.checks !== 2 || state.ended) return;
+					state.ended = true;
+					void (end === "off" ? h.allowances.set(PHI, "off") : h.allowances.clearAll());
+				},
+			},
+		});
+		await h.control.allow(SESSION, "https://phi.test");
+		await h.allowances.set(PHI, "all");
+		await h.allowances.set(other, "all");
+		h.fake.raw.tabs.captureVisibleTab.mockImplementation(async () => {
+			state.captured = true;
+			return "data:image/jpeg;base64,AA==";
+		});
+
+		const result = await h.run({ verb: "screenshot" }, ["https://phi.test"]);
+
+		expect(state.ended).toBe(true);
+		expect(textOf(result)).toBe(PHI_CHANGED_DURING);
 	});
 
 	it("covers the exact origin only, so a subdomain with an allowance elsewhere stays PHI", async () => {
