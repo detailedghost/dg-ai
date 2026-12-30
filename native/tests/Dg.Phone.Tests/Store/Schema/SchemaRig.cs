@@ -27,6 +27,7 @@ internal sealed class SchemaRig : IDisposable
     public void Seed(JsonElement fixtureCase)
     {
         using var connection = Raw(DbPath, SqliteOpenMode.ReadWriteCreate);
+        Exec(connection, "PRAGMA synchronous = OFF");
         foreach (var statement in fixtureCase.GetProperty("seed").EnumerateArray())
             Exec(connection, statement.GetString()!);
     }

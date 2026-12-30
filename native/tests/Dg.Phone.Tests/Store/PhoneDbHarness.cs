@@ -81,10 +81,13 @@ internal sealed class PhoneDbHarness : IDisposable
             }.ToString()
         );
         connection.Open();
+        Execute(connection, "PRAGMA synchronous = OFF");
         if (wal)
             Execute(connection, "PRAGMA journal_mode = WAL");
+        Execute(connection, "BEGIN");
         foreach (var statement in schema.RootElement.GetProperty("statements").EnumerateArray())
             Execute(connection, statement.GetString()!);
         Execute(connection, $"PRAGMA user_version = {userVersion}");
+        Execute(connection, "COMMIT");
     }
 }
