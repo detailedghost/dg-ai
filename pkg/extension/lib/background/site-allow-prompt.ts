@@ -274,7 +274,9 @@ export function createSiteAllow({
 		return Object.entries((await allowances?.all()) ?? {}).flatMap(([origin, level]) => (level === "all" && siteOf(origin).key === phiSiteKey(siteKey) ? [origin] : []));
 	}
 
-	async function ask({ sessionId, siteKey, named, need }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+	/** Asks again when an Everything allowance came on behind an open question, because its PHI answer promises no page reads. */
+	async function ask(request: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+		const { sessionId, siteKey, named, need } = request;
 		if (stale()) return { answer: "closed" };
 		const marked = await siteMarked(siteKey).catch(() => true);
 		const readable = await readableOrigins(siteKey);
@@ -291,6 +293,7 @@ export function createSiteAllow({
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (stale()) return { answer: "closed" };
 		if (decision.access === "read") return admitRead(sessionId, siteKey, stale);
+		if (decision.phi && (await readableOrigins(siteKey)).some((origin) => !readable.includes(origin))) return ask(request, groupKey, stale);
 		const answer = await admit(sessionId, siteKey, decision.phi, stale);
 		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey, stale);
 		return { answer };

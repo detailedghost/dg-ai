@@ -116,6 +116,51 @@ describe("the site question names the addresses that agents can read now", () =>
 
 		expect(world.siteAllow.show(world.ids.at(-1) as string)?.readable).toEqual(readable as never);
 	});
+
+	it("asks again when Everything came on while the question was open, and keeps the answer to the new question", async () => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		await settle();
+		await world.allowances.set(PHI, "all");
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await settle();
+
+		expect(world.ids).toEqual(["id1", "id2"]);
+		expect(world.siteAllow.show("id2")?.readable).toEqual([PHI]);
+		world.siteAllow.answer("id2", { choice: "phi", scope: "session", remember: "session" });
+		expect(await asked).toEqual({ answer: "allow" });
+	});
+
+	it("asks once when Everything ended while the question was open", async () => {
+		const world = browser();
+		await world.allowances.set(PHI, "all");
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		await settle();
+		await world.allowances.set(PHI, "off");
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+
+		expect(await asked).toEqual({ answer: "allow" });
+		expect(world.ids).toEqual(["id1"]);
+	});
+
+	it.each(["before the question", "before the answer"])("makes no promise and gives no grant when the allowances cannot be read %s", async (when) => {
+		const world = browser();
+		const get = world.session.get;
+		const fail = () => {
+			world.session.get = async (keys) => (keys === "phiAllowances" ? Promise.reject(new Error("the storage is busy")) : get(keys));
+		};
+		if (when === "before the question") fail();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		asked.catch(() => undefined);
+		await settle();
+		fail();
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+
+		await expect(asked).rejects.toThrow("busy");
+		expect(world.ids).toHaveLength(when === "before the question" ? 0 : 1);
+	});
 });
 
 describe("a PHI mark that the person set blocks capture until the browser restarts", () => {

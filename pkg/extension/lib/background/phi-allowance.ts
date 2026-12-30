@@ -189,8 +189,9 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 			return Math.max(endsUnknownAt, endedAt.get(`${level}:${originOf(url)}`) ?? 0) > since;
 		},
 
+		/** Every allowance. A failed read throws, because no allowance and an unknown one are not the same to a text that a person reads. */
 		async all(): Promise<Allowances> {
-			return (await readAll().catch(() => undefined))?.live ?? {};
+			return (await readAll()).live;
 		},
 
 		/** The origins that the storage names now, also those whose allowance ends while this reads. */
