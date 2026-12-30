@@ -1187,12 +1187,16 @@ async function emitUnread(
 	const claim = readClaim(deps.now());
 	const rows = deps.db.takeUnreadFor(ext ?? null, skip, claim);
 	let printed = 0;
+	const giveBack = (cause: string): void => {
+		const left = rows.slice(printed).map((row) => row.id);
+		try {
+			deps.db.releaseUnread(ext ?? null, left, claim);
+		} catch (fault) {
+			throw new DgCliError(`${cause}; ${left.length} not printed and could not be marked unread again: ${describeError(fault)}`);
+		}
+	};
 	try {
-		for (; printed < rows.length; printed += 1) {
-			if (performance.now() >= outputEnd) {
-				deps.db.releaseUnread(ext ?? null, rows.slice(printed).map((row) => row.id), claim);
-				return { printed: rows.slice(0, printed), cut: true };
-			}
+		for (; printed < rows.length && performance.now() < outputEnd; printed += 1) {
 			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
 			try {
 				const drained = await withTimeout(Promise.resolve(printJson(deps, row)).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
@@ -1202,16 +1206,12 @@ async function emitUnread(
 			}
 		}
 	} catch (error) {
-		const left = rows.slice(printed).map((row) => row.id);
-		try {
-			deps.db.releaseUnread(ext ?? null, left, claim);
-		} catch (fault) {
-			const cause = error instanceof DgCliError ? "cannot write to stdout" : describeError(error);
-			throw new DgCliError(`${cause}; ${left.length} not printed and could not be marked unread again: ${describeError(fault)}`);
-		}
+		giveBack(error instanceof DgCliError ? "cannot write to stdout" : describeError(error));
 		throw error;
 	}
-	return { printed: rows, cut: false };
+	const cut = printed < rows.length;
+	if (cut) giveBack("the output time ended");
+	return { printed: rows.slice(0, printed), cut };
 }
 
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {

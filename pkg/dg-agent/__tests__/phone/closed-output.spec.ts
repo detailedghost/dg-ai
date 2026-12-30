@@ -131,6 +131,25 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
 	});
 
+	it("gives the rows back only one time when the database is locked at the output deadline", async () => {
+		open(3);
+		let clock = 0;
+		deps.write = async () => void (clock += 9_000);
+		const now = spyOn(performance, "now").mockImplementation(() => clock);
+		const broken = spyOn(deps.db, "releaseUnread").mockImplementation(() => {
+			throw new Error("database is locked");
+		});
+		try {
+			await expect(phoneWatch({ for: "1" }, deps, () => 0)).rejects.toThrow(
+				"the output time ended; 2 not printed and could not be marked unread again: database is locked",
+			);
+			expect(broken).toHaveBeenCalledTimes(1);
+		} finally {
+			broken.mockRestore();
+			now.mockRestore();
+		}
+	});
+
 	it("gives a message that arrives during a slow print no new output time", async () => {
 		open(3);
 		const write = deps.write;
