@@ -1,4 +1,4 @@
-const ALLOWED = new Set([
+const ALLOWED: readonly string[] = [
 	"page",
 	"getByRole",
 	"getByText",
@@ -31,7 +31,7 @@ const ALLOWED = new Set([
 	"true",
 	"false",
 	"null",
-]);
+];
 
 const PUNCTUATION = new Set([".", "(", ")", ",", ":", "{", "}", "-"]);
 const REGEX_PRECEDERS = new Set(["(", ",", ":"]);
@@ -93,7 +93,7 @@ export function assertSafeGetBy(source: string): void {
 		else if (NUMBER.test(rest)) next = i + (NUMBER.exec(rest)?.[0].length ?? 0);
 		else {
 			const identifier = IDENTIFIER.exec(rest)?.[0];
-			if (identifier && ALLOWED.has(identifier)) next = i + identifier.length;
+			if (identifier && ALLOWED.includes(identifier)) next = i + identifier.length;
 		}
 		if (next === -1) reject();
 		previous =
