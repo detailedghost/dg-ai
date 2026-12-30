@@ -294,6 +294,16 @@ A skill sends a notice only when a person must act or a long run ends, and only 
 `|| true`, so a missing tool never stops a step. It writes fixed text: a lock screen can show the notice, and text from
 a PR, a page or a file must not reach the command line. When no notice shows, run `dg doctor notify`.
 
+To turn off every `dg notify` notice, or turn them on again:
+
+```sh
+dg config set plugins.notify.settings.enabled false
+dg config set plugins.notify.settings.enabled true
+```
+
+While notices are off, `dg notify` shows nothing, prints `off` and exits 0. It also prints `off` when the platform has
+no notice tool, but then it exits 1. The switch does not change `sendDesktopNotice`, so `dg snipe` alerts still show.
+
 #### VCS provider
 
 Run inside a Git checkout with an origin remote and the matching CLI installed
