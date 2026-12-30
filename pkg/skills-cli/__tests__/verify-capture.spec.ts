@@ -17,6 +17,7 @@ import {
 	pageMarkedScrolled,
 	pngSize,
 	withCaptureQuery,
+	StaleListError,
 } from "../src/verify/capture-model";
 import { createHttpCapturer } from "../src/verify/http-capturer";
 import { assertArgv, runDeclaredTests } from "../src/verify/tests-run";
@@ -315,6 +316,20 @@ describe("layout capture", () => {
 			cwd: dir,
 			targets: [{ itemId: "notes", sectionId: "notes-r1" }],
 		});
+
+	test.each([
+		["deletes the images of the run when the PHI list changed", new StaleListError(), false],
+		["keeps the images of the run after another error", new Error("no page"), true],
+	])("%s", async (_name, failure, kept) => {
+		const ready = setup(undefined, { record: undefined });
+		const { capturer } = fake(control("bottom", 900));
+		let shots = 0;
+		const failing: Capturer = { ...capturer, shot: async (request) => (++shots === 3 ? Promise.reject(failure) : capturer.shot(request)) };
+		const root = join(ready.paths.shotsDir, "notes-r1");
+		await expect(run(ready, failing)).rejects.toThrow(failure.message);
+		expect(shots).toBe(3);
+		expect(existsSync(root)).toBe(kept);
+	});
 
 	test("names the landing path and the pw state command when a capture is redirected", async () => {
 		const ready = setup(undefined, { record: undefined, afterUrl: "http://127.0.0.1:4002/sms" });
