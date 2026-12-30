@@ -17,7 +17,7 @@ export const visibleCookies = <T extends Pick<Cookie, "domain">>(
 /** Clears every shared login from the browser and returns the domains it cleared. A person's answer to keep one belongs here later; today the default is to clear. */
 export async function clearSharedLogins(context: BrowserContext, sites: readonly string[]): Promise<string[]> {
 	if (sites.length === 0) return [];
-	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, sites));
-	await Promise.all(shared.map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
-	return shared.map(({ domain }) => domain);
+	const domains = [...new Set((await context.cookies()).filter((cookie) => sharedLogin(cookie, sites)).map(({ domain }) => domain))];
+	await Promise.all(domains.map((domain) => context.clearCookies({ domain })));
+	return domains;
 }
