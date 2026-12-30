@@ -511,6 +511,18 @@ describe("the capture gate", () => {
 		expect(await h.gate.captureRefusal("file:///tmp/page.html")).toBeUndefined();
 	});
 
+	it.each([
+		["before the dg daemon sent its list", null, "has not sent its PHI site list"],
+		["while the dg daemon cannot read config.toml", { sites: [], readable: false }, "could not read config.toml"],
+	] as [string, { sites: string[]; readable: boolean } | null, string][])("refuses a local file %s, and names no path", async (_, list, why) => {
+		const h = await harness({ marked: false, list });
+
+		const text = await h.gate.captureRefusal("file:///home/test/records/page.html");
+
+		expect(text).toContain(why);
+		expect(text).not.toContain("records");
+	});
+
 	describe("for a tab and its frames", () => {
 		type F = { frameId: number; parentFrameId: number; url?: string };
 		const top = (url: string): F => ({ frameId: 0, parentFrameId: -1, url });

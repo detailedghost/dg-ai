@@ -367,18 +367,22 @@ export function createPhiGate({
 		/** Why this page must not be read, copied or recorded now, or undefined when it may. A check that cannot be made refuses. */
 		async captureRefusal(url: string | undefined, pass?: CapturePass): Promise<string | undefined> {
 			const origin = originOf(url);
-			if (!origin) return hasNoSite(url) ? NO_SITE : undefined;
+			if (!origin && hasNoSite(url)) return NO_SITE;
+			if (!origin && !/^file:/i.test(url ?? "")) return undefined;
+			const name = origin ?? "A local file";
 			try {
-				const allowed = (await allowances.levelOf(url)) !== undefined;
-				if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
-				if (allowed) return undefined;
+				if (origin) {
+					const allowed = (await allowances.levelOf(url)) !== undefined;
+					if (await siteAllow.siteMarked(siteOf(origin).key, pass)) return allowed ? undefined : phiRefusal(origin);
+					if (allowed) return undefined;
+				}
 				const list = await configList(pass);
-				if (isPhiSite(origin, list.sites)) return phiRefusal(origin);
-				if (list.readable === undefined) return `${origin} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
-				if (!list.readable) return `${origin} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
+				if (origin && isPhiSite(origin, list.sites)) return phiRefusal(origin);
+				if (list.readable === undefined) return `${name} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
+				if (!list.readable) return `${name} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
 				return undefined;
 			} catch {
-				return `The PHI state of ${origin} could not be checked, so nothing was captured.`;
+				return `The PHI state of ${name} could not be checked, so nothing was captured.`;
 			}
 		},
 
