@@ -172,5 +172,5 @@ export function phiHostRules(sites: readonly string[]): string[] {
 /** Why the block for the listed hosts does not fit in one launch flag, without a host name, or undefined when it fits. */
 export function phiRulesTooLong(sites: readonly string[]): string | undefined {
 	const bytes = phiHostRules(sites).join(",").length;
-	return bytes > PHI_RULES_MAX_BYTES ? `needs ${bytes} bytes to block its hosts in a browser, and the limit is ${PHI_RULES_MAX_BYTES}` : undefined;
+	return bytes > PHI_RULES_MAX_BYTES ? `needs ${bytes} bytes of browser rules; the limit is ${PHI_RULES_MAX_BYTES}` : undefined;
 }

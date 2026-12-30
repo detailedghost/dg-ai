@@ -66,7 +66,7 @@ public sealed class PhiSiteKeyTests
 
         Assert.False(result.IsOk);
         Assert.Equal(
-            "dg config: config.toml:2: pw.phi_sites needs 130945 bytes to block its hosts in a browser, and the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.",
+            "dg config: config.toml:2: pw.phi_sites needs 130945 bytes of browser rules; the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.",
             ConfigErrorText.Render(result.Error!)
         );
     }

@@ -548,7 +548,7 @@ describe("pw and front keys", () => {
 		test("rejects a list that needs one byte more", () => {
 			save(full("http://[::123]"));
 			expect(caught(() => readPhiSitesFor(resolveDgPaths({ env }), { env })).message).toBe(
-				`dg config: ${file}:2: pw.phi_sites needs 130945 bytes to block its hosts in a browser, and the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.`,
+				`dg config: ${file}:2: pw.phi_sites needs 130945 bytes of browser rules; the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.`,
 			);
 		});
 

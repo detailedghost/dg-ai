@@ -75,7 +75,7 @@ describe("the size of the launch flag", () => {
 		} catch (error) {
 			message = (error as Error).message;
 		}
-		expect(message).toBe("The browser did not start: [pw] phi_sites needs 130945 bytes to block its hosts in a browser, and the limit is 130944. Next: the person makes the list in config.toml shorter.");
+		expect(message).toBe("[pw] phi_sites needs 130945 bytes of browser rules; the limit is 130944. Next: shorten the list in config.toml.");
 	});
 });
 

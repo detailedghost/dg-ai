@@ -22,7 +22,7 @@ export const LIST_CHANGED_ERROR =
 
 export function phiLaunchArgs(sites: readonly string[]): string[] {
 	const tooLong = phiRulesTooLong(sites);
-	if (tooLong) throw new Error(`The browser did not start: [pw] phi_sites ${tooLong}. Next: the person makes the list in config.toml shorter.`);
+	if (tooLong) throw new Error(`[pw] phi_sites ${tooLong}. Next: shorten the list in config.toml.`);
 	const rules = phiHostRules(sites);
 	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost(sites)} 127.0.0.1:1`].join(",")}`] : [];
 }
