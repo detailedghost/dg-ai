@@ -68,7 +68,9 @@ const HANDOFF_LADDER_MS =
 	(HANDOFF_BACKOFF_MS * (HANDOFF_ATTEMPTS - 1) * HANDOFF_ATTEMPTS) / 2;
 const EXHAUSTED_HANDOFF_TIMEOUT_MS = HANDOFF_LADDER_MS * 5;
 
-const ACTIVE_RECORDING = { tabId: TAB_ID, hideBody: false };
+const TAKE_ID = "take-1";
+const LET_GO_KEY = `demo_let_go:${TAB_ID}`;
+const ACTIVE_RECORDING = { tabId: TAB_ID, hideBody: false, takeId: TAKE_ID };
 const readConfig = async () => ({
 	color: "random" as const,
 	voice: "af_heart",
@@ -86,6 +88,7 @@ function storeRecording(overrides?: {
 }): Promise<void> {
 	return saveRecording({
 		tabId: overrides?.tabId ?? TAB_ID,
+		takeId: TAKE_ID,
 		blob: new Blob(["AAAA"], { type: "video/webm" }),
 		slug: overrides?.slug ?? "my-tour",
 		planMarkdown: overrides?.planMarkdown ?? "# Plan",
@@ -229,7 +232,7 @@ describe("demo-recorder", () => {
 			await storeRecording();
 			await handleRecordingSaved(true);
 
-			expect(storageData.demo_active_recording).toBeUndefined();
+			expect(storageData.demo_active_recording).toBeNull();
 		});
 
 		it("saved: false reports the failure to the tour tab and opens no review tab", async () => {
@@ -270,10 +273,13 @@ describe("demo-recorder", () => {
 	// ── confirmDownload ──────────────────────────────────────────────────────
 
 	describe("confirmDownload", () => {
-		beforeEach(() => void delete storageData.demo_active_recording);
+		beforeEach(() => void (storageData = { [LET_GO_KEY]: TAKE_ID }));
 
-		it("does not hand out a recording whose take still holds the slot", async () => {
-			storageData.demo_active_recording = { ...ACTIVE_RECORDING };
+		it.each([
+			["no take", undefined],
+			["another take", "take-0"],
+		])("does not hand out a recording when the last PHI check let go of %s", async (_, takeId) => {
+			storageData[LET_GO_KEY] = takeId;
 			await storeRecording();
 
 			expect(await confirmDownload(TAB_ID)).toEqual({ ok: false, error: "no recording found" });
@@ -313,6 +319,7 @@ describe("demo-recorder", () => {
 
 			expect(runtimeSendMessage).toHaveBeenCalledWith({
 				type: MSG.mintBlobUrl,
+				takeId: TAKE_ID,
 				tabId: TAB_ID,
 				target: "offscreen",
 			});
@@ -369,7 +376,7 @@ describe("demo-recorder", () => {
 	// ── confirmDownload: releasing the object URL ────────────────────────────
 
 	describe("confirmDownload — object URL lifetime", () => {
-		beforeEach(() => void delete storageData.demo_active_recording);
+		beforeEach(() => void (storageData = { [LET_GO_KEY]: TAKE_ID }));
 
 		it("does not release the URL when the download is merely created", async () => {
 			// The create callback fires before Chrome has read the bytes; revoking there
@@ -814,7 +821,7 @@ describe("demo-recorder", () => {
 	// ── Additional behavior ─────────────────────────────────────────────────
 
 	describe("confirmDownload — download failure", () => {
-		beforeEach(() => void delete storageData.demo_active_recording);
+		beforeEach(() => void (storageData = { [LET_GO_KEY]: TAKE_ID }));
 
 		it("chrome.runtime.lastError set → reports the failure; both downloads still attempted", async () => {
 			await storeRecording({ slug: "demo", planMarkdown: "" });
@@ -949,7 +956,7 @@ describe("demo-recorder", () => {
 
 			expect(chrome.offscreen.closeDocument).not.toHaveBeenCalled();
 			// The slot itself must still be freed, or the next recording is refused.
-			expect(storageData["demo_active_recording"]).toBeUndefined();
+			expect(storageData["demo_active_recording"]).toBeNull();
 		});
 
 		it("keeps the document alive when the recorder aborted with no video", async () => {

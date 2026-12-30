@@ -23,8 +23,6 @@ export type RecordingEntry = {
 	slug: string;
 	planMarkdown: string;
 	createdAt: number;
-	/** Set until the last PHI check let the take go. No reader gets such an entry. */
-	unreleased?: true;
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -83,10 +81,7 @@ export async function getRecording(
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readonly");
 		const req = tx.objectStore(STORE).get(tabId);
-		req.onsuccess = () => {
-			const entry = req.result as RecordingEntry | undefined;
-			resolve(entry?.unreleased ? undefined : entry);
-		};
+		req.onsuccess = () => resolve(req.result as RecordingEntry | undefined);
 		req.onerror = () => reject(req.error);
 		bindTxLifecycle(db, tx, reject);
 	});
@@ -133,30 +128,6 @@ export async function removeTake(tabId: number, takeId: string | undefined): Pro
 		bindTxLifecycle(db, tx, reject, resolve);
 	});
 }
-
-/** Rewrites the stored recording of the tab in one transaction. False when no video of this take is stored. */
-async function rewriteTake(tabId: number, takeId: string | undefined, rewrite: (entry: RecordingEntry) => RecordingEntry): Promise<boolean> {
-	const db = await openDb();
-	return new Promise((resolve, reject) => {
-		let found = false;
-		const tx = db.transaction(STORE, "readwrite");
-		const store = tx.objectStore(STORE);
-		const req = store.get(tabId);
-		req.onsuccess = () => {
-			const entry = req.result as RecordingEntry | undefined;
-			if (!entry || entry.takeId !== takeId) return;
-			found = true;
-			store.put(rewrite(entry));
-		};
-		bindTxLifecycle(db, tx, reject, () => resolve(found));
-	});
-}
-
-/** Takes the hold off the stored recording of this take. The recording slot still keeps readers out until it is free. */
-export const releaseTake = (tabId: number, takeId: string | undefined): Promise<boolean> => rewriteTake(tabId, takeId, ({ unreleased: _, ...readable }) => readable);
-
-/** Puts the hold on the stored recording of this take. */
-export const holdTake = (tabId: number, takeId: string | undefined): Promise<boolean> => rewriteTake(tabId, takeId, (entry) => ({ ...entry, unreleased: true }));
 
 /** Delete all entries older than `maxAgeMs` (default 8 hours). */
 export async function pruneStaleRecordings(maxAgeMs = STALE_MS): Promise<void> {

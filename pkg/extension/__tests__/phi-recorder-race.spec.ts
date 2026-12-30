@@ -215,7 +215,7 @@ describe("a take is judged by the address of the navigation event", () => {
 
 const storeActiveTake = async () => {
 	const { takeId } = storageData.demo_active_recording as { takeId?: string };
-	await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now(), unreleased: true });
+	await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
 };
 
 describe("a take that stops while the check of a short visit still runs", () => {
@@ -275,23 +275,11 @@ describe("a take that stops while the check of a short visit still runs", () => 
 				local.get = async (key: string) => ((local.get = get), end(), get(key));
 			};
 		}],
-		["while the video is released", (end: () => void) => {
+		["while the stored video is looked up", (end: () => void) => {
 			const db = (globalThis as any).indexedDB;
 			const open = db.open.bind(db);
 			return () => {
 				db.open = (...args: unknown[]) => ((db.open = open), end(), open(...args));
-			};
-		}],
-		["while the database commits the release", (end: () => void) => {
-			const store = FakeIDBObjectStore.prototype as any;
-			const put = store.put;
-			return () => {
-				store.put = function (...args: unknown[]) {
-					store.put = put;
-					const request = put.apply(this, args);
-					end();
-					return request;
-				};
 			};
 		}],
 	])("is deleted when the allowance ends %s", async (when, arm) => {
@@ -318,79 +306,63 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect(storageData.demo_active_recording).toBeUndefined();
 	});
 
-	it.each(["before the write is done", "during the commit"])("cannot be read when the allowance ends %s and the video cannot be deleted", async (when) => {
+	it("stays closed when the allowance ends at the last moment and the video cannot be deleted", async () => {
 		const { gate, allowances } = harness();
 		tabUrl = `${PHI}/chart`;
-		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: when };
 		await allowances.set(PHI, "capture");
 		await storeActiveTake();
 		watchRecordingForPhi(gate);
 		const store = FakeIDBObjectStore.prototype as any;
-		const { put, delete: remove } = store;
-		const end = () => void allowances.set(PHI, "off");
+		const { get, delete: remove } = store;
 		store.delete = () => {
 			throw new Error("the disk is full");
 		};
-		store.put = function (...args: unknown[]) {
-			store.put = put;
-			const request = put.apply(this, args);
-			if (when === "during the commit") queueMicrotask(() => request.addEventListener("success", end));
-			else end();
+		store.get = function (...args: unknown[]) {
+			store.get = get;
+			const request = get.apply(this, args);
+			request.addEventListener("success", () => void allowances.set(PHI, "off"));
 			return request;
 		};
-		let read: unknown = "not judged again";
-		let judged = 0;
-		const tabRefusal: typeof gate.tabRefusal = async (...args) => {
-			if (++judged === 2) read = await openableRecording(TAB);
-			return gate.tabRefusal(...args);
-		};
 
-		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal }, { tabId: TAB, takeId: when });
-		store.delete = remove;
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+		Object.assign(store, { get, delete: remove });
 
-		expect(read).toBeUndefined();
 		expect(await hasRecording(TAB)).toBe(true);
-		expect(await getRecording(TAB)).toBeUndefined();
-		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+		expect(await openableRecording(TAB)).toBeUndefined();
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
-	it("cannot be opened between the release of the video and the end of the take", async () => {
+	it("stays closed when it was refused and could not be deleted, also when the next take of the tab begins", async () => {
 		const { gate } = harness();
 		await storeActiveTake();
-		const { get } = chrome.storage.local;
-		const opened: unknown[] = [];
-		Object.assign(chrome.storage.local, {
-			get: async (key: string) => {
-				const stored = await getRecording(TAB);
-				Object.assign(chrome.storage.local, { get });
-				if (stored) opened.push(await openableRecording(TAB));
-				else Object.assign(chrome.storage.local, { get: watched });
-				return get(key);
-			},
-		});
-		const watched = chrome.storage.local.get;
-
-		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
-
-		expect(opened).toEqual([undefined]);
-		expect((await openableRecording(TAB))?.takeId).toBe("short");
-	});
-
-	it("keeps the slot when a released video is refused and can be neither deleted nor held", async () => {
-		const { gate } = harness();
-		await saveRecording({ tabId: TAB, takeId: "short", blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
 		tabUrl = `${PHI}/chart`;
 		const store = FakeIDBObjectStore.prototype as any;
-		const { put, delete: remove } = store;
-		store.put = store.delete = () => {
+		const { delete: remove } = store;
+		store.delete = () => {
 			throw new Error("the disk is full");
 		};
-
 		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
-		Object.assign(store, { put, delete: remove });
-
-		expect(await getRecording(TAB)).toBeDefined();
+		store.delete = remove;
+		expect((await getRecording(TAB))?.takeId).toBe("short");
 		expect(await openableRecording(TAB)).toBeUndefined();
+
+		await startVideoRecording(TAB, script, readConfig);
+
+		expect(await openableRecording(TAB)).toBeUndefined();
+	});
+
+	it("says so and stays closed when the storage does not take the decision", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "full" };
+		await storeActiveTake();
+		Object.assign(chrome.storage.local, { set: async () => Promise.reject(new Error("the storage is full")) });
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "full" });
+
+		expect(await openableRecording(TAB)).toBeUndefined();
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("the storage is full");
+		expect(storageData.demo_active_recording).toBeUndefined();
 	});
 
 	it.each([
