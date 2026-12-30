@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { PageRequest } from "@dg/common/pw-ext-verbs/page";
 import { createPageVerbHandler, evaluate } from "@/lib/background/pw-verbs/page";
+import { withReady } from "./utils/fake-browser";
 import { gated } from "./utils/gated";
 
 type Tab = { id: number; windowId?: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
@@ -60,12 +61,12 @@ function setup({
 					resized.push({ windowId, props });
 				},
 			},
-			scripting: {
+			scripting: withReady({
 				executeScript: async (details: { args: unknown[]; world?: string; target: { tabId: number } }) => {
 					executed.push({ args: details.args, world: details.world, tabId: details.target.tabId });
 					return [frame];
 				},
-			},
+			}),
 		} as never,
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),

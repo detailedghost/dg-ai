@@ -91,9 +91,9 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, c
 					holds: () => control.allowed(sessionId, site.key),
 					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 				},
-				() =>
+				(target) =>
 					browserApi.scripting.executeScript({
-						target: inFrame(tabId, gated),
+						target,
 						func: pwExtInputAction,
 						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),

@@ -251,9 +251,9 @@ export function createPointerHandler({
 					holds: () => control.allowed(sessionId, site.key),
 					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 				},
-				() =>
+				(target) =>
 					api.scripting.executeScript({
-						target: inFrame(tabId, gated),
+						target,
 						func: pwExtPointerAction,
 						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),

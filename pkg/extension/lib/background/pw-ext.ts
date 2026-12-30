@@ -108,7 +108,7 @@ import {
 	namedBy,
 	pwExtFrameProbe,
 } from "./frames";
-import { guardedInject, TAB_CHANGED } from "./inject-guard";
+import { guardedInject, type InjectTarget, TAB_CHANGED } from "./inject-guard";
 import {
 	type DebuggerApi,
 	type IframeRect,
@@ -1237,7 +1237,7 @@ export function createPwExtHandler({
 	}
 
 	/** Runs an action that waits in the page. A Stop, a cancel, a deadline or a revoke of what the request uses marks it as canceled there, so it starts nothing more. */
-	async function cancelable<T>(gate: PhiGate, tab: LiveTab, where: { target: { tabId: number; frameIds?: number[] }; world?: "MAIN" }, send: (nonce: string) => Promise<T>): Promise<T> {
+	async function cancelable<T>(gate: PhiGate, tab: LiveTab, where: { target: InjectTarget; world?: "MAIN" }, send: (nonce: string) => Promise<T>): Promise<T> {
 		const nonce = crypto.randomUUID();
 		const cancel = () => void api.scripting.executeScript({ ...where, func: pwExtCancel as never, args: [nonce] }).catch(() => undefined);
 		const signals = [gate.ended, ...(tab.signal ? [tab.signal] : [])];
@@ -1284,17 +1284,17 @@ export function createPwExtHandler({
 				},
 				heldError: UNMASK_ENDED,
 			},
-			() => {
+			(target) => {
 				const send = (sent: PwExtPageAction) =>
 					beforeDeadline(
 						api.scripting.executeScript({
-							target: inFrame(tab.id, frame),
+							target,
 							func: pwExtPageAction,
 							args: [sent, frame === undefined ? (tab.url as string) : frame.url || null, unmasked, secrets, Date.now() + pageDeadlineMs, ...(guard.phi ? [PHI_HIDDEN] : [])],
 						}),
 					);
 				return action.kind === "pick"
-					? cancelable(guard.gate, tab, { target: inFrame(tab.id, frame) }, (cancel) => send({ ...action, cancel }))
+					? cancelable(guard.gate, tab, { target }, (cancel) => send({ ...action, cancel }))
 					: send(action);
 			},
 		);
@@ -2062,7 +2062,6 @@ export function createPwExtHandler({
 		func: (...args: never[]) => unknown,
 		args: unknown[] | ((cancel: string) => unknown[]),
 	): Promise<unknown> {
-		const where = { target: { tabId: tab.id }, world: "MAIN" as const };
 		const injected = await guardedInject(
 			{ tabs: api.tabs, agentTabs },
 			{
@@ -2071,12 +2070,14 @@ export function createPwExtHandler({
 				...(tab.sessionId === undefined ? {} : { sessionId: tab.sessionId }),
 				...(tab.sessionId === undefined || tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(tab.signal ? { signal: tab.signal } : {}),
-				page: { scripting: api.scripting, target: where.target },
+				page: { scripting: api.scripting, target: { tabId: tab.id } },
 			},
-			() =>
-				typeof args === "function"
+			(target) => {
+				const where = { target, world: "MAIN" as const };
+				return typeof args === "function"
 					? cancelable(gate, tab, where, (cancel) => api.scripting.executeScript({ ...where, func, args: args(cancel) }))
-					: api.scripting.executeScript({ ...where, func, args }),
+					: api.scripting.executeScript({ ...where, func, args });
+			},
 		);
 		if (!injected.ok) {
 			if (injected.canceled) throw new Refusal(STOPPED_WORK);

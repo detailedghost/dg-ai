@@ -554,9 +554,13 @@ describe("a revoke while a request runs", () => {
 		const h: ReturnType<typeof harness> = await allowed({
 			onScript: (call) => {
 				ran.push(call.func, readKind(call));
-				return call.func === "pwExtReady" ? atReady(h) : undefined;
+				return undefined;
 			},
 		});
+		h.fake.state.ready = () => {
+			ran.push("pwExtReady");
+			return atReady(h);
+		};
 		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status: "loading" });
 		return { h, ran };
 	};
@@ -604,15 +608,39 @@ describe("a revoke while a request runs", () => {
 		expect(ran).not.toContain("pwExtPointerAction");
 	});
 
-	it("runs an action when the document is gone and the tab does not load any more", async () => {
+	it("runs an action in the next document when the first is gone and the tab does not load any more", async () => {
+		let probes = 0;
 		const { h, ran } = await loading((held) => {
+			if (++probes > 1) return undefined;
 			Object.assign(held.fake.tabs.get(TAB) ?? {}, { status: "complete" });
 			throw new Error("The document was destroyed.");
 		});
 
 		await h.run({ verb: "hover", target: "#a" });
 
-		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtPointerAction"]);
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtReady", "pwExtPointerAction"]);
+	});
+
+	it.each(ACTS.flatMap((act) => ["loading", "complete"].map((status) => [...act, status] as const)))("%s runs only in the document that was loaded at the checks, so a reload cannot hold it back past a revoke (%#)", async (_name, request, effect, status) => {
+		const { h } = await loading(() => ({ documentId: "D1" }));
+		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status });
+
+		await h.run(request);
+
+		const sent = h.fake.raw.scripting.executeScript.mock.calls.map(([details]) => details as { func: { name: string }; args: unknown[]; target: unknown });
+		const acts = sent.filter((call) => call.func.name === effect || readKind({ func: call.func.name, args: call.args }) === effect);
+		expect(acts.map((call) => call.target)).toEqual(acts.map(() => ({ tabId: TAB, documentIds: ["D1"] })));
+		expect(acts).not.toEqual([]);
+	});
+
+	it("reports the browser failure at once when the browser runs no script on a page that is loaded", async () => {
+		const { h, ran } = await loading(() => {
+			throw new Error("Cannot access contents of the page.");
+		});
+		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status: "complete" });
+
+		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toContain("Cannot access contents of the page.");
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady"]);
 	});
 
 	it("runs nothing on a page that loads for too long", async () => {

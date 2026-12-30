@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Window } from "happy-dom";
 import { createInputHandler, pwExtInputAction } from "@/lib/background/pw-verbs/input";
+import { withReady } from "./utils/fake-browser";
 import { gated } from "./utils/gated";
 
 const SESSION = { sessionId: "session-1" };
@@ -27,12 +28,12 @@ function harness(options: { allowed?: () => Promise<boolean>; tabs?: Tab[]; sele
 					return tab;
 				},
 			},
-			scripting: {
+			scripting: withReady({
 				executeScript: async ({ target, args }) => {
 					scripts.push({ tabId: target.tabId, args });
 					return [{ result: options.result ?? { detail: "done" } }];
 				},
-			},
+			}),
 		},
 	}), options.hidesNames);
 	return { handler, scripts };
