@@ -233,6 +233,18 @@ export function createPhiAllowances({ storage }: { storage: { session: SessionAr
 
 		clearSite,
 
+		/** Ends Everything for the site and keeps recording only, unless a later choice for the site was kept. */
+		async endEverything(url: string, turn: number): Promise<void> {
+			const origin = originOf(url);
+			if (!origin) return;
+			await enqueue(async () => {
+				if ((given.get(origin)?.turn ?? 0) > turn) return;
+				noteEnd(origin, ["all"]);
+				changed();
+				await store();
+			});
+		},
+
 		async clearAll(): Promise<void> {
 			begin();
 			allEndedAt = ++ends;
@@ -474,6 +486,7 @@ export function registerPhiAllowance({
 			if (off && shown !== undefined) await allowances.clearSite(shown);
 			const url = await tabUrl(tabId);
 			if (type === PHI_ALLOWANCE_MSG.set) {
+				if (choice === "capture" && shown !== undefined && url !== undefined && turn !== undefined) await allowances.endEverything(shown, turn);
 				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && !off)) return { ok: false };
 				const live = originOf(url);
 				if (url !== undefined && live === shown) {
