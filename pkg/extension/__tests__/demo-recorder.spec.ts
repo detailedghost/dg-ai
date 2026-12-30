@@ -206,6 +206,7 @@ describe("demo-recorder", () => {
 
 	describe("handleRecordingSaved", () => {
 		it("opens the review page in its own tab, carrying the recording's tab id", async () => {
+			await storeRecording();
 			await handleRecordingSaved(true);
 
 			expect(tabsCreate).toHaveBeenCalledWith({
@@ -215,6 +216,7 @@ describe("demo-recorder", () => {
 		});
 
 		it("remembers which review tab is showing which recording", async () => {
+			await storeRecording();
 			await handleRecordingSaved(true);
 
 			expect(storageData.demo_review_tab).toEqual({
@@ -224,6 +226,7 @@ describe("demo-recorder", () => {
 		});
 
 		it("frees the recording slot so the next tour can record", async () => {
+			await storeRecording();
 			await handleRecordingSaved(true);
 
 			expect(storageData.demo_active_recording).toBeUndefined();
@@ -254,6 +257,7 @@ describe("demo-recorder", () => {
 				throw new Error("no window");
 			});
 
+			await storeRecording();
 			await handleRecordingSaved(true);
 
 			expect(sendMessage).toHaveBeenCalledWith(
@@ -926,6 +930,7 @@ describe("demo-recorder", () => {
 	 */
 	describe("offscreen reuse across recordings", () => {
 		it("keeps the document alive after a finished recording", async () => {
+			await storeRecording();
 			await handleRecordingSaved(true);
 
 			expect(chrome.offscreen.closeDocument).not.toHaveBeenCalled();

@@ -92,10 +92,13 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 	}
 }
 
-const checks = new Set<Promise<void>>();
+/** The checks that still run, each with the tab that it is about, or undefined when it is about every tab. */
+const checks = new Map<Promise<void>, number | undefined>();
 
-/** Counts the checks that began, so the release of a take can tell that a new one began after its last check. */
-let checksBegun = 0;
+const checksOf = (tabId: number): Promise<void>[] => [...checks].flatMap(([check, about]) => (about === undefined || about === tabId ? [check] : []));
+
+/** The take whose last check is running or done, and whether a newer check of its tab began since. */
+let deciding: { tabId: number; stale: boolean } | undefined;
 
 /** True when a check of the running take failed, so nobody knows what the take showed. */
 let checkFailed = false;
@@ -110,18 +113,18 @@ async function dropUnchecked(since: number): Promise<void> {
 }
 
 /** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
-function track(check: Promise<void>): void {
+function track(check: Promise<void>, tabId?: number): void {
 	const since = started;
 	const tracked: Promise<void> = check.catch(() => dropUnchecked(since)).finally(() => checks.delete(tracked));
-	checks.add(tracked);
-	checksBegun++;
+	checks.set(tracked, tabId);
+	if (deciding && (tabId === undefined || tabId === deciding.tabId)) deciding.stale = true;
 }
 
 /** Why a finished take may not be kept, after each check that still runs is done. */
 async function finalRefusal(gate: RecorderGate, active: ActiveRecording): Promise<string | undefined> {
-	await Promise.all(checks);
+	await Promise.all(checksOf(active.tabId));
 	const now = await takeRefusal(gate, active);
-	while (checks.size > 0) await Promise.all(checks);
+	while (checksOf(active.tabId).length > 0) await Promise.all(checksOf(active.tabId));
 	if (checkFailed) return GATE_UNREADABLE;
 	return now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
 }
@@ -343,9 +346,9 @@ export function watchRecordingForPhi(gate: RecorderGate): void {
 		if (refusal) await discardLiveRecording(active, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
-		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url));
+		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url), tabId);
 	});
-	chrome.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => track(check(tabId, eventAddress(url, frameId))));
+	chrome.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => track(check(tabId, eventAddress(url, frameId)), tabId));
 	gate.onChange(() => track(check()));
 }
 
@@ -470,7 +473,7 @@ async function endTake(
 	const tabId = active?.tabId ?? null;
 	let released = false;
 	while (saved && active && tabId != null && !released) {
-		const begun = checksBegun;
+		const turn = (deciding = { tabId, stale: false });
 		const refusal = gate && (await finalRefusal(gate, active));
 		if (refusal) await (take?.takeId === undefined ? removeRecording(tabId) : removeTake(tabId, take.takeId)).catch(logNotDeleted);
 		if ((await getActive())?.takeId !== active.takeId) return;
@@ -480,7 +483,9 @@ async function endTake(
 			return;
 		}
 		try {
-			released = await releaseTake(tabId, take?.takeId, () => checksBegun === begun);
+			const outcome = await releaseTake(tabId, active.takeId, () => !turn.stale);
+			if (outcome === "gone") throw new Error("it is no longer stored");
+			released = outcome === "released";
 		} catch (err) {
 			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
 			await releaseSlot(active);

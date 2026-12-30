@@ -208,6 +208,11 @@ describe("a take is judged by the address of the navigation event", () => {
 	});
 });
 
+const storeActiveTake = async () => {
+	const { takeId } = storageData.demo_active_recording as { takeId?: string };
+	await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now(), unreleased: true });
+};
+
 describe("a take that stops while the check of a short visit still runs", () => {
 	const slow = (gate: ReturnType<typeof harness>["gate"]) => {
 		let release: () => void = () => undefined;
@@ -231,6 +236,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		watchRecordingForPhi(h.gate);
 		visit();
 
+		await storeActiveTake();
 		const done = handleRecordingSaved(true, undefined, h.gate);
 		await flush();
 		h.release();
@@ -251,6 +257,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 
 		expect(aborted()).toHaveLength(1);
 		expect(await keepRefusal(TAB, "short", gate)).toContain("could not be checked");
+		await storeActiveTake();
 		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
@@ -275,7 +282,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		const { gate, allowances } = harness();
 		tabUrl = `${PHI}/chart`;
 		await allowances.set(PHI, "capture");
-		await saveRecording({ tabId: TAB, takeId: when, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now(), unreleased: true });
+		await storeActiveTake();
 		watchRecordingForPhi(gate);
 		const next = arm(() => void allowances.set(PHI, "off"));
 		let armed = false;
@@ -292,6 +299,41 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 		expect(JSON.stringify(tabMessages)).toContain(PHI);
 		expect(storageData.demo_active_recording).toBeUndefined();
+	});
+
+	it("is opened while another tab loads page after page", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "busy" };
+		await storeActiveTake();
+		watchRecordingForPhi(gate);
+		let judged = 0;
+		const db = (globalThis as any).indexedDB;
+		const open = db.open.bind(db);
+		db.open = (...args: unknown[]) => {
+			for (const listener of committed) listener({ tabId: TAB + 1, frameId: 0, url: `${PLAIN}/other` });
+			return open(...args);
+		};
+		const tabRefusal: typeof gate.tabRefusal = async (...args) => (++judged > 5 ? "judged too often" : gate.tabRefusal(...args));
+
+		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal }, { tabId: TAB, takeId: "busy" });
+
+		expect(judged).toBe(1);
+		expect((globalThis as any).chrome.tabs.create).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["is gone", undefined],
+		["belongs to another take", "another"],
+	])("opens no review when its stored video %s", async (_, held) => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "lost" };
+		if (held) await saveRecording({ tabId: TAB, takeId: held, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+
+		await handleRecordingSaved(true, undefined, harness().gate, { tabId: TAB, takeId: "lost" });
+
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("no longer stored");
+		expect(storageData.demo_active_recording).toBeUndefined();
+		expect(await hasRecording(TAB)).toBe(held !== undefined);
 	});
 
 	it("may not be written to disk", async () => {
@@ -681,6 +723,7 @@ describe("a saved take whose id was aborted", () => {
 		tabUrl = `${PLAIN}/next`;
 		await flush();
 
+		await storeActiveTake();
 		await handleRecordingSaved(true, undefined, gate);
 
 		expect(reviews()).toBe(0);
@@ -697,6 +740,7 @@ describe("a saved take whose id was aborted", () => {
 		tabUrl = `${PLAIN}/next`;
 		await flush();
 
+		await storeActiveTake();
 		await handleRecordingSaved(true, undefined, gate);
 
 		expect(reviews()).toBe(0);
@@ -713,6 +757,7 @@ describe("a saved take whose id was aborted", () => {
 		storageData = {};
 		await startVideoRecording(TAB, script, readConfig);
 
+		await storeActiveTake();
 		await handleRecordingSaved(true, undefined, gate);
 
 		expect(reviews()).toBe(1);

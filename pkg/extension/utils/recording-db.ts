@@ -133,23 +133,23 @@ export async function removeTake(tabId: number, takeId: string): Promise<void> {
 	});
 }
 
-/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write; a false answer writes nothing and comes back. */
-export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean = () => true): Promise<boolean> {
+/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write, and a false answer writes nothing. gone means that no video of this take is stored. */
+export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean): Promise<"released" | "held" | "gone"> {
 	const db = await openDb();
-	let released = true;
+	let outcome: "released" | "held" | "gone" = "gone";
 	return new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE, "readwrite");
 		const store = tx.objectStore(STORE);
 		const req = store.get(tabId);
 		req.onsuccess = () => {
 			const entry = req.result as RecordingEntry | undefined;
-			if (!entry?.unreleased || entry.takeId !== takeId) return;
-			released = mayRelease();
-			if (!released) return;
+			if (!entry || entry.takeId !== takeId) return;
+			outcome = mayRelease() ? "released" : "held";
+			if (outcome === "held") return;
 			const { unreleased: _, ...readable } = entry;
 			store.put(readable);
 		};
-		bindTxLifecycle(db, tx, reject, () => resolve(released));
+		bindTxLifecycle(db, tx, reject, () => resolve(outcome));
 	});
 }
 
