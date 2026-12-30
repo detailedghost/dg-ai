@@ -496,9 +496,174 @@ describe("a saved download whose address names no host", () => {
 
 	test.each([
 		["no page of the site was open", "data:text/csv,x", ["https://ok.test/"]],
-		["the address names another host", "https://files.test/x.csv", ["https://ehr.test/chart"]],
 	])("stays when %s", async (_name, address, shown) => {
 		expect(await save(address, shown)).toBe(1);
+	});
+});
+
+describe("a download from a named host that is not listed", () => {
+	const FILE = "https://files.test/x.csv";
+	const EHR = "https://ehr.test/chart";
+	const OK = "https://ok.test/";
+	const rig = (on: boolean) => {
+		const list = { on };
+		const made = setup(scratch.dir, (url) => list.on && URL.canParse(url) && new URL(url).hostname === "ehr.test");
+		let cancels = 0;
+		const request = (tab: FakeTab | undefined, url: string, from: object | null = null) => {
+			const asked = {
+				url: () => url,
+				isNavigationRequest: () => true,
+				redirectedFrom: () => from,
+				frame: () => {
+					if (!tab) throw new Error("Frame for this navigation request is not available");
+					return { page: () => tab };
+				},
+			};
+			made.context.emit("request", asked);
+			return asked;
+		};
+		const download = (tab: FakeTab, url = FILE) =>
+			void tab.emit("download", { suggestedFilename: () => "x.csv", url: () => url, cancel: async () => void cancels++, saveAs: async (target: string) => writeFileSync(target, "PHI") });
+		const join = () => {
+			list.on = true;
+			made.events.purgeDownloads();
+			return made.events.kept().length;
+		};
+		return { ...made, request, download, join, cancels: () => cancels };
+	};
+
+	test.each([
+		["the page", [EHR]],
+		["a frame of the page", [OK, EHR]],
+	])("is canceled with the notice when %s is listed", async (_name, shown) => {
+		const { existing, events, asPage, download, cancels } = rig(true);
+		existing.shown = shown;
+		download(existing);
+		await events.savesEnded();
+		expect(cancels()).toBe(1);
+		expect(leftFiles()).toEqual([]);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test.each([
+		["the page", [EHR]],
+		["a frame of the page", [OK, EHR]],
+	])("is deleted with the notice when the site of %s joins the list later", async (_name, shown) => {
+		const { existing, events, asPage, download, join } = rig(false);
+		existing.shown = shown;
+		download(existing);
+		await events.savesEnded();
+		existing.shown = [OK];
+		events.drainNotices(asPage(existing));
+		expect(join()).toBe(0);
+		expect(leftFiles()).toEqual([]);
+		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("counts as the page that asked for it, also when the tab moved before the file came", async () => {
+		const { existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		request(existing, FILE);
+		existing.shown = [OK];
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
+	test("stays when a page with no listed site asked for it and the tab then moved to a listed one", async () => {
+		const { existing, events, request, download, join } = rig(false);
+		existing.shown = [OK];
+		request(existing, FILE);
+		existing.shown = [EHR];
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(1);
+	});
+
+	test.each([
+		["the first page is", EHR, "https://go.test/1"],
+		["a redirect between them is", OK, "https://ehr.test/export"],
+	])("is deleted when it came through redirects and %s listed later", async (_name, page, hop) => {
+		const { existing, events, request, download, join } = rig(false);
+		existing.shown = [page];
+		const first = request(existing, hop);
+		existing.shown = [OK];
+		request(existing, FILE, first);
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
+	test.each([
+		["one that reports to the page that opened it", false],
+		["one that is a tab of its own", true],
+	])("of a new blank window, %s, counts as the page that opened it", async (_name, own) => {
+		const { context, existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		const popup = new FakeTab();
+		popup.shown = ["about:blank"];
+		Object.assign(popup, { opener: async () => existing });
+		request(undefined, FILE);
+		if (own) context.emit("page", popup);
+		download(own ? popup : existing);
+		await events.savesEnded();
+		existing.shown = [OK];
+		expect(join()).toBe(0);
+	});
+
+	test("stays when a page of its own site started it, also when a listed page opened that window", async () => {
+		const { context, existing, events, download, join } = rig(false);
+		existing.shown = [EHR];
+		const popup = new FakeTab();
+		popup.shown = [OK];
+		Object.assign(popup, { opener: async () => existing });
+		await learnOpener(popup as unknown as Page);
+		context.emit("page", popup);
+		download(popup);
+		await events.savesEnded();
+		expect(join()).toBe(1);
+	});
+
+	test.each([
+		["still wait for an answer", false],
+		["ended", true],
+	])("counts as the page that asked for it, also after 1,500 requests of other tabs that %s", async (_name, ended) => {
+		const { context, existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		request(existing, FILE);
+		existing.shown = [OK];
+		const other = new FakeTab();
+		other.shown = [OK];
+		for (let at = 0; at < 1_500; at++) {
+			const asked = request(other, `https://ok.test/${at}`);
+			if (ended) context.emit("requestfinished", asked);
+		}
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
+	test("counts as the page that asked for it when its request ended before the download began", async () => {
+		const { context, existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		context.emit("requestfailed", request(existing, FILE));
+		existing.shown = [OK];
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
+	test("stays when another tab with a listed page asked for the same file before", async () => {
+		const { context, existing, events, request, download, join } = rig(false);
+		const other = new FakeTab();
+		context.emit("page", other);
+		other.shown = [EHR];
+		request(other, FILE);
+		request(existing, FILE);
+		download(other);
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(1);
 	});
 });
 
@@ -1029,6 +1194,43 @@ describe("a download of a listed address that cannot be deleted", () => {
 		}));
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		expect(events.drainNotices(asPage(existing))).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+});
+
+describe("the copy of the browser of a download that pw does not keep", () => {
+	test.each([
+		["is refused at once", true],
+		["is canceled while it is saved", false],
+	])("is named and tried again when it cannot be deleted and the download %s", async (_name, first) => {
+		const list = { on: first };
+		const { existing, events } = setup(scratch.dir, () => list.on);
+		const folder = path.join(scratch.dir, "browser");
+		mkdirSync(folder);
+		const copy = path.join(folder, "guid");
+		writeFileSync(copy, "PHI");
+		let end = (): void => undefined;
+		existing.emit("download", {
+			suggestedFilename: () => "x.csv",
+			url: () => "https://ehr.test/x.csv",
+			cancel: async () => end(),
+			delete: async () => undefined,
+			path: async () => copy,
+			saveAs: () => new Promise<void>((_resolve, reject) => (end = () => reject(new Error("canceled")))),
+		});
+		chmodSync(folder, 0o500);
+		try {
+			list.on = true;
+			events.purgeDownloads();
+			await events.savesEnded();
+			expect(events.undeleted()).toEqual([copy]);
+			events.purgeDownloads();
+			expect(events.undeleted()).toEqual([copy]);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+		events.purgeDownloads();
+		expect(events.undeleted()).toEqual([]);
+		expect(existsSync(copy)).toBe(false);
 	});
 });
 

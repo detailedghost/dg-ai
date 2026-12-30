@@ -12,11 +12,13 @@ import {
 	remove,
 	type SessionRecord,
 	stopSession,
+	uncheckedNote,
 } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv } from "./spec";
 
-const READY_TIMEOUT_MS = 20_000;
+/** Covers the start of the browser, the proof of the name block and the first check of its tabs. */
+export const READY_TIMEOUT_MS = 50_000;
 const LOG_TAIL_LINES = 12;
 const NOTICE_DETAIL_MAX = 120;
 
@@ -38,8 +40,12 @@ function logTail(file: string): string {
 	}
 }
 
+class NotReady extends Error {}
+
 export function startDetail(key: string, error: unknown): string {
-	return logTail(logPathFor(key)) || (error instanceof Error ? error.message : String(error));
+	const message = error instanceof Error ? error.message : String(error);
+	const log = logTail(logPathFor(key));
+	return error instanceof NotReady ? [message, log].filter(Boolean).join("\n") : log || message;
 }
 
 export async function releaseKey(
@@ -61,7 +67,7 @@ export async function releaseKey(
 	return null;
 }
 
-export function startDaemon(spec: LaunchSpec): Promise<number> {
+export function startDaemon(spec: LaunchSpec, readyMs = READY_TIMEOUT_MS): Promise<number> {
 	const logFile = logPathFor(spec.key);
 	const errFd = openSync(logFile, "w", 0o600);
 	chmodSync(logFile, 0o600);
@@ -81,8 +87,8 @@ export function startDaemon(spec: LaunchSpec): Promise<number> {
 		let output = "";
 		const timer = setTimeout(
 			() =>
-				fail(`Daemon did not become ready within ${READY_TIMEOUT_MS / 1000} s`),
-			READY_TIMEOUT_MS,
+				fail(new NotReady([`Daemon did not become ready within ${readyMs / 1000} s`, uncheckedNote(spec)].filter(Boolean).join("\n"))),
+			readyMs,
 		);
 		const onError = (error: Error) => fail(error.message);
 		const onExit = (code: number | null) =>
@@ -106,10 +112,10 @@ export function startDaemon(spec: LaunchSpec): Promise<number> {
 			child.off("exit", onExit);
 			child.stdout?.off("data", onData);
 		};
-		const fail = (message: string) => {
+		const fail = (failure: string | Error) => {
 			settle();
 			child.kill("SIGKILL");
-			reject(new Error(message));
+			reject(typeof failure === "string" ? new Error(failure) : failure);
 		};
 		child.on("error", onError);
 		child.on("exit", onExit);
@@ -140,7 +146,9 @@ export async function launch(
 	} catch (error) {
 		const chromium = spec.fallback === true ? chromiumFor(spec, seams.pickLaunch) : undefined;
 		if (!chromium) return failed(error);
-		notice = startNotice(String(error instanceof Error ? error.message : error).split("\n")[0]?.slice(0, NOTICE_DETAIL_MAX) ?? "");
+		const [detail = "", ...rest] = String(error instanceof Error ? error.message : error).split("\n");
+		if (error instanceof NotReady && rest.length > 0) env.err(rest.join("\n"));
+		notice = startNotice(detail.slice(0, NOTICE_DETAIL_MAX));
 		remove(spec.key);
 		try {
 			pid = await start(chromium);

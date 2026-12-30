@@ -15,11 +15,11 @@ export function parseTotal(label: string, format: { currency: string; decimal: "
 	const group = format.decimal === "." ? "," : ".";
 	const amount = `(\\d{1,3}(?:[${group}]\\d{3})+|\\d+)(?:[${format.decimal}](\\d{1,2}))?`;
 	const currency = escaped(format.currency);
-	const words = "[^\\d.,()\\-\u2212]*?";
+	const words = "[^\\p{N}.,()\\-\u2212]*?";
 	const code = "(?:\\s*([A-Za-z]{3}))?";
 	const match =
-		new RegExp(`^(${words})(?<![A-Za-z])${currency}\\s*${amount}${code}$`).exec(label.trim()) ??
-		new RegExp(`^((?:${words}\\s)?)${amount}\\s*${currency}${code}$`).exec(label.trim());
+		new RegExp(`^(${words})(?<![A-Za-z])${currency}\\s*${amount}${code}$`, "u").exec(label.trim()) ??
+		new RegExp(`^((?:${words}\\s)?)${amount}\\s*${currency}${code}$`, "u").exec(label.trim());
 	if (!match) return undefined;
 	const [, before = "", whole = "", cents, after] = match;
 	if ((after !== undefined && !CODES.has(after.toUpperCase())) || otherCurrency(`${before} ${after ?? ""}`, format.currency)) return undefined;

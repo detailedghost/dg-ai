@@ -16,7 +16,7 @@ import { notOpenMessage } from "./core/client";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
 import { recordSaved } from "./core/files";
 import { configPhiList } from "./core/phi-guard";
-import { checkFiles, closeSession, openSession, ping, prepareVerb, type Session, takeOver } from "./core/session";
+import { checkBeforeKill, closeSession, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -213,7 +213,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			void shutdown(0);
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
-		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, list), exitCode: 0 } };
+		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, list), exitCode: 0 } };
 		if (request.method === "ping") {
 			return enqueue(async () => (closing || lost ? { id: request.id, error: notOpenMessage(spec.name) } : { id: request.id, result: await ping(session, list) }));
 		}
@@ -221,13 +221,10 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		return enqueue(() => runOrSwitch(request, from));
 	};
 
-	try {
+	await registerSession(session, list, async () => {
 		await serve(spec.socketPath, onRequest);
 		publish(spec);
-	} catch (error) {
-		await session.handle.close().catch(() => undefined);
-		throw error;
-	}
+	});
 	watchClosed(session.handle);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));

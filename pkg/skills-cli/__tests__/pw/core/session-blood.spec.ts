@@ -82,7 +82,7 @@ describe("prepareVerb", () => {
 	});
 
 	test("a session with no guard keeps no download of a site that joined the list, before or after the change", async () => {
-		const page = new EventEmitter();
+		const page = Object.assign(new EventEmitter(), { url: () => "https://ok.test/", frames: () => [], opener: async () => null });
 		const context = Object.assign(new EventEmitter(), { pages: () => [page] });
 		let sites: string[] = [];
 		const live = fakePhiList(() => sites);

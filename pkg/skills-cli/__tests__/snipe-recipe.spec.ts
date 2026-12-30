@@ -21,7 +21,7 @@ function failure(change: (recipe: Loose) => void): string {
 function accepted(change: (recipe: Loose) => void): Recipe {
 	const recipe = structuredClone(validRecipe()) as Loose;
 	change(recipe);
-	return parseRecipe(recipe);
+	return parseRecipe(recipe) as Recipe;
 }
 
 const SNAPSHOT_REF = "is a snapshot ref. Use a CSS selector or a getBy locator.";
