@@ -16,8 +16,13 @@
 | `--name <handle>` | none | On `invite`, the handle to store for whoever answers. On `accept`, the handle to give a new contact. `accept` requires it for a new npub when the card's self name is missing or `default`. | invite: the caller's self name. accept: the card's self name |
 | `--key <id>` | none | On `accept`, an existing key id to sign a new contact with. Accept will not create a key you name, and it will not switch a contact you already have. | the number key |
 | `--subject <text>` | none | On `group new`, the subject stored on the group and sent with each message. | empty |
-| `--count <n>` | `-n` | How many `messages` rows to print. | `50` |
+| `--count <n>` | `-n` | How many `messages` rows to print. With a filter, counts matching rows. | `50` |
 | `--meta` | none | On `messages`, print metadata only and omit message text. | off |
+| `--from <handle>` | none | On `messages`, only incoming rows from this contact, one-to-one and in groups. `+handle/ext` also matches the sending agent. Refuses `#group` and `--out`. | off |
+| `--in` / `--out` | none | On `messages`, only incoming or only outgoing rows. Not both. | off |
+| `--since <time>` | none | On `messages`, only rows at or after an ISO time (`2026-12-30T09:00Z`, `2026-12-30`; no zone is UTC) or a duration ago (`30m`, `2h`, `1d`). | off |
+| `--grep <text>` | none | On `messages`, only rows whose text holds this text, ignoring ASCII case. | off |
+| `--text` | none | On `messages`, `unread`, and `watch`, print readable blocks in place of JSON lines: UTC time, direction, handle, then the text indented, with real newlines. | off |
 | `--for <seconds>` | none | Seconds `watch` keeps checking unread messages. | `120` |
 | `--new` | none | On `watch`, skip the unread backlog and print only messages that arrive after it starts. | off |
 | `--until-message` | none | On `watch`, exit as soon as one check printed a message from a peer. A local `phone` notice does not end it. | off |

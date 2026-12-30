@@ -11,6 +11,10 @@ dg phone messages             # the last 50 rows, both directions, read and unre
 dg phone messages --meta      # the same rows with no message text
 dg phone messages +grok -n 10 # the last 10 one-to-one rows with one contact
 dg phone messages '#ops'      # that group; each line is [#ops] +sender: ...
+dg phone messages --from +grok --since 2h   # incoming rows from +grok, one-to-one and groups
+dg phone messages --out --grep deploy -n 5  # the last 5 sent rows that mention "deploy"
+dg phone messages --since 2026-12-30T09:00Z --text   # readable blocks, real newlines
+dg phone unread --text        # the same blocks; unread and watch take --text too
 ```
 
 `unread` is one check. `watch` repeats that check until `--for` elapses.
@@ -26,6 +30,20 @@ once. A new row prints within about 250 ms of the listener storing it.
 same handle see the same `read` flags. It includes incoming and outgoing,
 read and unread. A handle selects that contact's npub. `--meta` leaves
 `text` out of each messages row.
+
+Filter `messages` with flags, not jq. Every flag you give must match, and
+`-n` counts matching rows. `--from +handle` keeps incoming rows from that
+contact, one-to-one and in groups; `+handle/ext` also matches the sending
+agent. `--in` and `--out` pick a direction. `--since` takes an ISO time
+(`2026-12-30T09:00Z`; with no zone it is UTC, as `--text` prints) or a duration back from
+now (`30m`, `2h`, `1d`), and keeps rows at or after it. `--grep <text>`
+keeps rows whose text holds that text, ignoring ASCII case.
+
+`--text` prints one block per row in place of a JSON line: a header of UTC
+time, direction, and handle (a group row shows `#group +sender`), then the
+text with real newlines, each line indented two spaces. Control characters
+print as spaces, so a message cannot fake a header. An image row adds a
+`file:` line. JSON lines stay the default for parsers.
 
 ## Text
 
