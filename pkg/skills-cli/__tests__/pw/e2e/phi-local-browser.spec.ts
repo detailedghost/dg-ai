@@ -296,12 +296,12 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		}, 60_000);
 
 		test("a service worker of the listed origin does not answer", async () => {
-			const profile = profileDir();
-			const warm = await launch("none", fixedList([]), profile);
-			await warm.page.goto(`${listed()}/register`);
-			await warm.page.waitForFunction(() => document.title === "ready", undefined, { timeout: 10_000 });
-			await warm.close();
 			const served = async (variant: Variant): Promise<boolean> => {
+				const profile = profileDir();
+				const warm = await launch("none", fixedList([]), profile);
+				await warm.page.goto(`${listed()}/register`);
+				await warm.page.waitForFunction(() => document.title === "ready", undefined, { timeout: 10_000 });
+				await warm.close();
 				const handle = await launch(variant, fixedList(sitesKey()), profile);
 				await handle.page.goto(`${listed()}/`, { timeout: 5_000 }).catch(() => undefined);
 				const reached = (await text(handle.page)).includes(`${SECRET}-SW`);
