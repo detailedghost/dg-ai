@@ -15,6 +15,7 @@ internal static partial class DgTomlValidator
             ? "run dg config edit."
             : $"{NextEdit} {target ?? key} <value>.";
     private const int PhiSitesMax = 256;
+    private const int PhiRulesMaxBytes = 130_944;
 
     private static readonly string[] Sections =
     [
@@ -280,6 +281,9 @@ internal static partial class DgTomlValidator
             sites.Add(text);
             index++;
         }
+        var bytes = SiteKey.RuleBytes(sites);
+        if (bytes > PhiRulesMaxBytes)
+            throw Fail(where, key, $"{key} needs {bytes} bytes to block its hosts in a browser, and the limit is {PhiRulesMaxBytes}.", $"{NextEdit} {key} <value>.");
         return sites;
     }
 

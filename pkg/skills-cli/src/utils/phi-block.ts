@@ -1,4 +1,4 @@
-import { isBrowserPage, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiSpellings } from "@dg/common";
+import { isBrowserPage, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiRulesTooLong, phiSpellings } from "@dg/common";
 import type { TourScript } from "@dg/common";
 
 const PROXY_VARIABLES = new Set(["http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "socks_server", "auto_proxy"]);
@@ -21,6 +21,8 @@ export const LIST_CHANGED_ERROR =
 	"A host joined [pw] phi_sites while this recording ran, and this browser has no block for it, so the recording stopped and no video was kept. Next: start the recording again.";
 
 export function phiLaunchArgs(sites: readonly string[]): string[] {
+	const tooLong = phiRulesTooLong(sites);
+	if (tooLong) throw new Error(`The browser did not start: [pw] phi_sites ${tooLong}. Next: the person makes the list in config.toml shorter.`);
 	const rules = phiHostRules(sites);
 	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost(sites)} 127.0.0.1:1`].join(",")}`] : [];
 }

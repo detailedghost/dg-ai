@@ -2,6 +2,9 @@ const SITE_KEY = /^https?:\/\/[a-z0-9.:[\]-]+$/;
 
 export const PHI_SITES_MAX = 256;
 
+/** The most bytes of `phiHostRules` in one launch flag. */
+export const PHI_RULES_MAX_BYTES = 130_944;
+
 const withoutDots = (host: string): string => host.replace(/^\.+/, "").replace(/\.+$/, "");
 
 const MAPPED_V4 = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/;
@@ -164,4 +167,10 @@ export function phiHostRules(sites: readonly string[]): string[] {
 		if (isIpv4(host)) return [`MAP ${host} ~NOTFOUND`, `MAP ${host}. ~NOTFOUND`, `MAP ${mappedV6(host)} ~NOTFOUND`];
 		return [`MAP ${host} ~NOTFOUND`, `MAP ${host}. ~NOTFOUND`, `MAP *.${host} ~NOTFOUND`, `MAP *.${host}. ~NOTFOUND`];
 	});
+}
+
+/** Why the block for the listed hosts does not fit in one launch flag, without a host name, or undefined when it fits. */
+export function phiRulesTooLong(sites: readonly string[]): string | undefined {
+	const bytes = phiHostRules(sites).join(",").length;
+	return bytes > PHI_RULES_MAX_BYTES ? `needs ${bytes} bytes to block its hosts in a browser, and the limit is ${PHI_RULES_MAX_BYTES}` : undefined;
 }

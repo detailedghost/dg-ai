@@ -1,4 +1,3 @@
-using System.Text;
 using Dg.Core.Config;
 
 namespace Dg.Core.Tests.Config;
@@ -57,11 +56,49 @@ public sealed class PhiSiteKeyTests
         Assert.Contains("pw.phi_sites holds more than 256 site keys", ConfigErrorText.Render(result.Error!));
     }
 
-    private static ConfigResult<DgToml> Config(int count)
+    [Fact]
+    public void Parse_ExactlyMaxRuleBytes_IsAccepted() => Assert.True(Config(FullList("http://[::12]")).IsOk);
+
+    [Fact]
+    public void Parse_OneOverMaxRuleBytes_IsRefusedWithBunsText()
     {
-        var text = new StringBuilder("[pw]\nphi_sites = [");
-        for (var i = 0; i < count; i++)
-            text.Append(i == 0 ? "" : ", ").Append($"\"https://h{i}.org\"");
-        return DgConfig.Parse(text.Append("]\n").ToString(), "config.toml");
+        var result = Config(FullList("http://[::123]"));
+
+        Assert.False(result.IsOk);
+        Assert.Equal(
+            "dg config: config.toml:2: pw.phi_sites needs 130945 bytes to block its hosts in a browser, and the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.",
+            ConfigErrorText.Render(result.Error!)
+        );
     }
+
+    [Fact]
+    public void Parse_AHostListedAgainWithAnotherSchemeOrPort_CountsItsRulesOnce() =>
+        Assert.True(Config([.. FullList("http://[::12]"), $"http://{Host(0, 253)}:8080", "https://[::1]:3000"]).IsOk);
+
+    [Fact]
+    public void Parse_AnIpv4Host_CountsItsThreeRules()
+    {
+        string[] full = [.. Enumerable.Range(0, 120).Select(n => $"https://{Host(n, 253)}"), $"https://{Host(120, 253)}"];
+
+        Assert.True(Config([.. full, .. Ipv4(6)]).IsOk);
+        Assert.Contains("needs 130955 bytes", ConfigErrorText.Render(Config([.. full, .. Ipv4(7)]).Error!), StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<string> Ipv4(int count) => Enumerable.Range(1, count).Select(n => $"http://10.0.0.{n}");
+
+    private static string Host(int number, int length)
+    {
+        var host = $"h{number}".PadRight(length, 'a').ToCharArray();
+        for (var at = 63; at < length; at += 64)
+            host[at] = '.';
+        return new string(host);
+    }
+
+    private static string[] FullList(string last) =>
+        [.. Enumerable.Range(0, 120).Select(n => $"https://{Host(n, 253)}"), $"https://{Host(120, 177)}", $"https://{Host(121, 177)}", "http://[::1]", last];
+
+    private static ConfigResult<DgToml> Config(int count) => Config(Enumerable.Range(0, count).Select(i => $"https://h{i}.org"));
+
+    private static ConfigResult<DgToml> Config(IEnumerable<string> sites) =>
+        DgConfig.Parse($"[pw]\nphi_sites = [{string.Join(", ", sites.Select(site => $"\"{site}\""))}]\n", "config.toml");
 }

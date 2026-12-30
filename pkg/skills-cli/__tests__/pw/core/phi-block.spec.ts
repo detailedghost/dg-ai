@@ -59,6 +59,26 @@ describe("the environment of a browser that dg starts", () => {
 	});
 });
 
+describe("the size of the launch flag", () => {
+	const host = (number: number, length: number) => [...`h${number}`.padEnd(length, "a")].map((letter, at) => (at % 64 === 63 ? "." : letter)).join("");
+	const full = (last: string) => [...Array.from({ length: 120 }, (_, n) => `https://${host(n, 253)}`), `https://${host(120, 177)}`, `https://${host(121, 177)}`, "http://[::1]", last];
+
+	test("a program starts with the flag of the longest list that config.toml may hold", () => {
+		const [flag] = phiLaunchArgs(full("http://[::12]")) as [string];
+		expect(Bun.spawnSync([process.execPath, "--version", flag]).exitCode).toBe(0);
+	});
+
+	test("a longer list gives an error that names no host, and no arguments without the block", () => {
+		let message = "";
+		try {
+			phiBlock(full("http://[::123]"));
+		} catch (error) {
+			message = (error as Error).message;
+		}
+		expect(message).toBe("The browser did not start: [pw] phi_sites needs 130945 bytes to block its hosts in a browser, and the limit is 130944. Next: the person makes the list in config.toml shorter.");
+	});
+});
+
 describe("the name that proves the launch flag", () => {
 	test.each([
 		[["https://ehr.test"]],
