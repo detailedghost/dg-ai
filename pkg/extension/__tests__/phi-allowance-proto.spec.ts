@@ -334,6 +334,25 @@ describe("dg proto --ext on a PHI site", () => {
 		expect(result.notReady.landedUrl).toBe(PHI);
 	});
 
+	it.each([
+		["the address that was asked for on a PHI page", PHI, "capture", `${PHI}/chart?view=short`],
+		["its own address on any other page", OTHER, undefined, `${OTHER}/chart?view=short&mrn=1#jane-roe`],
+	] as const)("reports a style guide with %s", async (_, site, level, url) => {
+		const h = harness({ tabUrl: `${site}/chart` });
+		if (level) await h.allowances.set(site, level);
+		const pending = h.start("scrape", `${site}/chart?view=short#_proto=abc`);
+		await flush();
+		const styleGuide = {
+			meta: { url: `${site}/chart?view=short&mrn=1#jane-roe`, scrapedAt: 1, sameOrigin: true },
+			tokens: { customProps: {}, colors: ["rgb(0, 0, 0)"], fontStack: "sans-serif", typeScale: [], spacing: [], radii: [], shadows: [] },
+			components: { button: {}, input: {}, link: {} },
+		};
+
+		await h.report({ type: PROTO_SAVE_STYLE_GUIDE, styleGuide });
+
+		expect(await pending).toMatchObject({ ok: true, data: { styleGuide: { meta: { url } } } });
+	});
+
 	it("sends no preview after the allowance ended before the verdict", async () => {
 		const h = harness();
 		await h.allowances.set(PHI, "capture");

@@ -160,6 +160,35 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect(await h.allowances.all()).toEqual({});
 	});
 
+	it.each(["the marks cannot be read", "the tab moved to another site", "the allowances cannot be read"])("ends Everything for good when the change to recording only fails because %s", async (why) => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "all");
+		const { get } = h.session;
+		if (why === "the marks cannot be read") h.marks.read = async () => Promise.reject(new Error("the storage is busy"));
+		else if (why === "the tab moved to another site") h.moveTo(OTHER);
+		else h.session.get = async () => Promise.reject(new Error("the storage is busy"));
+
+		const reply = await h.send(give("capture", SHOWN));
+		h.session.get = get;
+
+		expect(reply?.ok).toBe(false);
+		expect(await h.allowances.levelOf(SHOWN)).toBeUndefined();
+		expect(await createPhiAllowances({ storage: { session: h.session } }).levelOf(SHOWN)).toBeUndefined();
+	});
+
+	it("keeps a newer Everything when an older, slow change to recording only fails", async () => {
+		const h = popup();
+		const release = h.hold();
+		const slow = h.send(give("capture", SHOWN));
+		h.free();
+		await h.send(give("all", SHOWN));
+		h.moveTo(OTHER);
+		release();
+
+		expect((await slow)?.ok).toBe(false);
+		expect(await h.allowances.levelOf(SHOWN)).toBe("all");
+	});
+
 	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
 		const h = popup();
 		await h.allowances.set(SHOWN, "all");
