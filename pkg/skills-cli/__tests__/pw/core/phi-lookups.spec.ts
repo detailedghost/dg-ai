@@ -1075,7 +1075,7 @@ describe("check and uncheck on a listed site", () => {
 		expect([tried, dialogs.state.dismissed]).toEqual([0, 0]);
 	});
 
-	test.each(VERBS.flatMap((verb) => [["https://other.org/popup", false], ["https://example.test/popup", true], ["about:blank", true]].map(([url, dismissed]) => [verb[0], url, dismissed, verb] as const)))(
+	test.each(VERBS.flatMap((verb) => ([["https://other.org/popup", false], ["https://example.test/popup", true], ["about:blank", true]] as const).map(([url, dismissed]) => [verb[0], url, dismissed, verb] as const)))(
 		"%s on a box that opens the popup %s with a dialog dismisses that dialog: %s",
 		async (name, url, dismissed, [, handler, spec]) => {
 			let open = false;
@@ -1099,19 +1099,21 @@ describe("check and uncheck on a listed site", () => {
 			const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
 
 			expect(open).toBe(!dismissed);
-			expect(out.text.includes("### Modal state")).toBe(!dismissed);
-			expect(out.text).not.toContain("Jane");
+			expect(out).toEqual(await ask(handler, spec, phiSites, false));
 		},
 	);
 
-	test.each(VERBS)("%s takes no snapshot of the page that the box moves to", async (name, handler, spec) => {
+	test.each(VERBS)("%s gives the same reply when the box moves the page, and the next command shows the new page", async (name, handler, spec) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		Object.assign(page.locator("#box"), { [name]: async () => page.navigated("https://other.org/next") });
+		const shared = options({ phiSites });
 
-		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, shared);
 
-		expect(out.text).not.toContain("### Snapshot");
+		expect(out).toEqual(await ask(handler, spec, phiSites, false));
+		expect(out.text).not.toContain("### Page");
 		expect(readdirSync(scratch.dir)).toEqual([]);
+		expect((await dispatch(tabList, tabListSpec, argsFor(tabListSpec), ctx, shared)).text).toContain("https://other.org/next");
 	});
 
 	test.each(VERBS)("%s shows events again after a usage error", async (_name, _handler, spec) => {

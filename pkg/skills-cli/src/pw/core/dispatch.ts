@@ -180,6 +180,30 @@ export async function dispatch(
 	}
 }
 
+/** Runs a command whose effects on a listed page would tell the state of the page. The reply holds only the text of the handler and what was there before the command, so it is the same with and without an effect. */
+async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions, page: Page): Promise<Dispatched> {
+	const { events } = ctx;
+	if (events.hasDialog(page))
+		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
+	const parts: Parts = {};
+	const showEvents = events.hideEvents(page);
+	try {
+		const { code, result } = await runDismissing(handler, ctx, args);
+		Object.assign(parts, { code, result });
+		await page.waitForLoadState("domcontentloaded", { timeout: 3_000 }).catch(() => undefined);
+	} catch (error) {
+		if (error instanceof UsageError) throw error;
+		parts.error = PHI_BROWSER_FAILED;
+	} finally {
+		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || listedNow(ctx, tab)) await dismissDialog(ctx, tab);
+		showEvents();
+	}
+	events.drain(page);
+	if (events.drainNotices(page).length) parts.notices = [WITHHELD_NOTICE];
+	if (events.hasChooser(page)) parts.modal = [WITHHELD_MODAL];
+	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+}
+
 async function dispatchWatched(
 	handler: DaemonHandler,
 	spec: CommandSpec,
@@ -193,18 +217,12 @@ async function dispatchWatched(
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	const first = currentPage(ctx);
-	const hidesOutcome = listedBefore !== undefined && spec.hidesOutcome === true;
-	if (hidesOutcome && first && ctx.events.hasDialog(first))
-		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
-	const showEvents = hidesOutcome && first ? ctx.events.hideEvents(first) : undefined;
+	if (listedBefore && spec.hidesOutcome && first) return dispatchHidden(handler, spec, args, ctx, options, first);
 	let outcome: HandlerResult;
 	try {
-		outcome = await (hidesOutcome ? runDismissing : runHandler)(handler, ctx, args);
+		outcome = await runHandler(handler, ctx, args);
 	} catch (error) {
-		if (error instanceof UsageError) {
-			showEvents?.();
-			throw error;
-		}
+		if (error instanceof UsageError) throw error;
 		outcome = { error: describeError(error) };
 	}
 
@@ -228,10 +246,7 @@ async function dispatchWatched(
 			const lines = ctx.events.modal(page);
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
-		const hidesDialogs = (tab: Page) => hidesOutcome && (tab === first || listedNow(ctx, tab) !== undefined);
-		if (!hidesDialogs(page) && ctx.events.hasDialog(page)) {
-			if (hidesOutcome && first) await dismissDialog(ctx, first);
-			showEvents?.();
+		if (ctx.events.hasDialog(page)) {
 			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
@@ -241,11 +256,10 @@ async function dispatchWatched(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		for (const tab of new Set([first ?? page, page])) if (hidesDialogs(tab)) await dismissDialog(ctx, tab);
 		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !listedAfter && !hidesOutcome)
+			if (!outcome.error && !ctx.restricted && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
 			const movedTo = listedNow(ctx, page);
@@ -261,11 +275,9 @@ async function dispatchWatched(
 		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
-		showEvents?.();
 		const notices = ctx.events.drainNotices(page);
 		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
-		if (hidesOutcome) parts.modal = ctx.events.hasChooser(page) ? [WITHHELD_MODAL] : undefined;
-		else parts.modal = modalOf(listedSince);
+		parts.modal = modalOf(listedSince);
 	}
 
 	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
