@@ -115,7 +115,7 @@ const namesHost = (url: string): boolean => {
 };
 
 /** A navigation that can become a download: its last address, the tab that asked, and what the tab showed then with each redirect since. */
-type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[] };
+type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[]; ended: boolean };
 
 function pageOf(request: Request): Page | undefined {
 	try {
@@ -152,7 +152,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	const incoming = new Set<Incoming>();
 	const announced = new Set<string>();
 
-	const starts: Start[] = [];
+	let starts: Start[] = [];
 	const startOf = new WeakMap<Request, Start>();
 
 	const noteStart = (request: Request): void => {
@@ -164,9 +164,19 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			url: request.url(),
 			page: before?.page ?? (page && new WeakRef(page)),
 			sources: [request.url(), ...(before?.sources ?? (page ? shownAddresses(page) : []))],
+			ended: false,
 		};
 		startOf.set(request, start);
-		push(starts, start);
+		starts.push(start);
+	};
+
+	/** Keeps a start that ended for a while, because its download can begin after that. One that still waits is never dropped. */
+	const endStart = (request: Request): void => {
+		const start = startOf.get(request);
+		if (!start) return;
+		start.ended = true;
+		const ended = starts.filter((other) => other.ended);
+		if (ended.length > MAX_BUFFER) starts = starts.filter((other) => other !== ended[0]);
 	};
 
 	/** The addresses that a download counts as: its own, and the pages of the tab when it asked for the file, or now when no request tells that. */
@@ -352,6 +362,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	for (const page of context.pages()) track(page);
 	context.on("page", track);
 	context.on("request", noteStart);
+	context.on("requestfinished", endStart);
+	context.on("requestfailed", endStart);
 
 	return {
 		drain(page) {

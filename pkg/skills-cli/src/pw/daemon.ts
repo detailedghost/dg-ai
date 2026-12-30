@@ -12,7 +12,7 @@ import {
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList } from "./core/phi-guard";
-import { checkBeforeKill, closeSession, openSession, ping, prepareVerb } from "./core/session";
+import { checkBeforeKill, closeSession, openSession, ping, prepareVerb, registerSession } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -120,13 +120,10 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		return enqueue(() => run(request));
 	};
 
-	try {
+	await registerSession(session, list, async () => {
 		await serve(spec.socketPath, onRequest);
 		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
-	} catch (error) {
-		await handle.close().catch(() => undefined);
-		throw error;
-	}
+	});
 	void handle.closed.then(() => shutdown(0));
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));

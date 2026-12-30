@@ -564,6 +564,35 @@ describe("a download from a named host that is not listed", () => {
 		expect(join()).toBe(1);
 	});
 
+	test.each([
+		["still wait for an answer", false],
+		["ended", true],
+	])("counts as the page that asked for it, also after 1,500 requests of other tabs that %s", async (_name, ended) => {
+		const { context, existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		request(existing, FILE);
+		existing.shown = [OK];
+		const other = new FakeTab();
+		other.shown = [OK];
+		for (let at = 0; at < 1_500; at++) {
+			const asked = request(other, `https://ok.test/${at}`);
+			if (ended) context.emit("requestfinished", asked);
+		}
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
+	test("counts as the page that asked for it when its request ended before the download began", async () => {
+		const { context, existing, events, request, download, join } = rig(false);
+		existing.shown = [EHR];
+		context.emit("requestfailed", request(existing, FILE));
+		existing.shown = [OK];
+		download(existing);
+		await events.savesEnded();
+		expect(join()).toBe(0);
+	});
+
 	test("stays when another tab with a listed page asked for the same file before", async () => {
 		const { context, existing, events, request, download, join } = rig(false);
 		const other = new FakeTab();

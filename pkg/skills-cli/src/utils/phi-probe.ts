@@ -2,7 +2,7 @@ import { phiListedHosts, phiSpellings } from "@dg/common";
 import type { BrowserContext, Request } from "playwright-core";
 import { canaryHost, isAddress } from "./phi-block";
 
-const PROBE_TIMEOUT_MS = 10_000;
+export const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_BATCH = 32;
 const NAME_BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
 const PORT_CLOSED = "net::ERR_CONNECTION_REFUSED";

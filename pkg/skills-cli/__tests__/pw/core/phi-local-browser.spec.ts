@@ -42,7 +42,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERR
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, checkBeforeKill, checkFiles, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { canGuard, checkBeforeKill, checkFiles, closeSession, openSession, ping, prepareVerb, registerSession, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -1101,6 +1101,18 @@ describe("the end of a session", () => {
 		} finally {
 			chmodSync(folder, 0o700);
 		}
+	});
+
+	test("a session that cannot register deletes a download of a site that joined the list, and keeps the first error", async () => {
+		const { session, moving, download, save, grow } = ending();
+		download(save);
+		await Bun.sleep(5);
+		grow();
+		const failed = registerSession(session, moving, async () => {
+			throw new Error("no socket");
+		});
+		expect(await failed.catch((error: Error) => error.message)).toBe("no socket");
+		expect(downloads()).toEqual([]);
 	});
 
 	test("the check before a kill does not wait without end for a download", async () => {

@@ -179,6 +179,16 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 	return { closed, left };
 }
 
+/** Ends the session with its last check when `register` fails, and keeps that error. */
+export async function registerSession(session: Session, list: PhiList, register: () => Promise<void>): Promise<void> {
+	try {
+		await register();
+	} catch (error) {
+		await closeSession(session, list);
+		throw error;
+	}
+}
+
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
 	const live = liveSites(list);
