@@ -24,11 +24,14 @@ internal sealed class WatchLoop(
 
     private bool _pruned;
 
+    private long _outputEnd;
+
     public IReadOnlySet<string>? Skipped => _skip;
 
     public async ValueTask RunAsync(double seconds, ChannelReader<bool>? frames, CancellationToken ct)
     {
         var boundMs = seconds * 1000;
+        _outputEnd = (long)(seams.Time.GetTimestamp() + (seconds + seams.PrintWait.TotalSeconds) * seams.Time.TimestampFrequency);
         var wallDeadline = Now() + Math.Ceiling(seconds) + 1;
         var sleptMs = 0d;
         var version = db.DataVersion();
@@ -44,7 +47,7 @@ internal sealed class WatchLoop(
             var started = seams.Time.GetTimestamp();
             try
             {
-                if ((read || remainingMs <= 0) && PrintUnread(TimeSpan.FromMilliseconds(Math.Clamp(remainingMs, 0, TickMs)), remainingMs))
+                if ((read || remainingMs <= 0) && PrintUnread(TimeSpan.FromMilliseconds(Math.Clamp(remainingMs, 0, TickMs))))
                     return;
             }
             catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -82,7 +85,7 @@ internal sealed class WatchLoop(
                 try
                 {
                     var leftMs = waitMs - seams.Time.GetElapsedTime(started).TotalMilliseconds;
-                    if (PrintUnread(TimeSpan.FromMilliseconds(Math.Max(0, leftMs)), RemainingMs()))
+                    if (PrintUnread(TimeSpan.FromMilliseconds(Math.Max(0, leftMs))))
                         return;
                 }
                 catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -121,7 +124,7 @@ internal sealed class WatchLoop(
         _pruned = true;
     }
 
-    private bool PrintUnread(TimeSpan lockWait, double remainingMs)
+    private bool PrintUnread(TimeSpan lockWait)
     {
         var started = seams.Time.GetTimestamp();
         Prune(lockWait);
@@ -144,8 +147,7 @@ internal sealed class WatchLoop(
             row => line.Build(row, Fields) + "\n",
             leftWait > TimeSpan.Zero ? leftWait : TimeSpan.Zero
         );
-        var budget = TimeSpan.FromMilliseconds(Math.Max(0, remainingMs)) + seams.PrintWait;
-        var printed = ReadHost.PrintTaken(write, db, ext, taken, seams, budget);
+        var printed = ReadHost.PrintTaken(write, db, ext, taken, seams, _outputEnd);
         if (printed < taken.Count)
             return true;
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);

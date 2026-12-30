@@ -692,6 +692,45 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Watch_MessageArrivesDuringASlowPrint_GetsNoNewOutputTime()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 30);
+        SteppedTime time = new(_rig.Time);
+
+        var slow = await _rig.RunAsync(
+            _rig.Seams() with { Time = time },
+            ["watch", "--for", "1"],
+            null,
+            s => new BrokenPipe(
+                s,
+                int.MaxValue,
+                onWrite: () =>
+                {
+                    time.Step(TimeSpan.FromSeconds(6));
+                    AddIn("late", PhoneDbHarness.Start - 10);
+                }
+            )
+        );
+
+        Assert.Equal(0, slow.Exit);
+        Assert.Equal(["m1"], Ids(slow));
+        Assert.Equal(["late"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    [Fact]
+    public async Task Watch_BoundIsHuge_StillPrintsTheBacklog()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+
+        var result = await _rig.RunAsync(_rig.Seams(), ["watch", "--until-message", "--for", "1e12"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(["m1"], Ids(result));
+    }
+
+    [Fact]
     public async Task Watch_WriterReleasesTheLockWithinATick_CountsTheWaitTowardTheBound()
     {
         SeedRoom();
@@ -701,18 +740,23 @@ public sealed class ReadDecisionTests : IDisposable
         var seams = LockedAfterOpen(
             _rig.Seams(),
             other,
-            () => release = Task.Run(async () =>
-            {
-                await Task.Delay(150);
-                PhoneDbHarness.Seed(other, "ROLLBACK");
-            })
+            () => release = Task.Factory.StartNew(
+                () =>
+                {
+                    Thread.Sleep(150);
+                    PhoneDbHarness.Seed(other, "ROLLBACK");
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default
+            )
         );
 
-        var result = await _rig.RunAsync(seams, ["watch", "--for", "1"]);
+        var result = await _rig.RunAsync(seams, ["watch", "--for", "3"]);
 
         await release!;
         Assert.Equal(["m1"], Ids(result));
-        Assert.True(_rig.ClockMs < 950, $"watch --for 1 slept for {_rig.ClockMs} ms after a wait for the lock");
+        Assert.True(_rig.ClockMs < 2_950, $"watch --for 3 slept for {_rig.ClockMs} ms after a wait for the lock");
     }
 
     [Fact]

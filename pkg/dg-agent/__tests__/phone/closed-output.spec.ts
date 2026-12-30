@@ -131,6 +131,26 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
 	});
 
+	it("gives a message that arrives during a slow print no new output time", async () => {
+		open(3);
+		const write = deps.write;
+		let clock = 0;
+		deps.write = async (text) => {
+			clock += 2_000;
+			await write(text);
+			if (printed.length === 3) deps.db.addMessage({ id: "late", direction: "in", ts: NOW, sender: "npub1peer", contact: "npub1peer", text: "late", call: 0 });
+		};
+		deps.now = () => NOW + clock / 1_000;
+		const now = spyOn(performance, "now").mockImplementation(() => clock);
+		try {
+			await phoneWatch({ for: "1" }, deps, () => 0);
+		} finally {
+			now.mockRestore();
+		}
+		expect(printed).toEqual(["m1", "m2", "m3"]);
+		expect(unread(null)).toEqual(["late"]);
+	});
+
 	it("ends watch when a slow reader outlasts the bound and leaves the unprinted row unread", async () => {
 		open(3);
 		const write = deps.write;

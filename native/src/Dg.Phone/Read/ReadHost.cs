@@ -71,16 +71,15 @@ internal static class ReadHost
         }
     }
 
-    /// <summary>Returns how many rows were printed. The rows that a spent budget leaves are unread again.</summary>
-    public static int PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, ReadSeams seams, TimeSpan? budget = null)
+    /// <summary>Returns how many rows were printed. The rows that are left at <paramref name="outputEnd"/> are unread again.</summary>
+    public static int PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, ReadSeams seams, long outputEnd = long.MaxValue)
     {
-        var started = seams.Time.GetTimestamp();
         var done = 0;
         try
         {
             for (; done < taken.Count; done++)
             {
-                if (seams.Time.GetElapsedTime(started) >= budget)
+                if (seams.Time.GetTimestamp() >= outputEnd)
                 {
                     Release(db, ext, taken[done..], seams.ReleaseWait);
                     break;
