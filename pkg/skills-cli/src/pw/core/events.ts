@@ -119,7 +119,7 @@ type Tracked = { sources: readonly string[]; page: WeakRef<Page>; condemned: boo
 
 type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
-type SavedDownload = Tracked & { file: string; state: FileState };
+type SavedDownload = Tracked & { file: string; state: FileState; dropCopy(): void };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -176,7 +176,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
-	const discard = ({ file, state, page, quiet }: SavedDownload): boolean => {
+	const discard = ({ file, state, page, quiet, dropCopy }: SavedDownload): boolean => {
+		dropCopy();
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
@@ -244,7 +245,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				if (!state) throw new Error("the browser saved no file");
 				publishStaged(staging, file);
 				staging = undefined;
-				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet });
+				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, dropCopy });
 				note(`- Downloaded ${name} to ${file}`);
 			}
 		} catch (error) {

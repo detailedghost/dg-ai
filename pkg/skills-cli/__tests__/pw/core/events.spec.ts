@@ -245,8 +245,9 @@ describe("downloads", () => {
 		expect(events.drainNotices(asPage(existing))).toEqual([]);
 	});
 
-	test("leaves the copy of the browser after a save, so a script can save it too", async () => {
-		const { existing, events } = setup(scratch.dir);
+	test("leaves the copy of the browser after a save, so a script can save it too, until its address joins the list", async () => {
+		let on = false;
+		const { existing, events } = setup(scratch.dir, () => on);
 		const steps: string[] = [];
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
@@ -257,6 +258,10 @@ describe("downloads", () => {
 		await events.savesEnded();
 		expect(steps).toEqual(["save"]);
 		expect(events.kept()).toHaveLength(1);
+		on = true;
+		events.purgeDownloads();
+		await Promise.resolve();
+		expect(steps).toEqual(["save", "delete"]);
 	});
 
 	test("never reports a download that began while events were hidden, and reports one from before", async () => {
