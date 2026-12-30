@@ -335,6 +335,30 @@ describe("accept", () => {
 		expect(listContacts(peer.db)).toHaveLength(1);
 	});
 
+	it("stops waiting for a blocked output after a call is sent and warns not to send it again", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		const warnings: string[] = [];
+		const stuck = { ...peer, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneAccept(card, "hi", stuck);
+
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
+		expect(peer.db.recentMessages(5).map((row) => row.text)).toContain("hi");
+	});
+
+	it("stops waiting for a blocked output after an invite is saved and warns that its card was not shown", async () => {
+		const d = deps(freshHome());
+		const warnings: string[] = [];
+		const stuck = { ...d, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneInvite({ name: "barron" }, stuck);
+
+		expect(warnings).toContain("dg agent: the invite was saved but its card could not be printed; run the command again\n");
+	});
+
 	it("keeps the call and the new relays of a contact when the reader of the output is gone", async () => {
 		await phoneNumber({}, deps(freshHome()));
 		const card = (lines()[0] as { card: string }).card;

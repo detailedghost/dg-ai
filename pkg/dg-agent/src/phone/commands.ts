@@ -318,6 +318,15 @@ async function printSent(deps: PhoneDeps, value: unknown): Promise<void> {
 	}
 }
 
+/** Waits a bounded time for a print whose side effect is already saved; a failed write still rejects. */
+async function printBounded(deps: PhoneDeps, value: unknown, warning: string): Promise<void> {
+	const printed = await withTimeout(printResult(deps, value).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+	if (printed) return;
+	const line = `dg agent: ${warning}\n`;
+	if (deps.writeErr) deps.writeErr(line);
+	else process.stderr.write(line);
+}
+
 function confirmMsFor(deps: PhoneDeps): number {
 	return resolvePublishConfirmMs(process.env[PUBLISH_CONFIRM_ENV], readPublishConfirmSetting(deps.db));
 }
@@ -438,13 +447,13 @@ export async function phoneInvite(
 	const expiresAt = deps.now() + Math.round(hours * 3600);
 	addInvite(deps.db, { secret, expiresAt, asName: selfName, name: opts.name, keyId: numberKeyId(deps.db), relays });
 	const card = encodeCard({ npub: npubOf(sk), relays, secret, exp: expiresAt, handle: selfName });
-	const printed = printResult(deps, {
+	const printed = printBounded(deps, {
 		card,
 		expires_at: isoOf(expiresAt),
 		as: selfName,
 		handle: opts.name === undefined ? null : `+${opts.name}`,
 		safety: PHONE_SAFETY_REF,
-	});
+	}, "the invite was saved but its card could not be printed; run the command again");
 	await finishWithRestart(deps, true, [printed]);
 }
 
@@ -504,7 +513,7 @@ export async function phoneAccept(
 			text: words,
 			call: 1,
 		});
-		const printed = printResult(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
+		const printed = printBounded(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) }, PRINT_FAILED);
 		const keep = async () => {
 			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
 			else if (saved) noteAccepted(deps, handle);
