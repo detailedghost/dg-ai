@@ -132,6 +132,41 @@ describe("guardedInject", () => {
 		expect(injected).toBe(0);
 	});
 
+	it("does not inject when the site is flagged as PHI while the last check awaits", async () => {
+		const state = { groupId: 10, url: "https://a.test/", owned: true };
+		let flagged = false;
+		let moment = 0;
+		let injected = 0;
+		const gate = createPhiGate(async () => flagged, undefined, () => moment);
+
+		const result = await guardedInject(
+			deps(state),
+			{
+				...BASE,
+				phi: { gate, address: BASE.url },
+				holds: async () => {
+					flagged = true;
+					moment++;
+					return true;
+				},
+			},
+			async () => ++injected,
+		);
+
+		expect(result).toEqual({ ok: false, error: PHI_CHANGED_DURING });
+		expect(injected).toBe(0);
+	});
+
+	it("injects when a PHI state of another site changed while the last check awaited", async () => {
+		const state = { groupId: 10, url: "https://a.test/", owned: true };
+		let moment = 0;
+		const gate = createPhiGate(async () => false, undefined, () => moment);
+
+		const result = await guardedInject(deps(state), { ...BASE, phi: { gate, address: BASE.url }, holds: async () => ((moment = 1), true) }, async () => "ran");
+
+		expect(result).toEqual({ ok: true, value: "ran" });
+	});
+
 	it("does not inject when the page moves while the PHI state is read", async () => {
 		const state = { groupId: 10, url: "https://a.test/", owned: true };
 		let injected = 0;

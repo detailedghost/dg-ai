@@ -15,6 +15,8 @@ export type PhiGate = {
 	rely(revoked: () => boolean): void;
 	/** True while each address that was open to the agent still is; false stays false. A pass counts only when no PHI state changed while it ran. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
+	/** True when a PHI state changed since the last pass of open; it needs no wait. */
+	changed(): boolean;
 	/** True when the person revoked the site of an address or a grant that the request uses; it needs no wait, so it can be the last check. */
 	revoked(): boolean;
 	/** Aborts when the person revokes something that the request uses, so an action that waits in the page stops. */
@@ -53,6 +55,7 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		if (url !== undefined) touched.add(url);
 		if (!hidden.has(url) && used.get(url) !== "read") used.set(url, question);
 	};
+	let passedAt: number | undefined;
 	let running: Promise<boolean> | undefined;
 	let waiting: Promise<boolean> | undefined;
 	const check = async () => {
@@ -61,7 +64,10 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 			const pass: CapturePass = {};
 			const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
 			if (answers.includes(true)) break;
-			if (moment() === began) return !shut;
+			if (moment() === began) {
+				passedAt = began;
+				return !shut;
+			}
 		}
 		shut = true;
 		return false;
@@ -71,6 +77,7 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		watch: (url) => void touched.add(url),
 		rely: (revokedSince) => void relied.push(revokedSince),
 		revoked: isRevoked,
+		changed: () => passedAt !== moment(),
 		ended: ended.signal,
 		atRevoke: () => void (isRevoked() && ended.abort()),
 		async enter(url, question, pass) {

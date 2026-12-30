@@ -56,7 +56,7 @@ async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]
 
 /**
  * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
- * the PHI gate, the optional last check and then the live tab once more pass. For an action in a page all of them run again after the page is loaded, and the action runs only in the document that was loaded then. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
+ * the PHI gate, the optional last check and then the live tab once more pass, and again when a PHI state changed meanwhile. For an action in a page all of them run again after the page is loaded, and the action runs only in the document that was loaded then. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
 export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: (target: InjectTarget) => Promise<T>): Promise<Injected<T>> {
@@ -74,7 +74,7 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 			(check.url !== undefined && live?.url !== check.url)
 		);
 	};
-	const refusal = async (): Promise<Exclude<Injected<T>, { ok: true }> | undefined> => {
+	const refusal = async (tries = 3): Promise<Exclude<Injected<T>, { ok: true }> | undefined> => {
 		if (check.signal?.aborted) return canceled;
 		check.phi.gate.use(check.phi.address);
 		if (check.holds && !(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
@@ -82,6 +82,7 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 		if (check.holds && !(await check.holds())) return { ok: false, error: check.heldError ?? TAB_CHANGED };
 		if (!(await stillTheTab())) return { ok: false, error: TAB_CHANGED };
 		if (check.signal?.aborted) return canceled;
+		if (check.phi.gate.changed()) return tries > 1 ? refusal(tries - 1) : { ok: false, error: PHI_CHANGED_DURING };
 		return check.phi.gate.revoked() ? { ok: false, error: REVOKED_DURING } : undefined;
 	};
 	const refused = await refusal();
