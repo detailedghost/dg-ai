@@ -108,6 +108,22 @@ public sealed class PwExtPhiSitesTests
         Assert.Equal(listed, text.Contains(Phi, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("""[1,"x"]""")]
+    [InlineData("""[["x"],"y"]""")]
+    public void Request_WithAnEarlierListThatHoldsNoText_KeepsTheLastOne(string earlier)
+    {
+        using var rig = new RelayRig();
+        rig.Rig.PwPhi = new PhiSitesRead([Phi], false);
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
+
+        rig.PostText(cli, $$$"""{"type":"cli-pw-ext-request","requestId":"r-1","timeoutMs":60000,"request":{"verb":"tabs","phiSites":{{{earlier}}},"phiSites":["{{{Other}}}"]}}""");
+
+        var request = JsonNode.Parse(Assert.Single(rig.Sent(extension, Forward)).GetProperty("request").GetRawText());
+        Assert.Equal([Phi, Other], request!["phiSites"]!.AsArray().Select(site => site!.GetValue<string>()));
+    }
+
     [Fact]
     public void Request_WithTwoSiteLists_UsesOnlyTheLastOne()
     {

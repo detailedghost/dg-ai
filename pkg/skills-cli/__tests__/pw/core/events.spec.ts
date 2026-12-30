@@ -1108,6 +1108,43 @@ describe("a download of a listed address that cannot be deleted", () => {
 	});
 });
 
+describe("the copy of the browser of a download that pw does not keep", () => {
+	test.each([
+		["is refused at once", true],
+		["is canceled while it is saved", false],
+	])("is named and tried again when it cannot be deleted and the download %s", async (_name, first) => {
+		const list = { on: first };
+		const { existing, events } = setup(scratch.dir, () => list.on);
+		const folder = path.join(scratch.dir, "browser");
+		mkdirSync(folder);
+		const copy = path.join(folder, "guid");
+		writeFileSync(copy, "PHI");
+		let end = (): void => undefined;
+		existing.emit("download", {
+			suggestedFilename: () => "x.csv",
+			url: () => "https://ehr.test/x.csv",
+			cancel: async () => end(),
+			delete: async () => undefined,
+			path: async () => copy,
+			saveAs: () => new Promise<void>((_resolve, reject) => (end = () => reject(new Error("canceled")))),
+		});
+		chmodSync(folder, 0o500);
+		try {
+			list.on = true;
+			events.purgeDownloads();
+			await events.savesEnded();
+			expect(events.undeleted()).toEqual([copy]);
+			events.purgeDownloads();
+			expect(events.undeleted()).toEqual([copy]);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+		events.purgeDownloads();
+		expect(events.undeleted()).toEqual([]);
+		expect(existsSync(copy)).toBe(false);
+	});
+});
+
 describe("a saved download whose path holds another file later", () => {
 	test("keeps the other file when the download address joins the list", async () => {
 		let on = false;

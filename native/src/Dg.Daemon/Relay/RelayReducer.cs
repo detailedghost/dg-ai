@@ -402,21 +402,14 @@ public static class RelayReducer
 
     private static List<string>? MergedPhiSites(ReadOnlySpan<byte> request, IReadOnlyList<string> configured)
     {
+        using var fields = new PwExtField(request).Fields(rest: true);
+        var sites = fields.Member("phiSites");
         List<string>? asked = null;
-        var reader = PwExtJson.Reader(request);
-        reader.Read();
-        while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+        if (sites.Exists)
         {
-            var isSites = reader.ValueTextEquals("phiSites"u8);
-            reader.Read();
-            if (isSites && reader.TokenType == System.Text.Json.JsonTokenType.StartArray)
-            {
-                asked = [];
-                while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.String)
-                    asked.Add(reader.GetString()!);
-            }
-            else
-                reader.Skip();
+            asked = [];
+            foreach (var site in sites.EnumerateItems())
+                asked.Add(site.Text);
         }
         var merged = configured.Concat(asked ?? []).Distinct(StringComparer.Ordinal).ToList();
         return merged.Count > 0 || asked is not null ? merged : null;

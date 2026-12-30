@@ -31,6 +31,7 @@ export type Session = {
 const ignore = (): undefined => undefined;
 
 const STOP_MS = 3_000;
+const KILL_CHECK_MS = 2_000;
 const LIST_READS = 3;
 
 const ended = async (stop: () => Promise<unknown>): Promise<boolean> => {
@@ -141,6 +142,13 @@ export function checkFiles(session: Session, list: PhiList): string {
 	sweep(session, list);
 	sweepVideo(session, list);
 	return (undeletedNote(undeletedFiles(session)) + uncheckedNote(session, list)).trim();
+}
+
+/** `checkFiles`, and once more after the downloads that it canceled ended. It answers before `pw kill-all` stops to wait. */
+export async function checkBeforeKill(session: Session, list: PhiList): Promise<string> {
+	checkFiles(session, list);
+	await within(session.events.savesEnded(), KILL_CHECK_MS);
+	return checkFiles(session, list);
 }
 
 function uncheckedNote({ events }: Session, list: PhiList): string {

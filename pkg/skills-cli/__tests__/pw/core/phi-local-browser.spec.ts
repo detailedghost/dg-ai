@@ -42,7 +42,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERR
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, checkFiles, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { canGuard, checkBeforeKill, checkFiles, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -1016,7 +1016,7 @@ describe("the end of a session", () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const session = { handle: { context, close: over.close ?? (async () => undefined) }, ctx, events, state: {}, guard: undefined, unguarded: false, launchSites: [], checkedAt: 0 } as unknown as Session;
 		const download = (saveAs: (file: string) => Promise<void>) => {
-			const tab = Object.assign(new EventEmitter(), { mainFrame: () => undefined });
+			const tab = Object.assign(new EventEmitter(), { mainFrame: () => undefined, url: () => "https://ok.test/", frames: () => [] });
 			context.emit("page", tab);
 			tab.emit("download", { suggestedFilename: () => "chart.pdf", url: () => "https://ehr.test/chart.pdf", cancel: async () => undefined, saveAs });
 		};
@@ -1024,7 +1024,7 @@ describe("the end of a session", () => {
 			mkdirSync(path.dirname(file), { recursive: true });
 			writeFileSync(file, "PHI");
 		};
-		return { session, moving, download, save, grow: () => void (current = sites), fail: () => void (failure = "bad toml") };
+		return { session, moving, context, download, save, grow: () => void (current = sites), fail: () => void (failure = "bad toml") };
 	};
 	const downloads = () => readdirSync(scratch.dir).filter((name) => name.startsWith("download-"));
 
@@ -1075,6 +1075,43 @@ describe("the end of a session", () => {
 		grow();
 		expect(checkFiles(session, moving)).toContain(changed);
 		expect(downloads()).toEqual([path.basename(changed)]);
+	});
+
+	test("the check before a kill answers after a canceled download ended, and names the copy that is left", async () => {
+		const { session, moving, context, grow } = ending();
+		const folder = path.join(scratch.dir, "browser");
+		mkdirSync(folder);
+		const copy = path.join(folder, "guid");
+		writeFileSync(copy, "PHI");
+		const tab = Object.assign(new EventEmitter(), { mainFrame: () => undefined, url: () => "https://ok.test/", frames: () => [] });
+		context.emit("page", tab);
+		let end = (): void => undefined;
+		tab.emit("download", {
+			suggestedFilename: () => "chart.pdf",
+			url: () => "https://ehr.test/chart.pdf",
+			cancel: async () => void setTimeout(() => end(), 50),
+			delete: async () => undefined,
+			path: async () => copy,
+			saveAs: () => new Promise<void>((_resolve, reject) => (end = () => reject(new Error("canceled")))),
+		});
+		grow();
+		chmodSync(folder, 0o500);
+		try {
+			expect(await checkBeforeKill(session, moving)).toContain(copy);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+	});
+
+	test("the check before a kill does not wait without end for a download", async () => {
+		const { session, moving, download, save } = ending();
+		download(async (file) => {
+			await save(file);
+			await new Promise(() => undefined);
+		});
+		const start = Date.now();
+		expect(await checkBeforeKill(session, moving)).toBe("");
+		expect(Date.now() - start).toBeLessThan(2_900);
 	});
 
 	test("names a download that it cannot delete", async () => {

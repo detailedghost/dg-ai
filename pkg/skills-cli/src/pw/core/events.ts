@@ -261,16 +261,28 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		const { hidden } = tabFor(page);
 		const blank = !namesHost(page.url());
 		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
-		const dropCopy = (): void => void Promise.resolve()
+		const copyPath = (): Promise<string | undefined> =>
+			Promise.resolve()
+				.then(() => download.path())
+				.catch(() => undefined);
+		const dropCopy = async (): Promise<void> => {
+			const copy = await copyPath();
+			await Promise.resolve()
 				.then(() => download.delete())
 				.catch(() => undefined);
+			const state = copy === undefined ? undefined : stateOf(copy);
+			if (copy === undefined || !state) return;
+			const left: SavedDownload = { file: copy, state, sources: entry.sources, page: entry.page, condemned: entry.condemned, quiet: true, copy: undefined };
+			saved.push(left);
+			if (left.condemned && !discard(left)) undeleted.push(left);
+		};
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
 		};
 		if (condemn(entry)) {
 			await download.cancel().catch(() => undefined);
-			dropCopy();
 			note(BLOCKED_DOWNLOAD_NOTICE);
+			await dropCopy();
 			return;
 		}
 		incoming.add(entry);
@@ -284,9 +296,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			staging = entry.staging = stagingPathFor(file);
 			await download.saveAs(staging);
 			if (blank) entry.sources.push(...(await openerAddresses(page)));
-			const copy = await Promise.resolve()
-				.then(() => download.path())
-				.catch(() => undefined);
+			const copy = await copyPath();
 			const state = stateOf(staging);
 			if (!condemn(entry)) {
 				if (!state) throw new Error("the browser saved no file");
@@ -300,9 +310,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		if (!kept) dropCopy();
 		if (staging !== undefined) discardStaged(staging);
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
+		if (!kept) await dropCopy();
 	};
 
 	const track = (page: Page): void => {

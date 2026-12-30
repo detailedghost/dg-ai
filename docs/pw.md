@@ -547,7 +547,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   The mode stays after the browser ends. It stops a normal read of the file. It does not stop a program that runs as
   you and unlocks the file again. On Windows mode 000 has no effect, so pw keeps the file and names it as still readable;
   the person must look at it and delete it. `pw kill-all` checks the downloads of each live session against the list
-  before it kills the daemon, also while a verb runs, for up to three seconds a session. It names each file that the check could
+  before it kills the daemon, also while a verb runs, for up to three seconds a session. It waits up to two of them for the downloads that it canceled. It names each file that the check could
   not delete. A daemon that does not answer in that time is killed with its downloads as they are; while the list is not empty,
   `pw kill-all` and `pw close` then say so and name the output folder. They do the same for a daemon that is too old to check its downloads. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not

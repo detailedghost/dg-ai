@@ -12,7 +12,7 @@ import {
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList } from "./core/phi-guard";
-import { checkFiles, closeSession, openSession, ping, prepareVerb } from "./core/session";
+import { checkBeforeKill, closeSession, openSession, ping, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -112,7 +112,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			void shutdown(0);
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
-		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, list), exitCode: 0 } };
+		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, list), exitCode: 0 } };
 		if (request.method === "ping") {
 			const result = await enqueue(() => ping(session, list));
 			return { id: request.id, result };
