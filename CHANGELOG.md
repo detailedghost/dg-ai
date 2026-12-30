@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.7.0 (2026-12-30)
+
+### Features
+
+- feat(skills-cli): add one off switch for dg notify ([#359](https://github.com/detailedghost/dg-ai/pull/359))
+
 ## v10.6.0 (2026-12-29)
 
 ### Features
