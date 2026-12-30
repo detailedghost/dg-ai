@@ -106,7 +106,7 @@ async function popup(): Promise<Page> {
 const scenarios: Record<string, () => Promise<void>> = {
 	async stop() {
 		const a = await agent("agent-a");
-		await pw(a, "open", "--headless");
+		await pw(a, "open", "--headless", "--browser=chromium");
 		say("read", (await yes(pw(a, "goto", `${EHR}/`))).includes("EHR-SECRET"));
 		await wait(12_000);
 		say("read later", (await pw(a, "eval", "() => document.body.innerText")).includes("EHR-SECRET"));
@@ -124,7 +124,7 @@ const scenarios: Record<string, () => Promise<void>> = {
 	},
 	async revoke() {
 		const a = await agent("agent-a");
-		await pw(a, "open", "--headless");
+		await pw(a, "open", "--headless", "--browser=chromium");
 		say("read", (await yes(pw(a, "goto", `${EHR}/`))).includes("EHR-SECRET"));
 		const view = await popup();
 		const waiting = pw(a, "goto", `${LAB}/`);
@@ -142,7 +142,7 @@ const scenarios: Record<string, () => Promise<void>> = {
 	async two() {
 		const a = await agent("agent-a");
 		const b = await agent("agent-b");
-		await pw(a, "open", "--headless");
+		await pw(a, "open", "--headless", "--browser=chromium");
 		await pw(a, "goto", `${at("portal.clinic")}/sso`);
 		await wait(1_500);
 		await yes(pw(a, "goto", `${at("portal.clinic")}/a`));
@@ -163,7 +163,7 @@ const scenarios: Record<string, () => Promise<void>> = {
 	},
 	async kill() {
 		const a = await agent("agent-a");
-		await pw(a, "open", "--headless");
+		await pw(a, "open", "--headless", "--browser=chromium");
 		await pw(a, "goto", `${at("portal.clinic")}/sso`);
 		await wait(1_500);
 		await yes(pw(a, "goto", `${at("portal.clinic")}/a`));
@@ -173,7 +173,7 @@ const scenarios: Record<string, () => Promise<void>> = {
 		for (const pid of pids) Bun.spawnSync(["kill", "-9", pid]);
 		say("killed", pids.length);
 		await wait(1_500);
-		await pw(a, "open", "--headless");
+		await pw(a, "open", "--headless", "--browser=chromium");
 		say("cookie-list", await pw(a, "cookie-list"));
 		await pw(a, "goto", `${at("portal.clinic")}/again`);
 		say("cookie after", hits.filter((hit) => hit.path === "/again").map((hit) => hit.cookie));

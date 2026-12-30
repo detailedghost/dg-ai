@@ -7,7 +7,7 @@ import { fullChromium } from "./phi-sites-fixture";
 
 const chrome = fullChromium();
 const EXTENSION = path.resolve(import.meta.dir, "../../../../extension");
-const NAMESPACE = ["unshare", "--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--mount-proc", "sh", "-c", 'ip link set lo up && exec "$@"', "sh"];
+const NAMESPACE = ["unshare", "--user", "--map-root-user", "--net", "--pid", "--fork", "--kill-child", "--mount-proc", "sh", "-c", 'ip link set lo up && "$@"; exit $?', "sh"];
 
 const skipReason = (): string | undefined => {
 	if (process.env["PW_E2E"] !== "1") return "PW_E2E=1 is not set";
