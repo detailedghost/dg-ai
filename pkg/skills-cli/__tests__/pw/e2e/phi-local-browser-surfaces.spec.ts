@@ -285,6 +285,29 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			}
 		}, 60_000);
 
+		test.each([
+			["an iframe", "document.body.append(Object.assign(document.createElement('iframe'), { src: address }))"],
+			["a popup", "window.open(address)"],
+			["a move of the page", "location.href = address"],
+		])("the recorder browser sends nothing to a listed host for %s, and does without the list", async (_name, code) => {
+			for (const phiSites of [[listed()], []]) {
+				sites.reset();
+				const profile = path.join(root, `pr${counter++}`);
+				const plan = { mode: "local" as const, headless: true, pick: { executablePath: executablePath as string }, label: "chromium" };
+				const player = await launchLocal({ ...(job(profile) as object), phiSites } as never, plan);
+				const context = await player.open(true);
+				try {
+					const page = await context.newPage();
+					await page.goto(`${ok()}/x`);
+					await page.evaluate(`{ const address = ${JSON.stringify(`${listed()}/`)}; ${code}; }`).catch(() => undefined);
+					await settle();
+					expect(sites.leaked()).toBe(phiSites.length === 0);
+				} finally {
+					await player.close();
+				}
+			}
+		}, 60_000);
+
 		test("the recorder does not put cookies of a listed host into the browser", async () => {
 			const profile = path.join(root, `pr${counter++}`);
 			const player = await configured(() => launchLocal(job(profile), { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" }));
