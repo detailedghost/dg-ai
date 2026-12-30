@@ -5,7 +5,7 @@ import { createRecordingRouter, maybeStartRecording } from "@/lib/background/rec
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { handleClearForCapture, handleRecordingReady, handleRecordingSaved, keepRefusal, startVideoRecording, watchRecordingForPhi } from "@/lib/features/demo-recorder";
-import { hasRecording, saveRecording } from "@/utils/recording-db";
+import { getRecording, hasRecording, saveRecording } from "@/utils/recording-db";
 
 const TAB = 42;
 const PHI = "https://chart.phi.test";
@@ -311,6 +311,42 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 		expect(JSON.stringify(tabMessages)).toContain(PHI);
 		expect(storageData.demo_active_recording).toBeUndefined();
+	});
+
+	it.each(["before the write is done", "during the commit"])("cannot be read when the allowance ends %s and the video cannot be deleted", async (when) => {
+		const { gate, allowances } = harness();
+		tabUrl = `${PHI}/chart`;
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: when };
+		await allowances.set(PHI, "capture");
+		await storeActiveTake();
+		watchRecordingForPhi(gate);
+		const store = FakeIDBObjectStore.prototype as any;
+		const { put, delete: remove } = store;
+		const end = () => void allowances.set(PHI, "off");
+		store.delete = () => {
+			throw new Error("the disk is full");
+		};
+		store.put = function (...args: unknown[]) {
+			store.put = put;
+			const request = put.apply(this, args);
+			if (when === "during the commit") queueMicrotask(() => request.addEventListener("success", end));
+			else end();
+			return request;
+		};
+		let read: unknown = "not judged again";
+		let judged = 0;
+		const tabRefusal: typeof gate.tabRefusal = async (...args) => {
+			if (++judged === 2) read = await getRecording(TAB);
+			return gate.tabRefusal(...args);
+		};
+
+		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal }, { tabId: TAB, takeId: when });
+		store.delete = remove;
+
+		expect(read).toBeUndefined();
+		expect(await hasRecording(TAB)).toBe(true);
+		expect(await getRecording(TAB)).toBeUndefined();
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
 	});
 
 	it("is opened while another tab loads page after page", async () => {

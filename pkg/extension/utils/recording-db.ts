@@ -133,24 +133,36 @@ export async function removeTake(tabId: number, takeId: string): Promise<void> {
 	});
 }
 
-/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write, and a false answer writes nothing. It is asked again when the write is done, and held then means that the caller must decide again. gone means that no video of this take is stored. */
-export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean): Promise<"released" | "held" | "gone"> {
+/** Rewrites the stored recording of the tab in one transaction, only when it belongs to this take. keep is asked before the commit, and a false answer undoes the write. */
+async function rewriteTake(tabId: number, takeId: string | undefined, rewrite: (entry: RecordingEntry) => RecordingEntry, keep: () => boolean = () => true): Promise<"written" | "undone" | "gone"> {
 	const db = await openDb();
-	let outcome: "released" | "held" | "gone" = "gone";
 	return new Promise((resolve, reject) => {
+		let outcome: "written" | "undone" | "gone" = "gone";
 		const tx = db.transaction(STORE, "readwrite");
 		const store = tx.objectStore(STORE);
 		const req = store.get(tabId);
 		req.onsuccess = () => {
 			const entry = req.result as RecordingEntry | undefined;
 			if (!entry || entry.takeId !== takeId) return;
-			outcome = mayRelease() ? "released" : "held";
-			if (outcome === "held") return;
-			const { unreleased: _, ...readable } = entry;
-			store.put(readable);
+			outcome = "written";
+			store.put(rewrite(entry)).onsuccess = () => {
+				if (keep()) return;
+				outcome = "undone";
+				tx.abort();
+			};
 		};
-		bindTxLifecycle(db, tx, reject, () => resolve(outcome === "released" && !mayRelease() ? "held" : outcome));
+		bindTxLifecycle(db, tx, (error) => (outcome === "undone" ? resolve(outcome) : reject(error)), () => resolve(outcome));
 	});
+}
+
+/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked before the write is committed and when it is done; after a false answer the video is still, or again, not readable, and held means that the caller must decide again. gone means that no video of this take is stored. */
+export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean): Promise<"released" | "held" | "gone"> {
+	const outcome = await rewriteTake(tabId, takeId, ({ unreleased: _, ...readable }) => readable, mayRelease);
+	if (outcome === "gone") return "gone";
+	if (outcome === "undone") return "held";
+	if (mayRelease()) return "released";
+	await rewriteTake(tabId, takeId, (entry) => ({ ...entry, unreleased: true })).catch(() => removeRecording(tabId));
+	return "held";
 }
 
 /** Delete all entries older than `maxAgeMs` (default 8 hours). */
