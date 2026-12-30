@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import type { KokoroLoader } from "@/utils/kokoro";
 
 type Progress = (info: { status: string }) => void;
 
@@ -18,13 +19,15 @@ mock.module("kokoro-js", () => ({
 	},
 }));
 
-const { loadKokoro, narrationLoaded } = await import("@/utils/kokoro");
+const { createKokoroLoader } = await import("@/utils/kokoro");
 
 const globals = globalThis as { chrome?: unknown };
 let savedChrome: unknown;
+let loader: KokoroLoader;
 
 beforeEach(() => {
 	captured.progress = undefined;
+	loader = createKokoroLoader();
 	savedChrome = globals.chrome;
 	globals.chrome = {
 		runtime: { getURL: (path: string) => `chrome-extension://x/${path}` },
@@ -38,13 +41,13 @@ afterEach(() => {
 describe("loadKokoro progress listeners", () => {
 	it("keeps no listener from a caller that arrives after the model loaded", async () => {
 		let first = 0;
-		await loadKokoro(() => void first++);
+		await loader.load(() => void first++);
 		await Promise.resolve();
-		expect(narrationLoaded()).toBe(true);
+		expect(loader.loaded()).toBe(true);
 
 		const calls = 5_000;
 		let delivered = 0;
-		for (let i = 0; i < calls; i++) await loadKokoro(() => void delivered++);
+		for (let i = 0; i < calls; i++) await loader.load(() => void delivered++);
 		expect(captured.progress).toBeDefined();
 		captured.progress?.({ status: "progress" });
 		expect(first).toBe(1);
@@ -56,10 +59,10 @@ describe("loadKokoro progress listeners", () => {
 	});
 
 	it("reports the cold load's progress to its first caller", async () => {
-		expect(narrationLoaded()).toBe(false);
+		expect(loader.loaded()).toBe(false);
 
 		const seen: string[] = [];
-		await loadKokoro((info) => void seen.push(info.status));
+		await loader.load((info) => void seen.push(info.status));
 
 		expect(seen).toEqual(["initiate"]);
 	});
