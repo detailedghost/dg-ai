@@ -42,6 +42,8 @@ export type Events = {
 	hasChooser(page: Page): boolean;
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
+	/** Hides each file chooser that opens and each download that begins until the returned function is called; it puts back the chooser of now. */
+	hideEvents(page: Page): () => void;
 	watchDialog(page: Page): DialogWatch;
 	purgeDownloads(): void;
 	/** The saved downloads of a listed site that the last purge could not delete. */
@@ -59,6 +61,7 @@ type Tab = {
 	warnings: number;
 	dialog?: Dialog;
 	chooser?: FileChooser;
+	hidden: boolean;
 	waiters: Set<() => void>;
 };
 
@@ -112,7 +115,7 @@ function savedState(file: string): SavedDownload["state"] | undefined {
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. */
 type Incoming = { url: string; condemned: boolean; cancel(): Promise<void> };
 
-type SavedDownload = { file: string; state: FileState | "unknown"; url: string; page: WeakRef<Page>; condemned: boolean };
+type SavedDownload = { file: string; state: FileState | "unknown"; url: string; page: WeakRef<Page>; condemned: boolean; hidden: boolean };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -144,6 +147,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				notices: [],
 				errors: 0,
 				warnings: 0,
+				hidden: false,
 				waiters: new Set(),
 			};
 			tabs.set(page, tab);
@@ -166,7 +170,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
-	const discard = ({ file, state, page }: SavedDownload): boolean => {
+	const discard = ({ file, state, page, hidden }: SavedDownload): boolean => {
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
@@ -181,7 +185,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				return false;
 			}
 			if (same) rmSync(file, { force: true });
-			push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			if (!hidden) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 			return true;
 		} catch {
 			push(tab.notices, undeletedNotice(file));
@@ -202,7 +206,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const note = (text: string): void => push(tabFor(page).notices, text);
+		const { hidden } = tabFor(page);
+		const note = (text: string): void => {
+			if (!hidden) push(tabFor(page).notices, text);
+		};
 		const name = download.suggestedFilename();
 		const entry: Incoming = { url: download.url(), condemned: false, cancel: () => download.cancel() };
 		if (condemn(entry)) {
@@ -227,7 +234,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		incoming.delete(entry);
 		const state = file === undefined ? undefined : savedState(file);
 		const listedNow = condemn(entry);
-		if (file !== undefined && state) saved.push({ file, state, url: entry.url, page: new WeakRef(page), condemned: listedNow });
+		if (file !== undefined && state) saved.push({ file, state, url: entry.url, page: new WeakRef(page), condemned: listedNow, hidden });
 		if (listedNow) {
 			if (state) purgeDownloads();
 			else note(BLOCKED_DOWNLOAD_NOTICE);
@@ -296,9 +303,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		},
 		drainNotices(page) {
 			const tab = tabFor(page);
-			const notices = tab.notices;
-			tab.notices = [];
-			return notices;
+			return tab.notices.splice(0);
 		},
 		note(page, text) {
 			push(tabFor(page).notices, text);
@@ -339,6 +344,15 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		purgeDownloads,
 		undeleted: () => undeleted.map(({ file }) => file),
 		savesEnded: async () => void (await Promise.all(saving)),
+		hideEvents(page) {
+			const tab = tabFor(page);
+			const { chooser } = tab;
+			tab.hidden = true;
+			return () => {
+				tab.chooser = chooser;
+				tab.hidden = false;
+			};
+		},
 		watchDialog(page) {
 			const tab = tabFor(page);
 			let wake: () => void = () => undefined;

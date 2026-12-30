@@ -274,6 +274,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		purgeDownloads: () => undefined,
 		undeleted: () => [],
 		savesEnded: async () => undefined,
+		hideEvents: () => () => undefined,
 		watchDialog: () => ({
 			opened: new Promise<void>(() => undefined),
 			dispose: () => undefined,

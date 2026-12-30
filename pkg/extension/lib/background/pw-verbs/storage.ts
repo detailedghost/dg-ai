@@ -99,9 +99,9 @@ export function createStorageVerbHandler({
 				holds: () => control.allowed(sessionId, site.key),
 				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
 			},
-			() =>
+			(target) =>
 				browserApi.scripting.executeScript({
-					target: { tabId },
+					target,
 					world: "ISOLATED",
 					func: writeStorage as never,
 					args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key ?? null, request.value ?? null, origin],

@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
-import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
+import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, learnOpener, listedNow, lookupRefusal, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, undeletedNote, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
@@ -125,13 +125,35 @@ export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
 	}
 }
 
+async function dismissDialog(ctx: Ctx, page: Page): Promise<boolean> {
+	const dialog = ctx.events.takeDialog(page);
+	await dialog?.dismiss().catch(() => undefined);
+	return dialog !== undefined;
+}
+
+/** Runs the handler and dismisses each dialog that it opens. */
+async function runDismissing(handler: DaemonHandler, ctx: Ctx, args: ParsedArgs): Promise<HandlerResult> {
+	const page = ctx.page();
+	const work = handler(ctx, args);
+	for (;;) {
+		const watch = ctx.events.watchDialog(page);
+		try {
+			const winner = await Promise.race([work, watch.opened.then(() => MODAL_OPENED)]);
+			if (typeof winner !== "symbol") return winner;
+		} finally {
+			watch.dispose();
+		}
+		if (!(await dismissDialog(ctx, page))) return work;
+	}
+}
+
 const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
 	const now = listedNow(ctx);
 	if (now !== undefined || !ACROSS_TABS.has(spec.name)) return now;
 	for (const page of ctx.context.pages()) {
-		const origin = phiOrigin(page.url(), options.phiSites);
+		const origin = pageOrigin(page, options.phiSites);
 		if (origin) return origin;
 	}
 	return undefined;
@@ -153,6 +175,11 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 }
 
 const withUndeleted = (gate: VerbGate, reason: string | undefined): string | undefined => (reason === undefined ? undefined : `${reason}${undeletedNote(gate.undeleted())}`);
+
+function undeletedNotices(gate: VerbGate): string[] {
+	const note = undeletedNote(gate.undeleted()).trim();
+	return note ? [`- [${note}]`] : [];
+}
 
 /** The refusal that holds for each verb and for the ping, or undefined. A refusal drops the notices of a tab, so it names the undeleted files itself. */
 const gateRefusal = (gate: VerbGate): string | undefined => withUndeleted(gate, gateReason(gate));
@@ -242,6 +269,7 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
+	if (options.phiSites.length > 0) await Promise.all(ctx.context.pages().map(learnOpener));
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleAfterVerb(options) !== undefined };
 	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
@@ -264,6 +292,32 @@ async function dispatchVerb(
 	}
 }
 
+/** Runs a command whose effects on a listed page would tell the state of the page. The reply holds only the text of the handler and what was there before the command, so it is the same with and without an effect. */
+async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions, page: Page): Promise<Dispatched> {
+	const { events } = ctx;
+	if (events.hasDialog(page))
+		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
+	const parts: Parts = {};
+	const undeleted = undeletedNotices(options);
+	const askedBefore = new Set(ctx.context.pages().filter((tab) => events.hasDialog(tab)));
+	const showEvents = events.hideEvents(page);
+	try {
+		const { code, result } = await runDismissing(handler, ctx, args);
+		Object.assign(parts, { code, result });
+		await page.waitForLoadState("domcontentloaded", { timeout: 3_000 }).catch(() => undefined);
+	} catch (error) {
+		if (error instanceof UsageError) throw error;
+		parts.error = PHI_BROWSER_FAILED;
+	} finally {
+		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || (listedNow(ctx, tab) && !askedBefore.has(tab))) await dismissDialog(ctx, tab);
+		showEvents();
+	}
+	events.drain(page);
+	parts.notices = [...(events.drainNotices(page).length ? [WITHHELD_NOTICE] : []), ...undeleted];
+	if (events.hasChooser(page)) parts.modal = [WITHHELD_MODAL];
+	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+}
+
 async function dispatchWatched(
 	handler: DaemonHandler,
 	spec: CommandSpec,
@@ -276,6 +330,8 @@ async function dispatchWatched(
 	const listedBefore = listedNow(ctx);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
+	const first = currentPage(ctx);
+	if (listedBefore && spec.hidesOutcome && first) return dispatchHidden(handler, spec, args, ctx, options, first);
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -334,8 +390,7 @@ async function dispatchWatched(
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = options.raw && !listedSince ? [] : ctx.events.drainNotices(page);
-		const undeleted = undeletedNote(options.undeleted()).trim();
-		parts.notices = [...(listedSince && notices.length ? [WITHHELD_NOTICE] : notices), ...(undeleted ? [`- [${undeleted}]`] : [])];
+		parts.notices = [...(listedSince && notices.length ? [WITHHELD_NOTICE] : notices), ...undeletedNotices(options)];
 		parts.modal = modalOf(listedSince);
 	}
 

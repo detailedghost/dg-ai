@@ -326,7 +326,9 @@ Rules:
 - Approve the sites before you go away. A prompt that waits for an answer holds
   the agent for 60 seconds, then the verb fails with `Nothing ran.`
 - The grants panel lists a read-only grant as `Site access (read-only)` for
-  this session. Revoke removes it, and the next read verb asks again.
+  this session. Revoke removes it with the values, unmask,
+  iframe password and trusted input approvals of that site in this session, and
+  the next read verb asks again.
 
 ### Scope and Remember
 
@@ -474,7 +476,12 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   the held back console lines) stay as a second layer. They also hold when a tab
   that the verb used, or a frame in it, was on a listed page or on the new tab page for a moment
   while the verb ran, and a title is left out when the address changed while the
-  title was read. `cookie-list` is refused while any open tab is on a listed
+  title was read. A blank popup counts by the page that opened it, also when that
+  page moved to another site or closed later. `check` and `uncheck` dismiss a dialog
+  that they open on a listed page. The reply does not report it, nor a download, a
+  new tab or a new page, because each can tell what the box was. The next command
+  shows where the browser is. Both verbs refuse to run while a dialog is open on
+  the page. `cookie-list` is refused while any open tab is on a listed
   page. In local mode a person
   cannot sign in to a listed site; use `--ext`. The new tab page that the
   person opened is not closed. While the list is not empty, `goto` and

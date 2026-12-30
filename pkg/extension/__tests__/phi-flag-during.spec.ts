@@ -554,9 +554,13 @@ describe("a revoke while a request runs", () => {
 		const h: ReturnType<typeof harness> = await allowed({
 			onScript: (call) => {
 				ran.push(call.func, readKind(call));
-				return call.func === "pwExtReady" ? atReady(h) : undefined;
+				return undefined;
 			},
 		});
+		h.fake.state.ready = () => {
+			ran.push("pwExtReady");
+			return atReady(h);
+		};
 		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status: "loading" });
 		return { h, ran };
 	};
@@ -577,6 +581,66 @@ describe("a revoke while a request runs", () => {
 
 		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toBe(REVOKED);
 		expect(ran).not.toContain("pwExtPointerAction");
+	});
+
+	it("waits for the next document when a reload destroys the one that it waits for", async () => {
+		let probes = 0;
+		const { h, ran } = await loading(() => {
+			probes += 1;
+			if (probes === 1) throw new Error("The document was destroyed.");
+		});
+
+		await h.run({ verb: "hover", target: "#a" });
+
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtReady", "pwExtPointerAction"]);
+	});
+
+	it("runs nothing when the person revokes the site while the next document loads", async () => {
+		let probes = 0;
+		const { h, ran } = await loading((held) => {
+			probes += 1;
+			if (probes === 1) throw new Error("The document was destroyed.");
+			void held.control.dropSite(SITE);
+			return new Promise(() => undefined);
+		});
+
+		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toBe(REVOKED);
+		expect(ran).not.toContain("pwExtPointerAction");
+	});
+
+	it("runs an action in the next document when the first is gone and the tab does not load any more", async () => {
+		let probes = 0;
+		const { h, ran } = await loading((held) => {
+			if (++probes > 1) return undefined;
+			Object.assign(held.fake.tabs.get(TAB) ?? {}, { status: "complete" });
+			throw new Error("The document was destroyed.");
+		});
+
+		await h.run({ verb: "hover", target: "#a" });
+
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady", "pwExtReady", "pwExtPointerAction"]);
+	});
+
+	it.each(ACTS.flatMap((act) => ["loading", "complete"].map((status) => [...act, status] as const)))("%s runs only in the document that was loaded at the checks, so a reload cannot hold it back past a revoke (%#)", async (_name, request, effect, status) => {
+		const { h } = await loading(() => ({ documentId: "D1" }));
+		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status });
+
+		await h.run(request);
+
+		const sent = h.fake.raw.scripting.executeScript.mock.calls.map(([details]) => details as { func: { name: string }; args: unknown[]; target: unknown });
+		const acts = sent.filter((call) => call.func.name === effect || readKind({ func: call.func.name, args: call.args }) === effect);
+		expect(acts.map((call) => call.target)).toEqual(acts.map(() => ({ tabId: TAB, documentIds: ["D1"] })));
+		expect(acts).not.toEqual([]);
+	});
+
+	it("reports the browser failure at once when the browser runs no script on a page that is loaded", async () => {
+		const { h, ran } = await loading(() => {
+			throw new Error("Cannot access contents of the page.");
+		});
+		Object.assign(h.fake.tabs.get(TAB) ?? {}, { status: "complete" });
+
+		expect(textOf(await h.run({ verb: "hover", target: "#a" }))).toContain("Cannot access contents of the page.");
+		expect(ran.filter((name) => name === "pwExtReady" || name === "pwExtPointerAction")).toEqual(["pwExtReady"]);
 	});
 
 	it("runs nothing on a page that loads for too long", async () => {
@@ -610,7 +674,7 @@ describe("a revoke while a request runs", () => {
 		const epochs: unknown[] = [];
 		const h = await allowed({
 			onScript: (call) => {
-				if (call.func === func) epochs.push(call.args[at]);
+				if (call.func === func && readKind(call) !== "forget") epochs.push(call.args[at]);
 				if (call.func === "pwExtPageAction") epochs.push((call.args[0] as { epoch?: string }).epoch);
 				return call.func === "pwExtDialogs" ? { dialogs: [] } : call.func === "pwExtPageAction" ? { started: false, entries: [] } : undefined;
 			},
@@ -628,7 +692,7 @@ describe("a revoke while a request runs", () => {
 		expect(before.has(epochs[0])).toBe(false);
 	});
 
-	it("tells the page at once to forget the dialog answer that the agent set", async () => {
+	it.each(["works", "fails"])("tells the page at once to forget the dialog answer that the agent set, also when the read of the capture epoch %s", async (read) => {
 		const calls: unknown[][] = [];
 		const h = await allowed({
 			onScript: ({ func, args }) => {
@@ -639,11 +703,11 @@ describe("a revoke while a request runs", () => {
 		});
 		await h.run({ verb: "dialog", answer: "accept" });
 		const seen = calls.length;
+		if (read === "fails") h.control.captureEpoch = () => Promise.reject(new Error("storage down"));
 
 		await h.control.dropSite(SITE);
 
-		expect(calls.slice(seen)).toEqual([[{ kind: "read", markSeen: false }, `${SITE}/home`, GROUP, expect.any(String)]]);
-		expect(calls.at(-1)?.[3]).not.toBe(calls[0]?.[3]);
+		expect(calls.slice(seen)).toEqual([[{ kind: "forget" }]]);
 	});
 
 	it.each([

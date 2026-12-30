@@ -2,6 +2,7 @@ import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { createRevokeMarks } from "./revoke-marks";
 import { createUnmaskGrants } from "./unmask-grants";
+import { toHex } from "./webmcp-signing";
 
 /** Entries of storage.local whose key starts with prefix; reads only those keys when getKeys exists. */
 export async function readLocalByPrefix(
@@ -105,6 +106,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 	const unmaskGrants = createUnmaskGrants({ storage });
 	let afterRevoke: () => Promise<void> = async () => undefined;
 	const subjectOf = (site: string, groupKey?: string) => (groupKey === undefined ? [site] : [site, groupKey]);
+	const sessionSubjectOf = (site: string, sessionId: string) => [site, "session", sessionId];
 
 	function exclusive<T>(task: () => Promise<T>): Promise<T> {
 		let outcome: { value: T } | { error: unknown } | undefined;
@@ -261,20 +263,21 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			afterRevoke = run;
 		},
 
-		/** Names the time since the last revoke that covers the site in this session. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
+		/** Names this session and the time since the last revoke that covers the site in it. The page sees the name, so it is a hash. A page drops what it captured under another name, so a revoke holds for a page that it did not reach. */
 		async captureEpoch(sessionId: string, site: string): Promise<string> {
 			const { all, revoked } = (await captureEpochs()) ?? (await exclusive(async () => (await captureEpochs()) ?? newEpoch()));
 			const groupKey = (await storage.session.get(sessionKeyKey(sessionId)))[sessionKeyKey(sessionId)];
-			const subjects = [subjectOf(site), ...(typeof groupKey === "string" ? [subjectOf(site, groupKey)] : [])];
-			return [all, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")].join(":");
+			const subjects = [subjectOf(site), sessionSubjectOf(site, sessionId), ...(typeof groupKey === "string" ? [subjectOf(site, groupKey)] : [])];
+			const name = JSON.stringify([all, sessionId, ...subjects.map((subject) => revoked[subject.join("\n")] ?? "")]);
+			return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name)));
 		},
 
 		atRevoke: marks.atRevoke,
 
-		/** Tells later if the person revoked a site, for all groups or for this group key, since this call. */
-		revokeMark(): (site: string, groupKey?: string) => boolean {
+		/** Tells later if the person revoked a site, for all groups, for this group key or for this session, since this call. */
+		revokeMark(): (site: string, sessionId: string, groupKey?: string) => boolean {
 			const revoked = marks.since();
-			return (site, groupKey) => revoked(subjectOf(site), ...(groupKey === undefined ? [] : [subjectOf(site, groupKey)]));
+			return (site, sessionId, groupKey) => revoked(subjectOf(site), sessionSubjectOf(site, sessionId), ...(groupKey === undefined ? [] : [subjectOf(site, groupKey)]));
 		},
 
 		/** True when a live session, other than the one that ended, is bound to the group key. */
@@ -325,8 +328,16 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 			return false;
 		},
 
+		/** Removes the read-only grant of a site in one session, with the approvals of that site there, as one revoke. */
 		revokeScoped(sessionId: string, site: string): Promise<void> {
-			return enqueue(() => dropScoped(sessionId, site));
+			const subject = sessionSubjectOf(site, sessionId);
+			return revoke(subject, async () => {
+				await dropScoped(sessionId, site);
+				const values = await valueSites(sessionId);
+				if (values.includes(site)) await storage.session.set({ [valuesKey(sessionId)]: values.filter((entry) => entry !== site) });
+				await newEpoch(subject);
+				await unmaskGrants.dropSite(site, (held) => held === sessionId);
+			});
 		},
 
 		/** Every live read-only grant of a session that has not ended. */

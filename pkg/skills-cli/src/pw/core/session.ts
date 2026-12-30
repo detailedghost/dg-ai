@@ -7,7 +7,7 @@ import { deleteLeftovers, discardStaged } from "./files";
 import { liveSites } from "../../utils/phi-config";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, SHARED_LOGIN_NOTICE, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
-import { phiOrigin } from "./phi";
+import { phiOrigin, trackOpeners } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
 import { NO_OPEN_TABS_ERROR, startupPage } from "./tabs";
@@ -153,6 +153,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined);
+		trackOpeners(handle.context);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);

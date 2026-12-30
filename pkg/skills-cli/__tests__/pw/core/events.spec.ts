@@ -187,6 +187,22 @@ describe("modal state", () => {
 		expect(events.hasChooser(asPage(existing))).toBe(false);
 	});
 
+	test("puts back the file chooser from before, and drops one that opened later", () => {
+		const { existing, events, asPage } = setup();
+		const restoreNone = events.hideEvents(asPage(existing));
+		const before = {};
+		existing.emit("filechooser", before);
+		const restoreFirst = events.hideEvents(asPage(existing));
+		existing.emit("filechooser", {});
+
+		restoreFirst();
+		expect(events.takeChooser(asPage(existing))).toBe(before as never);
+
+		existing.emit("filechooser", {});
+		restoreNone();
+		expect(events.hasChooser(asPage(existing))).toBe(false);
+	});
+
 	test("watchDialog resolves when a dialog opens, and at once when one is already pending", async () => {
 		const { existing, events, asPage } = setup();
 		const watch = events.watchDialog(asPage(existing));
@@ -222,6 +238,22 @@ describe("downloads", () => {
 			`- Downloaded report.csv to ${saved[0]}`,
 		]);
 		expect(events.drainNotices(asPage(existing))).toEqual([]);
+	});
+
+	test("never reports a download that began while events were hidden, and reports one from before", async () => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		const finish: (() => void)[] = [];
+		const download = (name: string) => ({ suggestedFilename: () => name, url: () => `http://ok.test/${name}`, saveAs: (file: string) => new Promise<void>((resolve) => finish.push(() => (writeFileSync(file, "x"), resolve()))) });
+		existing.emit("download", download("before.csv"));
+		const show = events.hideEvents(asPage(existing));
+		existing.emit("download", download("during.csv"));
+		show();
+		existing.emit("download", download("after.csv"));
+
+		for (const end of finish) end();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		expect(events.drainNotices(asPage(existing)).map((notice) => notice.split(" ")[2])).toEqual(["before.csv", "after.csv"]);
 	});
 
 	test("reports a failed download without throwing", async () => {
@@ -282,11 +314,12 @@ describe("downloads from a listed address", () => {
 });
 
 describe("a download that is being saved when its address joins the list", () => {
-	const begin = (saveAs: (target: string, canceled: Promise<void>) => Promise<void>) => {
+	const begin = (saveAs: (target: string, canceled: Promise<void>) => Promise<void>, hidden = false) => {
 		const list = { on: false };
 		const { existing, events, asPage } = setup(scratch.dir, () => list.on);
 		const canceled = Promise.withResolvers<void>();
 		let cancels = 0;
+		const show = hidden ? events.hideEvents(asPage(existing)) : undefined;
 		existing.emit("download", {
 			suggestedFilename: () => "chart.pdf",
 			url: () => "http://ehr.test/chart.pdf",
@@ -296,6 +329,7 @@ describe("a download that is being saved when its address joins the list", () =>
 			},
 			saveAs: (target: string) => saveAs(target, canceled.promise),
 		});
+		show?.();
 		return { events, list, tab: asPage(existing), cancels: () => cancels };
 	};
 
@@ -310,6 +344,18 @@ describe("a download that is being saved when its address joins the list", () =>
 		list.on = false;
 		await events.savesEnded();
 		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("gives no notice when it began while events were hidden, and still leaves no file", async () => {
+		const { events, list, tab } = begin(async (target, canceled) => {
+			await canceled;
+			writeFileSync(target, "PHI");
+		}, true);
+		list.on = true;
+		events.purgeDownloads();
+		await events.savesEnded();
+		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(events.drainNotices(tab)).toEqual([]);
 	});
 
 	test("leaves no file when it still ends after its address left the list again", async () => {

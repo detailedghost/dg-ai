@@ -593,7 +593,7 @@ describe("pw --ext trusted input", () => {
 
 	it("says so plainly when the browser offers no debugger", async () => {
 		const h = harness();
-		delete (h.fake.raw as { debugger?: unknown }).debugger;
+		delete (h.fake.api as { debugger?: unknown }).debugger;
 
 		const answer = await h.run(CLICK);
 

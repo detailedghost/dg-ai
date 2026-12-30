@@ -52,6 +52,20 @@ describe("session control", () => {
 		expect(await changed(() => control.dropAllSites())).toEqual([true, true, true]);
 	});
 
+	it("gives a session that takes over a tab no epoch of the session before it, and names no session in it", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.adoptSites("s1", "g1");
+		const first = await control.captureEpoch("s1", "https://a.test");
+		await control.revokeScoped("s1", "https://a.test");
+		await control.adoptSites("s2", "g1");
+
+		const next = await control.captureEpoch("s2", "https://a.test");
+
+		expect(next).not.toBe(first);
+		expect(next).toBe(await control.captureEpoch("s2", "https://a.test"));
+		expect(`${first} ${next}`).not.toMatch(/s1|s2|g1|a\.test/);
+	});
+
 	it("gives a capture epoch that no earlier extension run used", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
@@ -396,18 +410,18 @@ describe("session control stop expiry", () => {
 		let during: ReturnType<typeof control.revokeMark> | undefined;
 
 		await revoke(control, async () => {
-			expect(before("https://a.test")).toBe(true);
+			expect(before("https://a.test", "s1")).toBe(true);
 			await Bun.sleep(1);
 			during = control.revokeMark();
-			expect(during("https://a.test")).toBe(true);
+			expect(during("https://a.test", "s1")).toBe(true);
 			await control.allow("s1", "https://a.test");
 			await control.allowValues("s1", "https://a.test");
 		});
 
-		expect(during?.("https://a.test")).toBe(true);
+		expect(during?.("https://a.test", "s1")).toBe(true);
 		expect(await control.allowed("s1", "https://a.test")).toBe(false);
 		expect(await control.valuesAllowed("s1", "https://a.test")).toBe(false);
-		expect(control.revokeMark()("https://a.test")).toBe(false);
+		expect(control.revokeMark()("https://a.test", "s1")).toBe(false);
 	});
 
 	it.each([
@@ -439,7 +453,7 @@ describe("session control stop expiry", () => {
 	it("writes no approval that is stale when its turn comes", async () => {
 		const control = createSessionControl({ storage: memoryStorage() });
 		const revoked = control.revokeMark();
-		const stale = () => revoked("https://a.test");
+		const stale = () => revoked("https://a.test", "s1");
 		const dropping = control.dropSite("https://a.test");
 
 		await Promise.all([dropping, control.allow("s1", "https://a.test", stale), control.allowValues("s1", "https://a.test", stale)]);

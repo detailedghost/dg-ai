@@ -41,6 +41,8 @@ export type CommandSpec = {
 	recordsPages?: true;
 	/** The verb starts a trace, which can hold a login that a listed site shares with other sites. */
 	startsTrace?: true;
+	/** On a listed page the reply must not depend on what the verb did there, so the dialogs that it opens are dismissed. */
+	hidesOutcome?: true;
 };
 
 export type ParsedArgs = {

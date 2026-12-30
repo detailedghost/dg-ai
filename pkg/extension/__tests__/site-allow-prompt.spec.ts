@@ -4,6 +4,7 @@ import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
 import { IDBFactory } from "fake-indexeddb";
 import { createSessionControl } from "@/lib/background/session-control";
+import { siteOf } from "@/lib/background/site-key";
 import {
 	createSiteAllow,
 	PhiCaptureRefusedError,
@@ -176,6 +177,21 @@ describe("PHI sites", () => {
 		);
 	});
 
+	it.each([
+		["https://example.com", "https://app.example.com./chart"],
+		["https://example.com", "https://example.com./"],
+		["https://app.example.com.", "https://app.example.com/chart"],
+	])("a flag on %s also refuses %s, because a dot at the end names the same server", async (siteKey, url) => {
+		const s = setup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey });
+		await tick();
+		s.allow.answer("id1", PHI);
+		await pending;
+
+		await expect(s.allow.assertCaptureAllowed("s1", url)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		expect(await s.control.allowed("s1", siteOf(url).key)).toBe(false);
+	});
+
 	it("allows capture on an unflagged site and on other sessions", async () => {
 		const s = setup();
 		await allowWithPhi(s, true);
@@ -320,6 +336,7 @@ describe("site grants by scope and duration", () => {
 
 	function grantSetup(options: Parameters<typeof setup>[0] & { onGroupKey?: (call: number) => void } = {}) {
 		const down = { nonces: false, signer: false };
+		const verified = { count: 0 };
 		const ifUp = <A extends unknown[], T>(part: keyof typeof down, run: (...args: A) => Promise<T>) => async (...args: A): Promise<T> => {
 			if (down[part]) throw new Error("the database is unavailable");
 			return run(...args);
@@ -342,7 +359,13 @@ describe("site grants by scope and duration", () => {
 			storage,
 			storageKey: "siteRemembered",
 			kind: "site",
-			signer: { ...signer, verify: ifUp("signer", signer.verify) },
+			signer: {
+				...signer,
+				verify: ifUp("signer", (...args: Parameters<typeof signer.verify>) => {
+					verified.count++;
+					return signer.verify(...args);
+				}),
+			},
 			nonces: { ...nonces, has: ifUp("nonces", nonces.has) },
 			now: () => clock.now,
 		});
@@ -388,7 +411,7 @@ describe("site grants by scope and duration", () => {
 			return pending;
 		};
 		const opened = () => ids;
-		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down };
+		return { ...base, allow, groups, boundTo, clock, remembered, shared, ask, opened, down, verified };
 	}
 
 	const answerOf = (scope: GrantAnswer["scope"], remember: GrantAnswer["remember"], choice: GrantAnswer["choice"] = "allow"): GrantAnswer => ({
@@ -411,9 +434,9 @@ describe("site grants by scope and duration", () => {
 		const s = grantSetup();
 		let reads = 0;
 		const read = s.remembered.read;
-		s.remembered.read = () => {
+		s.remembered.read = (match) => {
 			reads++;
-			return read();
+			return read(match);
 		};
 		const pass = {};
 
@@ -424,6 +447,18 @@ describe("site grants by scope and duration", () => {
 		await s.remembered.add({ scope: "all", site: SITE, phi: true });
 		await expect(s.allow.assertCaptureAllowed("s1", `${SITE}/a`, {})).rejects.toBeInstanceOf(PhiCaptureRefusedError);
 		expect(reads).toBe(2);
+	});
+
+	it("verifies only the PHI grants when it checks a page read", async () => {
+		const s = grantSetup();
+		for (const site of [SITE, "https://a.test", "https://b.test"]) await s.remembered.add({ scope: "all", site });
+		await s.remembered.add({ scope: "all", site: "https://phi.test", phi: true });
+		s.verified.count = 0;
+
+		await s.allow.assertCaptureAllowed("s1", `${SITE}/a`);
+		await expect(s.allow.assertCaptureAllowed("s1", "https://phi.test/")).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+
+		expect(s.verified.count).toBe(2);
 	});
 
 	it("keeps a remembered PHI grant of the group after a reload cleared the live binding, and gives no site back", async () => {

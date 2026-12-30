@@ -1,5 +1,5 @@
 import { isBrowserPage, isPhiSafeTarget, PHI_HIDDEN, phiAddress, phiHostListed, phiLookupRefusal, phiPageAddress } from "@dg/common";
-import type { Frame, Page } from "playwright-core";
+import type { BrowserContext, Frame, Page } from "playwright-core";
 import { type PageHeader, render } from "./response";
 import type { CommandSpec, Ctx, ParsedArgs } from "./spec";
 
@@ -20,6 +20,43 @@ export function phiOrigin(url: string | undefined, sites: readonly string[] | un
 		return undefined;
 	}
 }
+
+const openers = new WeakMap<Page, { page: Page; addresses: string[] }>();
+
+/** Keeps the page that opened this one and its addresses at that time, because a blank page keeps the origin of its opener when that page moves or closes. */
+export async function learnOpener(page: Page): Promise<void> {
+	if (openers.has(page)) return;
+	const opener = await page.opener();
+	if (opener && !openers.has(page)) openers.set(page, { page: opener, addresses: addressesOf(opener) });
+}
+
+/** Learns the opener of each tab when the tab opens. */
+export function trackOpeners(context: BrowserContext): void {
+	const learn = (page: Page) => void learnOpener(page).catch(() => undefined);
+	for (const page of context.pages()) learn(page);
+	context.on("page", learn);
+}
+
+function addressesOf(page: Page): string[] {
+	const opener = openers.get(page);
+	if (!opener) return [phiPageAddress(page.url())];
+	return [...new Set([...opener.addresses, ...addressesOf(opener.page)].map((address) => phiPageAddress(page.url(), address)))];
+}
+
+type Hides = (url: string, sites: readonly string[]) => string | undefined;
+
+/** What `hides` names in the address of a tab. A blank tab counts by the page that opened it, when learnOpener ran for it. */
+function hiddenIn(page: Page | undefined, sites: readonly string[], hides: Hides): string | undefined {
+	if (!page || sites.length === 0) return undefined;
+	for (const address of addressesOf(page)) {
+		const hidden = hides(address, sites);
+		if (hidden !== undefined) return hidden;
+	}
+	return undefined;
+}
+
+/** The origin of a tab on a listed site, or undefined. */
+export const pageOrigin = (page: Page, sites: readonly string[]): string | undefined => hiddenIn(page, sites, phiOrigin);
 
 const ESCAPE = /(?:%(?:25)*|\\u00|\\x)([2-7][0-9a-f])/gi;
 
@@ -87,15 +124,15 @@ export function refusedAddress(url: string, sites: readonly string[]): string | 
 }
 
 /** The origin of a listed page, or the label of a page of the browser itself, whose title, address and content stay hidden from the agent. */
-export function hiddenPage(url: string | undefined, sites: readonly string[], opener?: string): string | undefined {
-	return phiOrigin(url, sites, opener) ?? (sites.length > 0 && url !== undefined && (isBrowserPage(url) || isNewTab(url)) ? BROWSER_PAGE_LABEL : undefined);
+export function hiddenPage(url: string | undefined, sites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (sites.length > 0 && url !== undefined && (isBrowserPage(url) || isNewTab(url)) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** Records a listed address or a page of the browser itself that the page or one of its frames loads, so a page that comes and goes during one command is seen. A frame that is open at the start counts too; the caller checks the address of the page. */
 export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {
 	if (!page || sites.length === 0) return { origin: () => undefined, stop: () => undefined };
 	let seen: string | undefined;
-	const listener = (frame: Frame) => void (seen ??= hides(frame.url(), sites));
+	const listener = (frame: Frame) => void (seen ??= hides(frame.url(), sites) ?? (frame === page.mainFrame() ? hiddenIn(page, sites, hides) : undefined));
 	for (const frame of page.frames()) if (frame !== page.mainFrame()) listener(frame);
 	page.on("framenavigated", listener);
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
@@ -109,8 +146,12 @@ export function watchTabs(ctx: Ctx, sites: readonly string[], acrossTabs = false
 	const used = new Set(first ? [first] : []);
 	const watches = new Map<Page, ReturnType<typeof watchListed>>();
 	const add = (page: Page) => {
-		const before = page === first ? undefined : hides(page.url(), sites);
+		let before = page === first ? undefined : hiddenIn(page, sites, hides);
 		const watch = watchListed(page, sites, hides);
+		void learnOpener(page).then(
+			() => void (page !== first && (before ??= hiddenIn(page, sites, hides))),
+			() => undefined,
+		);
 		watches.set(page, { ...watch, origin: () => before ?? watch.origin() });
 	};
 	for (const page of ctx.context.pages()) add(page);
@@ -145,7 +186,7 @@ export function currentPage(ctx: Ctx): Page | undefined {
 /** The listed origin or the browser page label of the page, which is the current one by default, or of a page that the command used since it began, or undefined. */
 export function listedNow(ctx: Ctx, page: Page | undefined = currentPage(ctx)): string | undefined {
 	const passed = ctx.listedSince?.();
-	return hiddenPage(page?.url(), ctx.phiSites) ?? passed;
+	return hiddenIn(page, ctx.phiSites, hiddenPage) ?? passed;
 }
 
 export class PageTurnedListedError extends Error {
@@ -184,13 +225,13 @@ export async function shownPage(
 	{ readTitle = true }: { readTitle?: boolean } = {},
 ): Promise<{ url: string; title: string; listed: boolean }> {
 	const before = page.url();
-	const opener = sites.length > 0 ? (await page.opener())?.url() : undefined;
+	if (sites.length > 0) await learnOpener(page);
 	const watch = watchListed(page, sites);
-	const read = readTitle && !hiddenPage(before, sites, opener) ? await page.title().catch(() => "") : "";
+	const read = readTitle && !hiddenIn(page, sites, hiddenPage) ? await page.title().catch(() => "") : "";
 	watch.stop();
 	const title = watch.origin() ? "" : read;
 	const after = page.url();
-	const origin = hiddenPage(after, sites, opener);
+	const origin = hiddenIn(page, sites, hiddenPage);
 	if (origin) return { url: origin, title: "", listed: true };
 	const url = namesListed(after, (address) => phiOrigin(address, sites) !== undefined) ? phiAddress(after) : after;
 	return { url, title: before === after || sites.length === 0 ? title : "", listed: false };
@@ -201,8 +242,8 @@ export async function pageHeader(
 	totals: { errors: number; warnings: number },
 	sites: readonly string[],
 ): Promise<PageHeader> {
-	const { url, title } = await shownPage(page, sites);
-	return { url, title, ...totals };
+	const { url, title, listed } = await shownPage(page, sites);
+	return { url, title, ...(listed ? { errors: 0, warnings: 0 } : totals) };
 }
 
 export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[]): Promise<string> {

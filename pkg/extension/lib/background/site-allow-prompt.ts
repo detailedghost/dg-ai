@@ -4,7 +4,7 @@ import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, 
 import { createOpenQuestions } from "./open-questions";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
-import { siteOf } from "./site-key";
+import { phiKeysOf, siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
 
 /** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
@@ -251,7 +251,7 @@ export function createSiteAllow({
 
 	async function mayBePhi(siteKey: string, groupKey: string | undefined, pass: CapturePass): Promise<boolean> {
 		if (!grants) return false;
-		pass.remembered ??= grants.remembered.read();
+		pass.remembered ??= grants.remembered.read((grant) => grant.phi === true);
 		pass.shared ??= grants.shared.read();
 		const [shared, remembered] = await Promise.all([pass.shared, pass.remembered]);
 		return shared({ kind: "site", site: siteKey })?.phi === true || remembered.mayBePhi({ site: siteKey, ...(groupKey === undefined ? {} : { groupKey }) });
@@ -262,7 +262,7 @@ export function createSiteAllow({
 		const revoked = control.revokeMark();
 		if (await control.allowed(request.sessionId, request.siteKey)) return { answer: "allow" };
 		const groupKey = await grants?.groupKeyOf(request.sessionId);
-		const stale = () => epochOf(request.sessionId) !== epoch || revoked(request.siteKey, groupKey);
+		const stale = () => epochOf(request.sessionId) !== epoch || revoked(request.siteKey, request.sessionId, groupKey);
 		const granted = await grantedBefore(request.siteKey, groupKey);
 		if (granted) return { answer: await admit(request.sessionId, request.siteKey, granted.phi, stale) };
 		return asking.share(`${request.sessionId}\n${request.siteKey}`, stale, () => ask(request, groupKey, stale));
@@ -272,9 +272,9 @@ export function createSiteAllow({
 		requestSiteAllow,
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
-			const { key } = siteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
-				throw new PhiCaptureRefusedError(key);
+			for (const key of phiKeysOf(url))
+				if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
+					throw new PhiCaptureRefusedError(siteOf(url).key);
 		},
 
 		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
