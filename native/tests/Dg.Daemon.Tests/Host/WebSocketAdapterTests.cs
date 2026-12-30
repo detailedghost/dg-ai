@@ -105,8 +105,9 @@ public sealed class WebSocketAdapterTests
         var initial = adapter.ReceiveCapacity;
         var large = new string('x', 500 * 1024);
 
+        var receiving = adapter.ReceiveAsync(cts.Token);
         await client.SendAsync(Encoding.UTF8.GetBytes(large), WebSocketMessageType.Text, true, cts.Token);
-        var frame = await adapter.ReceiveAsync(cts.Token);
+        var frame = await receiving;
 
         Assert.Equal(large, Encoding.UTF8.GetString(frame!));
         Assert.Equal(initial, adapter.ReceiveCapacity);
