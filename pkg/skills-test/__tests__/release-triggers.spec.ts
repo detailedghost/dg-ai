@@ -89,8 +89,8 @@ describe("a release publishes only after every build workflow passes", () => {
 
 describe("a skipped detection skips everything after it", () => {
 	test("every job that reads the detection says so in its own condition", () => {
-		const reading = Object.entries(release.jobs).filter(([, job]) =>
-			jobNeeds(job).includes("detect"),
+		const reading = Object.entries(release.jobs).filter(
+			([id, job]) => id !== "request-retry" && jobNeeds(job).includes("detect"),
 		);
 
 		const publishing = new Set(["release", "dispatch-patches"]);

@@ -1,6 +1,6 @@
 # Run
 
-`dg snipe run` prints one JSON object on stdout. Progress lines go to stderr with the prefix `snipe:`.
+`dg snipe run` prints one JSON object on stdout. Progress lines go to stderr with the prefix `snipe:`. The first lines are the notice: the use is on the responsibility of the human, and what `terms` says about each site.
 
 ## Flags to the CLI
 
@@ -14,20 +14,20 @@
 | list page | `--item <list-url> --find <name>` |
 | one more order | `--allow-repeat`, only when the human asked |
 
-A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
+A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record. A `direct` recipe never buys: see `shop-pay.md`. A timed run needs `plugins.snipe.settings.alert_to`, or a desktop notice that works.
 
 ## Result
 
-Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert`, `notice`. A key with no value is `null`.
+Keys: `run`, `shop`, `item`, `mode`, `status`, `reason`, `page`, `step`, `steps`, `total`, `maxTotal`, `at`, `startsIn`, `leadOk`, `startedAt`, `firedAt`, `endedAt`, `alert`, `notice`, `useNotice`. A key with no value is `null`.
 
 | Status | Reasons | Exit |
 |---|---|---|
 | `dry-run-passed` | none | 0 |
 | `dry-run-failed` | `missing-target`, `sign-in-needed`, or a stop reason | 3 |
-| `at-review` | `stop-at-review`, `no-max-total`, `over-max-total`, `total-unreadable`, `total-changed`, `page-changed`, `checkout-not-ready`, `quantity-not-one` | 0 |
+| `at-review` | `stop-at-review`, `pay-by-hand`, `payment-page`, `item-not-confirmed`, `no-max-total`, `over-max-total`, `total-unreadable`, `total-changed`, `page-changed`, `checkout-not-ready`, `quantity-not-one` | 0 |
 | `bought` | none | 0 |
 | `unknown` | `buy-reply-lost`, `no-confirmation`, `challenge-after-buy` | 4 |
-| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `page-changed`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
+| `stopped` | `challenge`, `blocked`, `off-site`, `origin-changed`, `stuck`, `buy-target`, `page-changed`, `not-released`, `sign-in-needed`, `site-not-allowed`, `phi-site`, `stopped-by-human`, `no-session`, `no-tab`, `cart-not-empty`, `cart-not-known`, `variant-not-listed`, `not-available`, `product-not-known`, `browser-timeout`, `browser-error`, `already-ordered`, `buy-not-ready`, `alert-failed`, `state-error`, `unmask-not-ended` | 3 |
 
 A refusal before any request prints one error line and exits 1. A held run lock exits 2.
 

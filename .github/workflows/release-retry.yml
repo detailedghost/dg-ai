@@ -1,0 +1,44 @@
+---
+name: Release retry
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Release run to check.
+        required: true
+      attempt:
+        description: Attempt of that run to check.
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release-retry-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: github.ref == 'refs/heads/master'
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.1
+
+      - name: Rerun the failed jobs only if none of them got a runner
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          ATTEMPT: ${{ inputs.attempt }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/release-retry.ts --run "$RUN_ID" --attempt "$ATTEMPT"

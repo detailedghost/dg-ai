@@ -5,12 +5,38 @@ import { Window } from "happy-dom";
 import type { PwExtCliCancel, PwExtCliRequest, PwExtRequest } from "@dg/common";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { ExtClient, ExtDeps } from "../src/pw/ext";
-import { DRIVER_VERBS } from "../src/snipe/driver";
-import type { Recipe } from "../src/snipe/recipe";
+import { DIRECT_VERBS, DRIVER_VERBS } from "../src/snipe/driver";
+import type { DirectRecipe, Recipe } from "../src/snipe/recipe";
+import { TAB_CHECK_MS } from "../src/snipe/shop-pay";
 import { fenceEnv } from "./fence-env";
-import { SHOP_ORIGIN, type ShopState, shopFetch } from "./snipe-shop";
+import { SHOP_ORIGIN, type ShopState, payFetch, shopFetch } from "./snipe-shop";
 
 export const FAKE_ORIGIN = "http://127.0.0.1:4173";
+export const PAY_ORIGIN = "https://shop.app";
+export const DIRECT_ITEM = `${FAKE_ORIGIN}/products/item-a?variant=1004522`;
+export const PAY_PAGE = `${PAY_ORIGIN}/checkout/7/cn/example1`;
+
+export function directRecipe(change: Partial<DirectRecipe> = {}, review: Partial<DirectRecipe["review"]> = {}): DirectRecipe {
+	return {
+		version: 1,
+		shop: "fake-shop",
+		origins: [FAKE_ORIGIN],
+		direct: "shopify-cart-link",
+		stopIf: [{ name: "Security code prompt", target: "#security-code" }],
+		review: {
+			total: { target: "#pay-total", currency: "$", decimal: "." },
+			ready: [
+				{ name: "card", target: "#pay-card" },
+				{ name: "address", target: "#pay-address" },
+			],
+			quantity: '.pay-qty[data-count="1"]',
+			item: { target: ".pay-line", text: "Item A Extra Large" },
+			confirmation: "#confirmation",
+			...review,
+		},
+		...change,
+	};
+}
 export const FAKE_PASSWORD = "not-a-real-password";
 export const FAKE_PROFILE_VALUE = "Example Profile Text";
 export const CARD_LIKE = "4111 1111 1111 1111";
@@ -72,6 +98,7 @@ export type FakeClock = {
 	now(): Date;
 	sleep(ms: number, signal?: AbortSignal): Promise<void>;
 	elapsed(): number;
+	skip(ms: number): void;
 };
 
 /** A virtual clock: a timer fires only when the event loop is idle, earliest first, and a canceled timer never moves time. */
@@ -98,6 +125,9 @@ export function fakeClock(start = "2027-01-15T12:00:00Z"): FakeClock {
 	return {
 		now: () => new Date(time),
 		elapsed: () => time - origin,
+		skip(ms) {
+			time += ms;
+		},
 		sleep: (ms, signal) =>
 			new Promise<void>((resolve) => {
 				const id = nextId++;
@@ -120,6 +150,7 @@ export const STOPPED_TEXT =
 	"The person clicked Stop in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
 export const LAST_TAB_TEXT =
 	"The last tab of this agent's group was closed in the browser. This dg session no longer controls the browser; start a new dg session to drive it again.";
+export const BLOCKED_TEXT = "pw --ext does not read or change browser settings pages, extension pages, or other non-web pages. Switch to a web page tab and retry.";
 export const DENIED_TEXT = `The user clicked Deny in the browser; the agent may not use 127.0.0.1:4173. Nothing ran.`;
 export const PHI_TEXT =
 	"127.0.0.1:4173 is flagged as PHI for this session; page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval, dialog) are refused there.";
@@ -136,11 +167,22 @@ export type FakeExt = {
 	buyPosts(): number;
 	cancels(): number;
 	url(): string;
+	tabUrls(): string[];
+	show(tabId: number | undefined): void;
+	slowTabs(ms: number, part?: string): void;
 	failNext(verb: string, text: string, skip?: number): void;
 	swallowNext(verb: string): void;
 	lagNext(replies: number): void;
 	lagOpen(replies: number): void;
 	leave(target: string): void;
+	loseTab(): void;
+	movePath(address: string): void;
+	redraw(target: string, text: string): void;
+	titleNext(verb: string, title: string, target?: string): void;
+	text(target: string): string;
+	swap(target: string, html: string): void;
+	add(html: string): void;
+	otherTab(): void;
 	stop(): void;
 	denySite(): void;
 	phi(): void;
@@ -177,6 +219,17 @@ function roleOf(el: Element): string {
 	return ROLES[tag] || tag;
 }
 
+const SECRET_PART = /pass|secret|token|otp|cvv|cvc|ssn|pin\b|api[-_]?key/i;
+
+/** The text of an element as the extension gives it: a part with a name that looks like a secret is left out. */
+function safeText(el: Element): string {
+	const isLeftOut = (part: Element): boolean =>
+		["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"].includes(part.tagName) || SECRET_PART.test(`${part.getAttribute("name") ?? ""} ${part.id}`) || /password|one-time-code|cc-|csc/i.test(part.getAttribute("autocomplete") ?? "");
+	const visit = (node: Node): string[] =>
+		node.nodeType === 3 ? [node.nodeValue ?? ""] : node.nodeType !== 1 || isLeftOut(node as Element) ? [] : Array.from(node.childNodes).flatMap(visit);
+	return visit(el).join(" ");
+}
+
 function nameOf(el: Element, role: string, doc: Document): string {
 	const id = el.getAttribute("id");
 	const label = id ? doc.querySelector(`label[for="${id}"]`) : null;
@@ -191,7 +244,7 @@ function nameOf(el: Element, role: string, doc: Document): string {
 		"";
 	if (named.trim()) return squash(named);
 	if (["textbox", "checkbox", "combobox"].includes(role)) return "";
-	return squash(el.textContent ?? "");
+	return squash(safeText(el));
 }
 
 function describe(el: Element, doc: Document): string {
@@ -235,6 +288,7 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	let denied = false;
 	let phiFlagged = false;
 	let lagReplies = 0;
+	let titled: { verb: string; title: string; target: string | undefined } | undefined;
 	let lagOpens = 0;
 	let stale: { url: string; title: string; left: number } | undefined;
 	const grants = new Set<string>();
@@ -247,13 +301,14 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		let fields = form;
 		for (let hops = 0; hops < 10; hops++) {
 			const next = new URL(location);
-			if (next.origin !== SHOP_ORIGIN) {
+			const paying = next.origin === PAY_ORIGIN;
+			if (next.origin !== SHOP_ORIGIN && !paying) {
 				url = location;
 				doc = parse('<!doctype html><title>Elsewhere</title><input id="other-field" type="text">');
 				return;
 			}
-			if (verb === "POST" && next.pathname === "/buy") buys += 1;
-			const response = shopFetch({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
+			if (verb === "POST" && next.pathname === (paying ? "/pay" : "/buy")) buys += 1;
+			const response = (paying ? payFetch : shopFetch)({ method: verb, path: next.pathname, ...(fields ? { form: fields } : {}), now: clock.now().getTime() }, state);
 			if (response.location) {
 				location = new URL(response.location, location).href;
 				verb = "GET";
@@ -266,6 +321,24 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		}
 		throw new Error("The fake shop redirected too many times.");
 	}
+
+	let tab = 1;
+	let gone = false;
+	let elsewhere = false;
+	let slow = { ms: 0, part: "" };
+	let loading: { tab: number; url: string; until: number } | undefined;
+	const isLoading = (): boolean => loading !== undefined && loading.tab === tab && clock.elapsed() < loading.until;
+	const others = new Map<number, { url: string; doc: Document }>();
+	const leaveTab = (): void => void (!gone && url !== "about:blank" && others.set(tab, { url, doc }));
+	const show = (id: number | undefined): void => {
+		const other = id === undefined || id === tab ? undefined : others.get(id);
+		if (id === undefined || !other) return;
+		leaveTab();
+		others.delete(id);
+		gone = false;
+		tab = id;
+		({ url, doc } = other);
+	};
 
 	const pageLines = (): string[] => [
 		"### Page",
@@ -291,7 +364,8 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		}
 		if (target.startsWith("getBy")) return `${target} is not a supported getBy locator in the fake shop. Use a CSS selector.`;
 		try {
-			return Array.from(doc.querySelectorAll(target));
+			const found = Array.from(doc.querySelectorAll(target));
+			return target.endsWith(",label *)") ? found.filter((el) => !el.closest("label")) : found;
 		} catch {
 			return `${target} is not a valid CSS selector or ref.`;
 		}
@@ -372,12 +446,36 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 	}
 
 	function answer(request: PwExtRequest): Reply {
+		if (request.verb === "new" && (gone || url !== "about:blank")) {
+			leaveTab();
+			gone = false;
+			stale = undefined;
+			tab = Math.max(tab, ...others.keys()) + 1;
+		}
+		show(request.tabId);
+		if (request.tabId !== undefined && isLoading()) return bad(BLOCKED_TEXT);
+		if (request.tabId !== undefined && (gone || request.tabId !== tab)) return bad(`pw --ext: tab ${request.tabId} is not in this agent's tab group; run pw --ext tabs to list them.`);
+		if (elsewhere && request.tabId === undefined && !["tabs", "new"].includes(request.verb)) throw new Error(`A ${request.verb} went to the selected tab.`);
 		switch (request.verb) {
 			case "open": {
 				const before = stale && stale.left > 0 ? stale : { url, title: doc.title };
 				navigate(request.url as string);
 				if (lagOpens > 0) stale = { ...before, left: lagOpens };
-				return good(`### Result\nOpened ${request.url} in tab 1`);
+				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
+			}
+			case "new":
+				navigate(request.url as string);
+				if (request.url?.includes(slow.part)) loading = { tab, url: request.url, until: clock.elapsed() + slow.ms };
+				return good(`### Result\nOpened ${request.url} in tab ${tab}`);
+			case "tabs":
+				return good(["### Tabs", `- ${elsewhere ? "[selected] " : ""}9: Notes — https://notes.example.test/`, ...[...others].map(([id, page]) => `- ${id}: ${page.doc.title} — ${page.url}`), ...(gone ? [] : [`- ${elsewhere ? "" : "[selected] "}${tab}: ${isLoading() ? loading?.url : `${doc.title} — ${url}`}`])].join("\n"));
+			case "fetch": {
+				const target = new URL(request.url as string, url);
+				if (target.origin !== new URL(url).origin) return bad(`pw --ext fetch sends requests only to the tab's own origin, ${new URL(url).origin}; nothing was sent.`);
+				const response = shopFetch({ method: "GET", path: target.pathname, now: clock.now().getTime() }, state);
+				const text = response.json ?? response.html ?? "";
+				const body = text.length > 8000 ? `${text.slice(0, 8000).replace(/\S+$/, "")}[redacted]…` : text;
+				return good([...pageLines(), "### Fetch", `- 12:00:00 fetch GET ${target.href} → ${response.status}`, `  response body: ${response.json === undefined ? "text/html" : "application/json"}, ${text.length} bytes`, `    ${body}`].join("\n"));
 			}
 			case "reload":
 				navigate(url);
@@ -429,7 +527,13 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 			if (stopped) reply = bad(STOPPED_TEXT);
 			else if (denied) reply = bad(DENIED_TEXT);
 			else if (queued !== undefined) reply = bad(queued);
-			else reply = answer(request);
+			else if (titled?.verb === request.verb && titled.target === request.target) {
+				const before = doc.title;
+				doc.title = titled.title;
+				titled = undefined;
+				reply = answer(request);
+				doc.title = before;
+			} else reply = answer(request);
 			if (swallowed.delete(request.verb))
 				return new Promise((_, reject) => {
 					pending.push(reject);
@@ -465,6 +569,11 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		buyPosts: () => buys,
 		cancels: () => cancelFrames.length,
 		url: () => url,
+		show,
+		slowTabs(ms, part = "") {
+			slow = { ms, part };
+		},
+		tabUrls: () => [...[...others.values()].map((page) => page.url), ...(gone ? [] : [url])],
 		failNext(verb, text, skip = 0) {
 			failures.set(verb, [...(failures.get(verb) ?? []), { text, skip }]);
 		},
@@ -476,6 +585,30 @@ export function fakeExt(state: ShopState, options: { clock: FakeClock }): FakeEx
 		},
 		leave(target) {
 			navigate(target);
+		},
+		text: (target) => doc.querySelector(target)?.textContent ?? "",
+		titleNext(verb, title, target) {
+			titled = { verb, title, target };
+		},
+		redraw(target, text) {
+			for (const el of Array.from(doc.querySelectorAll(target))) el.textContent = text;
+		},
+		add(html) {
+			doc.body.insertAdjacentHTML("beforeend", html);
+		},
+		swap(target, html) {
+			const el = doc.querySelector(target);
+			el?.removeAttribute("id");
+			el?.insertAdjacentHTML("afterend", html);
+		},
+		movePath(address) {
+			url = address;
+		},
+		loseTab() {
+			gone = true;
+		},
+		otherTab() {
+			elsewhere = true;
 		},
 		swallowNext(verb) {
 			swallowed.add(verb);
@@ -500,4 +633,24 @@ export function checkFlow(fake: FakeExt): void {
 	const outside = fake.verbs().filter((verb) => !(DRIVER_VERBS as readonly string[]).includes(verb));
 	if (outside.length > 0) throw new Error(`A run sent a verb outside the driver list: ${outside.join(", ")}`);
 	if (fake.buyPosts() > 1) throw new Error(`A run posted ${fake.buyPosts()} buys.`);
+}
+
+/** Fails when a direct run sent a verb that can press something, opened more than one checkout, ordered, or read a page with no look at the tab list just before it. */
+export function checkDirect(fake: FakeExt): void {
+	const outside = fake.verbs().filter((verb) => !(DIRECT_VERBS as readonly string[]).includes(verb));
+	if (outside.length > 0) throw new Error(`A direct run sent ${outside.join(", ")}.`);
+	if (fake.buyPosts() > 0 || fake.state.orders > 0) throw new Error("A direct run placed an order.");
+	const links = fake.requests().filter(({ request }) => String(request.url).includes("/cart/"));
+	if (links.length > 1) throw new Error(`A direct run opened ${links.length} checkouts.`);
+	let action = Number.NEGATIVE_INFINITY;
+	const looks: number[] = [];
+	for (const { at, verb, request } of fake.requests()) {
+		if (verb === "tabs") {
+			looks.push(at);
+			continue;
+		}
+		if (verb !== "new" && request.tabId === undefined) throw new Error(`A ${verb} at ${at} ms named no tab.`);
+		if (verb === "new") action = at;
+		else if (!looks.some((look) => look >= action && look + REQUEST_MS <= at && at - look - REQUEST_MS <= TAB_CHECK_MS)) throw new Error(`A ${verb} at ${at} ms had no look at the tab just before it.`);
+	}
 }
