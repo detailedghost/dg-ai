@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useTempEnv } from "../src/pw/test-support";
-import type { Capturer } from "../src/verify/capture-model";
+import { loadCompanion } from "../src/install/companion";
+import { type Capturer, StaleListError } from "../src/verify/capture-model";
 import { createHttpCapturer } from "../src/verify/http-capturer";
 import { openPlaywrightCapturer, verifyBrowserAvailable } from "../src/verify/playwright-capturer";
 
@@ -131,4 +133,65 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 			await capturer.close();
 		}
 	});
+});
+
+const LAUNCHED = '[pw]\nphi_sites = ["https://ehr.example.org", "https://again"]\n';
+const JOINED = '[pw]\nphi_sites = ["https://ehr.example.org", "https://again", "http://127.0.0.1"]\n';
+
+test.skipIf(!browser).each<[string, (string | undefined)[]]>([
+	["joins the list while the capture closes", [undefined, JOINED]],
+	["may be on a list that cannot be read while the capture closes", [undefined, "[pw\nphi_sites = "]],
+	["is on the list only until the capture closes", [JOINED, LAUNCHED]],
+])("a playwright capture gives no image when its host %s", async (_case, [before, after]) => {
+	const home = mkdtempSync(join(tmpdir(), "dg-verify-close-"));
+	const previous = process.env.DG_HOME;
+	process.env.DG_HOME = home;
+	const config = join(home, "config", "config.toml");
+	mkdirSync(join(home, "config"));
+	writeFileSync(config, LAUNCHED);
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("<title>t</title>PHI-PAGE", { headers: { "content-type": "text/html" } }) });
+	const { chromium } = await loadCompanion("pw");
+	const launch = chromium.launch.bind(chromium);
+	let closing = 0;
+	const launching = spyOn(chromium, "launch").mockImplementation(async (options) => {
+		const started = await launch(options);
+		const newContext = started.newContext.bind(started);
+		started.newContext = async (contextOptions) => {
+			const context = await newContext(contextOptions);
+			const close = context.close.bind(context);
+			const newPage = context.newPage.bind(context);
+			context.newPage = async () => {
+				const page = await newPage();
+				const evaluate = page.evaluate.bind(page) as (...args: unknown[]) => Promise<unknown>;
+				page.evaluate = (async (...args: unknown[]) => {
+					const value = await evaluate(...args);
+					if (before !== undefined && closing === 1) writeFileSync(config, before);
+					return value;
+				}) as typeof page.evaluate;
+				return page;
+			};
+			context.close = async () => {
+				await close();
+				if (++closing === 2) writeFileSync(config, after as string);
+			};
+			return context;
+		};
+		return started;
+	});
+	let capturer: Capturer | undefined;
+	try {
+		capturer = await openPlaywrightCapturer({ noSandbox: true });
+		const reply = await capturer
+			.shot({ url: `http://127.0.0.1:${server.port}/`, headers: {}, cookies: [], width: 800, height: 600, theme: "light", state: "default", menuSelector: "x" })
+			.then(() => undefined, (error) => error);
+		expect(closing).toBe(2);
+		expect(reply).toBeInstanceOf(StaleListError);
+	} finally {
+		await capturer?.close();
+		launching.mockRestore();
+		await server.stop(true);
+		if (previous === undefined) delete process.env.DG_HOME;
+		else process.env.DG_HOME = previous;
+		rmSync(home, { recursive: true, force: true });
+	}
 });

@@ -8,8 +8,7 @@ import {
 	readRecord,
 	recordingText,
 } from "../layout/record";
-import { THEMES, VIEWPORTS, type Capturer } from "../verify/capture-model";
-import { openPlaywrightCapturer } from "../verify/playwright-capturer";
+import { StaleListError, THEMES, VIEWPORTS, type Capturer } from "../verify/capture-model";
 import { isLoopbackUrl } from "../verify/urls";
 import { type ApprovedClaim, type ApproveHook, writeSentinel } from "./sentinels";
 import { readSignIn } from "./signin";
@@ -40,7 +39,7 @@ export interface AcceptSeams {
 }
 
 const DEFAULT_SEAMS: AcceptSeams = {
-	open: () => openPlaywrightCapturer(),
+	open: async () => (await import("../verify/playwright-capturer")).openPlaywrightCapturer(),
 	now: () => new Date(),
 	timeoutMs: FINGERPRINT_TIMEOUT_MS,
 };
@@ -207,6 +206,10 @@ async function captureShots(
 			}
 		}
 	} catch (error) {
+		if (error instanceof StaleListError) {
+			rmSync(join(dir, SHOTS_DIR), { recursive: true, force: true });
+			shots = false;
+		}
 		skipped = `capture failed (${firstLine(error)}); ${fix}`;
 	}
 	return skipped === null
