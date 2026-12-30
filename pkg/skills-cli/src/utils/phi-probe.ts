@@ -2,7 +2,7 @@ import { phiListedHosts, phiSpellings } from "@dg/common";
 import type { BrowserContext, Request } from "playwright-core";
 import { canaryHost, isAddress } from "./phi-block";
 
-const PROBE_TIMEOUT_MS = 8_000;
+const PROBE_TIMEOUT_MS = 10_000;
 const PROBE_BATCH = 32;
 const NAME_BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
 const PORT_CLOSED = "net::ERR_CONNECTION_REFUSED";
@@ -62,13 +62,15 @@ export const PROBE_BATCH_SIZE = PROBE_BATCH;
 export const PROBE_FETCH = (urls: string[]): Promise<unknown> =>
 	Promise.all(urls.map((url) => fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store" }).then(() => undefined, () => undefined)));
 
-/** Loads the addresses in batches and stops at the first batch that does not end in time; the verdict then fails, because the rest has no answer. */
+/** Loads the addresses in batches and stops when `waitMs` for all of them is over; the verdict then fails, because the rest has no answer. */
 export async function runProbes(urls: readonly string[], load: (batch: string[]) => Promise<unknown>, waitMs = PROBE_TIMEOUT_MS): Promise<void> {
-	for (let at = 0; at < urls.length; at += PROBE_BATCH) {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const late = new Promise<true>((resolve) => (timer = setTimeout(() => resolve(true), waitMs)));
-		const stalled = await Promise.race([load(urls.slice(at, at + PROBE_BATCH)).then(() => false), late]).finally(() => clearTimeout(timer));
-		if (stalled) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<true>((resolve) => (timer = setTimeout(() => resolve(true), waitMs)));
+	try {
+		for (let at = 0; at < urls.length; at += PROBE_BATCH)
+			if (await Promise.race([load(urls.slice(at, at + PROBE_BATCH)).then(() => false), late])) return;
+	} finally {
+		clearTimeout(timer);
 	}
 }
 

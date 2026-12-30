@@ -126,6 +126,12 @@ describe("the loads of the start probe", () => {
 		await runProbes(urls, () => (batches++, new Promise<void>(() => undefined)), 5);
 		expect(batches).toBe(1);
 	});
+
+	test("share one time limit, so many slow batches end before the start of the daemon does", async () => {
+		let batches = 0;
+		await runProbes(urls, () => (batches++, Bun.sleep(60)), 100);
+		expect(batches).toBe(2);
+	});
 });
 
 describe("a session of a daemon that has no PHI guard", () => {
