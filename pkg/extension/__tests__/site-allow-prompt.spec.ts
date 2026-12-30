@@ -4,6 +4,7 @@ import { createIdbGrantNonces } from "@/lib/background/webmcp-grant-nonces";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
 import { IDBFactory } from "fake-indexeddb";
 import { createSessionControl } from "@/lib/background/session-control";
+import { siteOf } from "@/lib/background/site-key";
 import {
 	createSiteAllow,
 	PhiCaptureRefusedError,
@@ -174,6 +175,21 @@ describe("PHI sites", () => {
 		await expect(s.allow.assertCaptureAllowed("s1", "https://app.ehr.example.com/chart")).rejects.toBeInstanceOf(
 			PhiCaptureRefusedError,
 		);
+	});
+
+	it.each([
+		["https://example.com", "https://app.example.com./chart"],
+		["https://example.com", "https://example.com./"],
+		["https://app.example.com.", "https://app.example.com/chart"],
+	])("a flag on %s also refuses %s, because a dot at the end names the same server", async (siteKey, url) => {
+		const s = setup();
+		const pending = s.allow.requestSiteAllow({ sessionId: "s1", siteKey });
+		await tick();
+		s.allow.answer("id1", PHI);
+		await pending;
+
+		await expect(s.allow.assertCaptureAllowed("s1", url)).rejects.toBeInstanceOf(PhiCaptureRefusedError);
+		expect(await s.control.allowed("s1", siteOf(url).key)).toBe(false);
 	});
 
 	it("allows capture on an unflagged site and on other sessions", async () => {

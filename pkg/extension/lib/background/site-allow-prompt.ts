@@ -4,7 +4,7 @@ import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, 
 import { createOpenQuestions } from "./open-questions";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
-import { siteOf } from "./site-key";
+import { phiKeysOf, siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
 
 /** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
@@ -272,9 +272,9 @@ export function createSiteAllow({
 		requestSiteAllow,
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
-			const { key } = siteOf(url);
-			if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
-				throw new PhiCaptureRefusedError(key);
+			for (const key of phiKeysOf(url))
+				if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
+					throw new PhiCaptureRefusedError(siteOf(url).key);
 		},
 
 		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */

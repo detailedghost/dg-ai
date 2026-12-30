@@ -22,6 +22,13 @@ export function siteOf(url: string): Site {
 	};
 }
 
+/** The keys that a PHI flag for this address can have. A host with a dot at the end is the same server, so its key without the dot counts too, and the other way around. */
+export function phiKeysOf(url: string): string[] {
+	const other = new URL(url);
+	other.hostname = other.hostname.endsWith(".") ? other.hostname.slice(0, -1) : `${other.hostname}.`;
+	return [siteOf(url).key, siteOf(other.href).key];
+}
+
 const PROXY_SUFFIX = ".mcas.ms";
 
 /** The site a Web MCP grant is keyed by: the full host behind the Defender proxy, so one grant never covers another proxied app; else siteOf. */
