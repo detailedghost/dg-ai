@@ -651,7 +651,7 @@ describe("review board in a browser", () => {
 		}
 	});
 
-	test.skipIf(!browser)("a screenshot note saves with the verdict and only the first waiting item animates", async () => {
+	test.skipIf(!browser)("a screenshot note saves with the verdict and every working item animates", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "dg-verify-board-shotnote-"));
 		const paths = verifyPaths(dir);
 		const round = (id: string) => ({ id, title: id, images: [{ label: "desktop · light · a", before: "missing", after: "missing" }] });
@@ -675,7 +675,7 @@ describe("review board in a browser", () => {
 			const animated = (selector: string) =>
 				page.evaluate((sel) => [...document.querySelectorAll(sel)].map((node) => node.classList.contains("calm")), selector);
 			expect(await animated("#toc .orb:not(.orb-count)")).toEqual([false, true, true]);
-			expect(await animated("#toc .dot.working")).toEqual([false, true]);
+			expect(await animated("#toc .dot.working")).toEqual([false, false]);
 			await page.click(".shot-note-btn");
 			await page.fill(".shot-note input", "Header clips");
 			expect(await page.getAttribute("#approve", "class")).toContain("with-note");
