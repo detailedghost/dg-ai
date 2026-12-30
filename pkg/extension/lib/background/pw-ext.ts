@@ -329,6 +329,8 @@ const PAGE_DATA_VERBS: ReadonlySet<PwExtVerb> = new Set([
 	"eval",
 ]);
 
+const readsPageData = (request: PwExtRequest): boolean => PAGE_DATA_VERBS.has(request.verb) || (request.verb === "dialog" && request.answer === undefined);
+
 const BUILT_INS_KEY = "webmcpScripts";
 
 async function storedEnabledBuiltIns(storage: unknown): Promise<Set<string>> {
@@ -2206,7 +2208,7 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
-		const readsPage = PAGE_DATA_VERBS.has(request.verb);
+		const readsPage = readsPageData(request);
 		const hiddenBefore = await context.gate.enter(tab.url, readsPage ? "read" : "hide");
 		if (hiddenBefore && readsPage) throw new Refusal(PHI_CHANGED_DURING);
 		if (hiddenBefore) refuseLookup(request);
@@ -3358,7 +3360,7 @@ export function createPwExtHandler({
 			if (live.url !== tab.url)
 				throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
 		}
-		if (PAGE_DATA_VERBS.has(request.verb)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
+		if (readsPageData(request)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
 		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;

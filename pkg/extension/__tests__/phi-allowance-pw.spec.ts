@@ -217,6 +217,23 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		expect((await h.run({ verb: "tabs" })).ok).toBe(true);
 	});
 
+	it("refuses a dialog read when Everything ended and came back after the request began", async () => {
+		const h = await ready(undefined, "all");
+		const get = h.fake.raw.tabs.get.getMockImplementation()!;
+		let armed = true;
+		h.fake.raw.tabs.get.mockImplementation(async (...args: Parameters<typeof get>) => {
+			if (armed) {
+				armed = false;
+				await h.allowances.set(PHI, "off");
+				await h.allowances.set(PHI, "all");
+			}
+			return get(...args);
+		});
+
+		expect(textOf(await h.run({ verb: "dialog" }))).toBe(PHI_CHANGED_DURING);
+		expect(textOf(await h.run({ verb: "dialog" }))).not.toBe(PHI_CHANGED_DURING);
+	});
+
 	it("treats a failed read of the allowance as no allowance", async () => {
 		const h = await ready({ failRead: true });
 
