@@ -326,15 +326,15 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 			await deps.sleep(HOME_POLL_MS);
 		}
 	};
-	/** Checks the item page and the cart, and asks for each approval of the browser early. An item that is not in stock yet is no fault here. */
-	const prepare = async (): Promise<void> => {
+	/** Checks the item page and the cart, and asks for each approval of the browser early. An item that is not in stock yet is no fault here, and in an armed run a product file with no answer is none, because the watch reads it again. */
+	const prepare = async (armed = false): Promise<void> => {
 		deps.log("snipe: preparing");
 		await openItem();
 		where = { page: "item", step: "cart" };
 		if ((await cartState(APPROVAL_MS)) === "limited") throw new Stop("challenge");
 		const facts = await linkFacts();
 		const fault = faultOf(LINK_CHECKS, facts);
-		if (fault && fault.name !== "stock") throw new Stop(fault.reason);
+		if (fault && fault.name !== "stock" && !(armed && fault.name === "product")) throw new Stop(fault.reason);
 		deps.log(`snipe: the variant is ${facts.variant}`);
 		if (options.mode === "dry-run") return;
 		const { tab } = identity;
@@ -554,7 +554,7 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		deps.log("snipe: armed");
 		if (second) {
 			await sleepUntil(new Date(at.getTime() - LEAD_MS), clock);
-			await prepare();
+			await prepare(true);
 		}
 		deps.log(`snipe: waiting until ${at.toISOString()}`);
 		await sleepUntil(at, clock);

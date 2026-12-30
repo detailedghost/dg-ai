@@ -687,6 +687,27 @@ describe("the way to Shop Pay", () => {
 		expect(texts.some((text) => text.includes("armed"))).toBe(false);
 	});
 
+	test("a product file that does not answer in the preparation after the alert does not end a timed run", async () => {
+		let failed = 0;
+		const { result } = await run({ at: AT }, (verb, url) => {
+			const waiting = texts.length === 1 && clock.now().getTime() < DROP;
+			fake.state.productStatus = waiting ? 503 : 200;
+			if (waiting && verb === "fetch" && url?.includes(".js?") && url.includes("/products/")) failed += 1;
+		});
+		expect(failed).toBe(1);
+		expect(result.reason).toBe("pay-by-hand");
+		expect(linkOpens()).toHaveLength(1);
+	});
+
+	test.each<[string, Partial<ShopState>, string]>([
+		["an item in the cart", { cart: 1 }, "cart-not-empty"],
+		["a rate limit of the cart", { cartFile: 429 }, "challenge"],
+	])("%s still ends the preparation after the alert when the product file does not answer", async (_, state, reason) => {
+		const { result } = await run({ at: AT }, () => void (texts.length === 1 && Object.assign(fake.state, { productStatus: 503, ...state })));
+		expect(result).toMatchObject({ status: "stopped", reason });
+		expect(linkOpens()).toEqual([]);
+	});
+
 	test("a product file that does not answer at the time is read again", async () => {
 		const { result } = await run({ at: AT }, () => {
 			if (texts.length === 1) fake.state.productStatus = clock.now().getTime() >= DROP && clock.now().getTime() < DROP + 4_000 ? 503 : 200;
