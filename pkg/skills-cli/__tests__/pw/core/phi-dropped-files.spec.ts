@@ -108,10 +108,12 @@ describe("a dropped verb leaves none of its files", () => {
 describe("downloads of a dropped verb", () => {
 	const rig = () => {
 		const handlers = new Map<string, (value: unknown) => void>();
-		const page = { on: (name: string, handler: (value: unknown) => void) => void handlers.set(name, handler), mainFrame: () => undefined } as unknown as Page;
+		const page = { on: (name: string, handler: (value: unknown) => void) => void handlers.set(name, handler), mainFrame: () => undefined, url: () => "https://open.example/", frames: () => [] } as unknown as Page;
 		const events = attach({ pages: () => [page], on: () => undefined } as unknown as BrowserContext, dir, () => false);
 		const download = (gate: Promise<void> = Promise.resolve()) => handlers.get("download")?.({ suggestedFilename: () => "chart.csv", url: () => "https://files.example/chart.csv", cancel: async () => undefined, delete: async () => undefined, saveAs: async (file: string) => (await gate, writeFileSync(file, "PATIENT-ROWS")) });
-		return { events, page, download };
+		const failed = (copy: string) =>
+			handlers.get("download")?.({ suggestedFilename: () => "chart.csv", url: () => "https://files.example/chart.csv", cancel: async () => undefined, path: async () => copy, delete: async () => undefined, saveAs: () => Promise.reject(new Error("no space")) });
+		return { events, page, download, failed };
 	};
 
 	test("one that was saved during the verb is deleted, and one from before stays", async () => {
@@ -124,6 +126,18 @@ describe("downloads of a dropped verb", () => {
 		expect(readdirSync(dir)).toHaveLength(2);
 		expect(events.dropDownloads(mark)).toEqual([]);
 		expect(readdirSync(dir)).toHaveLength(1);
+	});
+
+	test("a copy of the browser that outlives a failed save during the verb is deleted", async () => {
+		const { events, failed } = rig();
+		const copy = path.join(dir, "copy");
+		writeFileSync(copy, "PATIENT-ROWS");
+		const mark = events.downloadMark();
+		failed(copy);
+		await Bun.sleep(5);
+		expect(existsSync(copy)).toBe(true);
+		expect(events.dropDownloads(mark)).toEqual([]);
+		expect(existsSync(copy)).toBe(false);
 	});
 
 	test("one that is still running at the drop is deleted when it ends", async () => {
