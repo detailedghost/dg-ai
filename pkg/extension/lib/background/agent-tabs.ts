@@ -916,10 +916,10 @@ export function createAgentTabs({
 			return locked(() => closeSessionGroup(sessionId));
 		},
 
-		/** Closes every group idle for idleMs or more, skipping busy sessions; returns the keys whose sites may go. */
-		closeIdle({ idleMs }: { idleMs: number }): Promise<string[]> {
+		/** Closes every group idle for idleMs or more, skipping busy sessions; returns the keys whose sites may go, each with the session that held it. */
+		closeIdle({ idleMs }: { idleMs: number }): Promise<{ groupKey: string; sessionId: string }[]> {
 			return locked(async () => {
-				const keys: string[] = [];
+				const keys: { groupKey: string; sessionId: string }[] = [];
 				for (const record of await readRecords(storage)) {
 					if (busy({ sessionId: record.sessionId })) continue;
 					if (record.lastActiveAt === undefined || !Number.isFinite(record.lastActiveAt)) {
@@ -928,7 +928,7 @@ export function createAgentTabs({
 					}
 					if (now() - record.lastActiveAt < idleMs) continue;
 					const { groupKey } = await closeSessionGroup(record.sessionId);
-					if (groupKey !== undefined) keys.push(groupKey);
+					if (groupKey !== undefined) keys.push({ groupKey, sessionId: record.sessionId });
 				}
 				return keys;
 			});
