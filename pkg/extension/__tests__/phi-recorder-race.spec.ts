@@ -348,6 +348,27 @@ describe("two takes in one tab", () => {
 		expect(JSON.stringify(tabMessages)).toContain("already");
 	});
 
+	it("refuses a second start until the last check of the first take is done, and opens the first", async () => {
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "first" };
+		await stored("first");
+		const { gate } = harness();
+		const start = mock(async () => undefined);
+		let during = 0;
+		const tabRefusal: typeof gate.tabRefusal = async () => {
+			if (during++ === 0) await begin(start);
+			return undefined;
+		};
+
+		await handleRecordingSaved(true, undefined, { ...gate, tabRefusal }, { tabId: TAB, takeId: "first" });
+
+		expect(start).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain("already");
+		expect((globalThis as any).chrome.tabs.create).toHaveBeenCalledTimes(1);
+
+		await begin(start);
+		expect(start).toHaveBeenCalledTimes(1);
+	});
+
 	it("refuses a second start while the first is being prepared", async () => {
 		const start = mock(async () => undefined);
 

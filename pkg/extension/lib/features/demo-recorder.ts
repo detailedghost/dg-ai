@@ -432,6 +432,9 @@ export async function relayCaptureCleared(): Promise<void> {
 	}
 }
 
+/** The reports of finished takes that are still being decided. The recorder is idle by then, but the slot is not free. */
+let ending = 0;
+
 const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a refused recording could not be deleted; it cannot be opened", err);
 
 /**
@@ -440,7 +443,16 @@ const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a
  * Nothing but a flag arrives here — the video is already in IDB, written by the
  * document that encoded it.
  */
-export async function handleRecordingSaved(
+export async function handleRecordingSaved(...report: Parameters<typeof endTake>): Promise<void> {
+	ending++;
+	try {
+		await endTake(...report);
+	} finally {
+		ending--;
+	}
+}
+
+async function endTake(
 	saved: boolean,
 	error?: string,
 	gate?: RecorderGate,
@@ -688,7 +700,7 @@ export async function activeRecordingRefusal(
 ): Promise<string | null> {
 	const existing = await getActive();
 	if (!existing) return null;
-	if (existing.tabId === tabId) return (await recorderBusy()) ? "This tab is already being recorded, or its recording is being saved." : null;
+	if (existing.tabId === tabId) return (await recorderBusy()) || ending > 0 ? "This tab is already being recorded, or its recording is being saved." : null;
 	if (await tabIsOpen(existing.tabId)) {
 		return "Another tab is already recording a demo tour. Finish or discard it before starting a new one.";
 	}
