@@ -1,8 +1,26 @@
-import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	type Mock,
+	spyOn,
+	test,
+} from "bun:test";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type DesktopNotice, type NoticeResult, resolveDgPaths } from "@dg/common/node";
+import {
+	type DesktopNotice,
+	type NoticeResult,
+	resolveDgPaths,
+} from "@dg/common/node";
 import type { DoctorContext } from "../src/doctor/types";
 import { main, noticesEnabled } from "../src/notify";
 import { notifyChecks } from "../src/notify-doctor";
@@ -108,7 +126,10 @@ describe("dg notify off switch", () => {
 
 	function configure(line: string) {
 		mkdirSync(join(home, "config"), { recursive: true });
-		writeFileSync(join(home, "config", "config.toml"), `[plugins.notify.settings]\n${line}\n`);
+		writeFileSync(
+			join(home, "config", "config.toml"),
+			`[plugins.notify.settings]\n${line}\n`,
+		);
 	}
 
 	const argv = ["--title", "t", "--body", "b"];
@@ -126,19 +147,25 @@ describe("dg notify off switch", () => {
 		expect(await main(["--title", "t"], f.send, () => false)).toBe(2);
 	});
 
-	test.each([[undefined], ["enabled = true"]])("sends the notice with config line %j", async (line) => {
-		if (line) configure(line);
-		expect(noticesEnabled(env)).toBe(true);
-	});
+	test.each([[undefined], ["enabled = true"]])(
+		"sends the notice with config line %j",
+		async (line) => {
+			if (line) configure(line);
+			expect(noticesEnabled(env)).toBe(true);
+		},
+	);
 
-	test.each([['enabled = "false"'], ["enabled = 0"]])("refuses the non-boolean config line %j and sends nothing", async (line) => {
-		configure(line);
-		const f = fakeSend("sent");
-		await expect(main(argv, f.send, () => noticesEnabled(env))).rejects.toThrow(
-			"plugins.notify.settings.enabled must be a boolean",
-		);
-		expect(f.sent).toEqual([]);
-	});
+	test.each([['enabled = "false"'], ["enabled = 0"]])(
+		"refuses the non-boolean config line %j and sends nothing",
+		async (line) => {
+			configure(line);
+			const f = fakeSend("sent");
+			await expect(
+				main(argv, f.send, () => noticesEnabled(env)),
+			).rejects.toThrow("plugins.notify.settings.enabled must be a boolean");
+			expect(f.sent).toEqual([]);
+		},
+	);
 
 	test("is not blocked by a broken legacy config file when there is no config.toml", async () => {
 		mkdirSync(join(home, "config", "ssms"), { recursive: true });
@@ -147,25 +174,75 @@ describe("dg notify off switch", () => {
 		expect((await switchCheck()).status).toBe("ok");
 	});
 
-	test.skipIf(process.platform === "win32")("sends nothing when config.toml is there but cannot be reached", async () => {
-		mkdirSync(join(home, "config"), { recursive: true });
-		const file = join(home, "config", "config.toml");
-		symlinkSync(file, file);
-		const f = fakeSend("sent");
-		await expect(main(argv, f.send, () => noticesEnabled(env))).rejects.toThrow("ELOOP");
-		expect(f.sent).toEqual([]);
-		expect((await switchCheck()).status).toBe("fail");
+	test.skipIf(process.platform === "win32")(
+		"sends nothing when config.toml is there but cannot be reached",
+		async () => {
+			mkdirSync(join(home, "config"), { recursive: true });
+			const file = join(home, "config", "config.toml");
+			symlinkSync(file, file);
+			const f = fakeSend("sent");
+			await expect(
+				main(argv, f.send, () => noticesEnabled(env)),
+			).rejects.toThrow("ELOOP");
+			expect(f.sent).toEqual([]);
+			expect((await switchCheck()).status).toBe("fail");
+		},
+	);
+
+	test.skipIf(process.platform === "win32")(
+		"sends nothing when config.toml is a link to a missing file",
+		async () => {
+			mkdirSync(join(home, "config"), { recursive: true });
+			symlinkSync(
+				join(home, "unavailable.toml"),
+				join(home, "config", "config.toml"),
+			);
+			const f = fakeSend("sent");
+			await expect(
+				main(argv, f.send, () => noticesEnabled(env)),
+			).rejects.toThrow("broken link");
+			expect(f.sent).toEqual([]);
+			expect((await switchCheck()).status).toBe("fail");
+		},
+	);
+
+	test.skipIf(process.platform === "win32")(
+		"sends nothing when the config folder is a link to a missing folder",
+		async () => {
+			symlinkSync(join(home, "unavailable"), join(home, "config"));
+			const f = fakeSend("sent");
+			await expect(
+				main(argv, f.send, () => noticesEnabled(env)),
+			).rejects.toThrow("broken link");
+			expect(f.sent).toEqual([]);
+			expect((await switchCheck()).status).toBe("fail");
+		},
+	);
+
+	test.skipIf(process.platform === "win32")("sends the notice when a working folder link holds no config.toml", async () => {
+		const real = join(home, "real-config");
+		mkdirSync(real);
+		symlinkSync(real, join(home, "config"));
+		expect(noticesEnabled(env)).toBe(true);
+		expect((await switchCheck()).status).toBe("ok");
 	});
 
 	test("--help names the commands that turn notices off and on", async () => {
 		await main(["--help"]);
-		expect(written(stdout)).toContain("dg config set plugins.notify.settings.enabled false");
-		expect(written(stdout)).toContain("dg config set plugins.notify.settings.enabled true");
+		expect(written(stdout)).toContain(
+			"dg config set plugins.notify.settings.enabled false",
+		);
+		expect(written(stdout)).toContain(
+			"dg config set plugins.notify.settings.enabled true",
+		);
 	});
 
-	const context = () => ({ home, env, paths: resolveDgPaths({ env }) }) as DoctorContext;
+	const context = () =>
+		({ home, env, paths: resolveDgPaths({ env }) }) as DoctorContext;
 	const switchCheck = () => {
-		const check = notifyChecks.find((candidate) => candidate.id === "notify-switch");
+		const check = notifyChecks.find(
+			(candidate) => candidate.id === "notify-switch",
+		);
 		if (!check) throw new Error("no notify-switch check");
 		return check.run(context());
 	};
@@ -175,7 +252,9 @@ describe("dg notify off switch", () => {
 		const result = await switchCheck();
 		expect(result.status).toBe("warn");
 		expect(result.detail).toContain("turned off");
-		expect(result.detail).toContain("dg config set plugins.notify.settings.enabled true");
+		expect(result.detail).toContain(
+			"dg config set plugins.notify.settings.enabled true",
+		);
 		expect(result.fix).toBeUndefined();
 	});
 

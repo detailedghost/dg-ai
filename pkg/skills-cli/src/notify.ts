@@ -1,4 +1,5 @@
-import { statSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
+import { dirname } from "node:path";
 import {
 	type DesktopNotice,
 	type DgPaths,
@@ -22,6 +23,25 @@ Turn notices on:  ${NOTICES_ON_COMMAND}
 `;
 
 function isAbsent(path: string): boolean {
+	try {
+		statSync(path);
+		return false;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+	}
+	for (let at = path; ; at = dirname(at)) {
+		if (isBrokenLink(at)) throw new Error(`notify: ${at} is a broken link`);
+		if (dirname(at) === at) return true;
+	}
+}
+
+function isBrokenLink(path: string): boolean {
+	try {
+		if (!lstatSync(path).isSymbolicLink()) return false;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		throw error;
+	}
 	try {
 		statSync(path);
 		return false;
