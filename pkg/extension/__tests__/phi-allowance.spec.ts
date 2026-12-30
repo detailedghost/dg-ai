@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { effectiveFrameUrl } from "@/lib/background/frames";
 import {
 	allowanceMoment,
 	createPhiAllowances,
@@ -597,6 +598,28 @@ describe("the capture gate", () => {
 
 				expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("cannot be listed");
 			}
+		});
+
+		const nest = (depth: number, outer: F): F[] => [
+			outer,
+			...Array.from({ length: depth }, (_, n) => ({ frameId: outer.frameId + n + 1, parentFrameId: outer.frameId + n, url: "about:blank" })),
+		];
+
+		it("judges a blank frame below many blank frames by the page that holds them", async () => {
+			const open = await tabGate(nest(20, top(`${plain}/p`)));
+			const phi = await tabGate([top(`${plain}/p`), ...nest(20, { frameId: 1, parentFrameId: 0, url: `${SITE}/embed` })]);
+			const loop = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 3, url: "about:blank" }, { frameId: 3, parentFrameId: 2, url: "about:blank" }]);
+
+			expect(await open.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+			expect(await phi.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain(`A frame of this page is on ${SITE}`);
+			expect(await loop.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("cannot be listed");
+		});
+
+		it("takes the address of a deep blank frame from its own ancestor and not from the tab", () => {
+			const frames = nest(20, { frameId: 1, parentFrameId: 0, url: `${SITE}/embed` });
+			const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
+
+			expect(effectiveFrameUrl(frames[20] as F, byId, `${plain}/p`)).toBe(`${SITE}/embed`);
 		});
 
 		it("asks once for each origin and shares one pass between them", async () => {

@@ -284,7 +284,7 @@ export type FrameGate = (input: { sessionId: string; tabId: number; frameId: num
 /** True when the browser gave no address for the frame, or for the frame that a blank frame takes its address from. */
 export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>): boolean {
 	let at: FrameInfo | undefined = frame;
-	for (let hops = 0; at && at.parentFrameId !== -1 && hops < MAX_FRAMES; hops++) {
+	for (let hops = 0; at && at.parentFrameId !== -1 && hops <= byId.size; hops++) {
 		if (at.url === undefined) return true;
 		if (!BLANK.has(at.url)) return false;
 		at = byId.get(at.parentFrameId);
@@ -295,7 +295,7 @@ export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, 
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
 export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {
 	let at: FrameInfo | undefined = frame;
-	for (let hops = 0; at && hops < MAX_FRAMES; hops++) {
+	for (let hops = 0; at && hops <= byId.size; hops++) {
 		if (!BLANK.has(at.url ?? "")) return at.url as string;
 		at = byId.get(at.parentFrameId);
 	}
