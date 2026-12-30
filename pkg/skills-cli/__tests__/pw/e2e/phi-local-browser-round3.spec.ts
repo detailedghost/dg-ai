@@ -445,6 +445,23 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 		}, 90_000);
 	});
 
+	test("a scratch browser that starts from a saved state gets no cookie and no storage of a listed site", async () => {
+		const file = path.join(root, `seed${counter++}.json`);
+		const cookie = (name: string, domain: string) => ({ name, value: name, domain, path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" });
+		const origin = (url: string) => ({ origin: url, localStorage: [{ name: "token", value: url }] });
+		writeFileSync(file, JSON.stringify({ cookies: [cookie("OWN", "ehr.clinic.localhost"), cookie("SHARED", ".clinic.localhost"), cookie("KEPT", "ok.localhost")], origins: [origin(`http://ehr.clinic.localhost:${sites.listedPort}`), origin(ok())] }));
+		const r = await rig(["http://ehr.clinic.localhost"], { storageState: file });
+		try {
+			const state = await r.session.ctx.context.storageState({ indexedDB: true });
+			expect(state.cookies.map(({ name }) => name)).toEqual(["KEPT"]);
+			expect(state.origins.map((stored) => stored.origin)).toEqual([ok()]);
+			expect(await r.run("goto", `${ok()}/x`)).toContain("A shared login was withheld");
+		} finally {
+			await r.close();
+			sites.reset();
+		}
+	}, 60_000);
+
 	describe("the stale-list error and a download that the verb started", () => {
 		test("control: with the list empty the same click saves a download file", async () => {
 			const r = await rig([]);
@@ -472,6 +489,24 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				sites.reset();
 			}
 			expect(r.files().filter((name) => /^(download-|\.pw-)/.test(name))).toEqual([]);
+		}, 60_000);
+
+		test("a site that is on the list only while a verb ends still loses its saved download", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
+				expect(r.files().some((name) => /^download-/.test(name))).toBe(true);
+				const pending = r.run("eval", 'new Promise((resolve) => setTimeout(() => resolve("x"), 800))');
+				await settle(300);
+				r.set([listedUrl()]);
+				expect(await pending).toContain("close this browser and open it again");
+				r.set([]);
+				expect(r.files().filter((name) => /^download-/.test(name))).toEqual([]);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
 		}, 60_000);
 
 		test("prints no file name of a listed download and leaves no file of it", async () => {

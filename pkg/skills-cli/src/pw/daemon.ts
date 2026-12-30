@@ -10,9 +10,9 @@ import {
 	UsageError,
 } from "./core/args";
 import { chromiumExecutable, type LaunchSpec } from "./core/browser";
-import { describeError, dispatch, pingReply } from "./core/dispatch";
+import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList } from "./core/phi-guard";
-import { closeSession, openSession, prepareVerb } from "./core/session";
+import { closeSession, openSession, ping, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -22,7 +22,6 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { pingText } from "./core/phi";
 import { configFile } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
@@ -44,8 +43,7 @@ import { exitAfterDrain } from "@dg/common/exit";
 async function serveSession(spec: LaunchSpec): Promise<void> {
 	const list = configPhiList();
 	const session = await openSession(spec, list);
-	const { handle, ctx, events, state } = session;
-	const page = ctx.page;
+	const { handle, ctx, state } = session;
 	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
@@ -115,10 +113,7 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
 		if (request.method === "ping") {
-			const result = await enqueue(async () => {
-				const tab = page();
-				return pingReply(await prepareVerb(session, list), (sites) => pingText(tab, events.totals(tab), sites), events);
-			});
+			const result = await enqueue(() => ping(session, list));
 			return { id: request.id, result };
 		}
 		return enqueue(() => run(request));

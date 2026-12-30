@@ -293,13 +293,18 @@ export type FakeContext = Recorded<{
 export function fakePhiList(sites: () => readonly string[], failure: () => string | undefined = () => undefined): PhiList {
 	let seen = JSON.stringify([sites(), failure()]);
 	let changes = 0;
+	const listeners: (() => void)[] = [];
 	const refresh = (): readonly string[] => {
 		const now = JSON.stringify([sites(), failure()]);
-		if (now !== seen) changes++;
+		const changed = now !== seen;
 		seen = now;
+		if (changed) {
+			changes++;
+			for (const listener of listeners) listener();
+		}
 		return sites();
 	};
-	return { get: refresh, refresh, failure, changes: () => changes };
+	return { get: refresh, refresh, failure, changes: () => changes, onChange: (listener) => void listeners.push(listener) };
 }
 
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */

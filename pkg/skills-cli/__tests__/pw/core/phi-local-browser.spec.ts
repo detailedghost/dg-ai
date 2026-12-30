@@ -41,7 +41,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERR
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, closeSession, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { canGuard, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -461,6 +461,21 @@ describe("the list in a running browser", () => {
 		expect(list.failure()).toBeUndefined();
 	});
 
+	test("tells each change to its listeners at once, also one that a check of an address reads", () => {
+		let now = 0;
+		let current: string[] = [];
+		const list = configPhiList(() => current, () => now, () => true);
+		const seen: (readonly string[])[] = [];
+		list.onChange(() => seen.push(list.get()));
+		list.refresh();
+		current = sites;
+		now = 1_000;
+		list.get();
+		current = [];
+		list.refresh();
+		expect(seen).toEqual([sites, []]);
+	});
+
 	test("a file that is gone while the last list was not empty counts as a failed read", () => {
 		let present = true;
 		const list = configPhiList(() => (present ? sites : []), () => 0, () => present);
@@ -671,6 +686,24 @@ describe("the check before each verb", () => {
 		expect(moved).toMatchObject({ exitCode: 1 });
 		expect(moved.text).not.toContain("PHI-TITLE");
 		expect(await pingReply(options(), read, fakeEvents())).toEqual({ text: "PHI-TITLE", exitCode: 0 });
+	});
+
+	test("the ping checks the list also when no tab is open", async () => {
+		let purged = 0;
+		const session = sessionWith({ purgeDownloads: () => void purged++ });
+		session.ctx.page = () => {
+			throw new Error("No open tabs");
+		};
+		await expect(ping(session, list)).rejects.toThrow("No open tabs");
+		expect(purged).toBeGreaterThan(0);
+	});
+
+	test("the ping reads the tab that is open after the check", async () => {
+		const guard = { enforce: async () => void (session.ctx.page = () => after as never), clearFailure: () => undefined, blockFailure: () => undefined };
+		const session: Session = { ...sessionWith(), guard };
+		const after = fakeCtx(scratch.dir).page;
+		after.navigated("https://ok.test/after");
+		expect((await ping(session, list)).text).toContain("https://ok.test/after");
 	});
 
 	test("the ping also shows a withheld login, with a page header and with a refusal", async () => {

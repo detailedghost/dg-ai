@@ -13,6 +13,8 @@ export type PhiList = {
 	failure(): string | undefined;
 	/** Counts each read that gave another list or another failure, so a change that is gone again still shows. */
 	changes(): number;
+	/** Calls the listener after each such read. */
+	onChange(listener: () => void): void;
 };
 
 /** The list as it is now. It throws when the list cannot be read, for a caller that must not go on with the last one. */
@@ -39,6 +41,7 @@ export function configPhiList(
 	let failure: string | undefined;
 	let changes = 0;
 	let present = exists();
+	const listeners: (() => void)[] = [];
 	const refresh = (): readonly string[] => {
 		const before = JSON.stringify([sites, failure]);
 		try {
@@ -53,9 +56,12 @@ export function configPhiList(
 			failure = `config.toml cannot be read: ${reason.slice(0, MESSAGE_MAX)}`;
 		}
 		readAt = now();
-		if (JSON.stringify([sites, failure]) !== before) changes++;
+		if (JSON.stringify([sites, failure]) !== before) {
+			changes++;
+			for (const listener of listeners) listener();
+		}
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (listener) => void listeners.push(listener) };
 }
 

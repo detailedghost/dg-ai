@@ -1,13 +1,13 @@
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
-import { describeError, type DispatchState, newTabOpen, type VerbGate } from "./dispatch";
+import { describeError, type Dispatched, type DispatchState, newTabOpen, pingReply, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { deleteLeftovers, discardStaged } from "./files";
 import { liveSites } from "../../utils/phi-config";
 import { proveBlock } from "../../utils/phi-probe";
 import { installPhiGuard, type PhiGuard, type PhiList, SHARED_LOGIN_NOTICE, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
-import { phiOrigin, trackOpeners } from "./phi";
+import { phiOrigin, pingText, trackOpeners } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
 import { NO_OPEN_TABS_ERROR, startupPage } from "./tabs";
@@ -112,6 +112,17 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	}
 }
 
+/** The page header for a ping. The check runs first, so it also runs when no tab is open, and it can cut the current tab. */
+export async function ping(session: Session, list: PhiList): Promise<Dispatched> {
+	const { ctx, events } = session;
+	const gate = await prepareVerb(session, list);
+	const read = async (sites: readonly string[]): Promise<string> => {
+		const tab = ctx.page();
+		return pingText(tab, events.totals(tab), sites);
+	};
+	return pingReply(gate, read, events);
+}
+
 function sweep({ events }: Session, list: PhiList): void {
 	list.refresh();
 	events.purgeDownloads();
@@ -154,6 +165,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		if (guardable) await proveBlock(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined);
 		trackOpeners(handle.context);
+		list.onChange(events.purgeDownloads);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);

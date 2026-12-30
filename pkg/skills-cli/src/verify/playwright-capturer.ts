@@ -3,7 +3,7 @@ import { phiOrigin } from "../pw/core/phi";
 import { phiBlock } from "../utils/phi-block";
 import { proveBlock } from "../utils/phi-probe";
 import { readPhiSites } from "../utils/phi-config";
-import { load as loadState, type StorageState } from "../pw/core/states";
+import { load as loadState, type StorageState, visibleState } from "../pw/core/states";
 import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";
 import {
 	menuIsOpen,
@@ -21,7 +21,8 @@ function isLoopbackOrigin(origin: string): boolean {
 }
 
 /** The loopback-only part of a saved state, in the shape newContext takes. */
-export function loopbackStorageState(saved: StorageState) {
+export function loopbackStorageState(state: StorageState, sites: readonly string[]) {
+	const saved = visibleState(state, sites);
 	return {
 		cookies: (saved.cookies ?? []).filter((cookie) => isLoopbackHost(cookie.domain ?? "")),
 		origins: (saved.origins ?? [])
@@ -91,7 +92,7 @@ export async function openPlaywrightCapturer(options?: {
 		async shot(request: CaptureRequest): Promise<CaptureShot> {
 			const saved = request.stateName ? loadState(request.stateName) : undefined;
 			const context = await browser.newContext({
-				...(saved ? { storageState: loopbackStorageState(saved) } : {}),
+				...(saved ? { storageState: loopbackStorageState(saved, block.sites) } : {}),
 				viewport: { width: request.width, height: request.height },
 				deviceScaleFactor: 1,
 				colorScheme: request.theme,

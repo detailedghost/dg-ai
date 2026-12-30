@@ -450,7 +450,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cookies of a listed site and `page.request` sends requests from dg itself.
   `cookie-list`, `cookie-get` and `state-save` leave out a cookie that a listed
   host sends or sets, which includes a parent domain cookie, and the stored
-  origins of a listed host. `state-load` skips them. A parent domain cookie
+  origins of a listed host. `state-load` and `open --scratch --from` skip them. A parent domain cookie
   (`Domain=.clinic.example` of a listed `ehr.clinic.example`) is a login that
   the listed site shares with its siblings. dg does not reuse it by default: it
   clears it from the browser at start, before each verb and every second, also
@@ -534,7 +534,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   runs, of a site that joined since the last check. When pw cannot delete such a
   file, each reply and `pw close` name it, so the person can delete it. A download
   that is still being saved is canceled, and its file goes also when its site leaves the list before the
-  save ends. A download that changed
+  save ends. Each read of the list that finds a change checks the downloads at once, also the read after a verb. A download that changed
   after it was saved, or that pw could not check then, can hold work of the person, so pw does not delete it: it takes away all access
   to the file (mode 000), keeps it in place and names its path, never its content, in each reply until it is gone.
   The mode stays after the browser ends. It stops a normal read of the file. It does not stop a program that runs as
