@@ -362,6 +362,7 @@ public sealed class PhoneSchemaTests : IDisposable
     [Fact]
     public void Migrate_AnotherProcessHoldsTheFileOpen_StillOpens()
     {
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "a .NET FileStream takes flock, which blocks SQLite on macOS");
         File.WriteAllBytes(_rig.DbPath, []);
         using var holder = new FileStream(
             _rig.DbPath,

@@ -1451,7 +1451,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.Tick();
 
         await _b.UntilStateAsync(extra, "closed");
-        Assert.Contains(new LinkChange(_b.Me.Npub, LinkPhase.Closed), _a.Changes);
+        await LinkHost.UntilAsync(() => _a.Changes.Contains(new LinkChange(_b.Me.Npub, LinkPhase.Closed)), "the closed link on this side");
         Assert.False(_a.Links.IsLive(_b.Me.Npub));
     }
 
