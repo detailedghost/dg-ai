@@ -13,14 +13,17 @@ export const productHandle = (url: string): string | undefined => PRODUCT_PATH.e
 /** The part for the language and country before the path of a product, such as `/en-us`, or nothing. */
 export const shopRoot = (url: string): string => PRODUCT_PATH.exec(new URL(url).pathname)?.[1] ?? "";
 
-/** The product name in one form for each way to write it. */
-export function plainHandle(handle: string): string {
+/** A part of an address without URL encoding, or as it is when the encoding is not valid. */
+export function decoded(part: string): string {
 	try {
-		return decodeURIComponent(handle).normalize("NFC").toLowerCase();
+		return decodeURIComponent(part);
 	} catch {
-		return handle.toLowerCase();
+		return part;
 	}
 }
+
+/** The product name in one form for each way to write it. */
+export const plainHandle = (handle: string): string => decoded(handle).normalize("NFC").toLowerCase();
 
 /** The part of a checkout address that names one checkout. */
 export const checkoutId = (url: string): string | undefined => CHECKOUT_ID.exec(new URL(url).pathname)?.[1];

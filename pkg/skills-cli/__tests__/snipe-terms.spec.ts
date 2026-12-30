@@ -46,12 +46,18 @@ describe("the terms of a recipe", () => {
 		["recipe.terms[0].source must be the https address of the page that was read", [{ ...TERMS, source: "https://name:word@help.example.test/terms" }]],
 		["recipe.terms[0].source must have no part from ? or #", [{ ...TERMS, source: "https://help.example.test/terms?token=word" }]],
 		["recipe.terms[0].source must have no part from ? or #", [{ ...TERMS, source: "https://help.example.test/terms#access_token=word" }]],
+		["recipe.terms[0].source has a path that looks like a secret", [{ ...TERMS, source: "https://help.example.test/ab-sk-example-name/terms" }]],
+		["recipe.terms[0].source has a path that looks like a secret", [{ ...TERMS, source: "https://help.example.test/ab-%73k-example-name/terms" }]],
 		["recipe.terms[0].date must be the day of the read", [{ ...TERMS, date: "2027-02-30" }]],
 		["recipe.terms[0].date must be the day of the read", [{ ...TERMS, date: "today" }]],
 		["recipe.terms[0].bots must be not-allowed or no-statement", [{ ...TERMS, bots: "allowed" }]],
 		["recipe.terms[0].text is not a recipe key", [{ ...TERMS, text: "x" }]],
 	])("are refused: %s", (message, terms) => {
 		expect(() => parseRecipe({ ...validRecipe(), terms })).toThrow(message);
+	});
+
+	test.each(["https://help.example.test/policies/terms-of-service", "https://help.example.test/pages/terms-2027-update"])("can name the page %s", (source) => {
+		expect(parseRecipe({ ...validRecipe(), terms: [{ ...TERMS, source }] }).terms?.[0]?.source).toBe(source);
 	});
 
 	test("cannot carry a control character into the notice", () => {

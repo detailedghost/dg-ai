@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { DgCliError, PW_EXT_MAX_TARGET_BYTES, isSiteKey, looksLikeOpaqueId, parsePwExtCredentialRef, redactText } from "@dg/common";
-import { SHOP_PAY_ORIGIN } from "./direct";
+import { SHOP_PAY_ORIGIN, decoded } from "./direct";
 
 export type ClickStep = { name: string; verb: "click" | "check"; target: string };
 export type ValueFill = { name: string; verb: "fill"; target: string; value: string };
@@ -274,6 +274,7 @@ function terms(value: unknown, sites: readonly string[]): TermsFinding[] {
 		if (!page || !web || page.username !== "" || page.password !== "" || page.href.length > LIMITS.source)
 			return fail(at(path, "source"), `must be the https address of the page that was read, at most ${LIMITS.source} characters`);
 		if (/[?#]/.test(page.href)) return fail(at(path, "source"), "must have no part from ? or #. Each run prints this address, and such a part can hold a secret.");
+		if (![page.pathname, decoded(page.pathname)].every(isShown)) return fail(at(path, "source"), "has a path that looks like a secret. Each run prints this address.");
 		const date = text(entry.date, at(path, "date"));
 		if (!isDay(date)) return fail(at(path, "date"), "must be the day of the read, such as 2027-01-15");
 		if (entry.bots !== "not-allowed" && entry.bots !== "no-statement") return fail(at(path, "bots"), "must be not-allowed or no-statement");
