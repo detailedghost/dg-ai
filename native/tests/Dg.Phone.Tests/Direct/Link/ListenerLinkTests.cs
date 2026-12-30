@@ -1381,6 +1381,12 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.UntilStateAsync(peers[8], "offered");
     }
 
+    private Task UntilOffersSentAsync(List<Person> peers, int count) =>
+        LinkHost.UntilAsync(
+            () => peers.Count(peer => LinkWire.Bodies(_pool, _a.Me, peer).Any(static b => b.Op == DirectOp.Offer)) == count,
+            $"{count} offers on the relay"
+        );
+
     [Fact]
     public async Task Run_ManyOptedInPeers_HoldsSixteenOffersAndOffersToTheRestLater()
     {
@@ -1391,6 +1397,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.StartAsync();
         int Count(string state) => peers.Count(peer => _a.StateOf(peer) == state);
         await LinkHost.UntilAsync(() => Count("offered") == DirectLinks.MaxOffers, "the first offers");
+        await UntilOffersSentAsync(peers, DirectLinks.MaxOffers);
         _a.Tick();
         await Task.Delay(100, Token);
         Assert.Equal(DirectLinks.MaxOffers, _a.Network.Open);
@@ -1413,6 +1420,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
             [.. links.States().Where(link => link.State == state).Select(static link => link.Peer)];
         links.Refresh();
         await LinkHost.UntilAsync(() => In("offered").Count == DirectLinks.MaxOffers, "the first offers");
+        await UntilOffersSentAsync(peers, DirectLinks.MaxOffers);
         var late = peers.Select(static peer => peer.Npub).Except(In("offered")).ToList();
 
         _a.Rig.Time.Advance(LinkAttempt.OfferLife);
