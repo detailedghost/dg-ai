@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PHI_HIDDEN } from "@dg/common";
 import { afterEach, beforeEach } from "bun:test";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import attach from "../../../src/pw/commands/attach/run";
@@ -51,6 +52,12 @@ import { argsFor, clientEnv, FakePage, fakeCtx, fakeEvents, fakePhiList, gateOpt
 const scratch = useTempScratch();
 const sites = ["https://ehr.test"];
 const options = (overrides: Partial<DispatchOptions> = {}): DispatchOptions => gateOptions({ phiSites: sites, ...overrides });
+
+/** Gives the first value to the check before the verb and the second one to each check after it. */
+const later = <T>(before: T, after: () => T): (() => T) => {
+	let reads = 0;
+	return () => (reads++ === 0 ? before : after());
+};
 
 function refusesBeforeRunning(spec: Parameters<typeof dispatch>[1], argv: string[], overrides: Partial<DispatchOptions> = {}) {
 	return async () => {
@@ -146,7 +153,7 @@ describe("an address that dg's own browser would open", () => {
 
 	test("drops the reply when a host joined the list while the verb ran and the browser has no block for it", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }));
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }));
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("close this browser and open it again");
 		expect(out.text).not.toContain("PHI-BODY");
@@ -162,7 +169,7 @@ describe("an address that dg's own browser would open", () => {
 			goto,
 			argsFor(goto, "https://other.test/"),
 			ctx,
-			options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }),
+			options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }),
 		);
 		expect(out.text).toContain("close this browser and open it again");
 		expect(out.text).toContain("shot-1.png");
@@ -178,7 +185,7 @@ describe("an address that dg's own browser would open", () => {
 			writePrivate(resolveOutput(own.outputDir, "sub/page.yml"), "PHI-TEXT");
 			return {};
 		};
-		const out = await dispatch(handler, goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => ["https://ehr.test", "https://new.test"] }));
+		const out = await dispatch(handler, goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }));
 		expect(out.text).toContain(outside);
 		expect(out.text).toContain(nested);
 	});
@@ -211,7 +218,7 @@ describe("an address that dg's own browser would open", () => {
 
 	test("shows a withheld login also with a refusal and a dropped reply", async () => {
 		const announced = { drainAnnouncements: () => ["- [login withheld]"] };
-		for (const overrides of [{ blockError: "still open" }, { changed: () => true }]) {
+		for (const overrides of [{ blockError: "still open" }, { changed: later(false, () => true) }]) {
 			const { ctx } = fakeCtx(scratch.dir, new FakePage(), announced);
 			const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options(overrides));
 			expect(out.exitCode).toBe(1);
@@ -221,13 +228,13 @@ describe("an address that dg's own browser would open", () => {
 
 	test("names no file when the verb saved none", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: () => ["https://ehr.test", "https://new.test"] }));
+		const out = await dispatch(async () => ({}), goto, argsFor(goto, "https://other.test/"), ctx, options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }));
 		expect(out.text).not.toContain("saved");
 	});
 
 	test("drops the reply when the list cannot be read after the verb", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => { throw new Error("unreadable"); } }));
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: later(sites, () => { throw new Error("unreadable"); }) }));
 		expect(out.exitCode).toBe(1);
 		expect(out.text).not.toContain("PHI-BODY");
 	});
@@ -517,6 +524,28 @@ describe("the list in a running browser", () => {
 	});
 });
 
+describe("a text of an unlisted page that names a listed host", () => {
+	const text = "Moved to https://ehr.test/chart?name=jane";
+
+	test("is hidden in the page title", async () => {
+		const page = new FakePage();
+		page.navigated("https://ok.test/");
+		(page as unknown as { title(): Promise<string> }).title = async () => text;
+		expect(await shownPage(page as never, sites)).toEqual({ url: "https://ok.test/", title: `(${PHI_HIDDEN})`, listed: false });
+		expect((await shownPage(page as never, [])).title).toBe(text);
+	});
+
+	test("is hidden in the error of a navigation that another one replaced", async () => {
+		const failing: DaemonHandler = async () => {
+			throw new Error(`Navigation is interrupted by another navigation to "https://ehr.test/chart?name=jane"`);
+		};
+		const { ctx } = fakeCtx(scratch.dir);
+		const out = await dispatch(failing, goto, argsFor(goto, "https://ok.test/"), ctx, options());
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toMatch(/jane|chart/);
+	});
+});
+
 describe("the check before each verb", () => {
 	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, events);
@@ -547,6 +576,17 @@ describe("the check before each verb", () => {
 		expect(ran).toBe(false);
 		expect(text).toContain("run-code is refused");
 		expect(checks).toBe(2);
+	});
+
+	test("runs nothing when a site joined the list while dispatch asked for the page that opened a tab", async () => {
+		const session = sessionWith();
+		let current = sites;
+		(session.ctx.page() as unknown as { opener(): Promise<null> }).opener = async () => ((current = [...sites, "https://late.test"]), null);
+		let ran = false;
+		const moving = fakePhiList(() => current);
+		const out = await dispatch(async () => ((ran = true), {}), goto, argsFor(goto, "https://late.test/"), session.ctx, options({ ...(await prepareVerb(session, moving)) }));
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
 	});
 
 	test("runs nothing when the list changes during each check", async () => {
@@ -898,7 +938,7 @@ describe("a file of a listed site that pw could not delete", () => {
 
 	test("is named when the list changed while the verb ran", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://ok.test/"), ctx, options({ ...kept, changed: () => true }));
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://ok.test/"), ctx, options({ ...kept, changed: later(false, () => true) }));
 		expect(out.text).toContain("/out/download-1.bin");
 		expect(out.text).not.toContain("PHI-BODY");
 	});
@@ -1031,7 +1071,7 @@ describe("a list that cannot be read in a running browser", () => {
 
 	test("drops the reply when the list cannot be read after the verb and names the config error", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: () => { throw new Error("config.toml cannot be read: bad toml at line 3"); } }));
+		const out = await dispatch(async () => ({ result: "PHI-BODY" }), goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: later(sites, () => { throw new Error("config.toml cannot be read: bad toml at line 3"); }) }));
 		expect(out.exitCode).toBe(1);
 		expect(out.text).toContain("bad toml at line 3");
 		expect(out.text).not.toContain("PHI-BODY");

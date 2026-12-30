@@ -49,7 +49,7 @@ export type SessionRecord = {
 };
 
 /** The version of the PHI guard in a daemon. A record without it belongs to a daemon that has no guard. */
-export const GUARD_VERSION = 6;
+export const GUARD_VERSION = 7;
 
 type RuntimeDir = "sessions" | "sock" | "log";
 
@@ -257,9 +257,9 @@ async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
 	return !isAlive(pid);
 }
 
-/** What to tell when a daemon ended without an answer, or undefined when no PHI list can cover its files. */
+/** What to tell when a daemon ended and did not say that it checked its files, or undefined when no PHI list can cover its files. */
 export function uncheckedNote(record: Pick<SessionRecord, "name" | "outputDir" | "config">, read: () => readonly string[] = () => readPhiSites()): string | undefined {
-	const note = `Session '${record.name}' gave no answer, so pw cannot tell if it checked its saved downloads against [pw] phi_sites. Ask the person to look in ${record.outputDir} and delete each file from a listed site.`;
+	const note = `pw cannot tell if session '${record.name}' checked its saved downloads against [pw] phi_sites. Ask the person to look in ${record.outputDir} and delete each file from a listed site.`;
 	if (record.config !== undefined && record.config !== configFile()) return note;
 	try {
 		return read().length > 0 ? note : undefined;
@@ -268,9 +268,10 @@ export function uncheckedNote(record: Pick<SessionRecord, "name" | "outputDir" |
 	}
 }
 
-/** The text of a daemon about the files that it left, or the note above when it gave none. */
+/** The text of a daemon about the files that it left, or the note above when it gave none or is too old to check them. */
 export function fileWarning(record: SessionRecord, reply: DaemonResponse | undefined): string | undefined {
-	return reply && "result" in reply ? reply.result.text || undefined : uncheckedNote(record);
+	if (!reply || !("result" in reply)) return uncheckedNote(record);
+	return reply.result.text || ((record.guard ?? 0) >= GUARD_VERSION ? undefined : uncheckedNote(record));
 }
 
 export type StopOptions = {

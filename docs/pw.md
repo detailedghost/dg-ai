@@ -513,7 +513,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   change of the list, or a read of it that fails, discards both. `network` leaves out
   each request to a listed host or with a listed address inside its own address. It hides the
   value of each `cookie` header while the list is not empty, and the whole value of a header or a
-  body that names a listed host. The address of an unlisted page that holds a listed one is cut to its origin, and a console line that names a listed host is hidden in full, because a text does not say where an address ends. A
+  body that names a listed host. The address of an unlisted page that holds a listed one is cut to its origin, and a console line, a page title, a dialog text, a download name or a browser error that names a listed host is hidden in full, because a text does not say where an address ends. A
   host name counts anywhere in an address or a text, also without a scheme. While a tab
   shows a listed frame, pw records no console line and no request of that tab, and the cut forgets what came during it. A
   verb that ran while the list changed in any way, or while the list could not be
@@ -544,7 +544,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   the person must look at it and delete it. `pw kill-all` checks the downloads of each live session against the list
   before it kills the daemon, also while a verb runs, for up to three seconds a session. It names each file that the check could
   not delete. A daemon that does not answer in that time is killed with its downloads as they are; while the list is not empty,
-  `pw kill-all` and `pw close` then say so and name the output folder. Edge is reported to serve that page
+  `pw kill-all` and `pw close` then say so and name the output folder. They do the same for a daemon that is too old to check its downloads. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more

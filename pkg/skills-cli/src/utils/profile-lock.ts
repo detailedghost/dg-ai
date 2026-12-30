@@ -1,4 +1,4 @@
-import { readFileSync, readlinkSync } from "node:fs";
+import { existsSync, readFileSync, readlinkSync } from "node:fs";
 import { connect } from "node:net";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,8 @@ import { withInstallLock } from "@dg/common/node";
 import { alive } from "./stored-pages";
 
 const PROFILE_LOCK = { fileName: ".dg-profile.lock", tries: 5, waitMs: 100 };
+
+const WINDOWS_LOCK = "lockfile";
 
 const SOCKET_MS = 1_000;
 
@@ -30,13 +32,13 @@ function runsBrowser(pid: number): boolean {
 	}
 }
 
-/** True when a browser that dg did not start uses the profile. Chromium names its host and pid in the `SingletonLock` link, and a crash leaves that link behind. */
+/** True when a browser that dg did not start uses the profile. Chromium names its host and pid in the `SingletonLock` link, and a crash leaves that link behind. On Windows it holds a file open that goes when the browser ends. */
 async function openInBrowser(profileDir: string): Promise<boolean> {
 	let owner: string;
 	try {
 		owner = readlinkSync(join(profileDir, "SingletonLock"));
-	} catch {
-		return false;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code !== "ENOENT" || existsSync(join(profileDir, WINDOWS_LOCK));
 	}
 	const split = owner.lastIndexOf("-");
 	if (owner.slice(0, split) !== hostname()) return true;

@@ -5,6 +5,7 @@ import { killRegistered } from "../../../../src/pw/commands/kill-all/run";
 import spec from "../../../../src/pw/commands/kill-all/spec";
 import {
 	DAEMON_PATTERN,
+	GUARD_VERSION,
 	list,
 	read,
 	recordPath,
@@ -12,6 +13,7 @@ import {
 	socketPathFor,
 	write,
 } from "../../../../src/pw/core/registry";
+import { configFile } from "../../../../src/utils/phi-config";
 import {
 	argsFor,
 	startFakeDaemon,
@@ -178,14 +180,19 @@ describe("what killRegistered tells about files of a listed site", () => {
 
 	test("says nothing when the check left no file", async () => {
 		listed();
-		expect(await warningsOf()).toEqual([]);
+		expect(await warningsOf(undefined, { guard: GUARD_VERSION, config: configFile() })).toEqual([]);
+	});
+
+	test("does not trust an empty answer of a daemon that is too old for the check", async () => {
+		listed();
+		expect(await warningsOf()).toHaveLength(1);
 	});
 
 	test("says that a session gave no answer while the list is not empty, and where its files are", async () => {
 		listed();
 		const warnings = await warningsOf(broken);
 		expect(warnings).toHaveLength(1);
-		expect(warnings[0]).toContain("gave no answer");
+		expect(warnings[0]).toContain("cannot tell if session 'alpha' checked");
 		expect(warnings[0]).toContain("/tmp/out");
 	});
 

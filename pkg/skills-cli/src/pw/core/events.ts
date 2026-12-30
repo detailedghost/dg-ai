@@ -202,7 +202,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const name = download.suggestedFilename();
+		const name = redactListed(download.suggestedFilename(), listed);
 		const entry: Incoming = { url: download.url(), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
@@ -217,7 +217,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		try {
 			const file = resolveOutput(
 				outputDir,
-				timestampedName("download", safeExtension(name)),
+				timestampedName("download", safeExtension(download.suggestedFilename())),
 			);
 			staging = entry.staging = stagingPathFor(file);
 			await download.saveAs(staging);
@@ -315,7 +315,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const lines: string[] = [];
 			if (dialog) {
 				lines.push(
-					`- ["${dialog.type()}" dialog with message "${firstLine(dialog.message())}"]: ` +
+					`- ["${dialog.type()}" dialog with message "${firstLine(redactListed(dialog.message(), listed))}"]: ` +
 						'can be handled by the "dialog-accept" or "dialog-dismiss" command',
 				);
 			}

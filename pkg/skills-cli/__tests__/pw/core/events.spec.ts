@@ -533,6 +533,17 @@ describe("the request log of a page whose address names a listed host", () => {
 	});
 });
 
+describe("a dialog or a download of an unlisted page that names a listed host", () => {
+	test("shows no text of it", async () => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => url.startsWith("https://ehr.test"));
+		existing.emit("dialog", { type: () => "alert", message: () => `${"x".repeat(190)} https://ehr.test/chart?name=jane` });
+		existing.emit("download", { suggestedFilename: () => "jane ehr.test", url: () => "https://ok.test/a", saveAs: async (file: string) => writeFileSync(file, "x") });
+		await events.savesEnded();
+		expect(events.modal(asPage(existing)).join()).toContain(PHI_HIDDEN);
+		expect([...events.modal(asPage(existing)), ...events.drainNotices(asPage(existing))].join()).not.toMatch(/jane|xxx/);
+	});
+});
+
 describe("a tab that shows a listed frame", () => {
 	const listed = (url: string): boolean => url.startsWith("https://ehr.test");
 	const send = (tab: FakeTab) => tab.emit("request", { url: () => "https://cdn.test/a?name=jane", isNavigationRequest: () => false, serviceWorker: () => null, frame: () => tab.main });

@@ -488,7 +488,7 @@ describe("stopSession force path", () => {
 		const warnings: string[] = [];
 		try {
 			await stopSession({ ...daemon.record, socketPath: path.join(scratch.dir, "missing.sock") }, { graceMs: 50, termMs: 500, warn: (text) => void warnings.push(text) });
-			expect(warnings.join()).toContain("gave no answer");
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
 		} finally {
 			daemon.dispose();
 		}

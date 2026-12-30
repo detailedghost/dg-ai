@@ -233,8 +233,9 @@ export async function shownPage(
 	const after = page.url();
 	const origin = hiddenIn(page, sites, hiddenPage);
 	if (origin) return { url: origin, title: "", listed: true };
-	const url = namesListed(after, (address) => phiOrigin(address, sites) !== undefined) ? phiAddress(after) : after;
-	return { url, title: before === after || sites.length === 0 ? title : "", listed: false };
+	const isListed = (address: string): boolean => phiOrigin(address, sites) !== undefined;
+	const url = namesListed(after, isListed) ? phiAddress(after) : after;
+	return { url, title: before === after || sites.length === 0 ? redactListed(title, isListed) : "", listed: false };
 }
 
 export async function pageHeader(

@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
-import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, learnOpener, listedNow, lookupRefusal, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, refusedAddress, watchTabs } from "./phi";
+import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, learnOpener, listedNow, lookupRefusal, namesListed, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, undeletedNote, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
@@ -269,7 +269,11 @@ async function dispatchVerb(
 	ctx.phiSites = options.phiSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
-	if (options.phiSites.length > 0) await Promise.all(ctx.context.pages().map(learnOpener));
+	if (options.phiSites.length > 0) {
+		await Promise.all(ctx.context.pages().map(learnOpener));
+		const moved = staleAfterVerb(options);
+		if (moved) return { text: render({ error: moved }, options), exitCode: 1 };
+	}
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleAfterVerb(options) !== undefined };
 	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
@@ -346,7 +350,8 @@ async function dispatchWatched(
 	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
 	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
-	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : outcome.error;
+	const shownError = (text: string): string => (namesListed(text, (url) => phiOrigin(url, options.phiSites) !== undefined) ? PHI_BROWSER_FAILED : text);
+	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : shownError(outcome.error);
 	else if (outcome.result !== undefined) {
 		parts.result =
 			typeof outcome.result === "string"
@@ -378,7 +383,7 @@ async function dispatchWatched(
 		} catch (error) {
 			const movedTo = listedNow(ctx, page);
 			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
-			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : describeError(error);
+			if (!(error instanceof PageTurnedListedError)) parts.error = listed ?? movedTo ? PHI_BROWSER_FAILED : shownError(describeError(error));
 			parts.snapshot = undefined;
 		}
 		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);

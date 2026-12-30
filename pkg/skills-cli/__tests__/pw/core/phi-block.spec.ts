@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { hostname, tmpdir } from "node:os";
@@ -143,7 +143,7 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test.each([2, 3, 4, 5])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
+	test.each([2, 3, 4, 5, 6])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
 		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 
@@ -614,6 +614,7 @@ describe("holdProfile and a browser that dg did not start", () => {
 	test("refuses a profile whose browser process runs", async () => {
 		const proc = Bun.spawn(["sleep", "30"], { argv0: "chrome" });
 		try {
+			while (!readFileSync(`/proc/${proc.pid}/cmdline`, "utf8").startsWith("chrome")) await Bun.sleep(5);
 			lock(`${hostname()}-${proc.pid}`);
 			await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
 		} finally {
@@ -624,6 +625,14 @@ describe("holdProfile and a browser that dg did not start", () => {
 
 	test("refuses a profile that a browser on another computer holds", async () => {
 		lock("other-computer-1");
+		await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
+	});
+
+	test("refuses a profile that a browser on Windows holds, and one whose lock it cannot read", async () => {
+		writeFileSync(path.join(dir, "lockfile"), "");
+		await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
+		rmSync(path.join(dir, "lockfile"));
+		writeFileSync(path.join(dir, "SingletonLock"), "");
 		await expect(holdProfile(dir)).rejects.toThrow(/open in another browser/);
 	});
 
