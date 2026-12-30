@@ -488,9 +488,9 @@ export function registerPhiAllowance({
 		const off = type === PHI_ALLOWANCE_MSG.set && choice === "off";
 		void (async () => {
 			if (off && shown !== undefined) await allowances.clearSite(shown);
+			if (choice === "capture" && shown !== undefined && turn !== undefined) await allowances.endEverything(shown, turn);
 			const url = await tabUrl(tabId);
 			if (type === PHI_ALLOWANCE_MSG.set) {
-				if (choice === "capture" && shown !== undefined && url !== undefined && turn !== undefined) await allowances.endEverything(shown, turn);
 				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && !off)) return { ok: false };
 				const moved = async (now: string | undefined) => ({
 					ok: off,

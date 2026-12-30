@@ -50,7 +50,8 @@ function popup(shownUrl = `${SHOWN}/chart/1`, { listed = true }: { listed?: bool
 		return () => release();
 	};
 	const free = () => void (held = Promise.resolve());
-	return { session, marks, allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
+	const breakTab = () => void (held = Promise.reject(new Error("No tab with this id")));
+	return { session, marks, allowances, send, hold, free, breakTab, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -161,12 +162,14 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect(await h.allowances.all()).toEqual({});
 	});
 
-	it.each(["the marks cannot be read", "the tab moved to another site", "the allowances cannot be read"])("ends Everything for good when the change to recording only fails because %s", async (why) => {
+	it.each(["the marks cannot be read", "the tab moved to another site", "the tab is gone", "the browser cannot say what the tab shows", "the allowances cannot be read"])("ends Everything for good when the change to recording only fails because %s", async (why) => {
 		const h = popup();
 		await h.allowances.set(SHOWN, "all");
 		const { get } = h.session;
 		if (why === "the marks cannot be read") h.marks.read = async () => Promise.reject(new Error("the storage is busy"));
 		else if (why === "the tab moved to another site") h.moveTo(OTHER);
+		else if (why === "the tab is gone") h.moveTo(undefined);
+		else if (why === "the browser cannot say what the tab shows") h.breakTab();
 		else h.session.get = async () => Promise.reject(new Error("the storage is busy"));
 
 		const reply = await h.send(give("capture", SHOWN));
