@@ -20,6 +20,9 @@ on:
       - .github/workflows/skills-blt.yml
       - .github/workflows/blt-gate.yml
       - scripts/blt-gate.ts
+      - .github/workflows/release.yml
+      - .github/workflows/release-retry.yml
+      - scripts/release-retry.ts
       - .agents/**
   workflow_call:
 
