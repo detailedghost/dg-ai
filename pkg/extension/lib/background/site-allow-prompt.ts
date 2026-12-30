@@ -198,17 +198,25 @@ export function createSiteAllow({
 		return true;
 	}
 
-	/** Marks the site. When storage.session takes no change, storage.local keeps the mark for the next worker, which moves it back. */
-	async function mark(sessionId: string, siteKey: string): Promise<void> {
-		const flag = phiKey(sessionId, siteKey);
-		markedHere.add(phiSiteKey(siteKey));
-		for (const listener of markListeners) listener();
+	/** Marks the site for every session. When storage.session takes no change, storage.local keeps the mark for the next worker, which moves it back. */
+	async function markCapture(siteKey: string): Promise<void> {
+		const key = captureMarkKey(siteKey);
+		if (!markedHere.has(phiSiteKey(siteKey))) {
+			markedHere.add(phiSiteKey(siteKey));
+			for (const listener of markListeners) listener();
+		}
 		try {
-			await storage.session.set({ [flag]: true, [captureMarkKey(siteKey)]: true });
+			await storage.session.set({ [key]: true });
 		} catch (error) {
-			await storage.local?.set({ [captureMarkKey(siteKey)]: true });
+			await storage.local?.set({ [key]: true });
 			throw error;
 		}
+	}
+
+	async function mark(sessionId: string, siteKey: string): Promise<void> {
+		const flag = phiKey(sessionId, siteKey);
+		await markCapture(siteKey);
+		await storage.session.set({ [flag]: true });
 		if (!storage.local) return;
 		await storage.local.set({ [flag]: { at: now() } });
 		const groupKey = await control.phiGroupKey(sessionId);
@@ -305,6 +313,7 @@ export function createSiteAllow({
 			...(marked ? { marked } : {}),
 			...(readable.length > 0 ? { readable } : {}),
 		});
+		if (decision.phi) await markCapture(siteKey);
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (stale()) return { answer: "closed" };
 		if (decision.access === "read") return admitRead(sessionId, siteKey, stale);

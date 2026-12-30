@@ -26,7 +26,7 @@ import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
 const PHI_NOT_SAVED = "The choice was not saved. Try again.";
-const PHI_UNKNOWN = "The saved choice could not be read. Choose Off to clear it.";
+const PHI_UNKNOWN = "The PHI state of this site could not be read. You can only choose Off now. Open the popup again to retry.";
 const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
@@ -440,9 +440,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			return;
 		}
 		phiDrawn = { tabId, origin: view.origin };
-		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
+		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : view.unknown ? "PHI state not known" : "PHI site");
 		const site = element(doc, "div", "sub", view.origin);
-		const choices = (["off", "capture", "all"] as const).map((choice) => {
+		const choices = (view.unknown ? (["off"] as const) : (["off", "capture", "all"] as const)).map((choice) => {
 			const label = element(doc, "label", "row");
 			const input = doc.createElement("input");
 			input.type = "radio";

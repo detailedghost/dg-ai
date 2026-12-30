@@ -10,7 +10,7 @@ export type PhiAllowanceView = {
 	origin: string | undefined;
 	phi: boolean;
 	level: PhiAllowanceLevel | undefined;
-	/** The saved choice could not be read. */
+	/** The saved choice, or whether the site is PHI, could not be read. */
 	unknown?: true;
 };
 

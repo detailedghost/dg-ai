@@ -415,13 +415,14 @@ export function createPhiGate({
 			const state = await allowances.stateOf(url);
 			const level = state === "capture" || state === "all" ? state : undefined;
 			let phi = state !== "off";
+			let unknown = state === "unknown";
 			try {
 				const list = await configList();
 				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
 			} catch {
-				phi = true;
+				phi = unknown = true;
 			}
-			return { origin, phi, level, ...(state === "unknown" ? { unknown: true as const } : {}) };
+			return { origin, phi, level, ...(unknown ? { unknown: true as const } : {}) };
 		},
 
 		onChange(listener: () => void): void {
@@ -476,7 +477,11 @@ export function registerPhiAllowance({
 				if (!CHOICES.has(choice) || shown === undefined || (url === undefined && !off)) return { ok: false };
 				const live = originOf(url);
 				if (url !== undefined && live === shown) {
-					if (!off && !(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
+					const view = await gate.viewOf(url);
+					if (off) return { ok: true, view };
+					if (view.unknown) return { ok: false, reason: `The PHI state of ${shown} could not be read, so nothing was allowed. Try again.`, view };
+					if (!view.phi) return { ok: false, reason: `${shown} is not a PHI site, so it needs no allowance.`, view };
+					if (!(await allowances.set(url, choice as PhiAllowanceChoice, turn))) return { ok: false };
 					return { ok: true, view: await gate.viewOf(url) };
 				}
 				const outcome = off ? `The allowance for ${shown} is off.` : "Nothing was allowed.";

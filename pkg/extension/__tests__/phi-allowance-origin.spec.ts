@@ -27,10 +27,11 @@ type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: bool
 
 function popup(shownUrl = `${SHOWN}/chart/1`) {
 	const session = area();
+	const marks = { read: async (): Promise<boolean> => true };
 	let url: string | undefined = shownUrl;
 	let held: Promise<void> = Promise.resolve();
 	const allowances = createPhiAllowances({ storage: { session } });
-	const gate = createPhiGate({ siteAllow: { siteMarked: async () => true }, allowances, storage: { session } });
+	const gate = createPhiGate({ siteAllow: { siteMarked: () => marks.read() }, allowances, storage: { session } });
 	const listeners: ((message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown)[] = [];
 	registerPhiAllowance({
 		runtime: { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}`, onMessage: { addListener: (listener) => listeners.push(listener) } },
@@ -48,7 +49,7 @@ function popup(shownUrl = `${SHOWN}/chart/1`) {
 		return () => release();
 	};
 	const free = () => void (held = Promise.resolve());
-	return { session, allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
+	return { session, marks, allowances, send, hold, free, moveTo: (next: string | undefined) => void (url = next) };
 }
 
 const give = (choice: string, origin?: string) => ({ type: PHI_ALLOWANCE_MSG.set, tabId: TAB, choice, ...(origin === undefined ? {} : { origin }) });
@@ -143,6 +144,19 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 
 		await h.send(give("off", SHOWN));
 		h.session.get = get;
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it.each(["capture", "all"])("does not give %s while the marks cannot be read, or on a site that is not PHI", async (choice) => {
+		const h = popup();
+		h.marks.read = async () => Promise.reject(new Error("the storage is busy"));
+
+		const unknown = await h.send(give(choice, SHOWN));
+		h.marks.read = async () => false;
+		const plain = await h.send(give(choice, SHOWN));
+
+		expect(unknown).toMatchObject({ ok: false, reason: expect.stringContaining("could not be read"), view: { unknown: true } });
+		expect(plain).toMatchObject({ ok: false, reason: expect.stringContaining("not a PHI site"), view: { phi: false } });
 		expect(await h.allowances.all()).toEqual({});
 	});
 

@@ -369,6 +369,7 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		["is missing", undefined],
 		["belongs to another take", { takeId: "older", origins: [] }],
 		["is damaged", { takeId: "short", origins: [42] }],
+		["holds a string that is no origin", { takeId: "short", origins: ["not an address"] }],
 	])("is refused in a new worker when the record of the origins that it showed %s", async (_, held) => {
 		const fresh: typeof import("@/lib/features/demo-recorder") = await import(`@/lib/features/demo-recorder?worker=${crypto.randomUUID()}`);
 		const { gate } = harness();

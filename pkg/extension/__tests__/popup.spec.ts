@@ -1754,6 +1754,7 @@ describe("PHI allowance in the popup", () => {
 
 		expect(box.querySelector("input:checked")).toBeNull();
 		expect(box.querySelector("[role=status]")?.textContent).toContain("could not be read");
+		expect([...box.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Off"]);
 		(byText<HTMLElement>(harness.root, "label", "Off")?.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
 		await settle();
 

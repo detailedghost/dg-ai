@@ -547,7 +547,7 @@ describe("a PHI site is not kept for the next session of the group, whatever the
 	});
 });
 
-describe("a mark that storage.session does not take", () => {
+describe("a mark of the person while the storage fails", () => {
 	const full = async () => Promise.reject(new Error("the quota is reached"));
 	const refuse = async (world: World) => {
 		const { set } = world.session;
@@ -588,6 +588,36 @@ describe("a mark that storage.session does not take", () => {
 
 		await refuse(world);
 
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+	});
+
+	it.each(["the allowances", "the flags"])("is not needed first: the mark holds when %s cannot be read after the answer", async (part) => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+		const { get } = world.session;
+		world.session.get = async (keys) => {
+			if (part === "the allowances" ? keys === "phiAllowances" : keys === null) throw new Error("the storage is busy");
+			return get(keys);
+		};
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await expect(asked).rejects.toThrow("the storage is busy");
+		world.session.get = get;
+
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+	});
+
+	it("holds when the session ends while the question is answered", async () => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		world.siteAllow.revokeAll();
+
+		expect(await asked).toEqual({ answer: "closed" });
 		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
 	});
 });
