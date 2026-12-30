@@ -1,4 +1,5 @@
 import {
+	markedUrlForTimeout,
 	PROTO_DEFAULT_TIMEOUT_MS,
 	PROTO_MARKED_URL_MAX_LENGTH,
 	PROTO_MAX_TIMEOUT_MS,
@@ -81,6 +82,8 @@ export type ProtoBrowserApi = {
 };
 
 type TabPending = {
+	/** The address that the request asked for, without its marker. */
+	asked: string;
 	closed?: boolean;
 	onProgress: (status: string) => void;
 	previewDataUrl?: string;
@@ -433,7 +436,7 @@ export function requestPrototypeBrowserWork(
 			tabId = tab.id;
 			const first = originOf(request.markedUrl);
 			if (first) seen.add(first);
-			pendingByTab.set(tabId, { onProgress, seen, checks: new Set(), resolve: finish });
+			pendingByTab.set(tabId, { asked: markedUrlForTimeout(request.markedUrl), onProgress, seen, checks: new Set(), resolve: finish });
 		})();
 	});
 }
@@ -540,9 +543,10 @@ export function registerProto({
 		};
 
 		if (isMessageOfType(message, PROTO_SAVE_STYLE_GUIDE)) {
-			guarded(() => {
+			guarded((_, landed) => {
 				try {
-					const styleGuide = validateStyleGuide(message.styleGuide);
+					const scraped = validateStyleGuide(message.styleGuide);
+					const styleGuide = landed ? { ...scraped, meta: { ...scraped.meta, url: pending.asked } } : scraped;
 					pending.resolve({ ok: true, data: { kind: "style-guide", styleGuide } });
 				} catch (error) {
 					pending.resolve({
