@@ -328,7 +328,7 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Contains("\"handle\":\"+fresh\"", result.Stdout, StringComparison.Ordinal);
     }
 
-    private sealed class BrokenPipe(Stream inner, int allowed, Action? onBreak = null) : Stream
+    private sealed class BrokenPipe(Stream inner, int allowed, Action? onBreak = null, Action? onWrite = null) : Stream
     {
         private int _writes;
 
@@ -361,6 +361,7 @@ public sealed class ReadDecisionTests : IDisposable
                 onBreak?.Invoke();
                 throw new IOException("Broken pipe");
             }
+            onWrite?.Invoke();
             inner.Write(buffer, offset, count);
         }
     }
@@ -653,6 +654,41 @@ public sealed class ReadDecisionTests : IDisposable
 
         Assert.Equal(["reply"], Ids(result));
         Assert.Equal(["old"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
+    }
+
+    private sealed class SteppedTime(TimeProvider wall) : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public override DateTimeOffset GetUtcNow() => wall.GetUtcNow();
+
+        public void Step(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
+    }
+
+    [Fact]
+    public async Task Watch_SlowReaderOutlastsTheBound_EndsAndLeavesTheUnprintedRowUnread()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 30);
+        AddIn("m2", PhoneDbHarness.Start - 20);
+        AddIn("m3", PhoneDbHarness.Start - 10);
+        SteppedTime time = new(_rig.Time);
+        var seams = _rig.Seams() with { Time = time };
+
+        var slow = await _rig.RunAsync(
+            seams,
+            ["watch", "--for", "1"],
+            null,
+            s => new BrokenPipe(s, int.MaxValue, onWrite: () => time.Step(TimeSpan.FromSeconds(4)))
+        );
+
+        Assert.Equal(0, slow.Exit);
+        Assert.Equal(["m1", "m2"], Ids(slow));
+        Assert.Equal(["m3"], _rig.Db.UnreadFor(null).Select(static row => row.Id));
     }
 
     [Fact]

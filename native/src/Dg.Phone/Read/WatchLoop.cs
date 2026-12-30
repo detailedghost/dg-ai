@@ -44,7 +44,7 @@ internal sealed class WatchLoop(
             var started = seams.Time.GetTimestamp();
             try
             {
-                if ((read || remainingMs <= 0) && PrintUnread(TimeSpan.FromMilliseconds(Math.Clamp(remainingMs, 0, TickMs))))
+                if ((read || remainingMs <= 0) && PrintUnread(TimeSpan.FromMilliseconds(Math.Clamp(remainingMs, 0, TickMs)), remainingMs))
                     return;
             }
             catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -82,7 +82,7 @@ internal sealed class WatchLoop(
                 try
                 {
                     var leftMs = waitMs - seams.Time.GetElapsedTime(started).TotalMilliseconds;
-                    if (PrintUnread(TimeSpan.FromMilliseconds(Math.Max(0, leftMs))))
+                    if (PrintUnread(TimeSpan.FromMilliseconds(Math.Max(0, leftMs)), RemainingMs()))
                         return;
                 }
                 catch (SqliteException e) when (ReadHost.IsBusy(e))
@@ -121,7 +121,7 @@ internal sealed class WatchLoop(
         _pruned = true;
     }
 
-    private bool PrintUnread(TimeSpan lockWait)
+    private bool PrintUnread(TimeSpan lockWait, double remainingMs)
     {
         var started = seams.Time.GetTimestamp();
         Prune(lockWait);
@@ -144,7 +144,10 @@ internal sealed class WatchLoop(
             row => line.Build(row, Fields) + "\n",
             leftWait > TimeSpan.Zero ? leftWait : TimeSpan.Zero
         );
-        ReadHost.PrintTaken(write, db, ext, taken, seams.PrintWait, seams.ReleaseWait);
+        var budget = TimeSpan.FromMilliseconds(Math.Max(0, remainingMs)) + seams.PrintWait;
+        var printed = ReadHost.PrintTaken(write, db, ext, taken, seams, budget);
+        if (printed < taken.Count)
+            return true;
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }
 

@@ -1176,14 +1176,24 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 
 const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
 
-/** Marks the rows read, then prints them; a failed write gives back the marks of the rows that were not printed. */
-async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): Promise<MessageRow[]> {
+/** Marks the rows read, then prints them; a failed write or a spent `budgetMs` gives back the marks of the rows that were not printed. */
+async function emitUnread(
+	deps: PhoneDeps,
+	ext: string | undefined,
+	skip?: ReadonlySet<string>,
+	budgetMs = Number.POSITIVE_INFINITY,
+): Promise<{ printed: MessageRow[]; cut: boolean }> {
 	const self = selfNames(deps);
 	const claim = readClaim(deps.now());
 	const rows = deps.db.takeUnreadFor(ext ?? null, skip, claim);
+	const started = performance.now();
 	let printed = 0;
 	try {
 		for (; printed < rows.length; printed += 1) {
+			if (performance.now() - started >= budgetMs) {
+				deps.db.releaseUnread(ext ?? null, rows.slice(printed).map((row) => row.id), claim);
+				return { printed: rows.slice(0, printed), cut: true };
+			}
 			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
 			try {
 				const drained = await withTimeout(Promise.resolve(printJson(deps, row)).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
@@ -1202,7 +1212,7 @@ async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: Reado
 		}
 		throw error;
 	}
-	return rows;
+	return { printed: rows, cut: false };
 }
 
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
@@ -1261,9 +1271,11 @@ export async function phoneWatch(
 		const remainingMs = Math.min(boundMs - sleptMs, (wallDeadline - deps.now()) * 1000);
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
-			const printed = await emitUnread(deps, ext, skip);
+			const budgetMs = Math.max(0, remainingMs) + (deps.printWaitMs ?? PRINT_WAIT_MS);
+			const { printed, cut } = await emitUnread(deps, ext, skip, budgetMs);
 			// A local notice and a room row of another agent here print but do not count as the message being waited for.
 			if (opts.untilMessage === true && printed.some((row) => row.direction === "in" && row.sender !== PHONE_SYSTEM_SENDER)) return;
+			if (cut) return;
 		}
 		if (remainingMs <= 0) return;
 		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);

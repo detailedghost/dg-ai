@@ -71,34 +71,42 @@ internal static class ReadHost
         }
     }
 
-    public static void PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, TimeSpan printWait, TimeSpan releaseWait)
+    /// <summary>Returns how many rows were printed. The rows that a spent budget leaves are unread again.</summary>
+    public static int PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, ReadSeams seams, TimeSpan? budget = null)
     {
+        var started = seams.Time.GetTimestamp();
         var done = 0;
         try
         {
             for (; done < taken.Count; done++)
             {
+                if (seams.Time.GetElapsedTime(started) >= budget)
+                {
+                    Release(db, ext, taken[done..], seams.ReleaseWait);
+                    break;
+                }
                 var text = taken[done].Text;
-                if (!Task.Run(() => write(text)).Wait(printWait))
+                if (!Task.Run(() => write(text)).Wait(seams.PrintWait))
                     throw new IOException("the output did not drain");
             }
         }
         catch (Exception e) when (e is IOException or AggregateException { InnerException: IOException })
         {
-            throw Release(db, ext, taken[done..], releaseWait);
+            Release(db, ext, taken[done..], seams.ReleaseWait);
+            throw Closed();
         }
+        return done;
     }
 
-    private static ReadFailure Release(PhoneDb db, string? ext, List<TakenRow> rows, TimeSpan wait)
+    private static void Release(PhoneDb db, string? ext, List<TakenRow> rows, TimeSpan wait)
     {
         try
         {
             db.ReleaseUnread(ext, rows, wait);
-            return Closed();
         }
         catch (SqliteException e)
         {
-            return new($"cannot write to stdout; {rows.Count} not printed and could not be marked unread again: {e.Message}");
+            throw new ReadFailure($"cannot write to stdout; {rows.Count} not printed and could not be marked unread again: {e.Message}");
         }
     }
 

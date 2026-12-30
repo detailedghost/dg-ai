@@ -131,6 +131,24 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread(null)).toEqual(["m1", "m2", "m3"]);
 	});
 
+	it("ends watch when a slow reader outlasts the bound and leaves the unprinted row unread", async () => {
+		open(3);
+		const write = deps.write;
+		let clock = 0;
+		deps.write = async (text) => {
+			clock += 4_000;
+			await write(text);
+		};
+		const now = spyOn(performance, "now").mockImplementation(() => clock);
+		try {
+			await phoneWatch({ for: "1" }, deps, () => 0);
+		} finally {
+			now.mockRestore();
+		}
+		expect(printed).toEqual(["m1", "m2"]);
+		expect(unread(null)).toEqual(["m3"]);
+	});
+
 	it.skipIf(process.platform === "win32")("keeps rows unread in a real process whose pipe has no reader", async () => {
 		open(0).db.close();
 		const entry = join(import.meta.dir, "..", "..", "src", "index.ts");
