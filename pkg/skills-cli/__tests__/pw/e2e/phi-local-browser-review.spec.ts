@@ -390,6 +390,102 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			}
 		}, 60_000);
 
+		describe("a download from a host that is not listed", () => {
+			const FILE = "OTHER-HOST-FILE";
+			const click = (to: string) => `<a id="d" href="${to}">x</a><script>setTimeout(() => document.getElementById("d").click(), 300)</script>`;
+			const start = () => {
+				const page = (body: string) => new Response(`<!doctype html>${body}`, { headers: { "content-type": "text/html" } });
+				const server: ReturnType<typeof Bun.serve> = Bun.serve({
+					hostname: "127.0.0.1",
+					port: 0,
+					async fetch(request) {
+						const url = new URL(request.url);
+						const at = (host: string, route: string) => `http://${host}.localhost:${url.port}${route}`;
+						switch (url.pathname) {
+							case "/file":
+								if (url.searchParams.has("slow")) await Bun.sleep(1_200);
+								return new Response(FILE, { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } });
+							case "/page":
+								return page(click(at("files", "/file")));
+							case "/frame":
+								return page(`<iframe src="${at("chart", "/page")}"></iframe>`);
+							case "/popup":
+								return page(`<script>setTimeout(() => window.open(${JSON.stringify(at("files", "/file"))}), 300)</script>`);
+							case "/chain":
+								return page(click(at("go", "/hop")));
+							case "/hop":
+								return Response.redirect(at("files", "/file"), 302);
+							case "/through":
+								return page(click(at("chart", "/hop")));
+							case "/slow":
+								return page(click(at("files", "/file?slow")));
+							default:
+								return page("idle");
+						}
+					},
+				});
+				return { at: (host: string, route: string) => `http://${host}.localhost:${server.port}${route}`, stop: () => server.stop(true) };
+			};
+			const downloads = (r: Rig) => allFiles(r.out).filter((file) => /download/.test(file));
+
+			test.each([
+				["the page", "chart", "/page"],
+				["a frame", "open", "/frame"],
+				["a popup of the page", "chart", "/popup"],
+				["a redirect chain that the page began", "chart", "/chain"],
+				["a redirect through the site", "open", "/through"],
+			])("is deleted when the site joins the list later: %s", async (_name, host, route) => {
+				const web = start();
+				const r = await rig([]);
+				try {
+					await r.run("goto", web.at(host, route));
+					await settle(1_800);
+					expect(downloads(r)).toHaveLength(1);
+					r.set([web.at("chart", "")]);
+					await r.run("tab-list");
+					expect(downloads(r)).toEqual([]);
+					expect(anyBytes(r.out)).not.toContain(FILE);
+				} finally {
+					await r.close();
+					web.stop();
+				}
+			}, 60_000);
+
+			test("is not saved when the site joins the list while the file still comes", async () => {
+				const web = start();
+				const r = await rig([]);
+				try {
+					await r.run("goto", web.at("chart", "/slow"));
+					await settle(700);
+					r.set([web.at("chart", "")]);
+					await settle(2_000);
+					await r.run("tab-list");
+					expect(downloads(r)).toEqual([]);
+				} finally {
+					await r.close();
+					web.stop();
+				}
+			}, 60_000);
+
+			test.each([
+				["the page", "/page"],
+				["a popup of the page", "/popup"],
+				["a redirect chain", "/chain"],
+			])("is saved and stays when no listed site started it: %s", async (_name, route) => {
+				const web = start();
+				const r = await rig([web.at("chart", "")]);
+				try {
+					await r.run("goto", web.at("open", route));
+					await settle(1_800);
+					await r.run("tab-list");
+					expect(downloads(r)).toHaveLength(1);
+				} finally {
+					await r.close();
+					web.stop();
+				}
+			}, 60_000);
+		});
+
 		test("a host that the flag holds does not trip the refusal when its port or subdomain joins", async () => {
 			const r = await rig([listed()]);
 			try {

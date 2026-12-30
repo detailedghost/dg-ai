@@ -151,6 +151,12 @@ export const isHiddenBrowserPage = (url: string): boolean => isBrowserPage(url) 
 /** The addresses of a tab and its frames. A blank tab counts by the page that opened it. */
 export const shownAddresses = (page: Page): string[] => [...addressesOf(page), ...page.frames().map((frame) => frame.url())];
 
+/** The addresses of the page that opened this one, at that time. */
+export async function openerAddresses(page: Page): Promise<readonly string[]> {
+	await learnOpener(page).catch(() => undefined);
+	return openers.get(page)?.addresses ?? [];
+}
+
 /** True when a tab or one of its frames shows a listed page or a page of the browser itself. A blank tab counts by the page that opened it. */
 export const showsHidden = (page: Page, listed: (url: string) => boolean): boolean =>
 	shownAddresses(page).some((url) => listed(url) || isHiddenBrowserPage(url));

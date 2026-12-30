@@ -407,7 +407,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   The flag is read once at launch. A host that joins the list while the browser
   runs has no flag in it. Then `pw` refuses every verb but `close`, with a text
   that says to close the browser and open it again; the guard still cuts open
-  listed tabs, cancels a download from a listed address and deletes one that it
+  listed tabs, cancels a download from a listed address or that a listed page or frame started,
+  also when the file comes from another host, and deletes one that it
   saved (it tries again when that fails, and a notice names the path), and discards a trace or a video that runs. A request that a page
   already in the browser sends to the new host is not stopped, so close and
   open again soon. Removing a site from the list also needs a new browser
