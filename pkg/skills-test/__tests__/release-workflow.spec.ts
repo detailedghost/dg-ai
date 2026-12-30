@@ -108,8 +108,9 @@ describe("a job that never got a runner is retried", () => {
 		expect(jobNeeds(request).sort()).toEqual(others.sort());
 	});
 
-	test("it asks only after a failed or canceled job, never on a canceled or dry run", () => {
-		expect(request.if).toContain("!cancelled()");
+	test("it asks after a failed or canceled job, never on a dry run", () => {
+		expect(request.if).toContain("always()");
+		expect(request.if).not.toContain("cancelled()");
 		expect(request.if).toContain("!inputs.dry_run");
 		expect(request.if).toContain("contains(needs.*.result, 'failure')");
 		expect(request.if).toContain("contains(needs.*.result, 'cancelled')");
