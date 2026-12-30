@@ -8,9 +8,11 @@ import { visibleCookies } from "../../../src/pw/core/cookies";
 import { attach } from "../../../src/pw/core/events";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { installPhiGuard, type PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession } from "../../../src/pw/core/session";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
 import { visibleState } from "../../../src/pw/core/states";
+import { holdProfile } from "../../../src/utils/profile-lock";
 
 const SECRET = "LISTED-SECRET";
 
@@ -77,7 +79,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 
 	const fixedList = (initial: readonly string[]): PhiList & { set(next: readonly string[]): void } => {
 		let sites = initial;
-		return { get: () => sites, refresh: () => sites, failure: () => undefined, set: (next) => { sites = next; } };
+		return { ...fakePhiList(() => sites), set: (next) => { sites = next; } };
 	};
 
 	const specFor = (profile: string | null): LaunchSpec => ({
@@ -99,7 +101,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		const spec = specFor(profile ?? null);
 		const startList = variant === "block" || variant === "flag-only" ? list.get() : [];
 		const handle = await start(spec, startList);
-		const events = attach(handle.context, spec.outputDir);
+		const events = attach(handle.context, spec.outputDir, () => false);
 		const guard = variant === "block" || variant === "gate-only" ? await installPhiGuard(handle.context, events, list) : undefined;
 		const page = handle.context.pages()[0] ?? (await handle.context.newPage());
 		return { context: handle.context, page, events, enforce: async () => guard?.enforce(), close: handle.close };
@@ -294,12 +296,12 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		}, 60_000);
 
 		test("a service worker of the listed origin does not answer", async () => {
-			const profile = profileDir();
-			const warm = await launch("none", fixedList([]), profile);
-			await warm.page.goto(`${listed()}/register`);
-			await warm.page.waitForFunction(() => document.title === "ready", undefined, { timeout: 10_000 });
-			await warm.close();
 			const served = async (variant: Variant): Promise<boolean> => {
+				const profile = profileDir();
+				const warm = await launch("none", fixedList([]), profile);
+				await warm.page.goto(`${listed()}/register`);
+				await warm.page.waitForFunction(() => document.title === "ready", undefined, { timeout: 10_000 });
+				await warm.close();
 				const handle = await launch(variant, fixedList(sitesKey()), profile);
 				await handle.page.goto(`${listed()}/`, { timeout: 5_000 }).catch(() => undefined);
 				const reached = (await text(handle.page)).includes(`${SECRET}-SW`);
@@ -307,7 +309,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				return reached;
 			};
 			expect(await served("none")).toBe(true);
-			expect(await served("flag-only")).toBe(true);
+			expect(await served("flag-only")).toBe(false);
 			expect(await served("gate-only")).toBe(false);
 			expect(await served("block")).toBe(false);
 		}, 60_000);
@@ -322,7 +324,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				const spec = specFor(profile);
 				const list = fixedList(sitesKey());
 				const handle = await start(spec, variant === "block" ? list.get() : []);
-				const events = attach(handle.context, spec.outputDir);
+				const events = attach(handle.context, spec.outputDir, () => false);
 				if (variant === "block") await installPhiGuard(handle.context, events, list);
 				const page = handle.context.pages()[0] ?? (await handle.context.newPage());
 				const entry = buildRoute({ pattern: "**/*", body: "<!doctype html><title>x</title>agent", contentType: "text/html" });
@@ -338,12 +340,30 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 		}, 60_000);
 	});
 
+	describe("a persistent browser whose close fails", () => {
+		test("keeps the profile held and its cache until a close works", async () => {
+			const profile = profileDir();
+			const caches = () => readdirSync(tmpdir()).filter((name) => name.startsWith(`dg-phi-cache-${process.pid}-`));
+			const before = caches();
+			const handle = await start(specFor(profile), sitesKey());
+			const close = handle.context.close.bind(handle.context);
+			handle.context.close = () => Promise.reject(new Error("stuck"));
+			await expect(handle.close()).rejects.toThrow("stuck");
+			expect(caches()).toHaveLength(before.length + 1);
+			await expect(holdProfile(profile)).rejects.toThrow(/in use by another dg command/);
+			handle.context.close = close;
+			await handle.close();
+			expect(caches()).toEqual(before);
+			await (await holdProfile(profile))();
+		}, 60_000);
+	});
+
 	describe("the list changes while the browser runs", () => {
 		test("an open listed tab is cut off and its console lines are dropped", async () => {
 			const list = fixedList([]);
 			const spec = specFor(null);
 			const handle = await start(spec, []);
-			const events = attach(handle.context, spec.outputDir);
+			const events = attach(handle.context, spec.outputDir, () => false);
 			const guard = await installPhiGuard(handle.context, events, list);
 			const page = handle.context.pages()[0] as Page;
 			await page.goto(`${listed()}/`);
@@ -360,7 +380,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 			const list = fixedList([]);
 			const spec = specFor(null);
 			const handle = await start(spec, []);
-			const events = attach(handle.context, spec.outputDir);
+			const events = attach(handle.context, spec.outputDir, () => false);
 			await installPhiGuard(handle.context, events, list);
 			const page = handle.context.pages()[0] as Page;
 			await page.goto(`${listed()}/a`);
@@ -377,7 +397,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 			const handle = await start(spec, []);
 			const page = handle.context.pages()[0] as Page;
 			await page.goto(`${listed()}/`);
-			await installPhiGuard(handle.context, attach(handle.context, spec.outputDir), fixedList(sitesKey()));
+			await installPhiGuard(handle.context, attach(handle.context, spec.outputDir, () => false), fixedList(sitesKey()));
 			await settle(page);
 			expect(page.url()).toBe("about:blank");
 			await handle.close();

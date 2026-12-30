@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
-import { CONFIG_LIST_KEY, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
+import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
-import { handleRecordingSaved, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { handleRecordingSaved, openTake, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { openableRecording } from "@/lib/features/recording-slot";
 import { hasRecording, saveRecording } from "@/utils/recording-db";
 import { MSG as CHAT_MSG } from "@dg/pages/chat-messages";
 
@@ -40,7 +41,7 @@ type List = { readable: boolean; sites: string[] } | null;
 
 function harness(list: List = { readable: true, sites: [] }) {
 	const session = area();
-	if (list) void session.set({ [CONFIG_LIST_KEY]: list });
+	if (list) void session.set({ [CONFIG_READABLE_KEY]: list.readable, [`${CONFIG_SITES_PREFIX}earlier`]: list.sites });
 	const allowances = createPhiAllowances({ storage: { session } });
 	const frames = { webNavigation: { getAllFrames: async () => tabFrames ?? [{ frameId: 0, parentFrameId: -1, url: tabUrl }] } };
 	const gate = createPhiGate({ siteAllow: { siteMarked: async (key) => key === "https://phi.test" }, allowances, storage: { session }, frames });
@@ -72,6 +73,10 @@ beforeEach(() => {
 		offscreen: { closeDocument: mock(async () => undefined), createDocument: mock(async () => undefined) },
 		commands: { getAll: mock(async () => []) },
 		storage: {
+			session: {
+				get: async (key: string) => ({ [key]: { takeId: (storageData.demo_active_recording as { takeId?: string } | undefined)?.takeId, origins: [] } }),
+				set: async () => undefined,
+			},
 			local: {
 				get: mock(async (key: string) => ({ [key]: storageData[key] })),
 				set: mock(async (items: Record<string, unknown>) => void Object.assign(storageData, items)),
@@ -87,6 +92,37 @@ beforeEach(() => {
 			sendMessage: mock(async (msg: (typeof runtimeMessages)[number]) => void runtimeMessages.push(msg)),
 		},
 	};
+});
+
+describe("a stored video that waits for the last PHI check", () => {
+	const store = () => saveRecording({ tabId: TAB, takeId: "take-1", slug: "s", planMarkdown: "", blob: new Blob(["v"]), createdAt: Date.now() });
+	const report = (gate: ReturnType<typeof harness>["gate"]) => handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "take-1" });
+
+	it("can be opened only after the check let it go", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, takeId: "take-1" };
+		await store();
+		expect(await openableRecording(TAB, openTake)).toBeUndefined();
+
+		await report(gate);
+
+		expect((await openableRecording(TAB, openTake))?.takeId).toBe("take-1");
+	});
+
+	it("cannot be opened when the check refuses it and it cannot be deleted", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, takeId: "take-1" };
+		await store();
+		tabUrl = `${PHI}/chart`;
+		const real = indexedDB;
+		Object.assign(globalThis, { indexedDB: { open: () => { throw new Error("the disk is full"); } } });
+		await report(gate);
+		Object.assign(globalThis, { indexedDB: real });
+
+		expect(await hasRecording(TAB)).toBe(true);
+		expect(await openableRecording(TAB, openTake)).toBeUndefined();
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
+	});
 });
 
 describe("recording a PHI site", () => {
@@ -316,6 +352,114 @@ describe("a recording that is running", () => {
 		expect(aborted()[0]?.reason).toContain("frames of this page cannot be listed");
 	});
 
+	describe("that showed an allowed PHI page or frame before", () => {
+		const take = () => {
+			const takeId = crypto.randomUUID();
+			storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId };
+			return takeId;
+		};
+		const visit = async (gate: ReturnType<typeof harness>["gate"]) => {
+			watchRecordingForPhi(gate);
+			tabUrl = `${PHI}/chart`;
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+			tabUrl = `${PLAIN}/next`;
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+		};
+
+		const visitPlain = async (gate: ReturnType<typeof harness>["gate"]) => {
+			watchRecordingForPhi(gate);
+			for (const listener of updated) listener(TAB, { url: tabUrl });
+			await flush();
+			expect(aborted()).toHaveLength(0);
+		};
+
+		it("is dropped when that allowance ends, though the tab left the page", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			await visit(gate);
+			expect(aborted()).toHaveLength(0);
+
+			await allowances.set(PHI, "off");
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+			expect(aborted()[0]?.reason).toContain(PHI);
+		});
+
+		it("is dropped when that allowance ends and comes back before the check", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			await visit(gate);
+
+			await Promise.all([allowances.set(PHI, "off"), allowances.set(PHI, "all")]);
+			await flush();
+
+			expect(aborted()[0]?.reason).toContain("ended");
+		});
+
+		it("is dropped when config.toml was unreadable for a moment before the check", async () => {
+			const { gate } = harness();
+			take();
+			await visitPlain(gate);
+
+			await Promise.all([gate.noteConfigList({ sites: [], readable: false }), gate.noteConfigList({ sites: [], readable: true })]);
+			await flush();
+
+			expect(aborted()[0]?.reason).toContain("config.toml");
+		});
+
+		it("is dropped when that allowance ends after the frame left the page", async () => {
+			const { gate, allowances } = harness();
+			take();
+			await allowances.set(PHI, "capture");
+			watchRecordingForPhi(gate);
+			tabFrames = [{ frameId: 0, parentFrameId: -1, url: tabUrl }, { frameId: 3, parentFrameId: 0, url: `${PHI}/embed` }];
+			for (const listener of committed) listener({ tabId: TAB, frameId: 3 });
+			await flush();
+			tabFrames = undefined;
+
+			await allowances.set(PHI, "off");
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+		});
+
+		it("is dropped when the daemon lists a site that it showed before", async () => {
+			const { gate } = harness();
+			take();
+			await visit(gate);
+			runtimeMessages = [];
+			const other = harness();
+			take();
+			watchRecordingForPhi(other.gate);
+			tabUrl = "https://clinic.test/a";
+			for (const listener of updated.slice(-1)) listener(TAB, { url: tabUrl });
+			await flush();
+			tabUrl = `${PLAIN}/next`;
+			expect(aborted()).toHaveLength(0);
+
+			await other.gate.noteConfigList({ sites: ["https://clinic.test"], readable: true });
+			await flush();
+
+			expect(aborted()).toHaveLength(1);
+		});
+
+		it("is not kept at the end, also when the service worker restarted since", async () => {
+			const { gate } = harness();
+			const takeId = take();
+			(globalThis as any).chrome.storage.session = { get: async (key: string) => ({ [key]: { takeId, origins: [PHI] } }), set: async () => undefined };
+			await saveRecording({ tabId: TAB, takeId, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+
+			await handleRecordingSaved(true, undefined, gate);
+
+			expect(await hasRecording(TAB)).toBe(false);
+		});
+	});
+
 	it("is not opened for review when a PHI frame is in the tab at the end", async () => {
 		const { gate } = harness();
 		tabFrames = [
@@ -344,7 +488,8 @@ describe("a recording that is running", () => {
 
 	it("is opened for review when its tab is not on a PHI site", async () => {
 		const { gate } = harness();
-		await saveRecording({ tabId: TAB, blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "plain" };
+		await saveRecording({ tabId: TAB, takeId: "plain", blob: new Blob(["A"]), slug: "t", planMarkdown: "#", createdAt: Date.now() });
 
 		await handleRecordingSaved(true, undefined, gate);
 

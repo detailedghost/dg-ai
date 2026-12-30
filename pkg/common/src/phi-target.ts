@@ -1,6 +1,12 @@
 import { PHI_HIDDEN } from "./phi-sites";
 
-export const PHI_TARGET_REFUSED = `This page is on a PHI site (${PHI_HIDDEN}), so a target here may not search by text, label, name or value. Use a ref, getByRole('role'), getByTestId('id'), or a CSS selector built from tags, #id, .class, :first-child, :last-child, :nth-child(n) and [id|name|type|role|data-testid=value]. Nothing ran.`;
+const refusedFor = (locators: string): string =>
+	`This page is on a PHI site (${PHI_HIDDEN}), so a target here may not search by text, label, name or value. Use a ref${locators} or a CSS selector built from tags, #id, .class, :first-child, :last-child, :nth-child(n) and [id|name|type|role|data-testid=value]. Nothing ran.`;
+
+export const PHI_TARGET_REFUSED = refusedFor(", getByRole('role'), getByTestId('id'),");
+
+/** The refusal for a verb that takes no getBy locator. */
+export const PHI_SELECTOR_REFUSED = refusedFor("");
 
 const REF = /^(?:f\d+)?e\d+$/;
 const TAG = "[A-Za-z][A-Za-z0-9-]*";
@@ -23,9 +29,11 @@ export function isPhiSafeTarget(target: string): boolean {
 export const PHI_PICK_REFUSED = `pw --ext pick finds an option by its text, so a PHI site (${PHI_HIDDEN}) refuses it. Nothing ran.`;
 
 /** The refusal for a verb with these targets on a PHI page, or undefined. */
-export function phiLookupRefusal(targets: readonly (string | undefined)[], { byValue = false }: { byValue?: boolean } = {}): string | undefined {
+export function phiLookupRefusal(targets: readonly (string | undefined)[], { byValue = false, selectorsOnly = false }: { byValue?: boolean; selectorsOnly?: boolean } = {}): string | undefined {
 	if (byValue) return PHI_PICK_REFUSED;
-	return targets.every((target) => target === undefined || isPhiSafeTarget(target)) ? undefined : PHI_TARGET_REFUSED;
+	const safe = targets.every((target) => target === undefined || (isPhiSafeTarget(target) && !(selectorsOnly && LOCATOR.test(target))));
+	if (safe) return undefined;
+	return selectorsOnly ? PHI_SELECTOR_REFUSED : PHI_TARGET_REFUSED;
 }
 
 export const PHI_CREDENTIAL_REFUSED = `pw --ext credential save reads a key of the page's own storage, so a PHI site (${PHI_HIDDEN}) refuses the local and session sources. Nothing was saved.`;

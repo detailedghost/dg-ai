@@ -1,3 +1,5 @@
+import { PHI_TARGET_LOST, refNotFound } from "./phi-hidden";
+
 export const FRAME_REF = /^f(\d+)e(\d+)$/;
 
 export const MAX_FRAMES = 16;
@@ -7,8 +9,13 @@ export type FrameInfo = { frameId: number; parentFrameId: number; url?: string; 
 /** A frame as validated at one moment; injections bind to this document, not to the frame id alone. */
 export type FrameBinding = { frameId: number; documentId?: string; url: string };
 
+type FrameCommitted = (details: { tabId: number; frameId: number; url?: string }) => void;
+
 export type FramesApi = {
-	webNavigation?: { getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined> };
+	webNavigation?: {
+		getAllFrames(details: { tabId: number }): Promise<FrameInfo[] | null | undefined>;
+		onCommitted?: { addListener(listener: FrameCommitted): void; removeListener(listener: FrameCommitted): void };
+	};
 };
 
 export type FramePlacement = { parentFrameId: number; index: number };
@@ -80,14 +87,27 @@ export async function listEveryFrame(api: FramesApi, tabId: number): Promise<Fra
 	return all?.some((frame) => frame.parentFrameId === -1) ? all : undefined;
 }
 
+/** Collects each address that a frame inside the tab loads, so a frame that comes and goes between two lists is seen; undefined when the browser cannot report it. */
+export function watchFrames(api: FramesApi, tabId: number): { loaded(): (string | undefined)[]; stop(): void } | undefined {
+	const committed = api.webNavigation?.onCommitted;
+	if (!committed) return undefined;
+	const urls = new Set<string | undefined>();
+	const listener: FrameCommitted = (details) => {
+		if (details.tabId === tabId && details.frameId !== 0 && !(details.url !== undefined && BLANK.has(details.url))) urls.add(details.url);
+	};
+	committed.addListener(listener);
+	return { loaded: () => [...urls], stop: () => committed.removeListener(listener) };
+}
+
 export type FrameTarget = { ok: true; frameId: number | undefined; target: string } | { ok: false; error: string };
 
 /** Splits an `f<N>e<M>` ref into the frame it lives in and the `e<M>` ref that frame knows. */
-export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string, { write = false }: { write?: boolean } = {}): FrameTarget {
+export function frameTarget(registry: FrameRegistry | undefined, tabId: number, target: string, { write = false, hidden = false }: { write?: boolean; hidden?: boolean } = {}): FrameTarget {
 	const match = FRAME_REF.exec(target);
 	if (!match) return { ok: true, frameId: undefined, target };
 	const frameId = Number(match[1]) < 1 ? undefined : registry?.frameIdOf(tabId, Number(match[1]));
-	if (frameId === undefined) return { ok: false, error: `Ref ${target} not found. Run dg pw --ext snapshot again.` };
+	if (frameId === undefined) return { ok: false, error: refNotFound(target, hidden) };
+	if (hidden && write && (registry?.isRefreshing(tabId) || registry?.isAmbiguous(tabId, frameId))) return { ok: false, error: PHI_TARGET_LOST };
 	if (write && registry?.isRefreshing(tabId))
 		return { ok: false, error: `${target} is in a tab whose frames are being listed again, so pw --ext will not act in it now. Retry after the snapshot.` };
 	if (write && registry?.isAmbiguous(tabId, frameId))
@@ -253,13 +273,29 @@ export function matchIframes(
 	return { paired, tied, redirectable };
 }
 
+export const FRAME_GONE = "frame is gone";
+
+/** A validated frame and the address whose site governs it, which a blank frame takes from its parent. */
+export type GatedFrame = FrameBinding & { address: string };
+
 /** A string is the reason the frame may not be used; a binding is the validated document to inject into. */
-export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | FrameBinding>;
+export type FrameGate = (input: { sessionId: string; tabId: number; frameId: number; phiSites?: readonly string[] }) => Promise<string | GatedFrame>;
+
+/** True when the browser gave no address for the frame, or for the frame that a blank frame takes its address from. */
+export function frameAddressUnknown(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>): boolean {
+	let at: FrameInfo | undefined = frame;
+	for (let hops = 0; at && at.parentFrameId !== -1 && hops <= byId.size; hops++) {
+		if (at.url === undefined) return true;
+		if (!BLANK.has(at.url)) return false;
+		at = byId.get(at.parentFrameId);
+	}
+	return at?.parentFrameId !== -1 || at.url === undefined;
+}
 
 /** The URL whose site governs a frame; a blank or srcdoc frame takes its parent's. */
 export function effectiveFrameUrl(frame: FrameInfo, byId: ReadonlyMap<number, FrameInfo>, topUrl: string | undefined): string {
 	let at: FrameInfo | undefined = frame;
-	for (let hops = 0; at && hops < MAX_FRAMES; hops++) {
+	for (let hops = 0; at && hops <= byId.size; hops++) {
 		if (!BLANK.has(at.url ?? "")) return at.url as string;
 		at = byId.get(at.parentFrameId);
 	}

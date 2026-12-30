@@ -1,4 +1,5 @@
 import { readInput } from "../../core/files";
+import { unfilteredCode } from "../../core/phi";
 import type { Ctx, DaemonHandler } from "../../core/spec";
 import { parseStorageState, type StoredOrigin, visibleState } from "../../core/states";
 
@@ -66,7 +67,7 @@ const stateLoad: DaemonHandler = async (ctx, args) => {
 	const note = skipped ? " IndexedDB was not restored." : "";
 	return {
 		result: `Loaded ${cookies.length} cookies, ${origins.length} origins with localStorage.${note}`,
-		code: stateLoadCode(file, origins),
+		...unfilteredCode(ctx, stateLoadCode(file, origins)),
 		snapshot: true,
 	};
 };

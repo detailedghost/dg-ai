@@ -18,8 +18,9 @@ import { phiListedHosts, wait } from "@dg/common";
 import { wslChromiumArgs } from "@dg/common/node";
 import { spawnVerifyBrowser, type VerifyBrowser } from "./browser-guard";
 import { phiBlock } from "./phi-block";
-import { PROBE_BATCH_SIZE, PROBE_FETCH, probeUrls, probeVerdict } from "./phi-probe";
+import { ANSWERED, isOwnUpgrade, PROBE_FETCH, probeUrls, probeVerdict, runProbes } from "./phi-probe";
 import { forgetStoredPages, freshCache } from "./stored-pages";
+import { holdProfile } from "./profile-lock";
 import { readPhiSites } from "./phi-config";
 import { findInstalledChromium, PATH_CANDIDATES } from "./find-browser";
 
@@ -331,22 +332,26 @@ async function proveBlockCdp(conn: CdpConnection, sites: readonly string[]): Pro
 	const { sessionId } = (await conn.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
 	const first = new Map<string, string>();
 	const errors = new Map<string, string>();
+	const answered = new Set<string>();
 	const offSent = conn.on("Network.requestWillBeSent", sessionId, (params) => {
 		const id = String(params.requestId);
-		if (!first.has(id)) first.set(id, String((params.request as { url?: string } | undefined)?.url ?? ""));
+		const url = String((params.request as { url?: string } | undefined)?.url ?? "");
+		const from = params.redirectResponse as { url?: string; remoteIPAddress?: string } | undefined;
+		if (!first.has(id)) first.set(id, url);
+		if (from && !isOwnUpgrade(String(from.url ?? ""), url, from.remoteIPAddress)) answered.add(first.get(id) ?? "");
 	});
 	const offFailed = conn.on("Network.loadingFailed", sessionId, (params) => {
 		errors.set(first.get(String(params.requestId)) ?? "", String(params.errorText ?? ""));
 	});
 	try {
 		await conn.send("Network.enable", {}, sessionId);
-		for (let at = 0; at < urls.length; at += PROBE_BATCH_SIZE)
-			await conn.send("Runtime.evaluate", { expression: `(${PROBE_FETCH.toString()})(${JSON.stringify(urls.slice(at, at + PROBE_BATCH_SIZE))})`, awaitPromise: true }, sessionId);
+		await runProbes(urls, (batch) => conn.send("Runtime.evaluate", { expression: `(${PROBE_FETCH.toString()})(${JSON.stringify(batch)})`, awaitPromise: true }, sessionId));
 	} finally {
 		offSent();
 		offFailed();
 		await conn.send("Target.closeTarget", { targetId }).catch(() => undefined);
 	}
+	for (const url of answered) errors.set(url, ANSWERED);
 	probeVerdict(sites, nonce, errors);
 }
 
@@ -613,6 +618,21 @@ export async function launchCdpBrowser(options: {
 	mkdirSync(options.profileDir, { recursive: true });
 	const bin = resolveBrowserBinary();
 	const block = phiBlock(readPhiSites());
+	const releaseProfile = await holdProfile(options.profileDir);
+	try {
+		return await launchHeld(options, bin, block, releaseProfile);
+	} catch (error) {
+		await releaseProfile();
+		throw error;
+	}
+}
+
+async function launchHeld(
+	options: Parameters<typeof launchCdpBrowser>[0],
+	bin: string,
+	block: ReturnType<typeof phiBlock>,
+	releaseProfile: () => Promise<void>,
+): ReturnType<typeof launchCdpBrowser> {
 	if (block.sites.length > 0) forgetStoredPages(options.profileDir);
 	const cache = freshCache(block.sites);
 	const proc = Bun.spawn(
@@ -653,10 +673,11 @@ export async function launchCdpBrowser(options: {
 				conn.close();
 				await killAndWait(proc);
 				cache.remove();
+				await releaseProfile();
 			},
 		};
 	} catch (error) {
-		proc.kill();
+		await killAndWait(proc);
 		cache.remove();
 		throw error;
 	}

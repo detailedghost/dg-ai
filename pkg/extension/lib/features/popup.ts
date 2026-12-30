@@ -16,6 +16,7 @@ import {
 	PHI_ALLOWANCE_ENDS,
 	PHI_ALLOWANCE_LABELS,
 	PHI_ALLOWANCE_MSG,
+	PHI_LIST_NEEDED,
 	type PhiAllowanceChoice,
 	type PhiAllowanceView,
 } from "@/lib/phi-allowance-messages";
@@ -25,6 +26,9 @@ import { agentLabel, parseSessions } from "./pairing-sessions";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
+const PHI_NOT_SAVED = "The choice was not saved. Try again.";
+const PHI_UNKNOWN = "The PHI state of this site could not be read. You can only choose Off now. Open the popup again to retry.";
+const PHI_NO_LIST = `The dg daemon has not sent its PHI site list to this extension. You can only choose Off now. ${PHI_LIST_NEEDED}`;
 const PHI_TAB_CHANGED = "The tab changed. Open the popup again.";
 const BACKGROUND_UNREACHABLE =
 	"DeeGee is not responding. Close and reopen this popup.";
@@ -417,12 +421,15 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let phiShown = "";
 	let phiDrawn: { tabId: number; origin: string | undefined } | undefined;
 	let phiStale = false;
+	let phiFailed: string | undefined;
+	let phiTurn = 0;
+	let phiChoosing: number | undefined;
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
 		if (typeof view?.origin !== "string") return undefined;
 		const level = view.level === "capture" || view.level === "all" ? view.level : undefined;
-		return { origin: view.origin, phi: view.phi === true, level };
+		return { origin: view.origin, phi: view.phi === true, level, ...(view.unknown === true || view.unknown === "no-list" ? { unknown: view.unknown } : {}) };
 	}
 
 	function showPhi(tabId: number, view: PhiAllowanceView | undefined, reason?: string): void {
@@ -446,7 +453,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const key = JSON.stringify([tabId, view, reason]);
 		if (key === phiShown) return;
 		phiShown = key;
-		const why = reason === undefined ? [] : [element(doc, "p", "note", reason)];
+		const why = [reason, view?.unknown === "no-list" ? (reason === undefined ? PHI_NO_LIST : undefined) : view?.unknown ? PHI_UNKNOWN : undefined].flatMap((text) => (text === undefined ? [] : [element(doc, "p", "note", text)]));
 		why[0]?.setAttribute("role", "status");
 		if (!view || !(view.phi || view.level)) {
 			if (why.length === 0) {
@@ -458,14 +465,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			return;
 		}
 		phiDrawn = { tabId, origin: view.origin };
-		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : "PHI site");
+		const heading = element(doc, "div", "cnt", view.level ? "PHI is okay here" : view.unknown ? "PHI state not known" : "PHI site");
 		const site = element(doc, "div", "sub", view.origin);
-		const choices = (["off", "capture", "all"] as const).map((choice) => {
+		const choices = (view.unknown ? (["off"] as const) : (["off", "capture", "all"] as const)).map((choice) => {
 			const label = element(doc, "label", "row");
 			const input = doc.createElement("input");
 			input.type = "radio";
 			input.name = "phi-allowance";
-			input.checked = (view.level ?? "off") === choice;
+			input.checked = !view.unknown && (view.level ?? "off") === choice;
 			input.addEventListener("change", () => void choosePhi(tabId, choice, view.origin));
 			label.append(input, element(doc, "span", "", PHI_ALLOWANCE_LABELS[choice]));
 			return label;
@@ -474,21 +481,27 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (phiBox.parentElement !== root) header.after(phiBox);
 	}
 
+	/** The answer to a choice shows the state itself, so a read does not draw while one is open or after a newer read or choice. */
 	async function readPhi(): Promise<void> {
+		if (phiChoosing !== undefined) return;
+		const turn = ++phiTurn;
 		const [tab] = await queryActiveTab().catch(() => []);
 		if (destroyed || tab?.id === undefined) return;
 		const reply = await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.get, tabId: tab.id }).catch(() => undefined);
-		if (!destroyed) showPhi(tab.id, parsePhi(reply));
+		if (!destroyed && turn === phiTurn) showPhi(tab.id, parsePhi(reply), phiFailed);
 	}
 
 	async function choosePhi(tabId: number, choice: PhiAllowanceChoice, origin: string | undefined): Promise<void> {
+		const turn = (phiChoosing = ++phiTurn);
 		const reply = (await runtime.sendMessage({ type: PHI_ALLOWANCE_MSG.set, tabId, choice, origin }).catch(() => undefined)) as
 			| { ok?: unknown; reason?: unknown }
 			| undefined;
-		if (destroyed) return;
+		if (destroyed || turn !== phiChoosing) return;
+		phiChoosing = undefined;
 		phiShown = "";
 		const view = parsePhi(reply);
 		const reason = typeof reply?.reason === "string" ? reply.reason : undefined;
+		phiFailed = reply?.ok === true || reason ? undefined : PHI_NOT_SAVED;
 		if (view || reason) showPhi(tabId, view, reason);
 		else void readPhi();
 	}

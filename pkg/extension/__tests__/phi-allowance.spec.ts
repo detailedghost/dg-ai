@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { effectiveFrameUrl } from "@/lib/background/frames";
 import {
+	allowanceMoment,
 	createPhiAllowances,
 	createPhiGate,
 	PHI_ALLOWANCE_MSG,
@@ -78,20 +80,20 @@ describe("the PHI allowance store", () => {
 		expect(await h.allowances.levelOf("http://chart.phi.test/")).toBeUndefined();
 	});
 
-	it("writes to storage.session only and never touches storage.local", async () => {
+	it("writes to storage.session only and never to storage.local", async () => {
 		const session = area();
-		const touched: string[] = [];
-		const local = new Proxy({}, { get: (_, name) => (touched.push(String(name)), () => undefined) });
-		const allowances = createPhiAllowances({ storage: { session, local } as never });
+		const written: unknown[] = [];
+		const local = { ...area(), set: async (items: unknown) => void written.push(items) };
+		const allowances = createPhiAllowances({ storage: { session, local } });
 		await allowances.set(SITE, "all");
 		await allowances.levelOf(SITE);
 		await allowances.all();
 		await allowances.clearSite(SITE);
 		await allowances.clearAll();
 
-		expect(touched).toEqual([]);
+		expect(written).toEqual([]);
 		await allowances.set(SITE, "capture");
-		expect([...session.held.keys()]).toEqual([`phiAllowance:${SITE}`]);
+		expect([...session.held.keys()]).toEqual(["phiAllowances"]);
 	});
 
 	it("reads no allowance when the read fails", async () => {
@@ -107,6 +109,171 @@ describe("the PHI allowance store", () => {
 		await h.allowances.clearAll();
 
 		expect(await h.allowances.all()).toEqual({});
+	});
+});
+
+describe("an allowance ends when the storage cannot remove it", () => {
+	const broken = (names: readonly ("get" | "set" | "remove")[]) => {
+		const session = area();
+		const whole = { ...session };
+		return {
+			session,
+			fail: () => names.forEach((name) => Object.assign(session, { [name]: async () => Promise.reject(new Error("the storage is busy")) })),
+			heal: () => Object.assign(session, whole),
+		};
+	};
+
+	it.each([
+		["clearAll", ["remove"]],
+		["clearAll", ["get"]],
+		["clearAll", ["get", "remove"]],
+		["clearSite", ["remove"]],
+		["clearSite", ["get"]],
+		["clearSite", ["get", "remove"]],
+	] as const)("%s ends it when %p fails, also for a worker that starts right after", async (clear, names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		const since = allowanceMoment();
+		let told = 0;
+		allowances.onChange(() => void told++);
+		fail();
+
+		await allowances[clear](SITE);
+		heal();
+
+		expect(told).toBeGreaterThan(0);
+		expect(allowances.endedSince(SITE, "all", since)).toBe(true);
+		expect(await allowances.all()).toEqual({});
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({});
+	});
+
+	it.each([
+		["clearAll", ["set", "remove"]],
+		["clearAll", ["get", "set", "remove"]],
+		["clearSite", ["set", "remove"]],
+		["clearSite", ["get", "set", "remove"]],
+	] as const)("%s reports it when %p fails, ends it at once and removes it later", async (clear, names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+
+		await expect(allowances[clear](SITE)).rejects.toThrow("busy");
+		heal();
+
+		expect(await allowances.levelOf(SITE)).toBeUndefined();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(session.held.size).toBe(0);
+	});
+
+	it.each(["clearAll", "clearSite"] as const)("%s ends it for a worker that starts right after, also when the storage takes no change", async (clear) => {
+		const { session, fail, heal } = broken(["set", "remove"]);
+		const local = area();
+		const worker = () => createPhiAllowances({ storage: { session, local } });
+		const allowances = worker();
+		await allowances.set(SITE, "all");
+		fail();
+		await allowances[clear](SITE).catch(() => undefined);
+		heal();
+
+		expect(await worker().levelOf(SITE)).toBeUndefined();
+		expect(JSON.stringify([...local.held])).not.toContain("phi.test");
+		const next = worker();
+		expect(await next.set(SITE, "capture")).toBe(true);
+		expect(await next.levelOf(SITE)).toBe("capture");
+		expect(await worker().levelOf(SITE)).toBe("capture");
+		expect(local.held.size).toBe(0);
+	});
+
+	it.each([[["get"]], [["get", "set", "remove"]]] as const)("ends the allowance of every site when one site ends while %p fails", async (names) => {
+		const { session, fail, heal } = broken(names);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		await allowances.set("https://b.test", "capture");
+		const since = allowanceMoment();
+		fail();
+
+		await allowances.clearSite(SITE).catch(() => undefined);
+		heal();
+
+		expect(allowances.endedSince("https://b.test", "capture", since)).toBe(true);
+		expect(await allowances.all()).toEqual({});
+	});
+
+	it("keeps the allowance of another site when one site ends", async () => {
+		const { session } = broken([]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		await allowances.set("https://b.test", "capture");
+
+		await allowances.clearSite(SITE);
+
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({ "https://b.test": "capture" });
+	});
+
+	it("ends Everything when the smaller choice cannot be stored", async () => {
+		const { session, fail, heal } = broken(["set"]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+
+		expect(await allowances.set(SITE, "capture")).toBe(false);
+		heal();
+
+		expect(await allowances.levelOf(SITE)).toBeUndefined();
+		expect(await createPhiAllowances({ storage: { session } }).all()).toEqual({});
+	});
+
+	it("keeps a new allowance that the person gives after the failed end", async () => {
+		const { session, fail, heal } = broken(["set", "remove"]);
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		fail();
+		await allowances.clearAll().catch(() => undefined);
+		heal();
+
+		void allowances.levelOf(SITE);
+		expect(await allowances.set(SITE, "capture")).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(await allowances.levelOf(SITE)).toBe("capture");
+		expect(await createPhiAllowances({ storage: { session } }).levelOf(SITE)).toBe("capture");
+	});
+});
+
+describe("an end of an allowance tells the listeners at once", () => {
+	it.each(["clearAll", "clearSite"] as const)("%s tells them before the storage answers, and no allowance is left then", async (clear) => {
+		const session = area();
+		const allowances = createPhiAllowances({ storage: { session } });
+		await allowances.set(SITE, "all");
+		const levels: Promise<string | undefined>[] = [];
+		allowances.onChange(() => void levels.push(allowances.levelOf(SITE)));
+		session.remove = () => new Promise(() => undefined);
+
+		void allowances[clear](SITE);
+
+		expect(levels).toHaveLength(1);
+		expect(await levels[0]).toBeUndefined();
+	});
+});
+
+describe("an end of the allowances also ends a choice that is not saved yet", () => {
+	it.each(["clearAll", "clearSite"] as const)("%s wins over a choice whose write still runs", async (clear) => {
+		const session = area();
+		let write: () => void = () => undefined;
+		const slow = { ...session, set: async (items: Record<string, unknown>) => (await new Promise<void>((resolve) => (write = resolve)), session.set(items)) };
+		const allowances = createPhiAllowances({ storage: { session: slow } });
+
+		const saved = allowances.set(SITE, "all");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const cleared = allowances[clear](SITE);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		write();
+
+		expect(await saved).toBe(false);
+		await cleared;
+		expect(await allowances.all()).toEqual({});
 	});
 });
 
@@ -225,6 +392,7 @@ describe("the capture gate", () => {
 		const text = await h.gate.captureRefusal("https://other.example/");
 
 		expect(text).toContain("has not sent its PHI site list");
+		expect(text).toContain("dg session");
 		expect(text).toContain("Start the dg daemon");
 		expect(text).not.toContain("is a PHI site");
 	});
@@ -328,13 +496,32 @@ describe("the capture gate", () => {
 		expect(await h.allowances.levelOf(`blob:${SITE}/0b1f`)).toBe("capture");
 	});
 
-	it("judges a blank frame by its opener", async () => {
-		const h = await harness();
-
-		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toContain(SITE);
-		expect(await h.gate.captureRefusal("about:srcdoc", `${SITE}/chart`)).toContain(SITE);
+	it.each(["", "about:blank", "about:blank#1", "about:srcdoc", "blob:null/0b1f", "data:text/html,x"])("refuses the page %p, since any site can have filled it", async (page) => {
+		const h = await harness({ marked: false });
 		await h.allowances.set(SITE, "all");
-		expect(await h.gate.captureRefusal("about:blank", `${SITE}/chart`)).toBeUndefined();
+
+		const text = await h.gate.captureRefusal(page);
+
+		expect(text).toContain("no site of its own");
+		expect(text).not.toContain("is a PHI site");
+	});
+
+	it("lets a local file through", async () => {
+		const h = await harness({ marked: false });
+
+		expect(await h.gate.captureRefusal("file:///tmp/page.html")).toBeUndefined();
+	});
+
+	it.each([
+		["before the dg daemon sent its list", null, "has not sent its PHI site list"],
+		["while the dg daemon cannot read config.toml", { sites: [], readable: false }, "could not read config.toml"],
+	] as [string, { sites: string[]; readable: boolean } | null, string][])("refuses a local file %s, and names no path", async (_, list, why) => {
+		const h = await harness({ marked: false, list });
+
+		const text = await h.gate.captureRefusal("file:///home/test/records/page.html");
+
+		expect(text).toContain(why);
+		expect(text).not.toContain("records");
 	});
 
 	describe("for a tab and its frames", () => {
@@ -379,6 +566,15 @@ describe("the capture gate", () => {
 			expect(await blob.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("A frame of this page");
 		});
 
+		it("refuses a blank tab, also when only its top frame says so, and lets a blank frame in a page through", async () => {
+			const blank = await tabGate([top("about:blank")]);
+			const inner = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: "about:blank" }]);
+
+			expect(await blank.gate.tabRefusal({ id: 1, url: "about:blank" })).toContain("no site of its own");
+			expect(await blank.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("no site of its own");
+			expect(await inner.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+		});
+
 		it("lets a tab through when no frame is PHI", async () => {
 			const { gate } = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 0, url: "https://ads.example/a" }]);
 
@@ -396,6 +592,57 @@ describe("the capture gate", () => {
 			}
 		});
 
+		it("refuses when a frame of the tab has no address, or takes it from a frame that is not listed", async () => {
+			for (const frame of [{ frameId: 2, parentFrameId: 0 }, { frameId: 2, parentFrameId: 9, url: "about:blank" }]) {
+				const { gate } = await tabGate([top(`${plain}/p`), frame]);
+
+				expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("cannot be listed");
+			}
+		});
+
+		const nest = (depth: number, outer: F): F[] => [
+			outer,
+			...Array.from({ length: depth }, (_, n) => ({ frameId: outer.frameId + n + 1, parentFrameId: outer.frameId + n, url: "about:blank" })),
+		];
+
+		it("judges a blank frame below many blank frames by the page that holds them", async () => {
+			const open = await tabGate(nest(20, top(`${plain}/p`)));
+			const phi = await tabGate([top(`${plain}/p`), ...nest(20, { frameId: 1, parentFrameId: 0, url: `${SITE}/embed` })]);
+			const loop = await tabGate([top(`${plain}/p`), { frameId: 2, parentFrameId: 3, url: "about:blank" }, { frameId: 3, parentFrameId: 2, url: "about:blank" }]);
+
+			expect(await open.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+			expect(await phi.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain(`A frame of this page is on ${SITE}`);
+			expect(await loop.gate.tabRefusal({ id: 1, url: `${plain}/p` })).toContain("cannot be listed");
+		});
+
+		it("takes the address of a deep blank frame from its own ancestor and not from the tab", () => {
+			const frames = nest(20, { frameId: 1, parentFrameId: 0, url: `${SITE}/embed` });
+			const byId = new Map(frames.map((frame) => [frame.frameId, frame]));
+
+			expect(effectiveFrameUrl(frames[20] as F, byId, `${plain}/p`)).toBe(`${SITE}/embed`);
+		});
+
+		it("asks once for each origin and shares one pass between them", async () => {
+			const asked: string[] = [];
+			const passes = new Set<unknown>();
+			const session = area();
+			const gate = createPhiGate({
+				siteAllow: { siteMarked: async (key, pass) => (asked.push(key), passes.add(pass), false) },
+				allowances: createPhiAllowances({ storage: { session } }),
+				storage: { session },
+				frames: { webNavigation: { getAllFrames: async () => [top(`${plain}/p`), ...["https://a.example/1", "https://a.example/2", "https://b.example/"].map((url, n) => ({ frameId: n + 1, parentFrameId: 0, url }))] } },
+			});
+			await gate.noteConfigList({ sites: [], readable: true });
+
+			expect(await gate.tabRefusal({ id: 1, url: `${plain}/p` })).toBeUndefined();
+			expect(asked).toEqual([plain, "https://a.example", "https://b.example"]);
+			expect(passes.size).toBe(1);
+			expect(passes.has(undefined)).toBe(false);
+
+			await gate.tabRefusal({ id: 1, url: `${plain}/p` });
+			expect(passes.size).toBe(2);
+		});
+
 		it("refuses the page itself before it lists any frame", async () => {
 			const { gate } = await tabGate(undefined);
 
@@ -407,7 +654,7 @@ describe("the capture gate", () => {
 		const session = area();
 		const gate = createPhiGate({
 			siteAllow: { siteMarked: async () => true },
-			allowances: { levelOf: async () => Promise.reject(new Error("no")), onChange: () => undefined },
+			allowances: { stateOf: async () => "unknown", levelOf: async () => Promise.reject(new Error("no")), endedSince: () => false, onChange: () => undefined },
 			storage: { session },
 		});
 

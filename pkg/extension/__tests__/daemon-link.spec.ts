@@ -2016,7 +2016,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual(["dgBrowserEndedAll"]);
+	expect(Object.keys(sessionData).sort()).toEqual(["dgBrowserEndedAll", "pwExtCaptureEpochs"]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {
@@ -2025,6 +2025,9 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	await sites.add({ scope: "group", groupKey: "g1", site: "https://example.com" });
 	const stores = webMcpStores();
 	stores.sessionData[`pwExtSites:${FIRST.sessionId}`] = ["https://example.com", "https://example.test"];
+	const unmaskOf = (origin: string) => ({ origin, groupId: 1, until: Date.now() + 60_000 });
+	const other = unmaskOf("https://example.test");
+	stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`] = [unmaskOf("https://app.example.com"), other];
 	const { api, getOnMessage } = bootWithStored([], { rememberedSiteGrants: sites, rememberedWebMcpGrants: stores.remembered });
 	Object.assign(api.storage.session, stores.session);
 	await settle();
@@ -2048,8 +2051,38 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "all", site: "https://example.com" } })).toEqual({ ok: true });
 	expect(await sites.list()).toEqual([expect.objectContaining({ scope: "group", groupKey: "g1" })]);
 	expect(stores.sessionData[`pwExtSites:${FIRST.sessionId}`]).toEqual(["https://example.test"]);
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toEqual([other]);
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toBeUndefined();
 	expect(await sites.list()).toEqual([]);
+});
+
+test("Revoke removes a grant though the allowances cannot be cleared, and reports the failure", async () => {
+	const { remembered, session, sessionData } = webMcpStores();
+	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
+	Object.assign(api.storage.session, session);
+	await settle();
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
+	session.remove.mockImplementation(async (key: string | string[]) => {
+		if (key === "phiAllowances") throw new Error("storage is unavailable");
+		for (const name of [key].flat()) delete sessionData[name];
+	});
+	const { set } = session;
+	Object.assign(api.storage.session, {
+		set: async (items: Record<string, unknown>) => {
+			if ("phiAllowances" in items) throw new Error("storage is unavailable");
+			await set(items);
+		},
+	});
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+
+	const reply = await new Promise<unknown>((resolve) => {
+		getOnMessage()?.({ type: MSG.webmcpRevoke, grant: { kind: "remembered", site: "https://live.com", tool: "dg_outlook_move" } }, popup, resolve);
+	});
+
+	expect(await remembered.list()).toEqual([]);
+	expect(reply).toMatchObject({ ok: false });
 });
 
 test("the popup lists shared grants and revokes them; revoking the session tool grant removes the shared one", async () => {
@@ -2130,7 +2163,7 @@ test("a session end drops its Web MCP session grants and keeps remembered grants
 
 test("a session disconnect from the popup ends every PHI allowance", async () => {
 	const { sessionData, session } = webMcpStores();
-	sessionData["phiAllowance:https://chart.phi.test"] = "all";
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
 	const local = makeLocalArea(storedPairings(FIRST));
 	const { ask, api } = bootWithStored([], { local });
 	Object.assign(api.storage.session, session);
@@ -2138,7 +2171,7 @@ test("a session disconnect from the popup ends every PHI allowance", async () =>
 	await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
 	await settle();
 
-	expect(sessionData["phiAllowance:https://chart.phi.test"]).toBeUndefined();
+	expect(sessionData.phiAllowances).toBeUndefined();
 });
 
 test("adopt writes no key until a session-list confirms the session", async () => {
@@ -3072,6 +3105,57 @@ describe("the PHI allowance ends when control ends", () => {
 
 		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
 	});
+
+	test("the end of a session ends it while the close of its tab group still waits", async () => {
+		const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+		Object.defineProperty(navigator, "locks", { value: { request: () => new Promise(() => undefined) }, configurable: true });
+		try {
+			const boot = await withAllowance([FIRST]);
+
+			await sendFrom(boot, { type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+			await settle();
+
+			expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+		} finally {
+			if (original) Object.defineProperty(navigator, "locks", original);
+			else Reflect.deleteProperty(navigator, "locks");
+		}
+	});
+});
+
+test("the popup lists read-only site grants of live sessions and revokes one, a Revoke all removes them", async () => {
+	const stores = webMcpStores();
+	const live = { site: "https://example.test", access: "read", source: "prompt" };
+	stores.sessionData[`pwExtScoped:${FIRST.sessionId}`] = [live, { ...live, site: "https://other.test" }];
+	stores.sessionData[`pwExtScoped:${SECOND.sessionId}`] = [live];
+	stores.sessionData[`pwExtStopped:${SECOND.sessionId}`] = Date.now();
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: stores.remembered });
+	Object.assign(api.storage.session, stores.session);
+	await settle();
+	const listener = getOnMessage();
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+	const send = (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!listener?.(message, popup, resolve)) resolve(undefined);
+		});
+
+	const listed = (await send({ type: MSG.webmcpGrantsRequest })) as { grants: unknown[] };
+	expect(listed.grants.filter((grant) => (grant as { kind: string }).kind === "scoped")).toEqual([
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live },
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live, site: "https://other.test" },
+	]);
+
+	expect(
+		await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", sessionId: FIRST.sessionId, site: "https://example.test", access: "read", source: "prompt" } }),
+	).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtScoped:${FIRST.sessionId}`]).toEqual([{ ...live, site: "https://other.test" }]);
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", site: "https://other.test" } })).toEqual({
+		ok: false,
+		error: "Unknown Web MCP grant.",
+	});
+
+	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(Object.keys(stores.sessionData).filter((key) => key.startsWith("pwExtScoped:"))).toEqual([]);
 });
 
 describe("sessions that hold access in dg's own browser", () => {

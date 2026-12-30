@@ -14,9 +14,14 @@ const breakConfig = (): void => {
 	writeFileSync(file, "[pw\nphi_sites = ");
 };
 
+const blockConfig = (): void => void mkdirSync(resolveDgPaths({ env: process.env }).configTomlPath, { recursive: true });
+
 describe("pw close while config.toml cannot be read", () => {
-	test("closes the browser, so the person can close it with a broken list", async () => {
-		breakConfig();
+	test.each([
+		["does not parse", breakConfig],
+		["fails in the file system", blockConfig],
+	])("closes the browser when the file %s", async (_name, spoil) => {
+		spoil();
 		const daemon = await startFakeDaemon("web", {}, () => ({ text: "", exitCode: 0 }));
 		try {
 			const env = clientEnv();

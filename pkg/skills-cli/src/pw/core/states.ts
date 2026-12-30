@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { phiCookieDomainListed, phiHostListed } from "@dg/common";
+import { phiHostListed } from "@dg/common";
+import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
@@ -95,8 +96,18 @@ export function visibleState<T extends StorageState>(state: T, sites: readonly s
 	};
 	return {
 		...state,
-		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieDomainListed((cookie as { domain?: string }).domain ?? "", sites) && !hidden?.(cookie as { name: string; domain: string; path: string })) } : {}),
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites) && !hidden?.(cookie as Pick<Cookie, "name" | "domain" | "path">)) } : {}),
 		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
+	};
+}
+
+/** The saved state without what belongs to a listed site, and the shared logins that this took out. */
+export function readSeed(file: string, sites: readonly string[]) {
+	const saved = parseStorageState(readFileSync(file, "utf8"), file);
+	const { cookies = [], origins = [] } = visibleState(saved, sites);
+	return {
+		state: { cookies, origins: origins.map((stored) => ({ ...stored, localStorage: stored.localStorage ?? [] })) },
+		withheld: (saved.cookies ?? []).filter((cookie) => cookie.domain !== undefined && sharedLogin(cookie, sites)) as Cookie[],
 	};
 }
 

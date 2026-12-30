@@ -651,7 +651,7 @@ describe("review board in a browser", () => {
 		}
 	});
 
-	test.skipIf(!browser)("a screenshot note saves with the verdict and only the first waiting item animates", async () => {
+	test.skipIf(!browser)("a screenshot note saves with the verdict and every working item animates", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "dg-verify-board-shotnote-"));
 		const paths = verifyPaths(dir);
 		const round = (id: string) => ({ id, title: id, images: [{ label: "desktop · light · a", before: "missing", after: "missing" }] });
@@ -675,7 +675,7 @@ describe("review board in a browser", () => {
 			const animated = (selector: string) =>
 				page.evaluate((sel) => [...document.querySelectorAll(sel)].map((node) => node.classList.contains("calm")), selector);
 			expect(await animated("#toc .orb:not(.orb-count)")).toEqual([false, true, true]);
-			expect(await animated("#toc .dot.working")).toEqual([false, true]);
+			expect(await animated("#toc .dot.working")).toEqual([false, false]);
 			await page.click(".shot-note-btn");
 			await page.fill(".shot-note input", "Header clips");
 			expect(await page.getAttribute("#approve", "class")).toContain("with-note");
@@ -891,9 +891,16 @@ describe("verify with a saved sign-in", () => {
 				origin("http://notlocalhost:4321"),
 				origin("not a url"),
 			],
-		});
+		}, []);
 		expect(state.cookies.map((entry) => entry.domain)).toEqual(["localhost", ".localhost", "127.0.0.1", "::1"]);
 		expect(state.origins.map((entry) => entry.origin)).toEqual(["http://localhost:4321", "http://[::1]:4321"]);
+	});
+
+	test("the saved login of a listed local site does not reach the capture browser", () => {
+		const cookie = (domain: string) => ({ name: "sid", value: "x", domain, path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" as const });
+		const state = loopbackStorageState({ cookies: [cookie("localhost"), cookie("127.0.0.1")], origins: [{ origin: "http://localhost:4321" }, { origin: "http://127.0.0.1:4321" }] }, ["http://localhost"]);
+		expect(state.cookies.map(({ domain }) => domain)).toEqual(["127.0.0.1"]);
+		expect(state.origins.map(({ origin }) => origin)).toEqual(["http://127.0.0.1:4321"]);
 	});
 
 	useTempEnv("AI_STATE_DIR");

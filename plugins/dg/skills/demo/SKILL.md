@@ -94,6 +94,7 @@ dg demo /tmp/ai/demo/tour.md
 
 Add `-n` only when the human asks for voice. The command starts the recorder and returns.
 Run `dg demo status <slug>` until it prints the result. The result holds the MP4 path. Report that path to the human.
+Main loop only: then run `dg notify --title "dg demo" --body "Run ended." || true`.
 
 ## Flags
 
@@ -112,7 +113,7 @@ Run `dg demo status <slug>` until it prints the result. The result holds the MP4
 | `--edit` | none | `--ext` only: open the review panel first. | off |
 | `--attach-pr <pr>` | none | Skill flag, not a CLI flag: after the run, attach the video to a GitHub PR. See [references/attach-pr.md](references/attach-pr.md). | off |
 
-Local-only flags with `--ext` exit 1. A plan on a `pw.phi_sites` site is refused in local mode.
+Local-only flags with `--ext` exit 1.
 
 ## Browser mode
 

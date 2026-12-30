@@ -1,5 +1,6 @@
-import { phiCookieDomainListed, phiHostListed } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
+import { phiHostListed } from "@dg/common";
+import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 
 export const formatCookie = (cookie: Cookie): string =>
 	`${cookie.name}=${cookie.value} (domain: ${cookie.domain}, path: ${cookie.path})`;
@@ -15,11 +16,7 @@ export const visibleCookies = <T extends Pick<Cookie, "name" | "domain" | "path"
 	cookies: readonly T[],
 	sites: readonly string[],
 	hidden?: CookieHider,
-): T[] => cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites) && !hidden?.(cookie));
-
-/** True for a parent-domain cookie of a listed host: the browser sends it to unlisted siblings and `document.cookie` shows it there. A host-only cookie of a parent host never goes to the listed host. */
-export const sharedLogin = (cookie: Pick<Cookie, "domain">, sites: readonly string[]): boolean =>
-	cookie.domain.startsWith(".") && phiCookieDomainListed(cookie.domain, sites) && !phiHostListed(cookie.domain, sites);
+): T[] => cookies.filter((cookie) => !phiCookieListed(cookie, sites) && !hidden?.(cookie));
 
 const HELD_MAX = 64;
 type Tracked = { entry: string; name: string; domain: string; path: string };
@@ -148,7 +145,8 @@ export async function clearSharedLogins(context: BrowserContext, sites: readonly
 	if (sites.length === 0) return [];
 	const shared = (await context.cookies()).filter((cookie) => sharedLogin(cookie, sites));
 	logins?.hold(shared);
-	await Promise.all(shared.map(({ name, domain, path }) => context.clearCookies({ name, domain, path })));
+	const domains = [...new Set(shared.map(({ domain }) => domain))];
+	await Promise.all(domains.map((domain) => context.clearCookies({ domain })));
 	if (logins && shared.length > 0) await logins.reapply(context, shared, sites);
-	return shared.map(({ domain }) => domain);
+	return domains;
 }

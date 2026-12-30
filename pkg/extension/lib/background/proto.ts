@@ -1,4 +1,5 @@
 import {
+	markedUrlForTimeout,
 	PROTO_DEFAULT_TIMEOUT_MS,
 	PROTO_MARKED_URL_MAX_LENGTH,
 	PROTO_MAX_TIMEOUT_MS,
@@ -11,7 +12,7 @@ import {
 } from "@dg/common";
 import { type Browser, browser } from "wxt/browser";
 import { callBrowserApi } from "@/lib/browser-call";
-import { originOf, type PhiGate } from "./phi-allowance";
+import { eventAddress, SeenOrigins, shownAs, type PhiGate } from "./phi-allowance";
 import {
 	PROTO_CAPTURE_PREVIEW,
 	PROTO_HAS_PENDING,
@@ -43,6 +44,8 @@ type MaybeCallbackMethod<TArgs extends unknown[], TResult> = (
 /** Browser API surface required to open a tab, track its preview, and read its content-script reports. */
 export type ProtoGate = Pick<PhiGate, "captureRefusal" | "tabRefusal" | "onChange">;
 
+type TabActivated = (info: { tabId: number; windowId: number }) => void;
+
 export type ProtoBrowserApi = {
 	tabs: {
 		get?: MaybeCallbackMethod<[number], Browser.tabs.Tab>;
@@ -56,12 +59,13 @@ export type ProtoBrowserApi = {
 		>;
 		query: MaybeCallbackMethod<[Browser.tabs.QueryInfo], Browser.tabs.Tab[]>;
 		remove: MaybeCallbackMethod<[number | number[]], void>;
+		onActivated?: { addListener(callback: TabActivated): void; removeListener(callback: TabActivated): void };
 		onRemoved: {
 			addListener(callback: (tabId: number) => void): void;
 		};
 	};
 	webNavigation?: {
-		onCommitted: { addListener(callback: (details: { tabId: number; url?: string }) => void): void };
+		onCommitted: { addListener(callback: (details: { tabId: number; frameId?: number; url?: string }) => void): void };
 	};
 	runtime: {
 		lastError?: { message?: string };
@@ -78,9 +82,15 @@ export type ProtoBrowserApi = {
 };
 
 type TabPending = {
+	/** The address that the request asked for, without its marker. */
+	asked: string;
 	closed?: boolean;
 	onProgress: (status: string) => void;
 	previewDataUrl?: string;
+	/** The origins that the tab showed since the request began. */
+	seen: Set<string>;
+	/** The checks of page loads that still run; a result waits for them. */
+	checks: Set<Promise<void>>;
 	resolve: (result: ProtoResultFrame) => void;
 };
 
@@ -287,21 +297,31 @@ async function capturePreview(
 	if (tabId === undefined || windowId === undefined) {
 		return { saved: false, reason: "prototype tab identity is unavailable" };
 	}
+	let switched = false;
+	const onActivated: TabActivated = (info) => {
+		if (info.windowId === windowId && info.tabId !== tabId) switched = true;
+	};
+	const inFront = async () => {
+		const tab = (await activeTabsOf(api, windowId)).find((active) => active.id === tabId);
+		return switched ? undefined : tab;
+	};
+	api.tabs.onActivated?.addListener(onActivated);
 	try {
-		const shown = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		const shown = await inFront();
 		if (!shown) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
-		const before = await gate.tabRefusal(shown);
+		const before = await gate.tabRefusal(shown, pending.seen);
 		if (before) return { saved: false, reason: before };
+		if (!(await inFront())) return { saved: false, reason: "prototype tab is no longer active" };
 		const captured = await captureVisibleTab(api, windowId);
 		// A tab switch during capture would export the newly active page. Keep
 		// the image only when the prototype tab is still the one that was captured.
-		const after = (await activeTabsOf(api, windowId)).find((tab) => tab.id === tabId);
+		const after = await inFront();
 		if (!after) {
 			return { saved: false, reason: "prototype tab is no longer active" };
 		}
-		const afterRefusal = await gate.tabRefusal(after);
+		const afterRefusal = await gate.tabRefusal(after, pending.seen);
 		if (afterRefusal) return { saved: false, reason: afterRefusal };
 		const fitted = await fitPreviewDataUrl(captured);
 		if (!fitted.dataUrl) {
@@ -320,6 +340,8 @@ async function capturePreview(
 			saved: false,
 			reason: error instanceof Error ? error.message : String(error),
 		};
+	} finally {
+		api.tabs.onActivated?.removeListener(onActivated);
 	}
 }
 
@@ -365,11 +387,13 @@ export function requestPrototypeBrowserWork(
 				finish({ ok: false, error: rejected });
 				return;
 			}
+			const seen = new SeenOrigins();
 			const refusal = await gate?.captureRefusal(request.markedUrl).catch(() => "The PHI state of the page could not be checked.");
 			if (refusal) {
 				finish({ ok: false, error: refusal });
 				return;
 			}
+			if (settled) return;
 			let tab: Browser.tabs.Tab;
 			try {
 				tab = await browserCall(
@@ -410,7 +434,9 @@ export function requestPrototypeBrowserWork(
 				return;
 			}
 			tabId = tab.id;
-			pendingByTab.set(tabId, { onProgress, resolve: finish });
+			const first = shownAs(request.markedUrl);
+			if (first) seen.add(first);
+			pendingByTab.set(tabId, { asked: markedUrlForTimeout(request.markedUrl), onProgress, seen, checks: new Set(), resolve: finish });
 		})();
 	});
 }
@@ -452,25 +478,27 @@ export function registerProto({
 			error: "The prototype tab was closed before a result.",
 		});
 	});
+	/** Runs a check of the tab beside the request; a result waits for it. */
+	const track = (tabId: number, pending: TabPending, url?: string): void => {
+		const check: Promise<void> = (async () => {
+			const refusal =
+				(url === undefined ? undefined : await gate.captureRefusal(url)) ??
+				(await gate.tabRefusal((await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined, pending.seen));
+			if (refusal) dropForPhi(pending, refusal);
+		})()
+			.catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."))
+			.finally(() => pending.checks.delete(check));
+		pending.checks.add(check);
+	};
 	gate.onChange(() => {
-		for (const [tabId, pending] of [...pendingByTab]) {
-			void (async () => {
-				const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
-				const refusal = await gate.tabRefusal(tab);
-				if (refusal) dropForPhi(pending, refusal);
-			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
-		}
+		for (const [tabId, pending] of [...pendingByTab]) track(tabId, pending);
 	});
-	api.webNavigation?.onCommitted.addListener(({ tabId, url }) => {
+	api.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
-		void (async () => {
-			const seen = url === undefined ? undefined : await gate.captureRefusal(url);
-			if (seen) return dropForPhi(pending, seen);
-			const tab = (await api.tabs.get?.(tabId)) as Browser.tabs.Tab | undefined;
-			const refusal = await gate.tabRefusal(tab);
-			if (refusal) dropForPhi(pending, refusal);
-		})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
+		const visited = shownAs(url);
+		if (visited) pending.seen.add(visited);
+		track(tabId, pending, eventAddress(url, frameId));
 	});
 	api.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		const tabId = sender.tab?.id;
@@ -481,7 +509,7 @@ export function registerProto({
 				sendResponse({ pending: false });
 				return undefined;
 			}
-			void gate.tabRefusal(sender.tab).then(
+			void gate.tabRefusal(sender.tab, pending.seen).then(
 				(refusal) => {
 					if (refusal) dropForPhi(pending, refusal);
 					sendResponse({ pending: !refusal && pendingByTab.has(tabId) });
@@ -501,21 +529,24 @@ export function registerProto({
 		}
 		const guarded = (run: (refusal: undefined, landed: string | undefined) => void, reject?: (refusal: string) => void): void => {
 			void (async () => {
-				const refusal = await gate.tabRefusal(sender.tab);
+				await Promise.all(pending.checks);
+				const refusal = await gate.tabRefusal(sender.tab, pending.seen);
 				if (refusal) {
 					dropForPhi(pending, refusal);
 					reject?.(refusal);
 					return;
 				}
 				const view = await gate.viewOf(sender.tab?.url);
+				while (pending.checks.size > 0) await Promise.all(pending.checks);
 				run(undefined, view.phi ? view.origin : undefined);
 			})().catch(() => dropForPhi(pending, "The PHI state of the page could not be checked."));
 		};
 
 		if (isMessageOfType(message, PROTO_SAVE_STYLE_GUIDE)) {
-			guarded(() => {
+			guarded((_, landed) => {
 				try {
-					const styleGuide = validateStyleGuide(message.styleGuide);
+					const scraped = validateStyleGuide(message.styleGuide);
+					const styleGuide = landed ? { ...scraped, meta: { ...scraped.meta, url: pending.asked } } : scraped;
 					pending.resolve({ ok: true, data: { kind: "style-guide", styleGuide } });
 				} catch (error) {
 					pending.resolve({

@@ -4,8 +4,8 @@ import { COMMANDS } from "../../../src/pw/commands/index";
 import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
-import type { PhiList } from "../../../src/pw/core/phi-guard";
-import { openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { fakePhiList } from "../../../src/pw/test-support";
+import { closeSession, openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 
 export type Rig = {
 	session: Session;
@@ -36,7 +36,7 @@ const withEnv = async <T>(env: Record<string, string>, work: () => Promise<T>): 
 export async function openRig(root: string, id: number, initial: string[], options: RigOptions): Promise<Rig> {
 	let current = initial;
 	let failure: string | undefined;
-	const list: PhiList = { get: () => current, refresh: () => current, failure: () => failure };
+	const list = fakePhiList(() => current, () => failure);
 	const out = path.join(root, `o${id}`);
 	mkdirSync(out, { recursive: true });
 	const spec: LaunchSpec = {
@@ -70,7 +70,7 @@ export async function openRig(root: string, id: number, initial: string[], optio
 		}
 	};
 	const files = () => readdirSync(out).filter((name) => name !== "s.sock");
-	return { session, run, set: (next) => void (current = next), fail: (message) => void (failure = message === undefined ? undefined : `config.toml cannot be read: ${message}`), out, files, close: () => session.handle.close() };
+	return { session, run, set: (next) => void (current = next), fail: (message) => void (failure = message === undefined ? undefined : `config.toml cannot be read: ${message}`), out, files, close: async () => void (await closeSession(session, list)) };
 }
 
 export const savedBytes = (rig: Rig): string =>

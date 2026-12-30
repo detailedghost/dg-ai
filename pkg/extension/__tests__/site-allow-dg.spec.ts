@@ -26,6 +26,7 @@ function alwaysDeps() {
 	const nonces: GrantNonces = {
 		has: async (nonce) => held.has(nonce),
 		add: async (nonce) => void held.add(nonce),
+		remove: async (nonce) => void held.delete(nonce),
 		removeGrant: async () => void held.clear(),
 		clear: async () => void held.clear(),
 	};
@@ -41,7 +42,9 @@ function setup({ timeoutMs = 60_000 }: { timeoutMs?: number } = {}) {
 		allowed: async (...args: Parameters<typeof real.allowed>) => (touched.push("allowed"), real.allowed(...args)),
 		allow: async (...args: Parameters<typeof real.allow>) => (touched.push("allow"), real.allow(...args)),
 		removeSite: real.removeSite,
-		groupKey: real.groupKey,
+		phiGroupKey: real.phiGroupKey,
+		revokeMark: real.revokeMark,
+		groupHeld: real.groupHeld,
 		grantScoped: real.grantScoped,
 		revokeScoped: real.revokeScoped,
 	};

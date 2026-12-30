@@ -1,5 +1,7 @@
 import type { Request } from "playwright-core";
+import { PHI_HIDDEN } from "@dg/common";
 import { stringFlag, UsageError } from "../../core/args";
+import { hideListed } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const isFetch = (request: Request): boolean =>
@@ -49,22 +51,28 @@ export function renderRequest(
 	withHeaders: boolean,
 	allowHeaders?: readonly string[],
 	shownValues?: readonly string[],
+	phiSites: readonly string[] = [],
 ): string {
+	const shown = (text: string): string => hideListed(text, phiSites);
+	const valueOf = (name: string, value: string): string => {
+		if (shownValues && !shownValues.includes(name)) return HIDDEN_VALUE;
+		return phiSites.length > 0 && name === "cookie" ? `(${PHI_HIDDEN})` : shown(value);
+	};
 	const response = request.existingResponse();
-	let text = `[${request.method().toUpperCase()}] ${request.url()}`;
-	if (response) text += ` => [${response.status()}] ${response.statusText()}`;
+	let text = `[${shown(request.method().toUpperCase())}] ${request.url()}`;
+	if (response) text += ` => [${response.status()}] ${shown(response.statusText())}`;
 	else if (request.failure())
-		text += ` => [FAILED] ${request.failure()?.errorText ?? "Unknown error"}`;
+		text += ` => [FAILED] ${shown(request.failure()?.errorText ?? "Unknown error")}`;
 	if (withHeaders) {
 		const headers = Object.entries(request.headers())
 			.filter(([name]) => !allowHeaders || allowHeaders.includes(name))
-			.map(([name, value]) => `    ${name}: ${!shownValues || shownValues.includes(name.toLowerCase()) ? value : HIDDEN_VALUE}`);
+			.map(([name, value]) => `    ${name}: ${valueOf(name.toLowerCase(), value)}`);
 		if (headers.length > 0)
 			text += `\n  Request headers:\n${headers.join("\n")}`;
 	}
 	if (withBody) {
 		const body = request.postData();
-		if (body) text += `\n  Request body: ${body}`;
+		if (body) text += `\n  Request body: ${shown(body)}`;
 	}
 	return text;
 }
@@ -101,6 +109,7 @@ const network: DaemonHandler = async (ctx, args) => {
 				args.flags["request-headers"] === true,
 				ctx.restricted ? RESTRICTED_HEADERS : undefined,
 				listed && !ctx.restricted ? SHOWN_HEADERS : undefined,
+				ctx.phiSites,
 			),
 		);
 	if (args.flags["clear"] === true) ctx.events.clearRequests(page);

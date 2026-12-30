@@ -1,10 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
-import type { Browser, BrowserContext, BrowserType } from "playwright-core";
+import type { Browser, BrowserContext, BrowserType, Cookie } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock, type SisterBlock } from "../../utils/phi-block";
-import { forgetStoredPages, freshCache } from "../../utils/stored-pages";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -13,6 +12,7 @@ import {
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
+import { readSeed } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -116,6 +116,10 @@ export type BrowserHandle = {
 	context: BrowserContext;
 	closed: Promise<void>;
 	close(): Promise<void>;
+	/** True when the start took a shared login of a listed site out of the profile or the saved state. */
+	loginWithheld?: boolean;
+	/** The shared logins that the start took out of the saved state. */
+	withheld?: readonly Cookie[];
 };
 
 const ACTION_TIMEOUT_MS = 5_000;
@@ -198,10 +202,11 @@ export const blocksSites = (browser: BrowserName): boolean =>
 export async function start(
 	spec: LaunchSpec,
 	sites: readonly string[],
+	listedSites: readonly string[] = sites,
 	sisters?: SisterBlock,
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
-	if (sites.length > 0 && !blocksSites(spec.browser))
+	if (listedSites.length > 0 && !blocksSites(spec.browser))
 		throw new Error(NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
@@ -218,26 +223,41 @@ export async function start(
 
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
+	let loginWithheld = false;
+	let withheld: Cookie[] = [];
 	if (spec.profileDir) {
-		if (sisters && sisters.parents.length > 0) forgetStoredPages(spec.profileDir);
-		const cache = chromiumBased ? freshCache([...sites, ...(sisters?.parents ?? [])]) : freshCache([]);
+		const { forgetStoredPages, forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
+		const { forgetSharedLogins } = await import("../../utils/stored-logins");
+		const { holdProfile } = await import("../../utils/profile-lock");
+		const releaseProfile = await holdProfile(spec.profileDir);
+		const cache = freshCache(chromiumBased ? listedSites : []);
+		const letGo = async (): Promise<void> => {
+			cache.remove();
+			await releaseProfile();
+		};
 		try {
+			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, listedSites);
+			if (listedSites.length > 0) forgetStoredWorkers(spec.profileDir);
+			if (sisters && sisters.parents.length > 0) forgetStoredPages(spec.profileDir);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
 				...viewport,
 			});
 		} catch (error) {
-			cache.remove();
+			await letGo();
 			throw error;
 		}
-		closeBrowser = () => context.close().finally(cache.remove);
+		closeBrowser = () => context.close().then(letGo);
 	} else {
+		const seed = spec.storageState ? readSeed(spec.storageState, listedSites) : undefined;
+		withheld = seed?.withheld ?? [];
+		loginWithheld = withheld.length > 0;
 		const browser = await type.launch(launchOptions);
 		try {
 			context = await browser.newContext({
 				...viewport,
-				...(spec.storageState ? { storageState: spec.storageState } : {}),
+				...(seed ? { storageState: seed.state } : {}),
 			});
 			await context.newPage();
 		} catch (error) {
@@ -250,5 +270,5 @@ export async function start(
 	const closed = new Promise<void>((resolve) =>
 		context.once("close", () => resolve()),
 	);
-	return finish(context, closed, closeBrowser);
+	return { ...finish(context, closed, closeBrowser), loginWithheld, withheld };
 }

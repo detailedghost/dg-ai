@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { CHAT_PROTOCOL_VERSION, PW_EXT_MIN_EXTENSION_VERSION } from "@dg/common";
 import { resolveDgPaths } from "@dg/common/node";
 import {
@@ -52,7 +52,7 @@ async function boot() {
 		return { socket, frames };
 	};
 	const keepalive = (socket: WebSocket) => send(socket, { type: "keepalive", ...started.bootstrap });
-	return { ...started, writeConfig, connect, keepalive };
+	return { ...started, configPath, writeConfig, connect, keepalive };
 }
 
 const phiFrames = (frames: unknown[]) => frames.filter((frame) => frameType(frame) === "phi-sites") as Frame[];
@@ -82,6 +82,16 @@ describe("the PHI site list that the daemon sends to the extension", () => {
 	it("says the list is unreadable, with no sites, when config.toml does not parse", async () => {
 		const h = await boot();
 		h.writeConfig("[pw\nphi_sites = ");
+
+		const { frames } = await h.connect();
+
+		expect(await waitForValue(() => phiFrames(frames)[0], 1500, "phi-sites frame")).toMatchObject({ sites: [], readable: false });
+	});
+
+	it.skipIf(process.platform === "win32")("says the list is unreadable when config.toml is a link to a file that is gone", async () => {
+		const h = await boot();
+		mkdirSync(dirname(h.configPath), { recursive: true });
+		symlinkSync(join(dirname(h.configPath), "gone.toml"), h.configPath);
 
 		const { frames } = await h.connect();
 

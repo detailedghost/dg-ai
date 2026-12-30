@@ -6,7 +6,7 @@ import { COMMANDS } from "../../../src/pw/commands/index";
 import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
-import type { PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession, prepareVerb } from "../../../src/pw/core/session";
 import { launchLocal } from "../../../src/demo/player-process";
 import { verifyLocal } from "../../../src/demo/verify-local";
@@ -74,7 +74,7 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 
 	async function session(initial: string[], env: Record<string, string>) {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {
@@ -285,6 +285,29 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			}
 		}, 60_000);
 
+		test.each([
+			["an iframe", "document.body.append(Object.assign(document.createElement('iframe'), { src: address }))"],
+			["a popup", "window.open(address)"],
+			["a move of the page", "location.href = address"],
+		])("the recorder browser sends nothing to a listed host for %s, and does without the list", async (_name, code) => {
+			for (const phiSites of [[listed()], []]) {
+				sites.reset();
+				const profile = path.join(root, `pr${counter++}`);
+				const plan = { mode: "local" as const, headless: true, pick: { executablePath: executablePath as string }, label: "chromium" };
+				const player = await launchLocal({ ...(job(profile) as object), phiSites } as never, plan);
+				const context = await player.open(true);
+				try {
+					const page = await context.newPage();
+					await page.goto(`${ok()}/x`);
+					await page.evaluate(`{ const address = ${JSON.stringify(`${listed()}/`)}; ${code}; }`).catch(() => undefined);
+					await settle();
+					expect(sites.leaked()).toBe(phiSites.length === 0);
+				} finally {
+					await player.close();
+				}
+			}
+		}, 60_000);
+
 		test("the recorder does not put cookies of a listed host into the browser", async () => {
 			const profile = path.join(root, `pr${counter++}`);
 			const player = await configured(() => launchLocal(job(profile), { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" }));
@@ -310,6 +333,24 @@ describe.skipIf(executablePath === undefined)("the PHI block behind a proxy, in 
 			const context = await configured(() => player.open(false), sibling);
 			try {
 				expect((await context.cookies()).map((c) => c.value)).not.toContain("PARENT");
+			} finally {
+				await player.close();
+			}
+		}, 60_000);
+
+		test("the recorder does not touch its profile while its last browser is still open", async () => {
+			const profile = path.join(root, `pr${counter++}`);
+			const player = await configured(() => launchLocal(job(profile), { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" }));
+			const context = await configured(() => player.open(false));
+			const stored = path.join(profile, "Default", "Service Worker", "kept");
+			mkdirSync(path.dirname(stored), { recursive: true });
+			writeFileSync(stored, "x");
+			try {
+				await expect(configured(() => player.open(true))).rejects.toThrow(/did not close/);
+				expect(existsSync(stored)).toBe(true);
+				await context.close();
+				await configured(() => player.open(true));
+				expect(existsSync(stored)).toBe(false);
 			} finally {
 				await player.close();
 			}

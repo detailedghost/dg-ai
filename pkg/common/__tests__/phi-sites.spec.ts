@@ -140,7 +140,7 @@ describe("phiPageAddress", () => {
 		},
 	);
 
-	it.each(["about:blank", "about:srcdoc", ""])("takes the opener's address for %p when it is known", (url) => {
+	it.each(["about:blank", "about:blank#section", "about:blank?a=1#b", "about:srcdoc", "about:srcdoc#top", ""])("takes the opener's address for %p when it is known", (url) => {
 		expect(isPhiPage(url, sites, "https://ehr.example.org/chart/1")).toBe(true);
 		expect(isPhiPage(url, sites, "https://other.example.org/")).toBe(false);
 		expect(isPhiPage(url, sites)).toBe(false);
@@ -148,6 +148,10 @@ describe("phiPageAddress", () => {
 
 	it("takes an opener that is itself a blob of a listed site", () => {
 		expect(isPhiPage("about:blank", sites, "blob:https://ehr.example.org/6d2f")).toBe(true);
+	});
+
+	it("does not take a blank page with a fragment for an opener that has an address", () => {
+		expect(phiPageAddress("about:blank", "about:blank#section")).toBe("about:blank");
 	});
 
 	it("does not use the opener for a page that has an address of its own", () => {
@@ -282,11 +286,11 @@ describe("phiSpellings", () => {
 });
 
 describe("isBrowserPage", () => {
-	it.each(["chrome://history", "CHROME://newtab", "edge://settings", "chrome-untrusted://new-tab-page/", "about:history", "devtools://devtools/bundled/inspector.html"])("is true for %s", (url) => {
+	it.each(["chrome://history", "CHROME://newtab", "edge://settings", "chrome-untrusted://new-tab-page/", "about:history", "about:blanks", "view-source:chrome://history/", "view-source:about:history", "devtools://devtools/bundled/inspector.html"])("is true for %s", (url) => {
 		expect(isBrowserPage(url)).toBe(true);
 	});
 
-	it.each(["about:blank", "about:srcdoc", "https://example.org/chrome://x", "http://localhost:3000"])("is false for %s", (url) => {
+	it.each(["about:blank", "about:srcdoc", "about:blank#section", "about:srcdoc?x", "https://example.org/chrome://x", "http://localhost:3000"])("is false for %s", (url) => {
 		expect(isBrowserPage(url)).toBe(false);
 	});
 });
@@ -302,6 +306,40 @@ describe("an entry that is an IPv4-mapped IPv6 address", () => {
 
 	it("does not count as missing from a browser that started with the same list", () => {
 		expect(phiHostsMissing(entry, entry)).toBe(false);
+	});
+
+	it("sees a list that its owner changed in place", () => {
+		const list = ["https://a.example.org"];
+		expect(phiHostListed("b.example.org", list)).toBe(false);
+		list[0] = "https://b.example.org";
+		expect(phiHostListed("b.example.org", list)).toBe(true);
+		expect(phiHostListed("a.example.org", list)).toBe(false);
+	});
+
+	it("parses each entry of a full list a few times and not once for each pair", () => {
+		const full = Array.from({ length: 256 }, (_, index) => `https://s${index}.example.org`);
+		const real = globalThis.URL;
+		let parses = 0;
+		globalThis.URL = class extends real {
+			constructor(...input: ConstructorParameters<typeof real>) {
+				super(...input);
+				parses++;
+			}
+		} as typeof real;
+		try {
+			expect(phiHostsMissing(full, [...full, "https://new.test"])).toBe(true);
+			for (let cookie = 0; cookie < 100; cookie++) phiCookieDomainListed(`c${cookie}.test`, full);
+		} finally {
+			globalThis.URL = real;
+		}
+		expect(parses).toBeLessThan(1_000);
+	});
+
+	it("lists a cookie of either spelling", () => {
+		expect(phiCookieDomainListed("[::ffff:a09:807]", ["http://10.9.8.7"])).toBe(true);
+		expect(phiCookieDomainListed("[::ffff:a09:807]", entry)).toBe(true);
+		expect(phiCookieDomainListed("10.9.8.7", entry)).toBe(true);
+		expect(phiCookieDomainListed("[::ffff:a09:808]", entry)).toBe(false);
 	});
 
 	it("blocks both spellings with the launch flag", () => {

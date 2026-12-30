@@ -47,6 +47,8 @@ const handleRecordingMessage = createRecordingRouter({
 	handleNarrationComplete,
 	handleNarrationProgress,
 	handleRecordingSaved,
+	keepRefusal: mock(async (_tabId: number) => undefined),
+	openTake: mock(async (_tabId: number) => undefined),
 	confirmDownload,
 	discardRecording,
 	warmNarration,
@@ -209,7 +211,7 @@ describe("handleRecordingMessage", () => {
 			sender,
 			noopSendResponse,
 		);
-		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined, undefined);
+		expect(handleRecordingSaved).toHaveBeenCalledWith(true, undefined, undefined, { tabId: undefined, takeId: undefined });
 	});
 
 	it("passes the recorder's failure reason through to handleRecordingSaved", () => {
@@ -227,6 +229,7 @@ describe("handleRecordingMessage", () => {
 			false,
 			"recording did not start",
 			undefined,
+			{ tabId: undefined, takeId: undefined },
 		);
 	});
 

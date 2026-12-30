@@ -39,6 +39,18 @@ describe("site allow page", () => {
 		await page.close();
 	});
 
+	it.each([true, false])("says that agents can read the page where Everything is on (marked: %p)", async (marked) => {
+		const page = await openPrompt("site-allow", { ...REQUEST, marked, readable: ["https://chart.office.com"] });
+		page.card("phi");
+
+		const titles = [...page.doc.querySelectorAll(".optcard b")].map((node) => node.textContent);
+		expect(titles).toContain("Allow (PHI)");
+		expect(titles).not.toContain("Allow (PHI: no page reads)");
+		expect(page.doc.body.textContent).toContain('"Everything" is on in the DeeGee popup for https://chart.office.com, so agents can read the page there until it ends.');
+		expect(page.query(".rule").textContent).toContain("Allowed with no page reads, except on https://chart.office.com while \"Everything\" is on there,");
+		await page.close();
+	});
+
 	it("sends Allow for this session only by default", async () => {
 		const page = await openPrompt("site-allow", REQUEST);
 		await page.click(".act-ok");

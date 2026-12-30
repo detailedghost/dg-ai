@@ -20,8 +20,8 @@ public readonly record struct MessageFacts(DateTimeOffset Now)
 
     public bool JobsConfigUnreadable { get; init; }
 
-    /// <summary>Reads <c>[pw] phi_sites</c> from config.toml when a pw --ext request is prepared; null in a message that carries none.</summary>
-    public Func<PhiSitesRead>? PwPhiSites { get; init; }
+    /// <summary><c>[pw] phi_sites</c> as read for a pw --ext request, a handshake or a keepalive; null in any other message.</summary>
+    public PhiSitesRead? PwPhiSites { get; init; }
 
     public long NowMs => Now.ToUnixTimeMilliseconds();
 }

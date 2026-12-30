@@ -16,6 +16,10 @@ const PANEL = 5;
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -31,7 +35,9 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 	grantScoped: async () => true,
 	readAllowed: async () => false,
 	revokeScoped: async () => undefined,
@@ -587,7 +593,7 @@ describe("pw --ext trusted input", () => {
 
 	it("says so plainly when the browser offers no debugger", async () => {
 		const h = harness();
-		delete (h.fake.raw as { debugger?: unknown }).debugger;
+		delete (h.fake.api as { debugger?: unknown }).debugger;
 
 		const answer = await h.run(CLICK);
 

@@ -34,7 +34,7 @@ import {
 } from "@dg/common";
 import {
 	CliClient,
-	readDgToml,
+	readPhiSites,
 	postAsset,
 	readAssetSourceFile,
 	resolveCliSession,
@@ -88,7 +88,7 @@ const DEFAULT_DEPS: ExtDeps = {
 		};
 	},
 	cliOnly: isCliOnly,
-	phiSites: () => readDgToml(process.env).pw.phi_sites,
+	phiSites: () => readPhiSites(process.env),
 	onInterrupt(handler) {
 		process.once("SIGINT", handler);
 		process.once("SIGTERM", handler);

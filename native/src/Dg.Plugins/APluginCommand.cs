@@ -1,3 +1,4 @@
+using Dg.Core.Config;
 using System.Text;
 using System.Text.Json;
 using Dg.Core.Abstractions;
@@ -31,6 +32,7 @@ internal abstract class APluginCommand(
                         or UnauthorizedAccessException
                         or JsonException
                         or PluginContractException
+                        or ConfigRefusedException
             )
         {
             if (!string.IsNullOrEmpty(env.GetValueOrDefault("DG_DEBUG")))

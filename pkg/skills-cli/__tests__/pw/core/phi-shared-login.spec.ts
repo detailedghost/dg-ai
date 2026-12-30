@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Page } from "playwright-core";
 import { installPhiGuard, SHARED_LOGIN_NOTICE } from "../../../src/pw/core/phi-guard";
-import { fakeEvents } from "../../../src/pw/test-support";
+import { fakeEvents, fakePhiList } from "../../../src/pw/test-support";
 
 const LISTED = ["https://ehr.clinic.example", "https://portal.other.example"];
 const shared = (name: string, domain = ".clinic.example") => ({ name, value: "TOKEN", domain, path: "/" });
@@ -25,18 +25,18 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 		route: async () => undefined,
 		routeWebSocket: async () => undefined,
 		cookies: async () => rig.jar,
-		clearCookies: async ({ name }: { name: string }) => {
+		clearCookies: async ({ domain }: { domain: string }) => {
 			if (rig.failClear.hang) return new Promise<void>(() => undefined);
 			if (rig.failClear.error) throw rig.failClear.error;
-			rig.cleared.push(name);
-			rig.jar = rig.jar.filter((cookie) => cookie.name !== name);
+			rig.cleared.push(domain);
+			rig.jar = rig.jar.filter((cookie) => cookie.domain !== domain);
 		},
 	};
 	const events = fakeEvents({
 		clearRequests: (target) => void rig.cleaned.push(target),
-		note: (_page, text) => void rig.notes.push(text),
+		announce: (text) => void rig.notes.push(text),
 	});
-	const list = { get: () => view.get, refresh: () => view.get, failure: () => undefined, ...(view.all ? { all: () => view.all as readonly string[] } : {}) };
+	const list = { ...fakePhiList(() => view.get), ...(view.all ? { all: () => view.all as readonly string[] } : {}) };
 	rig.guard = await installPhiGuard(context as never, events, list, undefined, async () => void rig.discards++);
 	return rig;
 }
@@ -44,9 +44,15 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 describe("a clear that removes a shared login", () => {
 	test("also clears the recorded requests of each page and discards a running trace", async () => {
 		const rig = await rigWith([shared("sso")]);
-		expect(rig.cleared).toEqual(["sso"]);
+		expect(rig.cleared).toEqual([".clinic.example"]);
 		expect(rig.cleaned).toHaveLength(1);
 		expect(rig.discards).toBe(1);
+	});
+
+	test("clears each domain one time, because each clear reads all cookies of the browser", async () => {
+		const rig = await rigWith([shared("a"), shared("b"), shared("c", ".other.example"), shared("own", "idp.clinic.example")]);
+		expect(rig.cleared).toEqual([".clinic.example", ".other.example"]);
+		expect(rig.jar.map(({ name }) => name)).toEqual(["own"]);
 	});
 
 	test("leaves requests and trace alone when no shared login was there", async () => {
@@ -60,7 +66,7 @@ describe("a clear that removes a shared login", () => {
 describe("the clear follows the whole list, not the list that leaves allowed entries out", () => {
 	test("a shared login of an allowed entry is still cleared", async () => {
 		const rig = await rigWith([shared("sso")], {}, { get: [], all: LISTED });
-		expect(rig.cleared).toEqual(["sso"]);
+		expect(rig.cleared).toEqual([".clinic.example"]);
 	});
 
 	test("an empty whole list clears nothing", async () => {
@@ -108,5 +114,20 @@ describe("a clear that fails", () => {
 		failClear.error = undefined;
 		await rig.guard.enforce();
 		expect(rig.guard.clearFailure()).toBeUndefined();
+	});
+
+	test("clears the recorded requests at once and again when the login is gone later", async () => {
+		const failClear: Rig["failClear"] = {};
+		const rig = await rigWith([], failClear);
+		rig.jar.push(shared("sso"));
+		failClear.error = new Error("cookie store gone");
+		await rig.guard.enforce();
+		expect(rig.cleaned).toHaveLength(1);
+		rig.jar = [];
+		await rig.guard.enforce();
+		expect(rig.guard.clearFailure()).toBeUndefined();
+		expect(rig.cleaned).toHaveLength(2);
+		await rig.guard.enforce();
+		expect(rig.cleaned).toHaveLength(2);
 	});
 });

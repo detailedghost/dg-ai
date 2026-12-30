@@ -1,8 +1,9 @@
 import { type InputRequest, type InputResult, validate } from "@dg/common/pw-ext-verbs/input";
 import type { BrowserTab } from "@/lib/background/agent-tabs";
-import { type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
+import { FRAME_GONE, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "@/lib/background/frames";
 import { guardedInject } from "@/lib/background/inject-guard";
-import { PHI_HIDDEN } from "@/lib/background/phi-hidden";
+import type { PhiGate } from "@/lib/background/phi-gate";
+import { PHI_HIDDEN, refNotFound } from "@/lib/background/phi-hidden";
 import type { SessionControl } from "@/lib/background/session-control";
 import { siteOf } from "@/lib/background/site-key";
 import { guardedTab } from "@/lib/background/tab-guards";
@@ -14,10 +15,7 @@ export type InputPageAction =
 
 type InputPageResult = { detail: string } | { error: string };
 
-export type NameGate = (input: { sessionId: string; url: string; phiSites?: readonly string[] }) => Promise<boolean>;
-
 export type InputDeps = {
-	hidesNames: NameGate;
 	control: Pick<SessionControl, "allowed">;
 	agentTabs: {
 		owns(agent: { sessionId: string; tabId: number }): Promise<boolean>;
@@ -55,8 +53,8 @@ function isPageResult(value: unknown): value is InputPageResult {
 }
 
 /** Handles check, uncheck, type, keydown and keyup on one tab of the caller's agent tab group. */
-export function createInputHandler({ agentTabs, browserApi, frames, frameGate, hidesNames, control }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
-	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<InputResult> {
+export function createInputHandler({ agentTabs, browserApi, frames, frameGate, control }: InputDeps & { frames?: FrameRegistry; frameGate?: FrameGate }) {
+	return async function handleInput(raw: unknown, context: { sessionId: string; signal?: AbortSignal; gate: PhiGate; phiSites?: readonly string[]; pageUrl?: string }): Promise<InputResult> {
 		let request: InputRequest;
 		try {
 			request = validate(raw);
@@ -64,43 +62,45 @@ export function createInputHandler({ agentTabs, browserApi, frames, frameGate, h
 			return { ok: false, error: "Unsupported pw --ext request." };
 		}
 		const { sessionId } = context;
-		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId }, context.pageUrl === undefined ? {} : { pageUrl: context.pageUrl });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
 		const action = pageAction(request);
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
+		const hide = await context.gate.enter(tab.url, "hide");
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true, hidden: hide });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		if (frameId !== undefined && (!gated || (hide && gated === FRAME_GONE))) return { ok: false, error: refNotFound(ref, hide) };
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
-		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
-		const hide = await hidesNames({ sessionId, url: tab.url, ...(context.phiSites ? { phiSites: context.phiSites } : {}) }).catch(() => true);
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
 				{ tabs: browserApi.tabs, agentTabs },
 				{
 					tabId,
+					phi: { gate: context.gate, address: gated?.address ?? tab.url },
 					sessionId,
 					url: tab.url,
 					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 					...(context.signal ? { signal: context.signal } : {}),
+					page: { scripting: browserApi.scripting, target: inFrame(tabId, gated) },
 					holds: () => control.allowed(sessionId, site.key),
 					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
 				},
-				() =>
+				(target) =>
 					browserApi.scripting.executeScript({
-						target: inFrame(tabId, gated),
+						target,
 						func: pwExtInputAction,
 						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),
 			);
 		} catch (error) {
 			if (frameId === undefined) throw error;
-			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+			return { ok: false, error: refNotFound(ref, hide) };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
 		const [frame] = injected.value;
@@ -176,8 +176,10 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		return matches[0] as Element;
 	};
 
+	const showInMiddle = (el: Element): void => (el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+
 	const pointerClick = (el: Element): void => {
-		(el as HTMLElement).scrollIntoView?.({ block: "center", inline: "center" });
+		showInMiddle(el);
 		const box = el.getBoundingClientRect();
 		const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 		const g = win as unknown as typeof globalThis;
@@ -212,7 +214,17 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		const input = el as HTMLInputElement;
 		if (input.disabled) return { error: `${describe(el)} is disabled.` };
 		if (type === "radio" && !wanted) return { error: `${describe(el)} is a radio button; a radio button cannot be unchecked.` };
-		if (input.checked === wanted) return { detail: hide === undefined ? `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` : `${wanted ? "checked" : "unchecked"} ${describe(el)}` };
+		if (hide !== undefined) {
+			if (input.checked !== wanted) pointerClick(input);
+			const shown = input.isConnected ? input : resolve(target);
+			(doc.activeElement as HTMLElement | null)?.blur?.();
+			if (typeof shown !== "string") {
+				showInMiddle(shown);
+				(shown as HTMLElement).focus?.({ preventScroll: true });
+			}
+			return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}, if the page allowed it` };
+		}
+		if (input.checked === wanted) return { detail: `${describe(el)} was already ${wanted ? "checked" : "unchecked"}` };
 		pointerClick(input);
 		if (input.checked !== wanted) return { error: `${describe(el)} did not change state; the page blocked it.` };
 		return { detail: `${wanted ? "checked" : "unchecked"} ${describe(el)}` };
@@ -258,7 +270,8 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 		const field = active as HTMLInputElement | HTMLTextAreaElement;
 		if (secretField(field))
 			return { error: "pw --ext type never types into a secret field. Use fill with --value-env or --value-stdin." };
-		if (field.disabled || field.readOnly) return { error: `${describe(field)} is read-only or disabled.` };
+		const label = hide === undefined ? describe(field) : "the focused element";
+		if (field.disabled || field.readOnly) return { error: `${label} is read-only or disabled.` };
 		const chars = Array.from(text);
 		let typed = 0;
 		for (const char of chars) {
@@ -269,16 +282,17 @@ export function pwExtInputAction(action: InputPageAction, expectUrl?: string | n
 			typed++;
 		}
 		if (typed < chars.length)
-			return { error: `Typed only ${typed} of ${chars.length} characters into ${describe(field)}; the page blocked the rest.` };
+			return { error: `Typed only ${typed} of ${chars.length} characters into ${label}; the page blocked the rest.` };
 		const form = (field as HTMLInputElement).form;
-		const suffix = submit && form ? (form.requestSubmit(), "; submitted the form") : "";
-		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${hide === undefined ? describe(field) : "the focused element"}${suffix}` };
+		if (submit) form?.requestSubmit();
+		const suffix = submit && form && hide === undefined ? "; submitted the form" : "";
+		return { detail: `typed ${typed} character${typed === 1 ? "" : "s"} into ${label}${suffix}` };
 	};
 
 	const pressKey = (key: string, down: boolean): InputPageResult => {
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : hide === undefined ? describe(target) : "the focused element";
+		const label = hide !== undefined ? "the focused element" : target === doc.body || target === doc.documentElement ? "the page" : describe(target);
 		const name = key === "Space" ? " " : key;
 		target.dispatchEvent(new win.KeyboardEvent(down ? "keydown" : "keyup", keyInit(name, down)));
 		return { detail: down ? `pressed ${key} down on ${label}` : `released ${key} on ${label}` };

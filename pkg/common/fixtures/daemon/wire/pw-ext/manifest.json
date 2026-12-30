@@ -400,6 +400,10 @@
 				"mark": "not-ported",
 				"reason": "the extension prints this text and the snipe run reads it; the daemon has no caller"
 			},
+			"PHI_RULES_MAX_BYTES": {
+				"mark": "not-ported",
+				"reason": "the config validator of Dg.Core has the same limit, and its own test holds the number"
+			},
 			"PHI_SITES_MAX": {
 				"mark": "constant",
 				"value": 256
@@ -442,6 +446,10 @@
 			"phiPageAddress": {
 				"mark": "not-ported",
 				"reason": "only the extension and the Bun skills decide which address a page counts as; the daemon has no caller"
+			},
+			"phiRulesTooLong": {
+				"mark": "not-ported",
+				"reason": "the config validator of Dg.Core counts the same bytes in SiteKey.RuleBytes; the wire has no caller"
 			},
 			"phiSitesDropped": {
 				"mark": "not-ported",

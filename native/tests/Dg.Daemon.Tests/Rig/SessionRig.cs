@@ -61,7 +61,7 @@ internal sealed class SessionRig : ITurnPorts
 
     public bool JobsConfigUnreadable { get; set; }
 
-    public PhiSitesRead? PwPhi { get; set; }
+    public PhiSitesRead? PwPhi { get; set; } = new PhiSitesRead([], false);
 
     public Secret OwnerToken { get; set; } = new(OwnerValue);
 
@@ -244,7 +244,7 @@ internal sealed class SessionRig : ITurnPorts
 
     MessageFacts ITurnPorts.FactsFor(IDaemonMessage message)
     {
-        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, JobsConfig = JobsConfig, JobsConfigUnreadable = JobsConfigUnreadable, PwPhiSites = PwPhi is { } phi ? () => phi : null, Random = Fixed ?? BlockFor(++_seed) };
+        var facts = new MessageFacts(Now) { OwnerToken = OwnerToken, PinnedOrigin = PinnedOrigin, JobsConfig = JobsConfig, JobsConfigUnreadable = JobsConfigUnreadable, PwPhiSites = PwPhi, Random = Fixed ?? BlockFor(++_seed) };
         _messages.Add(message);
         _facts.Add(facts);
         return facts;

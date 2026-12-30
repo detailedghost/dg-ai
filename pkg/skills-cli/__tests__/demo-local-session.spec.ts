@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlayerJob } from "../src/demo/player-job";
@@ -72,5 +72,31 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 		} finally {
 			await session.close();
 		}
+	});
+
+	test("ends a browser that still starts when the run closes", async () => {
+		const profile = join(dir, "slow-profile");
+		const session = await openSession({
+			slug: "s",
+			planPath: join(dir, "p.md"),
+			dir,
+			startUrl: "http://127.0.0.1/",
+			script: { startUrl: "http://127.0.0.1/", steps: [{ body: "a" }] },
+			phiSites: [],
+			profile,
+			plan: { mode: "local", headless: true, pick: { executablePath: executablePath as string }, label: "chromium" },
+		});
+		let started = false;
+		const opening = session.open(false).then(
+			() => void (started = true),
+			() => void (started = true),
+		);
+
+		await session.close();
+
+		expect(lstatSync(join(profile, "SingletonLock"), { throwIfNoEntry: false })).toBeUndefined();
+		await opening;
+		expect(started).toBe(true);
+		await expect(session.open(false)).rejects.toThrow("stopped");
 	});
 });

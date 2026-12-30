@@ -1788,6 +1788,29 @@ describe("PHI allowance in the popup", () => {
 		expect((box.querySelector("input:checked") as HTMLInputElement | null)?.nextElementSibling?.textContent).toBe("Off");
 	});
 
+	test("marks no choice while the saved one cannot be read, and lets the person clear it with Off", async () => {
+		const unknown = { ok: true, view: { ...view().view, unknown: true } };
+		const harness = await mounted({ replies: { [GET]: unknown, [SET]: view() } }, { tabId: 9 });
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+
+		expect(box.querySelector("input:checked")).toBeNull();
+		expect(box.querySelector("[role=status]")?.textContent).toContain("could not be read");
+		expect([...box.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Off"]);
+		(byText<HTMLElement>(harness.root, "label", "Off")?.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await settle();
+
+		expect(harness.sent(SET)).toMatchObject([{ choice: "off", origin: "https://chart.phi.test" }]);
+	});
+
+	test("offers only Off and names the missing list while the daemon has not sent it", async () => {
+		const { root } = await mounted({ replies: { [GET]: { ok: true, view: { ...view().view, unknown: "no-list" } } } }, { tabId: 9 });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect([...box.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Off"]);
+		expect(box.textContent).toContain("has not sent its PHI site list");
+		expect(box.textContent).toContain("dg session");
+	});
+
 	test("says PHI is okay here and marks the choice while an allowance is on", async () => {
 		const { root } = await mounted({ replies: { [GET]: view("capture") } });
 		const box = root.querySelector(".phi") as HTMLElement;
@@ -1823,6 +1846,77 @@ describe("PHI allowance in the popup", () => {
 		expect(box.querySelector("input")).toBeNull();
 		expect(box.textContent).toContain("Nothing was allowed.");
 		expect(box.querySelector("[role=status]")?.textContent).toContain("The tab changed. Open the popup again.");
+	});
+
+	test.each([
+		["cannot save it", { ok: false }],
+		["gives no clear answer", {}],
+	])("says that the choice was not saved when the background %s, and keeps saying so", async (_, reply) => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view("all"), [SET]: reply } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		const off = byText<HTMLElement>(harness.root, "label", "Off") as HTMLElement;
+
+		(off.querySelector("input") as HTMLInputElement).dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await flush();
+		for (let polls = 0; polls < 2; polls++) {
+			const box = harness.root.querySelector(".phi") as HTMLElement;
+			expect(box.querySelector("[role=status]")?.textContent).toContain("The choice was not saved");
+			expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Everything");
+			jest.advanceTimersByTime(2000);
+			await flush();
+		}
+		harness.handle.destroy();
+	});
+
+	test.each(["before", "after"])("keeps the new choice when a read that began %s it answers late with the old one", async (order) => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view(), [SET]: view("all") } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		const late = Promise.withResolvers<unknown>();
+		const choice = Promise.withResolvers<unknown>();
+		harness.world.replies[GET] = late.promise;
+		harness.world.replies[SET] = choice.promise;
+		const read = async () => {
+			jest.advanceTimersByTime(2000);
+			await flush();
+		};
+		const everything = byText<HTMLElement>(harness.root, "label", "Everything")?.querySelector("input") as HTMLInputElement;
+
+		if (order === "before") await read();
+		everything.dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		await flush();
+		if (order === "after") await read();
+		choice.resolve(view("all"));
+		await flush();
+		late.resolve(view());
+		await flush();
+
+		expect((harness.root.querySelector(".phi input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Everything");
+		harness.handle.destroy();
+	});
+
+	test("shows the last of two quick choices", async () => {
+		const harness = await mounted({ replies: { [GET]: view() } }, { tabId: 9 });
+		const pick = (label: string) => {
+			const input = byText<HTMLElement>(harness.root, "label", label)?.querySelector("input") as HTMLInputElement;
+			input.dispatchEvent(new (harness.root.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+		};
+		const first = Promise.withResolvers<unknown>();
+		harness.world.replies[SET] = first.promise;
+		pick("Everything");
+		await settle();
+		harness.world.replies[SET] = view("capture");
+		pick("Recording and prototypes only");
+		await settle();
+		first.resolve({ ok: false });
+		await settle();
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect((box.querySelector("input:checked") as HTMLInputElement).nextElementSibling?.textContent).toBe("Recording and prototypes only");
+		expect(box.textContent).not.toContain("not saved");
 	});
 
 	test("takes the choices away when the tab moves to another site while the popup is open", async () => {

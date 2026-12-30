@@ -1,4 +1,5 @@
 import { formatCookieDetail, visibleCookies } from "../../core/cookies";
+import { unfilteredCode } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const cookieGet: DaemonHandler = async (ctx, args) => {
@@ -8,7 +9,7 @@ const cookieGet: DaemonHandler = async (ctx, args) => {
 	);
 	return {
 		result: cookie ? formatCookieDetail(cookie) : `Cookie '${name}' not found`,
-		code: "await page.context().cookies();",
+		...unfilteredCode(ctx, "await page.context().cookies();"),
 	};
 };
 

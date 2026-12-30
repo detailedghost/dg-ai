@@ -7,6 +7,7 @@ import { askExtension, type AskLink, NO_EXTENSION } from "../../../src/pw/core/p
 import { sisterHostBlocked } from "../../../src/utils/phi-block";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
 import type { PhiList } from "../../../src/utils/phi-config";
+import { fakePhiList } from "../../../src/pw/test-support";
 
 const parentOf = async (_context: unknown, host: string): Promise<string | undefined> => (host.endsWith(".clinic.example") ? "clinic.example" : undefined);
 const EHR = "https://ehr.clinic.example";
@@ -15,7 +16,7 @@ const PORTAL = "https://portal.clinic.example";
 
 const config = (initial: string[]): PhiList & { set(next: string[]): void } => {
 	let sites = initial;
-	return { get: () => sites, refresh: () => sites, failure: () => undefined, set: (next) => void (sites = next) };
+	return { ...fakePhiList(() => sites), set: (next) => void (sites = next) };
 };
 
 const cookie = (name: string, domain: string, value = "SECRET-VALUE"): Cookie => ({ name, value, domain, path: "/", expires: -1, httpOnly: true, secure: true, sameSite: "Lax" });
@@ -29,7 +30,7 @@ function fakeContext(initial: Cookie[]) {
 	let jar = [...initial];
 	const context = {
 		cookies: async () => [...jar],
-		clearCookies: async ({ name, domain, path }: { name: string; domain: string; path: string }) => void (jar = jar.filter((c) => !(c.name === name && c.domain === domain && c.path === path))),
+		clearCookies: async ({ name, domain, path }: { name?: string; domain: string; path?: string }) => void (jar = jar.filter((c) => !((name === undefined || c.name === name) && c.domain === domain && (path === undefined || c.path === path)))),
 		addCookies: async (added: Cookie[]) => void (jar = [...jar.filter((c) => !added.some((a) => a.name === c.name && a.domain === c.domain && a.path === c.path)), ...added]),
 	} as unknown as BrowserContext;
 	return { context, jar: () => jar };

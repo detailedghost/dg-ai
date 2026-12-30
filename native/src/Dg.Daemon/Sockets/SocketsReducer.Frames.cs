@@ -259,7 +259,7 @@ public static partial class SocketsReducer
             linked = linked with { PwExtVerbs = handshake.PwExtVerbs };
         var firstPin = facts.PinnedOrigin is null && record is { Kind: SocketKind.Ws, LocalPage: false, Origin: { } };
         var extension = Fanout.IsExtensionPeer(linked, facts.PinnedOrigin ?? (firstPin ? record.Origin : null));
-        PhiSitesRead? phiSites = extension ? facts.PwPhiSites?.Invoke() : null;
+        PhiSitesRead? phiSites = extension ? facts.PwPhiSites : null;
         if (phiSites is { } sent)
             linked = linked with { PhiSitesSent = SocketFrames.PhiSitesKey(sent) };
         work.Update(linked);
@@ -280,7 +280,7 @@ public static partial class SocketsReducer
 
     private static void ResendPhiSites(Work work, ConnectionRecord record, string sessionId)
     {
-        if (!Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin) || work.Facts.PwPhiSites?.Invoke() is not { } read)
+        if (!Fanout.IsExtensionPeer(record, work.Facts.PinnedOrigin) || work.Facts.PwPhiSites is not { } read)
             return;
         var key = SocketFrames.PhiSitesKey(read);
         if (key == record.PhiSitesSent)

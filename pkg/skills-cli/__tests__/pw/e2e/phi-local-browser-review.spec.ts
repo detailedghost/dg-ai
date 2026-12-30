@@ -6,7 +6,7 @@ import { COMMANDS } from "../../../src/pw/commands/index";
 import { normalize, parse } from "../../../src/pw/core/args";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { dispatch } from "../../../src/pw/core/dispatch";
-import type { PhiList } from "../../../src/pw/core/phi-guard";
+import { fakePhiList } from "../../../src/pw/test-support";
 import { openSession, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 
@@ -41,7 +41,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 
 	async function rig(initial: string[], options: { profile?: string; executable?: string; storageState?: string } = {}): Promise<Rig> {
 		let current = initial;
-		const list: PhiList = { get: () => current, refresh: () => current, failure: () => undefined };
+		const list = fakePhiList(() => current);
 		const out = path.join(root, `o${counter++}`);
 		mkdirSync(out, { recursive: true });
 		const spec: LaunchSpec = {
@@ -382,7 +382,7 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 				await settle(2_800);
 				expect(allFiles(r.out).filter((file) => /download/.test(file)).length).toBe(1);
 				r.set([listed()]);
-				await r.session.guard?.enforce();
+				await r.run("tab-list");
 				expect(allFiles(r.out).filter((file) => /download/.test(file))).toEqual([]);
 			} finally {
 				await r.close();
@@ -640,7 +640,9 @@ describe.skipIf(executablePath === undefined)("the security review of the PHI bl
 			}
 			const r = await rig([sibling()], { profile });
 			try {
-				await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(r.session.handle.loginWithheld).toBe(true);
+				const opened = await r.run("goto", `http://x.clinic.localhost:${sites.port}/`);
+				expect(opened).toMatch(/shared login was withheld/i);
 				expect(await r.run("eval", "document.cookie")).not.toContain("PARENT-JS");
 			} finally {
 				await r.close();

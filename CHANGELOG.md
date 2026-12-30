@@ -1,5 +1,24 @@
 # Changelog
 
+## v10.7.1 (2026-12-30)
+
+### Fixes
+
+- fix(daemon): stop native credentials exec waiting on a detached grandchild ([#361](https://github.com/detailedghost/dg-ai/pull/361))
+- fix(verify): keep every in-progress ring turning on the review board ([#360](https://github.com/detailedghost/dg-ai/pull/360))
+
+## v10.7.0 (2026-12-30)
+
+### Features
+
+- feat(skills-cli): add one off switch for dg notify ([#359](https://github.com/detailedghost/dg-ai/pull/359))
+
+## v10.6.0 (2026-12-29)
+
+### Features
+
+- feat(skills): send a desktop notice when a skill waits on a person ([#358](https://github.com/detailedghost/dg-ai/pull/358))
+
 ## v10.5.0 (2026-12-29)
 
 ### Features

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveDgPaths } from "@dg/common/node";
@@ -63,6 +63,24 @@ describe("pw --ext request and the configured PHI list", () => {
 
 		expect(result.request).toBeUndefined();
 		expect(result.error).toBe("The dg daemon could not read config.toml, so it cannot tell which sites are PHI. Fix config.toml, then run the command again.");
+	});
+
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("refuses the request when the folder of the config cannot be opened", () => {
+		const { prepare, paths } = rig(listed);
+		chmodSync(dirname(paths.configTomlPath), 0o000);
+		try {
+			expect(prepare({ verb: "tabs" }).error).toContain("could not read config.toml");
+		} finally {
+			chmodSync(dirname(paths.configTomlPath), 0o700);
+		}
+	});
+
+	it.skipIf(process.platform === "win32")("refuses the request when the config is a link to a file that is gone", () => {
+		const { prepare, paths } = rig(listed);
+		rmSync(paths.configTomlPath);
+		symlinkSync(join(dirname(paths.configTomlPath), "gone.toml"), paths.configTomlPath);
+
+		expect(prepare({ verb: "tabs" }).error).toContain("could not read config.toml");
 	});
 
 	it("refuses the request when the merged list is too long", () => {

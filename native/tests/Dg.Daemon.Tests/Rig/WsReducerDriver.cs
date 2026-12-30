@@ -71,7 +71,7 @@ internal sealed class WsReducerDriver : IWsDriver
         {
             OwnerToken = new Secret(OwnerValue),
             PinnedOrigin = OriginPin.Get(ConfigPath),
-            PwPhiSites = static () => new PhiSitesRead([], false),
+            PwPhiSites = new PhiSitesRead([], false),
             Random = SessionRig.BlockFor(_seed + ++_blocks),
         };
         _harness.Send(message);

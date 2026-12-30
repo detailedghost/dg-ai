@@ -9,6 +9,7 @@ mock.module("@/utils/recording-db", () => ({ saveRecording, removeRecording, get
 mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrationLoaded: () => false }));
 
 const listeners: Listener[] = [];
+let keepAnswer: () => unknown = () => ({ ok: true });
 const sent: Record<string, unknown>[] = [];
 const recorders: FakeRecorder[] = [];
 const streams: unknown[] = [];
@@ -48,7 +49,10 @@ Object.assign(globalThis, {
 	chrome: {
 		runtime: {
 			onMessage: { addListener: (listener: Listener) => listeners.push(listener), removeListener: (listener: Listener) => void listeners.splice(listeners.indexOf(listener), 1) },
-			sendMessage: (message: Record<string, unknown>) => void sent.push(message),
+			sendMessage: async (message: Record<string, unknown>) => {
+				sent.push(message);
+				if (message.type === MSG.keepRecording) return await keepAnswer();
+			},
 		},
 	},
 	MediaRecorder: FakeRecorder,
@@ -97,7 +101,7 @@ describe("an abort that arrives before its start message", () => {
 		expect(recorders).toEqual([]);
 		expect(streams).toEqual([]);
 		expect(saveRecording).not.toHaveBeenCalled();
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, takeId: "take-1", error: "The page became PHI." }]);
 	});
 
 	it("keeps the take from starting when the start is sent again after a delay", async () => {
@@ -229,6 +233,42 @@ describe("an abort that arrives before its start message", () => {
 	});
 });
 
+describe("the capture waits for the PHI check of the background", () => {
+	it("records nothing before the answer, however long it takes, and starts after a yes", async () => {
+		let answer: (value: unknown) => void = () => undefined;
+		keepAnswer = () => new Promise((resolve) => (answer = resolve));
+		const before = recorders.length;
+		start("take-30");
+		send({ type: MSG.captureCleared });
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+		expect(sent.filter(({ type }) => type === MSG.keepRecording).at(-1)).toMatchObject({ takeId: "take-30", tabId: 5 });
+		expect(recorders).toHaveLength(before);
+
+		answer({ ok: true });
+		await settle();
+
+		expect(recorders).toHaveLength(before + 1);
+		keepAnswer = () => ({ ok: true });
+		send({ type: MSG.stopRecording });
+		await settle();
+	});
+
+	it.each([["a refusal", { ok: false, error: "The page became PHI." }], ["no answer", undefined]])("records nothing after %s", async (_, reply) => {
+		keepAnswer = () => reply;
+		const before = recorders.length;
+		start("take-31");
+		await settle();
+		send({ type: MSG.captureCleared });
+		await settle();
+		keepAnswer = () => ({ ok: true });
+
+		expect(recorders).toHaveLength(before);
+		expect(sent.filter(({ type }) => type === MSG.recordingSaved).at(-1)).toMatchObject({ saved: false, takeId: "take-31" });
+	});
+});
+
 describe("an abort that arrives just after a normal stop", () => {
 	const stopped = async (takeId: string) => {
 		start(takeId);
@@ -248,16 +288,16 @@ describe("an abort that arrives just after a normal stop", () => {
 		await settle();
 
 		expect(removeRecording).toHaveBeenCalledWith(5);
-		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, error: "The page became PHI." }]);
+		expect(saved()).toEqual([{ type: MSG.recordingSaved, target: "background", saved: false, tabId: 5, takeId: "take-13", error: "The page became PHI." }]);
 	});
 
-	it("drops the take when the write has just finished", async () => {
+	it("writes nothing when the abort comes before the write begins", async () => {
 		await stopped("take-14");
 		send({ type: MSG.stopRecording });
 		send({ type: MSG.abortRecording, reason: "The page became PHI.", takeId: "take-14" });
 		await settle();
 
-		expect(removeRecording).toHaveBeenCalledWith(5);
+		expect(saveRecording).not.toHaveBeenCalled();
 		expect(saved().map((message) => message.saved)).toEqual([false]);
 	});
 

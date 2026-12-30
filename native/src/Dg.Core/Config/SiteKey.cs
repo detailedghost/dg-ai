@@ -44,6 +44,28 @@ internal static class SiteKey
             && (host == siteHost || host.EndsWith("." + siteHost, StringComparison.Ordinal));
     }
 
+    /// <summary>The bytes of the browser launch rules that block the hosts of the sites, joined with commas.</summary>
+    public static int RuleBytes(IEnumerable<string> sites)
+    {
+        var rules = sites.Select(site => Split(site).Host).Distinct(StringComparer.Ordinal).SelectMany(HostRules).ToList();
+        return rules.Sum(rule => rule.Length) + Math.Max(0, rules.Count - 1);
+    }
+
+    private static string[] HostRules(string host)
+    {
+        if (host[0] == '[')
+            return [$"MAP {host[1..^1]} ~NOTFOUND"];
+        if (!IsCanonicalIpv4(host))
+            return [$"MAP {host} ~NOTFOUND", $"MAP {host}. ~NOTFOUND", $"MAP *.{host} ~NOTFOUND", $"MAP *.{host}. ~NOTFOUND"];
+        var octets = IPAddress.Parse(host).GetAddressBytes();
+        return
+        [
+            $"MAP {host} ~NOTFOUND",
+            $"MAP {host}. ~NOTFOUND",
+            $"MAP ::ffff:{(octets[0] << 8) | octets[1]:x}:{(octets[2] << 8) | octets[3]:x} ~NOTFOUND",
+        ];
+    }
+
     private static (string Scheme, string Host, string Port) Split(string key)
     {
         var rest = key.AsSpan(key.IndexOf("://", StringComparison.Ordinal) + 3);

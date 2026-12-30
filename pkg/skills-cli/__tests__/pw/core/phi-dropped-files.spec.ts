@@ -109,8 +109,8 @@ describe("downloads of a dropped verb", () => {
 	const rig = () => {
 		const handlers = new Map<string, (value: unknown) => void>();
 		const page = { on: (name: string, handler: (value: unknown) => void) => void handlers.set(name, handler), mainFrame: () => undefined } as unknown as Page;
-		const events = attach({ pages: () => [page], on: () => undefined } as unknown as BrowserContext, dir);
-		const download = (gate: Promise<void> = Promise.resolve()) => handlers.get("download")?.({ suggestedFilename: () => "chart.csv", url: () => "https://files.example/chart.csv", saveAs: async (file: string) => (await gate, writeFileSync(file, "PATIENT-ROWS")) });
+		const events = attach({ pages: () => [page], on: () => undefined } as unknown as BrowserContext, dir, () => false);
+		const download = (gate: Promise<void> = Promise.resolve()) => handlers.get("download")?.({ suggestedFilename: () => "chart.csv", url: () => "https://files.example/chart.csv", cancel: async () => undefined, delete: async () => undefined, saveAs: async (file: string) => (await gate, writeFileSync(file, "PATIENT-ROWS")) });
 		return { events, page, download };
 	};
 

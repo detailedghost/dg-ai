@@ -35,6 +35,7 @@ let chunks: Blob[] = [];
 let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
+let writing = 0;
 let discarding: string | undefined;
 let currentTake: string | undefined;
 const abortedTakes = new Map<string, string>();
@@ -92,11 +93,13 @@ chrome.runtime.onMessage.addListener(
 		} else if (msg.type === MSG.mintBlobUrl && typeof msg.tabId === "number") {
 			// The one handler whose answer *is* the payload, so it cannot ack up front
 			// like the rest; returning true holds the channel open until it resolves.
-			void mintBlobUrl(msg.tabId).then((url) => sendResponse({ url }));
+			void mintBlobUrl(msg.tabId, msg.takeId).then((url) => sendResponse({ url }));
 			return true;
 		} else if (msg.type === MSG.revokeBlobUrl && msg.url) {
 			sendResponse({ ok: true });
 			URL.revokeObjectURL(msg.url);
+		} else if (msg.type === MSG.recorderBusy) {
+			sendResponse({ busy: starting || recorder !== null || writing > 0 });
 		} else if (msg.type === MSG.stopRecording) {
 			sendResponse({ ok: true });
 			stop();
@@ -135,6 +138,7 @@ async function start(
 	if (starting || recorder) return;
 	if (takeId !== undefined && abortedTakes.has(takeId)) {
 		discarding = abortedTakes.get(takeId);
+		currentTake = takeId;
 		abort();
 		return;
 	}
@@ -183,6 +187,11 @@ async function start(
 		// TTS is done — clear the tab's overlay and wait for a clean painted frame
 		// before capturing, so the "preparing narration" modal never lands in the video.
 		await waitForClearFrame();
+		const refusal = await keepRefusal({ tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) });
+		if (refusal) {
+			discarding ??= refusal;
+			stopRequested = true;
+		}
 		if (stopRequested) {
 			teardown(videoStream);
 			starting = false;
@@ -215,9 +224,9 @@ async function start(
 			}
 			const take = currentTake;
 			currentTake = undefined;
-			const parts = chunks;
+			const video = new Blob(chunks, { type: "video/webm" });
 			chunks = [];
-			void persist(new Blob(parts, { type: "video/webm" }), target, take);
+			void persist(video, target, take);
 		};
 		recorder.start();
 		starting = false;
@@ -250,15 +259,17 @@ async function start(
  * that does not exist.
  */
 async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
-	let error: string | undefined;
+	writing++;
+	const take = { tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) };
+	const abortReason = () => (takeId === undefined ? undefined : abortedTakes.get(takeId));
+	let error = (await keepRefusal(take)) ?? abortReason();
 	try {
-		await saveRecording({ ...target, blob, createdAt: Date.now() });
-		const reason = takeId === undefined ? undefined : abortedTakes.get(takeId);
-		if (takeId !== undefined && reason !== undefined) {
-			abortedTakes.delete(takeId);
-			await removeRecording(target.tabId);
-			error = reason;
+		if (!error) {
+			await saveRecording({ ...target, ...(takeId === undefined ? {} : { takeId }), blob, createdAt: Date.now() });
+			error = abortReason();
+			if (error) await removeRecording(target.tabId);
 		}
+		if (error && takeId !== undefined) abortedTakes.delete(takeId);
 	} catch (e) {
 		console.error("[dg-ai-extension] could not store the recording", e);
 		error = "the recording could not be stored";
@@ -267,15 +278,25 @@ async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Pr
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: !error,
+		...take,
 		...(error ? { error } : {}),
 	});
+	writing--;
 }
 
-/** An object URL for a stored recording, for the service worker to download from. */
-async function mintBlobUrl(tabId: number): Promise<string | null> {
+/** Why the background does not let the take go to disk, or undefined when it does. No answer is a refusal. */
+async function keepRefusal(take: { tabId: number; takeId?: string }): Promise<string | undefined> {
+	const answer = await chrome.runtime
+		.sendMessage<object, { ok?: boolean; error?: string } | undefined>({ type: MSG.keepRecording, target: "background", ...take })
+		.catch(() => undefined);
+	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
+}
+
+/** An object URL for the stored recording of this take, for the service worker to download from. */
+async function mintBlobUrl(tabId: number, takeId?: string): Promise<string | null> {
 	try {
 		const entry = await getRecording(tabId);
-		return entry ? URL.createObjectURL(entry.blob) : null;
+		return entry && entry.takeId === takeId ? URL.createObjectURL(entry.blob) : null;
 	} catch (e) {
 		console.error("[dg-ai-extension] could not read the stored recording", e);
 		return null;
@@ -435,6 +456,7 @@ function reportNarrationProgress(progress: number, label: string): void {
 /** Tell background the recording aborted (no data) so it can clean up + notify. */
 function abort(): void {
 	const reason = discarding ?? "recording did not start";
+	const takeId = currentTake;
 	discarding = undefined;
 	currentTake = undefined;
 	chunks = [];
@@ -446,6 +468,7 @@ function abort(): void {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: false,
+		...(takeId === undefined ? {} : { takeId }),
 		error: reason,
 	});
 }

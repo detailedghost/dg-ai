@@ -9,4 +9,5 @@ export default defineCommand({
 	help: "Uncheck a checkbox",
 	changesPage: true,
 	targets: [0],
+	hidesOutcome: true,
 });

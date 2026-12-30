@@ -119,6 +119,25 @@ export function publishStaged(staging: string, file: string): void {
 	}
 }
 
+const leftovers = new Set<string>();
+
+/** Tries again to delete each staged file that must not stay, and returns the ones that are still there. */
+export function deleteLeftovers(): string[] {
+	for (const staging of leftovers) {
+		try {
+			rmSync(path.dirname(staging), { recursive: true, force: true });
+			leftovers.delete(staging);
+		} catch {}
+	}
+	return [...leftovers];
+}
+
+/** Deletes a staged file that must not be saved. One that cannot be deleted stays on the list of `deleteLeftovers`. */
+export function discardStaged(staging: string): void {
+	leftovers.add(staging);
+	deleteLeftovers();
+}
+
 /** Produces into a 0700 staging dir beside the target, then renames the 0600 result over it. */
 export async function publishPrivate(
 	file: string,
@@ -128,7 +147,7 @@ export async function publishPrivate(
 	try {
 		await produce(staging);
 	} catch (error) {
-		rmSync(path.dirname(staging), { recursive: true, force: true });
+		discardStaged(staging);
 		throw error;
 	}
 	publishStaged(staging, file);

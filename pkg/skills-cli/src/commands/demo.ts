@@ -73,9 +73,8 @@ export function registerDemo(
 		.description("Serve the demo player; dg starts this for you")
 		.argument("<job>", "the player job as JSON")
 		.action(async (job: string) => {
-			const { configPhiList, readPhiSites } = await import("../utils/phi-config");
-			const phiSites = readPhiSites();
+			const { configPhiList } = await import("../utils/phi-config");
 			const { servePlayer } = await import("../demo/local");
-			process.exitCode = await servePlayer(job, phiSites, configPhiList());
+			process.exitCode = await servePlayer(job, configPhiList);
 		});
 }

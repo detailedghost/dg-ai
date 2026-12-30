@@ -2,10 +2,12 @@ import path from "node:path";
 import { isWSL } from "@dg/common/node";
 import { stringFlag, UsageError } from "../../core/args";
 import {
+	blocksSites,
 	BrowserMissingError,
 	chromiumExecutable,
 	type LaunchPick,
 	type LaunchSpec,
+	NO_BLOCK_ENGINE_ERROR,
 	pickLaunch,
 	type SystemChannel,
 	systemBrowserPresent,
@@ -139,7 +141,7 @@ async function launchSeeded(
 	}
 	const opened = await deps.startDaemon(spec, undefined, env, onFailure);
 	if (opened !== 0) return opened;
-	const restored = await restoreState(spec, seed.name, seed.state, env);
+	const restored = await restoreState(spec, seed.name, env);
 	if (restored !== 0 || !url) return restored;
 	return runRemote(spec, ["goto", url], env);
 }
@@ -299,7 +301,12 @@ export async function runOpen(
 		if (plan.warning) env.err(plan.warning);
 		headless = plan.headless;
 	}
+	const sites = deps.phiSites();
 	const target = localTarget(args, env, deps);
+	if (sites.length > 0 && !blocksSites(target.browser)) {
+		env.err(`### Error\n${NO_BLOCK_ENGINE_ERROR}`);
+		return 1;
+	}
 	const seed = readSeed(args, env);
 
 	const scratch = args.flags["scratch"] === true;

@@ -221,6 +221,8 @@ export function registerDaemonLink(
 	allowances: PhiAllowances;
 	phiGate: PhiGate;
 	lastTabClosed(sessionId: string): void;
+	/** Gives a tab that joined an agent's group its dialog shim, network hook and ghost. */
+	tabAdopted(tabId: number): void;
 } {
 	const api = options.browserApi ?? (browser as unknown as ChatBrowserApi);
 	const openSocket = options.openSocket ?? defaultOpenSocket;
@@ -263,7 +265,9 @@ export function registerDaemonLink(
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
 	const dgUse = createDgBrowserUse({ storage: api.storage as unknown as AgentTabsStorage });
+	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
 	const siteAllow = createSiteAllow({
+		allowances,
 		control: sessionControl,
 		always: { signer: createWebMcpSigner(), nonces: createIdbGrantNonces(undefined, "dg-always") },
 		storage: api.storage as unknown as AgentTabsStorage,
@@ -275,7 +279,6 @@ export function registerDaemonLink(
 			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
 		},
 	});
-	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
 	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage, frames: api as unknown as FramesApi });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
@@ -286,7 +289,8 @@ export function registerDaemonLink(
 		sharedGrants,
 		control: sessionControl,
 		allowances,
-		configSites: () => phiGate.configSites(),
+		configSites: (pass) => phiGate.configSites(pass),
+		listLostSince: phiGate.listLostSince,
 		onStop: sendPwExtStop,
 		siteAllow,
 		dgUse,
@@ -597,6 +601,36 @@ export function registerDaemonLink(
 		);
 	}
 
+	async function revokeGrant(site: string, grant: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
+		const { kind, sessionId, tool, scope, groupKey } = grant;
+		if (kind === "scoped") {
+			if (typeof sessionId !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+			await sessionControl.revokeScoped(sessionId, site);
+			return { ok: true };
+		}
+		if (kind === "site") {
+			if (scope === "all") await sessionControl.dropSite(site, undefined, () => rememberedSiteGrants.revoke({ scope, site }));
+			else if (scope === "group" && typeof groupKey === "string")
+				await sessionControl.dropSite(site, groupKey, () => rememberedSiteGrants.revoke({ scope, groupKey, site }));
+			else return { ok: false, error: "Unknown Web MCP grant." };
+			return { ok: true };
+		}
+		if (kind === "shared") {
+			const { target } = grant;
+			if (target === "site") await sessionControl.dropSite(site, undefined, () => sharedGrants.remove({ kind: "site", site }));
+			else if (target === "tool" && typeof tool === "string")
+				await webmcpGrants.revoking({ site, tool }, () => sharedGrants.remove({ kind: "tool", site, tool }));
+			else return { ok: false, error: "Unknown Web MCP grant." };
+			return { ok: true };
+		}
+		if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
+		if (kind === "remembered") await webmcpGrants.revoking({ site, tool }, () => rememberedWebMcpGrants.revoke({ site, tool }));
+		else if (kind === "session" && typeof sessionId === "string")
+			await webmcpGrants.revoke(sessionId, { site, tool }, () => sharedGrants.remove({ kind: "tool", site, tool }, sessionId));
+		else return { ok: false, error: "Unknown Web MCP grant." };
+		return { ok: true };
+	}
+
 	async function answerWebMcpGrants(payload: Record<string, unknown>): Promise<unknown> {
 		if (payload.type === MSG.webmcpRevokeAll) {
 			siteAllow.revokeAll();
@@ -604,47 +638,21 @@ export function registerDaemonLink(
 				dgUse.clear(),
 				siteAllow.turnOffDgSharedLoginsAlways(),
 				allowances.clearAll(),
-				webmcpGrants.forgetAll(),
-				rememberedWebMcpGrants.forgetAll(),
-				rememberedSiteGrants.forgetAll(),
-				sharedGrants.clear(),
-				sessionControl.dropAllSites(),
+				webmcpGrants.revoking(undefined, () =>
+					sessionControl.dropAllSites(() =>
+						Promise.all([webmcpGrants.forgetAll(), rememberedWebMcpGrants.forgetAll(), rememberedSiteGrants.forgetAll(), sharedGrants.clear()]),
+					),
+				),
 			]);
 			return { ok: true };
 		}
 		if (payload.type === MSG.webmcpRevoke) {
-			const { kind, sessionId, site, tool, scope, groupKey } = (payload.grant ?? {}) as Record<string, unknown>;
+			const { site } = (payload.grant ?? {}) as Record<string, unknown>;
 			if (typeof site !== "string") return { ok: false, error: "Unknown Web MCP grant." };
-			await allowances.clearAll();
-			if (kind === "scoped") {
-				if (typeof sessionId !== "string") return { ok: false, error: "Unknown Web MCP grant." };
-				await sessionControl.revokeScoped(sessionId, site);
-				return { ok: true };
-			}
-			if (kind === "site") {
-				if (scope === "all") await rememberedSiteGrants.revoke({ scope, site });
-				else if (scope === "group" && typeof groupKey === "string") await rememberedSiteGrants.revoke({ scope, groupKey, site });
-				else return { ok: false, error: "Unknown Web MCP grant." };
-				await sessionControl.dropSite(site, scope === "group" ? (groupKey as string) : undefined);
-				return { ok: true };
-			}
-			if (kind === "shared") {
-				const { target } = (payload.grant ?? {}) as Record<string, unknown>;
-				if (target === "site") {
-					await sharedGrants.remove({ kind: "site", site });
-					await sessionControl.dropSite(site);
-				} else if (target === "tool" && typeof tool === "string") await sharedGrants.remove({ kind: "tool", site, tool });
-				else return { ok: false, error: "Unknown Web MCP grant." };
-				return { ok: true };
-			}
-			if (typeof tool !== "string") return { ok: false, error: "Unknown Web MCP grant." };
-			if (kind === "remembered") await rememberedWebMcpGrants.revoke({ site, tool });
-			else if (kind === "session" && typeof sessionId === "string") {
-				await webmcpGrants.revoke(sessionId, { site, tool });
-				await sharedGrants.remove({ kind: "tool", site, tool }, sessionId);
-			}
-			else return { ok: false, error: "Unknown Web MCP grant." };
-			return { ok: true };
+			const [revoked, cleared] = await Promise.allSettled([revokeGrant(site, payload.grant as Record<string, unknown>), allowances.clearAll()]);
+			if (revoked.status === "rejected") throw revoked.reason;
+			if (cleared.status === "rejected") throw cleared.reason;
+			return revoked.value;
 		}
 		const [held, remembered, sites, shared, scoped] = await Promise.all([
 			webmcpGrants.list(),
@@ -728,7 +736,7 @@ export function registerDaemonLink(
 		try {
 			const keys = new Set((await agentTabs.listParked()).map((parked) => parked.groupKey));
 			for (const sessionId of listed) {
-				const groupKey = await sessionControl.groupKey(sessionId);
+				const groupKey = await sessionControl.phiGroupKey(sessionId);
 				if (groupKey === undefined) return undefined;
 				keys.add(groupKey);
 			}
@@ -744,32 +752,34 @@ export function registerDaemonLink(
 	}
 
 	async function closeIdleGroups(): Promise<void> {
-		const keys = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
-		await Promise.allSettled(keys.flatMap((groupKey) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]));
+		const closed = await agentTabs.closeIdle({ idleMs: GROUP_IDLE_MS });
+		await Promise.allSettled(closed.flatMap(({ groupKey, sessionId }) => [sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey, sessionId)]));
 	}
 
 	async function closeSessionGroup(sessionId: string): Promise<void> {
 		const { groupKey } = await agentTabs.closeGroup({ sessionId });
-		if (groupKey !== undefined) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey)]);
+		if (groupKey !== undefined) await Promise.all([sessionControl.dropKeptSites(groupKey), siteAllow.dropGroup(groupKey, sessionId)]);
 	}
 
 	const pendingForgets = new Set<Promise<unknown>>();
 
+	/** Keeps the group key of the session, by which the PHI flags of the group are found; it rejects when it cannot. */
+	async function keepGroupKey({ sessionId, groupKey, groupLabel }: SessionAdopt["bootstrap"]): Promise<void> {
+		if (groupKey === undefined || groupLabel === undefined) return;
+		await Promise.allSettled([...pendingForgets]);
+		await sessionControl.adoptSites(sessionId, groupKey);
+	}
+
 	async function bindGroup(bootstrap: SessionAdopt["bootstrap"]): Promise<boolean> {
 		const { sessionId, groupKey, groupLabel } = bootstrap;
 		if (groupKey === undefined || groupLabel === undefined) return false;
-		await Promise.allSettled([...pendingForgets]);
 		const tabIds = await agentTabs.bind({
 			sessionId,
 			agentIdentity: agentDisplayName(bootstrap),
 			groupKey,
 			groupLabel,
 		});
-		try {
-			await sessionControl.adoptSites(sessionId, groupKey);
-		} finally {
-			pwExtRelay.adopted(tabIds);
-		}
+		pwExtRelay.adopted(tabIds);
 		return true;
 	}
 
@@ -779,9 +789,10 @@ export function registerDaemonLink(
 	}
 
 	function forgetAgentTabs(sessionId: string): void {
+		const cleared = allowances.clearAll().catch(logCleanupError);
 		const pending: Promise<unknown> = closeSessionGroup(sessionId)
 			.catch(logCleanupError)
-			.then(() => runAgentTabCleanups(sessionId))
+			.then(() => Promise.all([cleared, runAgentTabCleanups(sessionId)]))
 			.finally(() => pendingForgets.delete(pending));
 		pendingForgets.add(pending);
 	}
@@ -794,13 +805,13 @@ export function registerDaemonLink(
 					storage: api.storage as unknown as AgentTabsStorage,
 					agentTabs,
 					sessionId,
+					capture: pwExtRelay.captureRule,
 				}),
 			() => unmaskGrants.forget(sessionId),
 			() => webmcpGrants.forget(sessionId),
 			() => sharedGrants.forget(sessionId),
 			() => sessionControl.forget(sessionId),
 			() => siteAllow.forget(sessionId),
-			() => allowances.clearAll(),
 			() => closeApprovalSession(sessionId),
 			() => pwExtRelay.forget(sessionId),
 		].map((cleanup) => Promise.resolve().then(cleanup).catch(logCleanupError));
@@ -859,6 +870,7 @@ export function registerDaemonLink(
 		try {
 			if (await pairingStore.isDismissed({ sessionId })) return;
 			const ended = (await sessionControl.stopped(sessionId)) && (await sessionControl.endedBy(sessionId)) === "last-tab";
+			if (!ended) await keepGroupKey(bootstrap);
 			const bound =
 				!ended &&
 				(await bindGroup(bootstrap).catch((error: unknown) => {
@@ -1363,5 +1375,15 @@ export function registerDaemonLink(
 		);
 	}
 
-	return { client, adopt, daemonPort, pending: dispatcher.pending, siteAllow, allowances, phiGate, lastTabClosed };
+	return {
+		client,
+		adopt,
+		daemonPort,
+		pending: dispatcher.pending,
+		siteAllow,
+		allowances,
+		phiGate,
+		lastTabClosed,
+		tabAdopted: (tabId) => pwExtRelay.adopted([tabId]),
+	};
 }

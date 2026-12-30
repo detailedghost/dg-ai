@@ -1,10 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { MSG } from "@/lib/demo-messages";
 import { watchRecordingForPhi } from "@/lib/features/demo-recorder";
 import { createGrantStore, createSharedGrants } from "@/lib/background/grant-store";
 import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createSessionControl } from "@/lib/background/session-control";
-import { createSiteAllow } from "@/lib/background/site-allow-prompt";
+import { createSiteAllow, type SiteAllowRequest } from "@/lib/background/site-allow-prompt";
 
 const PHI = "https://chart.phi.test";
 const SITE_KEY = "https://phi.test";
@@ -27,7 +27,7 @@ function area() {
 }
 
 const clock = { now: 1_000_000 };
-const hooks: { onAllow?: () => void } = {};
+const hooks: { onAllow?: () => void; verify?: () => Promise<boolean> } = {};
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: OTHER_GROUP }) {
@@ -39,15 +39,17 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 		storage,
 		storageKey: "siteRemembered",
 		kind: "site",
-		signer: { sign: async () => "mac", verify: async () => true } as never,
+		signer: { sign: async () => "mac", verify: async () => (hooks.verify ? hooks.verify() : true) } as never,
 		nonces: { add: async (nonce: string) => void nonces.add(nonce), has: async (nonce: string) => nonces.has(nonce), removeGrant: async () => undefined, clear: async () => nonces.clear() } as never,
 	});
 	const shared = createSharedGrants({ storage });
 	const allowed = new Set<string>();
 	const ids: string[] = [];
 	const frames: Record<number, { frameId: number; parentFrameId: number; url: string }[]> = {};
+	const allowances = createPhiAllowances({ storage });
 	const make = () =>
 		createSiteAllow({
+			allowances,
 			control: {
 				allowed: async (sessionId: string, siteKey: string) => allowed.has(`${sessionId}${siteKey}`),
 				allow: async (sessionId: string, siteKey: string) => {
@@ -55,7 +57,9 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 					hooks.onAllow?.();
 				},
 				removeSite: async () => undefined,
-				groupKey: async (sessionId: string) => groupOf[sessionId],
+				phiGroupKey: async (sessionId: string) => groupOf[sessionId],
+				groupHeld: async () => false,
+				revokeMark: () => () => false,
 			} as never,
 			storage,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
@@ -68,7 +72,6 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 			},
 		});
 	const siteAllow = make();
-	const allowances = createPhiAllowances({ storage });
 	const gateOf = (allow: ReturnType<typeof make>) =>
 		createPhiGate({
 			siteAllow: allow,
@@ -97,6 +100,68 @@ async function endSession(world: World, sessionId: string, groupKey?: string) {
 }
 
 const KNOWN_EMPTY = { sites: [], readable: true };
+
+describe("the site question names the addresses that agents can read now", () => {
+	it.each([
+		["the address with Everything", "all", PHI, SITE_KEY, [PHI]],
+		["the address of a site key with a final dot", "all", PHI, `${SITE_KEY}.`, [PHI]],
+		["none with recording only", "capture", PHI, SITE_KEY, undefined],
+		["none for another site", "all", "https://plain.test", SITE_KEY, undefined],
+	] as const)("%s", async (_, level, origin, siteKey, readable) => {
+		const world = browser();
+		await world.allowances.set(origin, level);
+
+		void world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey });
+		await settle();
+
+		expect((world.siteAllow.show(world.ids.at(-1) as string) as SiteAllowRequest | undefined)?.readable).toEqual(readable as never);
+	});
+
+	it("asks again when Everything came on while the question was open, and keeps the answer to the new question", async () => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		await settle();
+		await world.allowances.set(PHI, "all");
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await settle();
+
+		expect(world.ids).toEqual(["id1", "id2"]);
+		expect((world.siteAllow.show("id2") as SiteAllowRequest | undefined)?.readable).toEqual([PHI]);
+		world.siteAllow.answer("id2", { choice: "phi", scope: "session", remember: "session" });
+		expect(await asked).toEqual({ answer: "allow" });
+	});
+
+	it("asks once when Everything ended while the question was open", async () => {
+		const world = browser();
+		await world.allowances.set(PHI, "all");
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		await settle();
+		await world.allowances.set(PHI, "off");
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+
+		expect(await asked).toEqual({ answer: "allow" });
+		expect(world.ids).toEqual(["id1"]);
+	});
+
+	it.each(["before the question", "before the answer"])("makes no promise and gives no grant when the allowances cannot be read %s", async (when) => {
+		const world = browser();
+		const get = world.session.get;
+		const fail = () => {
+			world.session.get = async (keys) => (keys === "phiAllowances" ? Promise.reject(new Error("the storage is busy")) : get(keys));
+		};
+		if (when === "before the question") fail();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey: SITE_KEY });
+		asked.catch(() => undefined);
+		await settle();
+		fail();
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+
+		await expect(asked).rejects.toThrow("busy");
+		expect(world.ids).toHaveLength(when === "before the question" ? 0 : 1);
+	});
+});
 
 describe("a PHI mark that the person set blocks capture until the browser restarts", () => {
 	it("holds after the session that set it ends", async () => {
@@ -160,6 +225,52 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		expect(await world.gate.captureRefusal(PHI)).toBeUndefined();
 	});
 
+	it("tells the capture watchers of a mark even when the lasting flag cannot be written", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		let told = 0;
+		world.gate.onChange(() => void told++);
+		world.local.set = async () => Promise.reject(new Error("the disk is full"));
+
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY }).catch(() => undefined);
+		await settle();
+		world.siteAllow.answer(world.ids.at(-1) as string, { choice: "phi", scope: "session", remember: "session" });
+		await asked;
+
+		expect(told).toBeGreaterThan(0);
+	});
+
+	it("counts a 30-day PHI grant of another group that cannot be verified", async () => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		await flagAs(world, "s1", "30d");
+		world.session.held.clear();
+		for (const key of [...world.local.held.keys()]) if (key !== "siteRemembered") world.local.held.delete(key);
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		hooks.verify = async () => Promise.reject(new Error("the key is not ready"));
+		try {
+			expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+			expect(await world.gate.captureRefusal(PHI)).toContain("PHI site");
+		} finally {
+			hooks.verify = undefined;
+		}
+	});
+
+	it("reads the flags and the grants once for the sites of one pass", async () => {
+		const world = browser();
+		let reads = 0;
+		const get = world.local.get;
+		world.local.get = async (keys) => {
+			if (keys === null || keys === "siteRemembered") reads++;
+			return get(keys);
+		};
+		const pass = {};
+
+		for (const site of ["https://a.test", "https://b.test", "https://c.test"]) expect(await world.siteAllow.siteMarked(site, pass)).toBe(false);
+
+		expect(reads).toBe(2);
+	});
+
 	it("holds after Revoke all removes the grants and the session flags", async () => {
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);
@@ -219,7 +330,7 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		const world = browser();
 		await world.gate.noteConfigList(KNOWN_EMPTY);
 		const failing = createSiteAllow({
-			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, groupKey: async () => GROUP } as never,
+			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, phiGroupKey: async () => GROUP, revokeMark: () => () => false } as never,
 			storage: { session: world.session, local: world.local } as never,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
 			pageUrl: (path) => path,
@@ -256,7 +367,7 @@ describe("a PHI mark that the person set blocks capture until the browser restar
 		await flagAs(world, "s1", "session");
 		await endSession(world, "s1", GROUP);
 		const failing = createSiteAllow({
-			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, groupKey: async () => undefined } as never,
+			control: { allowed: async () => false, allow: async () => undefined, removeSite: async () => undefined, phiGroupKey: async () => undefined, revokeMark: () => () => false } as never,
 			storage: { session: world.session, local: world.local } as never,
 			windows: { open: async () => 1, close: async () => undefined, onRemoved() {} },
 			pageUrl: (path) => path,
@@ -321,6 +432,19 @@ describe("the take of a session that ends under an allowance", () => {
 	});
 });
 
+it("reads the flags once for all the addresses of one pass", async () => {
+	const world = browser();
+	const read = spyOn(world.local, "get");
+	const pass = {};
+
+	for (const page of ["https://a.test/", "https://b.test/", "https://c.test/"]) {
+		await world.siteAllow.assertCaptureAllowed("s1", page, pass);
+		await world.siteAllow.siteMarked(new URL(page).origin, pass);
+	}
+
+	expect(read.mock.calls.filter(([keys]) => keys === null)).toHaveLength(1);
+});
+
 describe("a host with a final dot", () => {
 	it("is the same site as the host without one for the flag", async () => {
 		const world = browser();
@@ -329,6 +453,17 @@ describe("a host with a final dot", () => {
 
 		expect(await world.gate.captureRefusal("https://chart.phi.test./x")).toContain("PHI site");
 		expect(await world.gate.captureRefusal("https://chart.phi.test../x")).toContain("PHI site");
+	});
+
+	it.each(["agentWindowPhi:s1:", `agentGroupPhi:${GROUP}:`])("counts a flag that an older version kept with the dot (%s)", async (prefix) => {
+		const world = browser();
+		await world.gate.noteConfigList(KNOWN_EMPTY);
+		await world.local.set({ [`${prefix}https://chart.phi.test.`]: { at: Date.now() } });
+
+		expect(await world.gate.captureRefusal(`${PHI}/x`)).toContain("PHI site");
+		expect(await world.gate.captureRefusal("https://chart.phi.test./x")).toContain("PHI site");
+		await expect(world.siteAllow.assertCaptureAllowed("s1", "https://chart.phi.test./x")).rejects.toThrow("PHI");
+		expect(await world.siteAllow.phiSites("s1")).toEqual([SITE_KEY]);
 	});
 
 	it("is the same site for the daemon list", async () => {
@@ -409,5 +544,80 @@ describe("a PHI site is not kept for the next session of the group, whatever the
 		expect(await local.get(null)).toEqual(
 			expect.objectContaining({ [`pwExtGroupSites:${GROUP}`]: expect.objectContaining({ sites: ["https://plain.test"] }) }),
 		);
+	});
+});
+
+describe("a mark of the person while the storage fails", () => {
+	const full = async () => Promise.reject(new Error("the quota is reached"));
+	const refuse = async (world: World) => {
+		const { set } = world.session;
+		world.session.set = full;
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await expect(asked).rejects.toThrow("the quota is reached");
+		world.session.set = set;
+	};
+
+	it("counts at once and tells the captures", async () => {
+		const world = browser();
+		let told = 0;
+		world.siteAllow.onMark(() => void told++);
+
+		await refuse(world);
+
+		expect(told).toBe(1);
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+		expect(await world.siteAllow.siteMarked("https://plain.test")).toBe(false);
+	});
+
+	it("counts in the next worker, and holds only until the browser restarts once the storage works again", async () => {
+		const world = browser();
+		await refuse(world);
+
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+		expect([...world.local.held.keys()].filter((key) => key.startsWith("phiCaptureMark:"))).toEqual([]);
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+		world.session.held.clear();
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(false);
+	});
+
+	it("counts when neither storage takes it", async () => {
+		const world = browser();
+		world.local.set = full;
+
+		await refuse(world);
+
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+	});
+
+	it.each(["the allowances", "the flags"])("is not needed first: the mark holds when %s cannot be read after the answer", async (part) => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+		const { get } = world.session;
+		world.session.get = async (keys) => {
+			if (part === "the allowances" ? keys === "phiAllowances" : keys === null) throw new Error("the storage is busy");
+			return get(keys);
+		};
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		await expect(asked).rejects.toThrow("the storage is busy");
+		world.session.get = get;
+
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
+		expect(await world.make().siteMarked(SITE_KEY)).toBe(true);
+	});
+
+	it("holds when the session ends while the question is answered", async () => {
+		const world = browser();
+		const asked = world.siteAllow.requestSiteAllow({ sessionId: "s1", siteKey: SITE_KEY });
+		await settle();
+
+		world.siteAllow.answer("id1", { choice: "phi", scope: "session", remember: "session" });
+		world.siteAllow.revokeAll();
+
+		expect(await asked).toEqual({ answer: "closed" });
+		expect(await world.siteAllow.siteMarked(SITE_KEY)).toBe(true);
 	});
 });

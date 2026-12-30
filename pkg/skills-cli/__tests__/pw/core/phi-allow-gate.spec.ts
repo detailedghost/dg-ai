@@ -23,7 +23,7 @@ import type { Session } from "../../../src/pw/core/session";
 import { BLOCKED_ERROR, installPhiGuard, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR } from "../../../src/pw/core/phi-guard";
 import { BROWSER_PAGE_LABEL, blockedAddress, pingText } from "../../../src/pw/core/phi";
 import { listTabs } from "../../../src/pw/core/tabs";
-import { fakeCtx, fakeEvents, gateOptions } from "../../../src/pw/test-support";
+import { fakeCtx, fakeEvents, fakePhiList, gateOptions } from "../../../src/pw/test-support";
 
 const parentOf = async (_context: unknown, host: string): Promise<string | undefined> => (host.endsWith(".clinic.example") ? "clinic.example" : undefined);
 const ENTRY = "https://ehr.clinic.example";
@@ -132,12 +132,12 @@ describe("a reply is dropped when an allowance ended while the verb ran", () => 
 
 describe("prepareVerb gives the whole list next to the list that the browser sees", () => {
 	test("phiSites leaves the allowed entry out and listedSites keeps it", async () => {
-		const config = { get: () => [ENTRY], refresh: () => [ENTRY], failure: () => undefined };
+		const config = fakePhiList(() => [ENTRY]);
 		const flow = createAllowFlow({ parentOf, list: config, logins: createSharedLogins(), ask: async () => ({ yes: true }), browserSession: "default", instance: () => 1 });
 		flow.allowed.add(ENTRY);
 		const view = withAllowances(config, flow.allowed);
 		const { ctx } = fakeCtx(dir);
-		const session = { ctx, guard: undefined, unguarded: false, launchSites: [], handle: { context: ctx.context } } as unknown as Session;
+		const session = { ctx, events: ctx.events, state: {}, checkedAt: 0, guard: undefined, unguarded: false, launchSites: [], handle: { context: ctx.context } } as unknown as Session;
 		const gate = await prepareVerb(session, view);
 		expect(gate.phiSites).toEqual([]);
 		expect(gate.listedSites).toEqual([ENTRY]);
@@ -165,10 +165,11 @@ describe("the pages of the browser itself follow the whole list, also while each
 
 	test.each(BROWSER_PAGES)("the guard closes a tab that shows %s", async (address) => {
 		const moved: string[] = [];
-		const frame = { url: () => address };
-		const page = { isClosed: () => false, frames: () => [frame], mainFrame: () => frame, goto: async (url: string) => void moved.push(url), on: () => undefined, off: () => undefined };
+		let shown = address;
+		const frame = { url: () => shown, isDetached: () => false, goto: async (url: string) => void moved.push((shown = url)) };
+		const page = { isClosed: () => false, frames: () => [frame], mainFrame: () => frame, on: () => undefined, off: () => undefined };
 		const context = { pages: () => [page], on: () => undefined, cookies: async () => [], route: async () => undefined, routeWebSocket: async () => undefined };
-		await installPhiGuard(context as never, fakeEvents(), { get: () => [], refresh: () => [], all: () => [ENTRY], failure: () => undefined });
+		await installPhiGuard(context as never, fakeEvents(), { ...fakePhiList(() => []), all: () => [ENTRY] });
 		expect(moved).toEqual(["about:blank"]);
 	});
 
@@ -183,12 +184,12 @@ describe("the pages of the browser itself follow the whole list, also while each
 
 	test("a recording that runs is discarded when a new tab page opens", async () => {
 		const { ctx } = at("chrome://newtab/");
-		const view = { get: () => [], refresh: () => [], all: () => [ENTRY], failure: () => undefined };
+		const view = { ...fakePhiList(() => []), all: () => [ENTRY] };
 		ctx.state.tracing = true;
-		await prepareVerb({ ctx, guard: undefined, unguarded: false, launchSites: [], handle: { context: ctx.context } } as unknown as Session, view);
+		await prepareVerb({ ctx, events: ctx.events, state: {}, checkedAt: 0, guard: undefined, unguarded: false, launchSites: [], handle: { context: ctx.context } } as unknown as Session, view);
 		expect(ctx.state.tracing).toBe(false);
 		let opened = 0;
-		const frame = { url: () => "chrome://newtab/" };
+		const frame = { url: () => "chrome://newtab/", isDetached: () => false };
 		const page = { isClosed: () => false, frames: () => [frame], mainFrame: () => frame, on: () => undefined, off: () => undefined };
 		await installPhiGuard({ pages: () => [page], on: () => undefined, cookies: async () => [] } as never, fakeEvents(), view, () => void (opened += 1));
 		expect(opened).toBe(1);

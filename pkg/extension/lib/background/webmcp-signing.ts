@@ -7,7 +7,7 @@ export type WebMcpSigner = {
 	verify(bytes: Uint8Array, mac: string): Promise<boolean>;
 };
 
-const toHex = (buffer: ArrayBuffer) =>
+export const toHex = (buffer: ArrayBuffer) =>
 	[...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 
 function fromHex(text: string): Uint8Array | null {

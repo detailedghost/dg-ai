@@ -1,10 +1,19 @@
-import { isBrowserPage, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiSpellings } from "@dg/common";
+import { isBrowserPage, PHI_RULES_MAX_BYTES, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiRulesTooLong, phiSpellings } from "@dg/common";
 import type { TourScript } from "@dg/common";
 
 const PROXY_VARIABLES = new Set(["http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "socks_server", "auto_proxy"]);
 
-export const CANARY_HOST = "dg-flag-canary.invalid";
-const CANARY_RULE = `MAP ${CANARY_HOST} 127.0.0.1:1`;
+const CANARY_ENDINGS = [".invalid", ".test", ".example", ""];
+
+/** The name that proves the flag: a reserved one that no entry of the list covers, because a listed name gets no answer. */
+export function canaryHost(sites: readonly string[]): string {
+	for (const ending of CANARY_ENDINGS)
+		for (let count = 0; count <= sites.length; count++) {
+			const name = `dg-flag-canary${count || ""}${ending}`;
+			if (!phiHostListed(name, sites)) return name;
+		}
+	throw new Error("[pw] phi_sites leaves no name free that can prove the block.");
+}
 
 /** The parent domains whose hosts stay closed while a listed site is open, with the open listed sites and the single hosts that the person said Yes for. */
 export type SisterBlock = { parents: readonly string[]; openSites: readonly string[]; openHosts: readonly string[] };
@@ -50,8 +59,11 @@ export const LIST_CHANGED_ERROR =
 	"A host joined [pw] phi_sites while this recording ran, and this browser has no block for it, so the recording stopped and no video was kept. Next: start the recording again.";
 
 export function phiLaunchArgs(sites: readonly string[], sisters: SisterBlock = NO_SISTERS): string[] {
+	const tooLong = phiRulesTooLong(sites);
+	if (tooLong) throw new Error(`[pw] phi_sites ${tooLong}. Next: shorten the list in config.toml.`);
 	const rules = [...phiHostRules(sites), ...sisterRules(sites, sisters)];
-	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, CANARY_RULE].join(",")}`] : [];
+	if (rules.join(",").length > PHI_RULES_MAX_BYTES) throw new Error("[pw] phi_sites and the sites that share a login with an allowed one need more browser rules than one launch flag holds. Next: shorten the list in config.toml.");
+	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost([...sites, ...parentSites(sisters)])} 127.0.0.1:1`].join(",")}`] : [];
 }
 
 const hasProxy = (env: NodeJS.ProcessEnv): boolean =>
@@ -62,10 +74,10 @@ export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = 
 	if (sites.length === 0 || !hasProxy(env)) return env;
 	const skipped = phiListedHosts(sites).flatMap((host) => {
 		const forms = phiSpellings(host);
-		return host.startsWith("[") || isAddress(host) ? forms : forms.flatMap((form) => [form, `.${form}`]);
+		return isAddress(host) ? forms : forms.flatMap((form) => [form, `.${form}`]);
 	});
 	const existing = [env["no_proxy"], env["NO_PROXY"]].filter(Boolean);
-	const merged = [...existing, ...skipped, CANARY_HOST].join(",");
+	const merged = [...existing, ...skipped, canaryHost(sites)].join(",");
 	return { ...env, no_proxy: merged, NO_PROXY: merged };
 }
 

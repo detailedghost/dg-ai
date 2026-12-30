@@ -1,5 +1,7 @@
 import { type NavigationRequest, type NavigationResult, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import type { AgentTabs } from "../agent-tabs";
+import { guardedInject } from "../inject-guard";
+import { hiddenAround, type PhiGate } from "../phi-gate";
 import { PHI_BROWSER_FAILED } from "../phi-hidden";
 import type { SessionControl } from "../session-control";
 import { siteOf } from "../site-key";
@@ -7,7 +9,7 @@ import { guardedTab } from "../tab-guards";
 
 export type NavigationBrowserApi = {
 	tabs: {
-		get(tabId: number): Promise<{ url?: string; incognito?: boolean }>;
+		get(tabId: number): Promise<{ url?: string; incognito?: boolean; groupId?: number }>;
 		goBack(tabId: number): Promise<void>;
 		goForward(tabId: number): Promise<void>;
 		reload(tabId: number): Promise<void>;
@@ -26,25 +28,36 @@ export function createNavigationHandler({
 	browserApi: api,
 	agentTabs,
 	control,
-	hides,
 }: {
 	control: Pick<SessionControl, "allowed">;
-	hides(input: { sessionId: string; url: string; phiSites?: readonly string[] }): Promise<boolean>;
 	browserApi: NavigationBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 }) {
-	return async function navigate(request: NavigationRequest, { sessionId, phiSites }: { sessionId: string; phiSites?: readonly string[] }): Promise<NavigationResult> {
-		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, { allowDiscarded: true });
+	return async function navigate(request: NavigationRequest, { sessionId, gate, signal, pageUrl }: { sessionId: string; gate: PhiGate; signal?: AbortSignal; pageUrl?: string }): Promise<NavigationResult> {
+		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, { allowDiscarded: true, ...(pageUrl === undefined ? {} : { pageUrl }) });
 		if (!found.ok) return refused(found.error);
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
-		if (!(await control.allowed(sessionId, site.key))) return refused(`pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`);
+		await gate.enter(tab.url, "hide");
+		const move = { "go-back": api.tabs.goBack, "go-forward": api.tabs.goForward, reload: api.tabs.reload }[request.verb];
 		try {
-			if (request.verb === "go-back") await api.tabs.goBack(tabId);
-			else if (request.verb === "go-forward") await api.tabs.goForward(tabId);
-			else await api.tabs.reload(tabId);
+			const moved = await guardedInject(
+				{ tabs: api.tabs, agentTabs },
+				{
+					tabId,
+					phi: { gate, address: tab.url },
+					sessionId,
+					url: tab.url,
+					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+					...(signal ? { signal } : {}),
+					holds: () => control.allowed(sessionId, site.key),
+					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+				},
+				() => move.call(api.tabs, tabId),
+			);
+			if (!moved.ok) return refused(moved.error);
 		} catch (error) {
-			if (await hides({ sessionId, url: tab.url, ...(phiSites ? { phiSites } : {}) }).catch(() => true)) return refused(PHI_BROWSER_FAILED);
+			if (await hiddenAround(gate, tab.url, () => api.tabs.get(tabId), "hide")) return refused(PHI_BROWSER_FAILED);
 			return refused(`pw --ext ${request.verb} failed on tab ${tabId}: ${error instanceof Error ? error.message : "the browser refused"}`);
 		}
 		return { ok: true, data: { text: `### Result\n${PAST_TENSE[request.verb]} tab ${tabId}` } };

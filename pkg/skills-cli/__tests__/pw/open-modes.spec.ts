@@ -351,6 +351,21 @@ describe("runOpen --windows and the PHI site list", () => {
 		expect(launched[0]).toMatchObject({ launchSites: [] });
 	});
 
+	test.each([
+		["firefox", listed, "Use Chromium"],
+		["webkit", listed, "Use Chromium"],
+		["chrome", unreadable, "bad toml"],
+	] as const)("%s that cannot start with the list is refused before the open session of that name is closed", async (browser, phiSites, text) => {
+		const { deps, launched } = harness({ isWSL: () => false, phiSites });
+		const env = clientEnv();
+		let released = false;
+		const elsewhere = { ...env, get cwd() { released = true; return env.cwd; } };
+		const reply = await runOpen(argsFor(spec, `--browser=${browser}`), elsewhere, deps).then(() => env.stderr.join("\n"), String);
+		expect(reply).toContain(text);
+		expect(released).toBe(false);
+		expect(launched).toEqual([]);
+	});
+
 	test("a local browser still opens while the list is not empty", async () => {
 		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: listed });
 		expect(await runOpen(argsFor(spec, "--browser=chrome"), clientEnv(), deps)).toBe(0);

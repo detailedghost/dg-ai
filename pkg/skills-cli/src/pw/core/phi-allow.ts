@@ -54,7 +54,7 @@ const endLeft = (allowed: Set<string>, whole: readonly string[]): void => {
 };
 
 /** The list without the allowed entries; `all` stays whole, and an entry that left the list loses its allowance. */
-export function withAllowances(list: PhiList, allowed: Set<string>, sisters?: () => SisterBlock): PhiList {
+export function withAllowances(list: PhiList, allowed: Set<string> & { readonly removed?: number }, sisters?: () => SisterBlock): PhiList {
 	const minus = (sites: readonly string[]): readonly string[] => {
 		endLeft(allowed, list.all?.() ?? sites);
 		return sites.filter((site) => !allowed.has(site));
@@ -64,6 +64,8 @@ export function withAllowances(list: PhiList, allowed: Set<string>, sisters?: ()
 		refresh: () => minus(list.refresh()),
 		all: () => list.get(),
 		failure: () => list.failure(),
+		changes: () => list.changes() + (allowed.removed ?? 0),
+		onChange: (listener) => list.onChange(listener),
 		...(sisters ? { sisters } : {}),
 		...(list.stamp ? { stamp: () => list.stamp?.() } : {}),
 	};

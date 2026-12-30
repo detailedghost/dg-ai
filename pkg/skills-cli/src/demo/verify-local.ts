@@ -41,13 +41,15 @@ export async function openLocalSession(): Promise<VerifySession> {
 	}
 }
 
-const harnessError = (error: unknown): VerifyResult => ({
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+const harnessError = (message: string): VerifyResult => ({
 	ok: false,
 	findings: [
 		{
 			step: 0,
 			kind: "harness-error",
-			message: error instanceof Error ? error.message : String(error),
+			message,
 		},
 	],
 });
@@ -63,7 +65,7 @@ const flattenSetup = (script: TourScript): TourScript => {
 	return { ...script, steps, setup: { ...setup, includeInTour: true } };
 };
 
-function findingFor(error: unknown, script: TourScript): VerifyResult {
+function findingFor(error: unknown, script: TourScript, shown: (text: string) => string): VerifyResult {
 	const steps = playbackSteps(script);
 	if (error instanceof SelectorError)
 		return {
@@ -79,7 +81,7 @@ function findingFor(error: unknown, script: TourScript): VerifyResult {
 	if (error instanceof StepError)
 		return {
 			ok: false,
-			findings: [{ step: error.index + 1, kind: "harness-error", message: error.message }],
+			findings: [{ step: error.index + 1, kind: "harness-error", message: shown(error.message) }],
 		};
 	if (error instanceof MissingEnvError) {
 		const at = steps.findIndex(
@@ -91,7 +93,7 @@ function findingFor(error: unknown, script: TourScript): VerifyResult {
 			findings: [{ step: at + 1, kind: "env-unset", variable: error.variable }],
 		};
 	}
-	return harnessError(error);
+	return harnessError(shown(messageOf(error)));
 }
 
 export async function verifyLocal(
@@ -100,12 +102,14 @@ export async function verifyLocal(
 ): Promise<VerifyResult> {
 	const script = flattenSetup(given);
 	let session: VerifySession;
+	let sites: readonly string[];
 	try {
-		const refused = phiPlanRefusal(script, readPhiSites());
+		sites = readPhiSites();
+		const refused = phiPlanRefusal(script, sites);
 		if (refused) throw new Error(refused);
 		session = await deps.open();
 	} catch (error) {
-		return harnessError(error);
+		return harnessError(messageOf(error));
 	}
 	try {
 		await recordTour(session.page, script, {
@@ -115,7 +119,8 @@ export async function verifyLocal(
 		});
 		return { ok: true, findings: [] };
 	} catch (error) {
-		return findingFor(error, script);
+		const { hideListed } = await import("../pw/core/phi");
+		return findingFor(error, script, (text) => hideListed(text, sites));
 	} finally {
 		await session.close().catch(() => undefined);
 	}

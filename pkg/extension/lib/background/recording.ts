@@ -11,6 +11,8 @@ import {
 	handleNarrationProgress,
 	handleRecordingReady,
 	handleRecordingSaved,
+	keepRefusal,
+	openTake,
 	relayCaptureCleared,
 	relayPlayStep,
 	type RecorderGate,
@@ -20,6 +22,7 @@ import {
 	warmNarration,
 	watchRecordingForPhi,
 } from "@/lib/features/demo-recorder";
+import { SeenOrigins } from "./phi-allowance";
 import { isPopupSender } from "./popup-sender";
 
 type RecordingMessage = {
@@ -29,6 +32,7 @@ type RecordingMessage = {
 	error?: string;
 	/** The *recording's* tab, named explicitly because review messages come from another one. */
 	tabId?: number;
+	takeId?: string;
 	durations?: number[];
 	index?: number;
 	progress?: number;
@@ -42,7 +46,7 @@ type RouteHandler = (msg: RecordingMessage, sender: RecordingSender) => void;
 /** Replies the router can send back over an open message channel. */
 type RecordingResponse =
 	| DownloadResult
-	| { ok: boolean }
+	| { ok: boolean; error?: string }
 	| { shortcut: string | null };
 
 /** The manifest command whose keypress starts a recording. */
@@ -97,11 +101,13 @@ export function recordingRefusal(
 export type RecordingDeps = {
 	stopVideoRecording: typeof stopVideoRecording;
 	relayPlayStep: typeof relayPlayStep;
-	handleClearForCapture: typeof handleClearForCapture;
+	handleClearForCapture: (gate?: RecorderGate) => Promise<void>;
 	handleRecordingReady: (durations: number[], gate?: RecorderGate) => Promise<void>;
 	handleNarrationComplete: typeof handleNarrationComplete;
 	handleNarrationProgress: typeof handleNarrationProgress;
-	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate) => Promise<void>;
+	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate, take?: { tabId?: number; takeId?: string }) => Promise<void>;
+	keepRefusal: typeof keepRefusal;
+	openTake: typeof openTake;
 	confirmDownload: typeof confirmDownload;
 	discardRecording: typeof discardRecording;
 	relayCaptureCleared: typeof relayCaptureCleared;
@@ -119,6 +125,8 @@ const defaultDeps: RecordingDeps = {
 	handleNarrationComplete,
 	handleNarrationProgress,
 	handleRecordingSaved,
+	keepRefusal,
+	openTake,
 	confirmDownload,
 	discardRecording,
 	warmNarration,
@@ -134,7 +142,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 				void deps.relayPlayStep(sender.tab.id, msg.index);
 		},
 		[MSG.clearForCapture]: (msg) => {
-			if (msg.target === "background") void deps.handleClearForCapture();
+			if (msg.target === "background") void deps.handleClearForCapture(deps.gate);
 		},
 		[MSG.captureCleared]: (msg) => {
 			if (msg.target === "background") void deps.relayCaptureCleared();
@@ -157,7 +165,7 @@ function buildRoutes(deps: RecordingDeps): Record<string, RouteHandler> {
 		},
 		[MSG.recordingSaved]: (msg) => {
 			if (msg.target === "background" && typeof msg.saved === "boolean")
-				void deps.handleRecordingSaved(msg.saved, msg.error, deps.gate);
+				void deps.handleRecordingSaved(msg.saved, msg.error, deps.gate, { tabId: msg.tabId, takeId: msg.takeId });
 		},
 	};
 }
@@ -207,6 +215,21 @@ export function createRecordingRouter(
 				);
 			return true;
 		}
+		if (msg?.type === MSG.keepRecording && msg.target === "background" && typeof msg.tabId === "number") {
+			void deps
+				.keepRefusal(msg.tabId, msg.takeId, deps.gate)
+				.then((error) => sendResponse(error ? { ok: false, error } : { ok: true }))
+				.catch(() => sendResponse({ ok: false }));
+			return true;
+		}
+		if (msg?.type === MSG.openTake && msg.target === "background" && typeof msg.tabId === "number") {
+			void deps
+				.openTake(msg.tabId)
+				.then((takeId) => (takeId === undefined ? {} : { takeId }))
+				.catch(() => ({}))
+				.then(sendResponse as (reply: { takeId?: string }) => void);
+			return true;
+		}
 		if (msg?.type === MSG.videoDiscard && typeof msg.tabId === "number") {
 			void deps
 				.discardRecording(msg.tabId)
@@ -238,7 +261,24 @@ type RecordingAttempt =
 	| { outcome: "refused"; reason: string }
 	| { outcome: "capture-failed"; error: unknown };
 
+let starting = false;
+
+/** One start at a time, so a second gesture cannot take the slot of a take that is being prepared. */
 async function attemptRecording(
+	tabId: number,
+	startRecording: typeof startVideoRecording,
+	gate?: RecorderGate,
+): Promise<RecordingAttempt> {
+	if (starting) return { outcome: "refused", reason: "A recording is already being prepared." };
+	starting = true;
+	try {
+		return await startAttempt(tabId, startRecording, gate);
+	} finally {
+		starting = false;
+	}
+}
+
+async function startAttempt(
 	tabId: number,
 	startRecording: typeof startVideoRecording,
 	gate?: RecorderGate,
@@ -257,13 +297,14 @@ async function attemptRecording(
 	// ever calls acquireStreamId — see that function's doc comment for why.
 	const activeConflict = await activeRecordingRefusal(tabId);
 	if (activeConflict) return { outcome: "refused", reason: activeConflict };
+	const seen = new SeenOrigins();
 	if (gate) {
 		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const phi = await gate.tabRefusal(tab).catch(() => "The PHI state of this page could not be checked.");
+		const phi = await gate.tabRefusal(tab, seen).catch(() => "The PHI state of this page could not be checked.");
 		if (phi) return { outcome: "refused", reason: phi };
 	}
 	try {
-		await startRecording(tabId, script);
+		await (gate ? startRecording(tabId, script, undefined, seen) : startRecording(tabId, script));
 		return { outcome: "started" };
 	} catch (error) {
 		return { outcome: "capture-failed", error };

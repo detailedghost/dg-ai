@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import { createUnmaskGrants, type UnmaskGrant } from "@/lib/background/unmask-grants";
 import { createSessionControl, MAX_SESSION_SITES, STOP_TTL_MS } from "@/lib/background/session-control";
 
 function memoryStorage() {
@@ -22,6 +23,68 @@ describe("session control", () => {
 		await restarted.allow("s1", "https://app.example.test");
 
 		expect(await restarted.allowed("s1", "https://app.example.test")).toBe(false);
+	});
+
+	it("reports a group key that was not kept, and binds nothing", async () => {
+		const storage = memoryStorage();
+		storage.local.set = async () => Promise.reject(new Error("fake quota"));
+		const control = createSessionControl({ storage });
+
+		await expect(control.adoptSites("s1", "g1")).rejects.toThrow("fake quota");
+		expect(await control.groupKey("s1")).toBeUndefined();
+	});
+
+	it("changes the capture epoch of each session that a revoke covers, and of no other", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.adoptSites("s1", "g1");
+		await control.adoptSites("s2", "g2");
+		const epochs = () => Promise.all([["s1", "https://a.test"], ["s2", "https://a.test"], ["s1", "https://b.test"]].map(([id, site]) => control.captureEpoch(id as string, site as string)));
+		const changed = async (revoke: () => Promise<void>) => {
+			const before = await epochs();
+			await revoke();
+			const after = await epochs();
+			return after.map((epoch, index) => epoch !== before[index]);
+		};
+
+		expect(await changed(async () => undefined)).toEqual([false, false, false]);
+		expect(await changed(() => control.dropSite("https://a.test", "g1"))).toEqual([true, false, false]);
+		expect(await changed(() => control.dropSite("https://a.test"))).toEqual([true, true, false]);
+		expect(await changed(() => control.dropAllSites())).toEqual([true, true, true]);
+	});
+
+	it("gives a session that takes over a tab no epoch of the session before it, and names no session in it", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.adoptSites("s1", "g1");
+		const first = await control.captureEpoch("s1", "https://a.test");
+		await control.revokeScoped("s1", "https://a.test");
+		await control.adoptSites("s2", "g1");
+
+		const next = await control.captureEpoch("s2", "https://a.test");
+
+		expect(next).not.toBe(first);
+		expect(next).toBe(await control.captureEpoch("s2", "https://a.test"));
+		expect(`${first} ${next}`).not.toMatch(/s1|s2|g1|a\.test/);
+	});
+
+	it("gives a capture epoch that no earlier extension run used", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		const first = await control.captureEpoch("s1", "https://a.test");
+		for (const key of Object.keys(storage.data)) delete storage.data[key];
+
+		const [second, again] = await Promise.all([1, 2].map(() => control.captureEpoch("s1", "https://a.test")));
+
+		expect(second).not.toBe(first);
+		expect(again).toBe(second);
+	});
+
+	it("reports a site that could not be taken back", async () => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", "https://app.example.test");
+		storage.session.set = async () => Promise.reject(new Error("fake quota"));
+
+		await expect(control.removeSite("s1", "https://app.example.test")).rejects.toThrow("fake quota");
 	});
 
 	it("refuses every grant of a session whose last-tab end survived a browser restart", async () => {
@@ -338,6 +401,67 @@ describe("session control stop expiry", () => {
 		expect(await control.allowed("s3", "https://a.test")).toBe(false);
 	});
 
+	it.each([
+		["one site", (control: ReturnType<typeof createSessionControl>, forget: () => Promise<void>) => control.dropSite("https://a.test", undefined, forget)],
+		["all sites", (control: ReturnType<typeof createSessionControl>, forget: () => Promise<void>) => control.dropAllSites(forget)],
+	])("marks a revoke of %s from its start until the last grant is gone", async (_name, revoke) => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		const before = control.revokeMark();
+		let during: ReturnType<typeof control.revokeMark> | undefined;
+
+		await revoke(control, async () => {
+			expect(before("https://a.test", "s1")).toBe(true);
+			await Bun.sleep(1);
+			during = control.revokeMark();
+			expect(during("https://a.test", "s1")).toBe(true);
+			await control.allow("s1", "https://a.test");
+			await control.allowValues("s1", "https://a.test");
+		});
+
+		expect(during?.("https://a.test", "s1")).toBe(true);
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.valuesAllowed("s1", "https://a.test")).toBe(false);
+		expect(control.revokeMark()("https://a.test", "s1")).toBe(false);
+	});
+
+	it.each([
+		["one site", (control: ReturnType<typeof createSessionControl>, forget?: () => Promise<void>) => control.dropSite("https://a.test", undefined, forget)],
+		["all sites", (control: ReturnType<typeof createSessionControl>, forget?: () => Promise<void>) => control.dropAllSites(forget)],
+	])("says that a revoke of %s failed when the storage does not let the approvals go", async (_name, revoke) => {
+		const storage = memoryStorage();
+		const control = createSessionControl({ storage });
+		await control.allow("s1", "https://a.test");
+		const { set, remove } = storage.session;
+		const fail = async () => Promise.reject(new Error("session broke"));
+		Object.assign(storage.session, { set: fail, remove: fail });
+
+		await expect(revoke(control)).rejects.toThrow("session broke");
+		await expect(revoke(control, async () => undefined)).rejects.toThrow("session broke");
+		Object.assign(storage.session, { set, remove });
+		await revoke(control);
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+	});
+
+	it("still drops the sites when the removal of a grant fails, and says that it failed", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		await control.allow("s1", "https://a.test");
+
+		await expect(control.dropSite("https://a.test", undefined, () => Promise.reject(new Error("idb broke")))).rejects.toThrow("idb broke");
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+	});
+
+	it("writes no approval that is stale when its turn comes", async () => {
+		const control = createSessionControl({ storage: memoryStorage() });
+		const revoked = control.revokeMark();
+		const stale = () => revoked("https://a.test", "s1");
+		const dropping = control.dropSite("https://a.test");
+
+		await Promise.all([dropping, control.allow("s1", "https://a.test", stale), control.allowValues("s1", "https://a.test", stale)]);
+
+		expect(await control.allowed("s1", "https://a.test")).toBe(false);
+		expect(await control.valuesAllowed("s1", "https://a.test")).toBe(false);
+	});
+
 	it("drops every kept group list and every live allowlist, so the next session in a group asks again", async () => {
 		const storage = memoryStorage();
 		const control = createSessionControl({ storage });
@@ -352,7 +476,7 @@ describe("session control stop expiry", () => {
 		await control.adoptSites("s4", "g2");
 		expect(await control.allowed("s3", "https://a.test")).toBe(false);
 		expect(await control.allowed("s4", "https://a.test")).toBe(false);
-		expect(Object.keys(storage.kept)).toEqual([]);
+		expect(Object.keys(storage.kept).filter((key) => key.startsWith("pwExtGroupSites:"))).toEqual([]);
 	});
 
 	it("keeps stops, session keys, PHI flags and remembered grants, and drops values approvals, when it drops every site", async () => {
@@ -369,7 +493,7 @@ describe("session control stop expiry", () => {
 		await control.allow("s1", "https://a.test");
 		await control.parkSites("s1", "g1", []);
 		await control.dropAllSites();
-		expect(storage.data).toEqual(survivors);
+		expect(storage.data).toEqual({ ...survivors, pwExtCaptureEpochs: expect.anything() });
 		expect(storage.kept).toEqual(remembered);
 	});
 
@@ -421,5 +545,70 @@ describe("session control stop expiry", () => {
 
 		expect(await control.valuesAllowed("s1", "https://example.test")).toBe(false);
 		expect(await control.valuesAllowed("s2", "https://example.test")).toBe(true);
+	});
+});
+
+describe("a site revoke and the unmask, iframe and real input approvals", () => {
+	const until = Date.now() + 60 * 60_000;
+	const approvalsOf = (origin: string): UnmaskGrant[] => [
+		{ origin, groupId: 1, until },
+		{ origin, groupId: 1, until, frame: true },
+		{ origin, groupId: 1, until, trusted: "mouse" },
+		{ origin, groupId: 1, until, trusted: "keyboard", frame: true },
+	];
+	const approved = async (...sessions: string[]) => {
+		const storage = memoryStorage();
+		const grants = createUnmaskGrants({ storage });
+		for (const sessionId of sessions)
+			for (const grant of ["https://app.example.test", "https://other.test"].flatMap(approvalsOf)) await grants.grant(sessionId, grant);
+		return { storage, grants, control: createSessionControl({ storage }), held: (sessionId: string) => storage.data[`pwExtUnmask:${sessionId}`] };
+	};
+
+	it("drops those of one site and its subdomains in every session", async () => {
+		const { control, held } = await approved("s1", "s2");
+
+		await control.dropSite("https://example.test");
+
+		for (const sessionId of ["s1", "s2"]) expect(held(sessionId)).toEqual(approvalsOf("https://other.test"));
+	});
+
+	it("limits the drop to the sessions of the given group key", async () => {
+		const { control, held } = await approved("s1", "s2", "s3");
+		await control.adoptSites("s1", "key-1");
+		await control.adoptSites("s2", "key-2");
+
+		await control.dropSite("https://example.test", "key-1");
+
+		expect(held("s1")).toEqual(approvalsOf("https://other.test"));
+		for (const sessionId of ["s2", "s3"]) expect(held(sessionId)).toHaveLength(8);
+	});
+
+	it("drops each one with all sites and keeps the values to mask", async () => {
+		const { control, grants, held } = await approved("s1", "s2");
+		await grants.reserve("s1", "orchid-maple");
+
+		await control.dropAllSites();
+
+		for (const sessionId of ["s1", "s2"]) expect(held(sessionId)).toBeUndefined();
+		expect(await grants.secrets("s1")).toEqual(["orchid-maple"]);
+	});
+
+	it("does not bring a revoked unmask back when an approval for another site is written at the same time", async () => {
+		const { control, grants, held } = await approved("s1");
+
+		await Promise.all([control.dropSite("https://example.test"), ...approvalsOf("https://third.test").map((grant) => grants.grant("s1", grant))]);
+
+		expect(held("s1")).toEqual(["https://other.test", "https://third.test"].flatMap(approvalsOf));
+	});
+
+	it("reports a revoke that left an unmask approval behind", async () => {
+		const { control, storage } = await approved("s1");
+		const { set } = storage.session;
+		storage.session.set = async (items) => {
+			if ("pwExtUnmask:s1" in items) throw new Error("storage broke");
+			return set(items);
+		};
+
+		await expect(control.dropSite("https://example.test")).rejects.toThrow("storage broke");
 	});
 });

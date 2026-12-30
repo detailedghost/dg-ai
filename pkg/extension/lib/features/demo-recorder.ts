@@ -18,40 +18,124 @@
  * finally arrives on a freshly-woken worker.
  */
 
+import { eventAddress, SeenOrigins, shownAs } from "@/lib/background/phi-allowance";
 import { partitionTourSteps, slugify, wait } from "@dg/common";
 import { getConfig } from "@/lib/config";
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { clampPercent } from "@/lib/narration-progress";
 import { toPlanMarkdown } from "@/utils/plan-format";
+import { ACTIVE_KEY, type ActiveRecording, beginRelease, forgetLetGo, getActive, letGo, letGoTake, openableRecording } from "./recording-slot";
 import {
 	getRecording,
 	hasRecording,
 	pruneStaleRecordings,
 	removeRecording,
+	removeTake,
 } from "@/utils/recording-db";
 
 const OFFSCREEN_URL = "offscreen.html";
 const REVIEW_URL = "review.html";
-const ACTIVE_KEY = "demo_active_recording";
 const REVIEW_TAB_KEY = "demo_review_tab";
-
-type ActiveRecording = {
-	tabId: number;
-	hideBody: boolean;
-	takeId?: string;
-};
 
 /** Which review tab is showing which recording, so an abandoned review can be spotted. */
 type ReviewTab = { reviewTabId: number; tabId: number };
 
 export type RecorderGate = {
 	captureRefusal(url: string | undefined): Promise<string | undefined>;
-	tabRefusal(tab: { id?: number; url?: string } | undefined): Promise<string | undefined>;
+	tabRefusal(tab: { id?: number; url?: string } | undefined, seen?: Set<string>): Promise<string | undefined>;
 	onChange(listener: () => void): void;
 };
 
 const GATE_UNREADABLE = "The PHI state of the recorded page could not be checked, so the recording was dropped.";
+
+/** In storage.session: the origins that the running take showed, so a new service worker still knows them. */
+const SHOWN_KEY = "demo_shown_origins";
+let shown: { takeId: string; origins: Promise<Set<string>> } | undefined;
+
+/** A missing or damaged record throws, because the take can have shown a PHI page. */
+async function storedOrigins(takeId: string): Promise<Set<string>> {
+	const held = (await chrome.storage.session?.get(SHOWN_KEY))?.[SHOWN_KEY] as { takeId?: unknown; origins?: unknown } | undefined;
+	const origins: unknown[] | undefined = held?.takeId === takeId && Array.isArray(held.origins) ? held.origins : undefined;
+	if (!origins?.every((origin) => typeof origin === "string" && shownAs(origin) === origin)) throw new Error("nobody knows what the take showed");
+	return new Set(origins as string[]);
+}
+
+async function shownOrigins({ takeId }: ActiveRecording): Promise<Set<string>> {
+	if (takeId === undefined) return new Set();
+	if (shown?.takeId !== takeId) {
+		if (((await getActive())?.takeId ?? takeId) !== takeId) return storedOrigins(takeId);
+		if (shown?.takeId !== takeId) shown = { takeId, origins: storedOrigins(takeId) };
+	}
+	return shown.origins;
+}
+
+/** Why the running take may not go on or be kept, for its tab now and for each origin that it showed before. */
+async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl?: string): Promise<string | undefined> {
+	try {
+		const seen = eventUrl === undefined ? undefined : await gate.captureRefusal(eventUrl);
+		if (seen) return seen;
+		const origins = await shownOrigins(active);
+		const known = origins.size;
+		const visited = shownAs(eventUrl);
+		if (visited) origins.add(visited);
+		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
+		const refusal = await gate.tabRefusal(tab, origins);
+		if (!refusal && origins.size !== known && (await getActive())?.takeId === active.takeId) await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId: active.takeId, origins: [...origins] } });
+		return refusal;
+	} catch {
+		return GATE_UNREADABLE;
+	}
+}
+
+/** The checks that still run, each with the tab that it is about, or undefined when it is about every tab. */
+const checks = new Map<Promise<void>, number | undefined>();
+
+const checksOf = (tabId: number): Promise<void>[] => [...checks].flatMap(([check, about]) => (about === undefined || about === tabId ? [check] : []));
+
+/** The take whose last check is running or done, and whether a newer check of its tab began since. */
+let deciding: { tabId: number; stale: boolean } | undefined;
+
+/** The take whose slot the last write frees, until its release is final. */
+let finishing: ActiveRecording | undefined;
+
+const currentTake = async (): Promise<ActiveRecording | undefined> => finishing ?? getActive();
+
+/** True when a check of the running take failed, so nobody knows what the take showed. */
+let checkFailed = false;
+
+/** Counts the takes that this worker started. A check that is older than the newest take says nothing about it. */
+let started = 0;
+
+async function dropUnchecked(since: number): Promise<void> {
+	if (since !== started) return;
+	checkFailed = true;
+	await sendToOffscreen({ type: MSG.abortRecording, reason: GATE_UNREADABLE, takeId: shown?.takeId }).catch(() => {});
+}
+
+/** Keeps a check of the running take until it is done, so the end of the take can wait for it. */
+function track(check: Promise<void>, tabId?: number): void {
+	const since = started;
+	const tracked: Promise<void> = check.catch(() => dropUnchecked(since)).finally(() => checks.delete(tracked));
+	checks.set(tracked, tabId);
+	if (deciding && (tabId === undefined || tabId === deciding.tabId)) deciding.stale = true;
+}
+
+/** Why a finished take may not be kept, after each check that still runs is done. */
+async function finalRefusal(gate: RecorderGate, active: ActiveRecording): Promise<string | undefined> {
+	await Promise.all(checksOf(active.tabId));
+	const now = await takeRefusal(gate, active);
+	while (checksOf(active.tabId).length > 0) await Promise.all(checksOf(active.tabId));
+	if (checkFailed) return GATE_UNREADABLE;
+	return now ?? (active.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
+}
+
+/** Why the finished take of this tab may not be written to disk, or undefined when it may. */
+export async function keepRefusal(tabId: number, takeId?: string, gate?: RecorderGate): Promise<string | undefined> {
+	const active = await getActive();
+	if (!gate || active?.tabId !== tabId || active.takeId !== takeId) return GATE_UNREADABLE;
+	return finalRefusal(gate, active);
+}
 
 /** Fire-and-forget a message at a tab that may already have closed. */
 function notifyTab(tabId: number, msg: object): void {
@@ -193,12 +277,18 @@ export async function startVideoRecording(
 	tabId: number,
 	script: TourScript,
 	readConfig: typeof getConfig = getConfig,
+	/** The origins that the tab showed at the record gesture. */
+	seen: Set<string> = new SeenOrigins(),
 ): Promise<void> {
 	const streamId = await acquireStreamId(tabId);
 	await ensureOffscreen();
 	const tour = script.title || "demo";
 	const { voice, narration, videoQuality } = await readConfig();
 	const takeId = crypto.randomUUID();
+	checkFailed = false;
+	started++;
+	shown = { takeId, origins: Promise.resolve(seen) };
+	await chrome.storage.session?.set({ [SHOWN_KEY]: { takeId, origins: [...seen] } });
 	await chrome.storage.local.set({
 		[ACTIVE_KEY]: {
 			tabId,
@@ -235,10 +325,10 @@ export async function startVideoRecording(
 
 let refused: { takeId: string; reason: string } | undefined;
 
-/** Drops the take of the active recording, keeping no frame, and tells its tab why. */
-export async function discardLiveRecording(tabId: number, reason: string): Promise<void> {
-	const active = await getActive();
-	if (active?.tabId !== tabId) return;
+/** Drops this take while it is still the active one, keeping no frame, and tells its tab why. */
+async function discardLiveRecording({ tabId, takeId }: ActiveRecording, reason: string): Promise<void> {
+	const active = await currentTake();
+	if (active?.tabId !== tabId || active.takeId !== takeId) return;
 	if (active.takeId !== undefined) refused = { takeId: active.takeId, reason };
 	try {
 		await sendToOffscreen({ type: MSG.abortRecording, reason, takeId: active.takeId });
@@ -251,18 +341,16 @@ export async function discardLiveRecording(tabId: number, reason: string): Promi
 /** Drops the active recording when its tab shows a PHI page without an allowance or the PHI state changes. */
 export function watchRecordingForPhi(gate: RecorderGate): void {
 	const check = async (only?: number, eventUrl?: string): Promise<void> => {
-		const active = await getActive();
+		const active = await currentTake();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
-		const seen = eventUrl === undefined ? undefined : await gate.captureRefusal(eventUrl).catch(() => GATE_UNREADABLE);
-		const tab = seen ? undefined : await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = seen ?? (await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE));
-		if (refusal) await discardLiveRecording(active.tabId, refusal);
+		const refusal = await takeRefusal(gate, active, eventUrl);
+		if (refusal) await discardLiveRecording(active, refusal);
 	};
 	chrome.tabs.onUpdated.addListener((tabId, change) => {
-		if (change.url !== undefined || change.status !== undefined) void check(tabId, change.url).catch(() => {});
+		if (change.url !== undefined || change.status !== undefined) track(check(tabId, change.url), tabId);
 	});
-	chrome.webNavigation?.onCommitted.addListener(({ tabId, url }) => void check(tabId, url).catch(() => {}));
-	gate.onChange(() => void check().catch(() => {}));
+	chrome.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => track(check(tabId, eventAddress(url, frameId)), tabId));
+	gate.onChange(() => track(check()));
 }
 
 /** Offscreen reports capture is live: cue the tour tab with these holds, unless the page is PHI without an allowance. */
@@ -270,10 +358,9 @@ export async function handleRecordingReady(durations: number[], gate?: RecorderG
 	const active = await getActive();
 	if (active?.tabId == null) return;
 	if (gate) {
-		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
-		const refusal = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
+		const refusal = await takeRefusal(gate, active);
 		if (refusal) {
-			await discardLiveRecording(active.tabId, refusal);
+			await discardLiveRecording(active, refusal);
 			return;
 		}
 	}
@@ -306,10 +393,12 @@ export async function handleNarrationComplete(index: number): Promise<void> {
 }
 
 /** Offscreen is about to start capture: tell the tour tab to clear any overlay first. */
-export async function handleClearForCapture(): Promise<void> {
+export async function handleClearForCapture(gate?: RecorderGate): Promise<void> {
 	const active = await getActive();
-	if (active?.tabId != null)
-		notifyTab(active.tabId, { type: MSG.videoClearUi });
+	if (active?.tabId == null) return;
+	const refusal = gate && (await takeRefusal(gate, active));
+	if (refusal) return discardLiveRecording(active, refusal);
+	notifyTab(active.tabId, { type: MSG.videoClearUi });
 }
 
 /** Relay a play-step cue from the content script to the offscreen recorder — ignored from any tab but the active recording's. */
@@ -351,29 +440,88 @@ export async function relayCaptureCleared(): Promise<void> {
 	}
 }
 
+/** The reports of finished takes that are still being decided. The recorder is idle by then, but the slot is not free. */
+let ending = 0;
+
+/** The decisions about finished takes that still run. */
+const decisions = new Set<Promise<unknown>>();
+
+/** The take of this tab that a person may open. It waits for each decision that still runs, because a check can still take a release back. */
+export async function openTake(tabId: number): Promise<string | undefined> {
+	while (decisions.size > 0) await Promise.allSettled([...decisions]);
+	return letGoTake(tabId);
+}
+
+const notOpened = (err: unknown): string => `the recording could not be opened: ${errorText(err)}`;
+
+const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a refused recording could not be deleted; it cannot be opened", err);
+
 /**
  * The recorder finished: free the slot and put the recording in front of the user.
  *
  * Nothing but a flag arrives here — the video is already in IDB, written by the
  * document that encoded it.
  */
-export async function handleRecordingSaved(
+export async function handleRecordingSaved(...report: Parameters<typeof endTake>): Promise<void> {
+	ending++;
+	const decision = endTake(...report);
+	decisions.add(decision);
+	try {
+		const tabId = await decision.finally(() => {
+			decisions.delete(decision);
+			if (decisions.size === 0) finishing = undefined;
+		});
+		if (tabId !== undefined) await openReviewTab(tabId);
+	} finally {
+		ending--;
+	}
+}
+
+/** Decides a finished take, and returns the tab whose take may be reviewed. */
+async function endTake(
 	saved: boolean,
 	error?: string,
 	gate?: RecorderGate,
-): Promise<void> {
+	take?: { tabId?: number; takeId?: string },
+): Promise<number | undefined> {
 	const active = await getActive();
+	if (take?.takeId !== undefined && active?.takeId !== take.takeId) {
+		if (saved && take.tabId !== undefined) await removeTake(take.tabId, take.takeId).catch(logNotDeleted);
+		return;
+	}
 	const tabId = active?.tabId ?? null;
-	if (saved && gate && tabId != null) {
-		const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-		const now = await gate.tabRefusal(tab).catch(() => GATE_UNREADABLE);
-		const refusal = now ?? (active?.takeId !== undefined && refused?.takeId === active.takeId ? refused.reason : undefined);
-		if (refusal) {
-			await removeRecording(tabId).catch(() => {});
-			notifyTab(tabId, { type: MSG.videoError, error: refusal });
-			await releaseSlot();
+	while (saved && active && tabId != null) {
+		const turn = (deciding = { tabId, stale: false });
+		const refusal = gate && (await finalRefusal(gate, active));
+		if (refusal) await removeTake(tabId, active.takeId).catch(logNotDeleted);
+		let problem = refusal ?? (await beginRelease(active).then(() => undefined, notOpened));
+		const stored = problem === undefined && active.takeId !== undefined && (await getRecording(tabId).catch(() => undefined))?.takeId === active.takeId;
+		if ((await getActive())?.takeId !== active.takeId) return;
+		if (!stored) problem ??= notOpened("it is no longer stored");
+		if (!problem && turn.stale) continue;
+		if (!problem) {
+			checkFailed = false;
+			finishing = active;
+			problem = await letGo(active).then(() => undefined, notOpened);
+		}
+		if (problem) {
+			await forgetLetGo(tabId).catch(logNotDeleted);
+			notifyTab(tabId, { type: MSG.videoError, error: problem });
+			await releaseSlot(active);
 			return;
 		}
+		let late: string | undefined;
+		while (turn.stale && gate && !late) {
+			turn.stale = false;
+			late = await finalRefusal(gate, active);
+		}
+		if (late) {
+			await forgetLetGo(tabId).catch(logNotDeleted);
+			await removeTake(tabId, active.takeId).catch(logNotDeleted);
+			notifyTab(tabId, { type: MSG.videoError, error: late });
+			return;
+		}
+		break;
 	}
 
 	if (!saved) {
@@ -383,12 +531,11 @@ export async function handleRecordingSaved(
 				error: error ?? "recording did not start",
 			});
 		// An abort tore its own stream down and left the document healthy — keep it warm.
-		await releaseSlot();
+		await releaseSlot(active);
 		return;
 	}
 	void pruneStaleRecordings();
-	await releaseSlot();
-	if (tabId != null) await openReviewTab(tabId);
+	return tabId ?? undefined;
 }
 
 /**
@@ -480,7 +627,7 @@ async function revokeWhenSettled(
  * pressed again — dropping it would cost the user the whole recording.
  */
 export async function confirmDownload(tabId: number): Promise<DownloadResult> {
-	const entry = await getRecording(tabId);
+	const entry = await openableRecording(tabId, openTake);
 	if (!entry) return { ok: false, error: "no recording found" };
 	const { slug, planMarkdown } = entry;
 	const folder = `dg-demo/${slug}`;
@@ -494,6 +641,7 @@ export async function confirmDownload(tabId: number): Promise<DownloadResult> {
 				await sendToOffscreen<{ url: string | null }>({
 					type: MSG.mintBlobUrl,
 					tabId,
+					...(entry.takeId === undefined ? {} : { takeId: entry.takeId }),
 				})
 			)?.url ?? undefined;
 	} catch (err) {
@@ -516,6 +664,7 @@ export async function confirmDownload(tabId: number): Promise<DownloadResult> {
 	if (error) return { ok: false, error };
 
 	await removeRecording(tabId);
+	await forgetLetGo(tabId);
 	await chrome.storage.local.remove(REVIEW_TAB_KEY);
 	notifyTab(tabId, { type: MSG.videoSaved, filename: folder });
 	return { ok: true, folder };
@@ -534,6 +683,7 @@ export async function discardRecording(
 ): Promise<{ ok: boolean }> {
 	const existed = await hasRecording(tabId);
 	await removeRecording(tabId);
+	await forgetLetGo(tabId);
 	await chrome.storage.local.remove(REVIEW_TAB_KEY);
 	notifyTab(tabId, { type: MSG.videoRearm });
 	return { ok: existed };
@@ -590,8 +740,9 @@ export async function handleRecordingTabClosed(tabId: number): Promise<void> {
 export async function activeRecordingRefusal(
 	tabId: number,
 ): Promise<string | null> {
-	const existing = await getActive();
-	if (!existing || existing.tabId === tabId) return null;
+	const existing = await currentTake();
+	if (!existing) return null;
+	if (existing.tabId === tabId) return (await recorderBusy()) || ending > 0 ? "This tab is already being recorded, or its recording is being saved." : null;
 	if (await tabIsOpen(existing.tabId)) {
 		return "Another tab is already recording a demo tour. Finish or discard it before starting a new one.";
 	}
@@ -599,9 +750,12 @@ export async function activeRecordingRefusal(
 	return null;
 }
 
-async function getActive(): Promise<ActiveRecording | undefined> {
-	const got = await chrome.storage.local.get(ACTIVE_KEY);
-	return got[ACTIVE_KEY] as ActiveRecording | undefined;
+/** True while the offscreen recorder prepares, records or writes a take. No answer means that no recorder runs. */
+async function recorderBusy(): Promise<boolean> {
+	const answer = await Promise.resolve(
+		chrome.runtime.sendMessage<object, { busy?: boolean } | undefined>({ type: MSG.recorderBusy, target: "offscreen" }),
+	).catch(() => undefined);
+	return answer?.busy === true;
 }
 
 /**
@@ -614,7 +768,9 @@ async function getActive(): Promise<ActiveRecording | undefined> {
  * close it) stays for the paths where the document is unresponsive or still capturing a
  * tab that no longer exists.
  */
-async function releaseSlot(): Promise<void> {
+async function releaseSlot(ended: ActiveRecording | undefined): Promise<void> {
+	if ((await getActive())?.takeId !== ended?.takeId) return;
+	checkFailed = false;
 	await chrome.storage.local.remove(ACTIVE_KEY);
 }
 

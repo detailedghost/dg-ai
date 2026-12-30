@@ -10,6 +10,7 @@ import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./util
 const SESSION = "session-1";
 const SITE = "https://example.test";
 const PHI = "https://chart.phi.test";
+const PUBLIC = "https://plain.test";
 const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
@@ -27,7 +28,7 @@ function area(failGet = false) {
 	};
 }
 
-function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, siteAllow }: { siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: () => Promise<string[]> } = {}) {
+function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, listLostSince, siteAllow }: { listLostSince?: (since: number) => boolean; siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: (pass?: unknown) => Promise<string[]> } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -63,6 +64,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, confi
 		siteAllow: (siteAllow ?? { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined, siteMarked: async () => false }) as never,
 		allowances,
 		...(configSites ? { configSites } : {}),
+		...(listLostSince ? { listLostSince } : {}),
 	});
 	const run = (request: Record<string, unknown>, phiSites: string[] = [PHI]) =>
 		handler({
@@ -130,6 +132,67 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		expect(textOf(await capture.run({ verb: "click", target: "button" }))).toContain("PHI allowance: recording and prototypes only (set by the person)");
 	});
 
+	it("names the allowance in the page block of a screenshot too", async () => {
+		const h = await ready(undefined, "all");
+
+		expect(textOf(await h.run({ verb: "screenshot" }))).toContain("PHI allowance: everything (set by the person)");
+	});
+
+	it.each(["off", "clear all"])("drops the reply when the allowance of the page ends by %s while another frame is still checked", async (end) => {
+		const other = "https://other.phi.test";
+		const frames = [
+			{ frameId: 0, parentFrameId: -1, url: `${PHI}/chart` },
+			{ frameId: 4, parentFrameId: 0, url: `${other}/embed` },
+			{ frameId: 5, parentFrameId: 0, url: `${PUBLIC}/ad` },
+		];
+		const state = { captured: false, checks: 0, ended: false };
+		const h = harness({
+			frames,
+			siteAllow: {
+				requestSiteAllow: async () => ({ answer: "allow" }),
+				siteMarked: async () => false,
+				assertCaptureAllowed: async (_session: string, url: string) => {
+					if (!state.captured || !url.startsWith(PUBLIC)) return;
+					state.checks++;
+					await new Promise((resolve) => setTimeout(resolve, 5));
+					if (state.checks !== 2 || state.ended) return;
+					state.ended = true;
+					void (end === "off" ? h.allowances.set(PHI, "off") : h.allowances.clearAll());
+				},
+			},
+		});
+		await h.control.allow(SESSION, "https://phi.test");
+		await h.allowances.set(PHI, "all");
+		await h.allowances.set(other, "all");
+		h.fake.raw.tabs.captureVisibleTab.mockImplementation(async () => {
+			state.captured = true;
+			return "data:image/jpeg;base64,AA==";
+		});
+
+		const result = await h.run({ verb: "screenshot" }, ["https://phi.test"]);
+
+		expect(state.ended).toBe(true);
+		expect(textOf(result)).toBe(PHI_CHANGED_DURING);
+	});
+
+	it.each([
+		["drops", "with no allowance", undefined, false],
+		["keeps", "with Everything", "all" as const, true],
+	])("%s a screenshot when the list could not be read while it was taken, %s", async (_verb, _allowance, level, ok) => {
+		const state = { lost: false };
+		const h = await ready({ listLostSince: () => state.lost }, level);
+		h.fake.raw.tabs.captureVisibleTab.mockImplementation(async () => {
+			state.lost = true;
+			return "data:image/jpeg;base64,AA==";
+		});
+
+		const result = await h.run({ verb: "screenshot" }, []);
+
+		expect(state.lost).toBe(true);
+		expect(result.ok).toBe(ok);
+		if (!ok) expect(textOf(result)).toContain("config.toml");
+	});
+
 	it("covers the exact origin only, so a subdomain with an allowance elsewhere stays PHI", async () => {
 		const h = await ready({ url: "https://other.phi.test/chart" }, "all");
 		await h.allowances.set(PHI, "all");
@@ -162,6 +225,32 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		expect(textOf(result)).toBe(PHI_CHANGED_DURING);
 		expect(PHI_CHANGED_DURING).toContain("an allowance ended");
 		expect(PHI_CHANGED_DURING).not.toContain("person flagged this site");
+	});
+
+	it.each(["off", "capture"] as const)("drops the reply when the allowance goes to %s and comes back during the call", async (choice) => {
+		const state: { allowances?: ReturnType<typeof createPhiAllowances> } = {};
+		const h = await ready({ onPage: () => void [choice, "all" as const].map((next) => state.allowances?.set(PHI, next)) }, "all");
+		state.allowances = h.allowances;
+
+		expect(textOf(await h.run({ verb: "count", target: "button" }))).toBe(PHI_CHANGED_DURING);
+		expect((await h.run({ verb: "tabs" })).ok).toBe(true);
+	});
+
+	it("refuses a dialog read when Everything ended and came back after the request began", async () => {
+		const h = await ready(undefined, "all");
+		const get = h.fake.raw.tabs.get.getMockImplementation()!;
+		let armed = true;
+		h.fake.raw.tabs.get.mockImplementation(async (...args: Parameters<typeof get>) => {
+			if (armed) {
+				armed = false;
+				await h.allowances.set(PHI, "off");
+				await h.allowances.set(PHI, "all");
+			}
+			return get(...args);
+		});
+
+		expect(textOf(await h.run({ verb: "dialog" }))).toBe(PHI_CHANGED_DURING);
+		expect(textOf(await h.run({ verb: "dialog" }))).not.toBe(PHI_CHANGED_DURING);
 	});
 
 	it("treats a failed read of the allowance as no allowance", async () => {
@@ -216,6 +305,17 @@ describe("pw --ext uses the PHI list that the extension stored as well as the li
 
 		expect(tabs).not.toContain(TITLE);
 		expect(tabs).toContain("hidden: PHI site");
+	});
+
+	it("asks for the stored list with the pass of each check, so one check reads it once", async () => {
+		const passes: unknown[] = [];
+		const h = harness({ configSites: async (pass) => (passes.push(pass), []) });
+		await h.control.allow(SESSION, "https://phi.test");
+
+		await h.run({ verb: "tabs" }, []);
+
+		expect(passes.length).toBeGreaterThan(0);
+		expect(passes.every((pass) => pass !== undefined)).toBe(true);
 	});
 
 	it("lets an allowance of the person lift it, as for a site of the request", async () => {

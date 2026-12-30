@@ -1,4 +1,5 @@
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { CODE_COMMAND } from "./code/index";
 import { COMMANDS } from "./commands/index";
 import {
@@ -11,12 +12,11 @@ import {
 import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { createSharedLogins, sharedParent } from "./core/cookies";
 import { ALIVE_MS, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
-import { withinMs } from "./core/within";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
-import { CONFIG_ERROR, configPhiList } from "./core/phi-guard";
-import { discardRecordings, openSession, prepareVerb } from "./core/session";
+import { configPhiList, within } from "./core/phi-guard";
+import { checkFiles, closeSession, discardRecordings, openSession, ping, prepareVerb } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -26,7 +26,7 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { pingText } from "./core/phi";
+import { configFile } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
@@ -53,6 +53,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), parentOf: sharedParent, browserSession: spec.name, instance: () => instance });
 	const view = withAllowances(list, flow.allowed, flow.sisters);
 	let session = await openSession(spec, view, logins);
+	logins.hold(session.handle.withheld ?? []);
 	let relaunching = false;
 	let lost = false;
 	const watchList = setInterval(() => {
@@ -62,48 +63,50 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	}, 1_000);
 	watchList.unref();
 
-	let cleanup: Promise<boolean> | undefined;
+	let relaunches: Promise<unknown> = Promise.resolve();
+	let cleanup: ReturnType<typeof closeSession> | undefined;
+	const endLogins = async (): Promise<void> => {
+		await within(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
+		await within(discardRecordings(session.ctx), CLEAR_MS);
+	};
+	const closeNow = async (): ReturnType<typeof closeSession> => {
+		await relaunches;
+		logins.endAll();
+		if (!lost) await endLogins();
+		const ended = lost ? { closed: true, left: checkFiles(session, view) } : await closeSession(session, view);
+		if (ended.closed) remove(spec.key);
+		return ended;
+	};
+	const close = (): ReturnType<typeof closeSession> => (cleanup ??= closeNow());
 	const shutdown = async (code: number): Promise<never> => {
-		cleanup ??= (async () => {
-			logins.endAll();
-			if (!lost) await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
-			if (!lost && session.ctx.state.video) await withinMs(discardRecordings(session.ctx), CLEAR_MS);
-			const closed = lost || await session.handle.close().then(
-				() => true,
-				(error) => {
-					console.error(`browser close failed: ${describeError(error)}`);
-					return false;
-				},
-			);
-			if (closed) remove(spec.key);
-			return closed;
-		})();
-		const closed = await cleanup;
+		const { closed } = await close();
+		await setImmediate();
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
 	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (session.handle === handle && !relaunching ? shutdown(0) : undefined));
 
 	const relaunchNow = async (): Promise<void> => {
+		if (cleanup) return;
 		relaunching = true;
 		try {
 			flow.relaunched();
-			await withinMs(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
-			await withinMs(discardRecordings(session.ctx), CLEAR_MS);
-			await session.handle.close();
+			await endLogins();
+			const { closed, left } = await closeSession(session, view);
+			if (!closed) throw new Error("The browser did not close, so pw cannot open it again.");
 			instance += 1;
 			session = await openSession(spec, view, logins);
+			if (left) session.events.announce(`- [${left}]`);
 			watchClosed(session.handle);
 		} catch (error) {
 			lost = true;
-			setImmediate(() => void shutdown(1));
+			void setImmediate().then(() => shutdown(1));
 			throw error;
 		} finally {
 			relaunching = false;
 		}
 	};
 
-	let relaunches: Promise<unknown> = Promise.resolve();
 	const relaunch = (): Promise<void> => {
 		const result = relaunches.then(relaunchNow, relaunchNow);
 		relaunches = result.catch(() => undefined);
@@ -215,17 +218,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
-			setImmediate(() => void shutdown(0));
-			return { id: request.id, result: { text: "", exitCode: 0 } };
+			const { left } = await close();
+			void shutdown(0);
+			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
+		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, view), exitCode: 0 } };
 		if (request.method === "ping") {
-			const text = await enqueue(async () => {
-				const tab = session.ctx.page();
-				const sites = view.refresh();
-				const failure = view.failure();
-				return failure === undefined ? pingText(tab, session.events.totals(tab), sites, view.all?.() ?? sites) : CONFIG_ERROR(failure);
-			});
-			return { id: request.id, result: { text, exitCode: 0 } };
+			const result = await enqueue(() => ping(session, view));
+			return { id: request.id, result };
 		}
 		if (request.method === "run") {
 			const asked = await preflight(request);
@@ -237,7 +237,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 
 	try {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, startedAt: new Date().toISOString() });
+		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
 	} catch (error) {
 		await session.handle.close().catch(() => undefined);
 		throw error;

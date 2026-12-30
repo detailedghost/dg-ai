@@ -119,7 +119,7 @@ describe.skipIf(executablePath === undefined)("allow one PHI site in dg's own br
 		) as Record<string, unknown>;
 		expect(record["name"]).toBe("allow-e2e");
 		expect(JSON.stringify(record)).not.toMatch(/allowed|allowance|ehr\.clinic/i);
-		expect(Object.keys(record).sort()).toEqual(["browser", "codegen", "cwd", "executablePath", "guard", "headless", "key", "mode", "name", "outputDir", "pid", "profileDir", "scratch", "socketPath", "startedAt"]);
+		expect(Object.keys(record).sort()).toEqual(["browser", "codegen", "config", "cwd", "executablePath", "guard", "headless", "key", "mode", "name", "outputDir", "pid", "profileDir", "scratch", "socketPath", "startedAt"]);
 
 		answer({ ask: "yes", alive: "stopped" });
 		await new Promise((resolve) => setTimeout(resolve, 5_500));
