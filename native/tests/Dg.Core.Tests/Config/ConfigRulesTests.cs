@@ -32,11 +32,11 @@ public sealed class ConfigRulesTests
     }
 
     [Fact]
-    public void DefaultKeys_TrayKeys_FollowPhiSitesInOrder()
+    public void DefaultKeys_BloodAndTrayKeys_FollowPhiSitesInOrder()
     {
         var at = Array.IndexOf(ConfigRules.DefaultKeys, "pw.phi_sites");
 
-        Assert.Equal(["pw.phi_sites", "tray.style", "tray.motion"], ConfigRules.DefaultKeys[at..(at + 3)]);
+        Assert.Equal(["pw.phi_sites", "pw.blood", "tray.style", "tray.motion"], ConfigRules.DefaultKeys[at..(at + 4)]);
     }
 
     [Theory]
