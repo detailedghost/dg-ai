@@ -527,13 +527,15 @@ export async function runShopPay(recipe: DirectRecipe, options: ShopPayOptions, 
 		if (fault) return stopAt(fault, facts);
 		const minor = facts.total as number;
 		total = formatAmount(minor);
-		if (buying && minor > (amountToMinor(options.maxTotal as string) as number)) return { status: "at-review", reason: "over-max-total" };
-		if (buying) return { status: "at-review", reason: "pay-by-hand" };
-		try {
-			await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
-		} catch {
-			throw new Stop("state-error");
+		if (!buying) {
+			try {
+				await deps.saveProof?.({ hash: recipeHash(recipe), provenAt: deps.now().toISOString(), run });
+			} catch {
+				throw new Stop("state-error");
+			}
 		}
+		if (options.maxTotal !== undefined && minor > (amountToMinor(options.maxTotal) as number)) return { status: "at-review", reason: "over-max-total" };
+		if (buying) return { status: "at-review", reason: "pay-by-hand" };
 		return { status: "at-review", reason: options.mode === "stop-at-review" ? "stop-at-review" : "no-max-total" };
 	};
 

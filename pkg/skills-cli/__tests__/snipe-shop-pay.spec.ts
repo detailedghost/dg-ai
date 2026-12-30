@@ -158,6 +158,14 @@ describe("a run to the Shop Pay review", () => {
 		expect(states()).toEqual([]);
 	});
 
+	test.each([["123.44", "over-max-total"], ["123.45", "stop-at-review"]])("a test drive with --max-total %s ends as %s, proves the recipe and saves no record", async (maxTotal, reason) => {
+		await use(directRecipe(), false);
+		const { result } = await run({ stopAtReview: true, maxTotal });
+		expect(result).toMatchObject({ mode: "stop-at-review", status: "at-review", reason, total: "123.45", maxTotal });
+		expect(readState(home.paths).proofs["fake-shop"]?.hash).toBe(recipeHash(directRecipe()));
+		expect(states()).toEqual([]);
+	});
+
 	test("a run with no --max-total stops on the review", async () => {
 		const { result } = await run({ maxTotal: undefined });
 		expect(result).toMatchObject({ status: "at-review", reason: "no-max-total" });

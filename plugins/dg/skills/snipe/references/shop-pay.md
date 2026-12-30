@@ -37,7 +37,7 @@ Only `stopIf` and `terms` are optional. `origins` has exactly one site. For `ter
 
 1. dg opens each page in a new tab. First it opens the item page. The cart must be empty. Then it opens the start page of Shop Pay, so its site question comes early. The browser asks once for values, because dg reads `/cart.js` and the product file.
 2. At the time it waits until the variant is available, for at most 120 s, and opens the link once. When the product file is too long to read, it opens the link at the time.
-3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or the reads end. Then it compares the total with `--max-total`.
+3. On Shop Pay it checks the item, the quantity, the address, the card and the total, until two reads show the same and each check holds, or the reads end. Then it compares the total with any `--max-total`.
 4. It ends as `pay-by-hand`. Tell the person: the order is NOT placed, the total, and that they must go to the newest tab of the group, check the item and the total there and then click Pay. dg does not see if a text is covered.
 
 Each other end after the link says that dg does not know if the order is placed, because the person can pay at any time. They must check their orders first.
