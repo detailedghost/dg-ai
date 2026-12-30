@@ -3,6 +3,7 @@ export type PwExtDialogAnswer = "accept" | "dismiss";
 export type PwExtDialogAction =
 	| { kind: "install" }
 	| { kind: "remove" }
+	| { kind: "forget" }
 	| { kind: "read"; markSeen: boolean }
 	| { kind: "answer"; answer: PwExtDialogAnswer; text?: string; until?: number };
 
@@ -78,6 +79,9 @@ export function pwExtDialogs(
 				},
 			};
 			Object.defineProperty(win, KEY, { value: fresh, configurable: false });
+			const dropPolicy = () => void (fresh.policy = undefined);
+			win.addEventListener("pagehide", dropPolicy, { capture: true });
+			document.addEventListener("freeze", dropPolicy, { capture: true });
 			const record = (type: PwExtDialogRecord["type"], message: unknown, defaultValue?: unknown) => {
 				const policy = fresh.policy;
 				fresh.policy = undefined;
@@ -126,6 +130,10 @@ export function pwExtDialogs(
 			slot.policy = undefined;
 			slot.owner = owner ?? slot.owner;
 			slot.epoch = epoch ?? slot.epoch;
+		}
+		if (action.kind === "forget") {
+			slot.policy = undefined;
+			return { dialogs: [] };
 		}
 		if (!slot.active) slot.wrap();
 		if (action.kind === "answer") {

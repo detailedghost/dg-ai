@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { installHint } from "./install-hint";
-import { assertUnlisted, currentPage, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
+import { assertUnlisted, currentPage, learnOpener, listedNow, lookupRefusal, pageHeader, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, watchTabs } from "./phi";
 import {
 	DEFAULT_DEPTH,
 	type Parts,
@@ -101,6 +101,28 @@ async function runHandler(
 	}
 }
 
+async function dismissDialog(ctx: Ctx, page: Page): Promise<boolean> {
+	const dialog = ctx.events.takeDialog(page);
+	await dialog?.dismiss().catch(() => undefined);
+	return dialog !== undefined;
+}
+
+/** Runs the handler and dismisses each dialog that it opens. */
+async function runDismissing(handler: DaemonHandler, ctx: Ctx, args: ParsedArgs): Promise<HandlerResult> {
+	const page = ctx.page();
+	const work = handler(ctx, args);
+	for (;;) {
+		const watch = ctx.events.watchDialog(page);
+		try {
+			const winner = await Promise.race([work, watch.opened.then(() => MODAL_OPENED)]);
+			if (typeof winner !== "symbol") return winner;
+		} finally {
+			watch.dispose();
+		}
+		if (!(await dismissDialog(ctx, page))) return work;
+	}
+}
+
 const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
@@ -108,7 +130,7 @@ function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): st
 	if (!sites?.length) return undefined;
 	if (!ACROSS_TABS.has(spec.name)) return listedNow(ctx);
 	for (const page of ctx.context.pages()) {
-		const origin = phiOrigin(page.url(), sites);
+		const origin = phiOrigin(page, sites);
 		if (origin) return origin;
 	}
 	return undefined;
@@ -136,6 +158,7 @@ export async function dispatch(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
+	if (options.phiSites?.length) await Promise.all(ctx.context.pages().map(learnOpener));
 	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, phiSites: options.phiSites, listedSince: watch.origin };
 	let running = false;
@@ -157,6 +180,31 @@ export async function dispatch(
 	}
 }
 
+/** Runs a command whose effects on a listed page would tell the state of the page. The reply holds only the text of the handler and what was there before the command, so it is the same with and without an effect. */
+async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions, page: Page): Promise<Dispatched> {
+	const { events } = ctx;
+	if (events.hasDialog(page))
+		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
+	const parts: Parts = {};
+	const askedBefore = new Set(ctx.context.pages().filter((tab) => events.hasDialog(tab)));
+	const showEvents = events.hideEvents(page);
+	try {
+		const { code, result } = await runDismissing(handler, ctx, args);
+		Object.assign(parts, { code, result });
+		await page.waitForLoadState("domcontentloaded", { timeout: 3_000 }).catch(() => undefined);
+	} catch (error) {
+		if (error instanceof UsageError) throw error;
+		parts.error = PHI_BROWSER_FAILED;
+	} finally {
+		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || (listedNow(ctx, tab) && !askedBefore.has(tab))) await dismissDialog(ctx, tab);
+		showEvents();
+	}
+	events.drain(page);
+	if (events.drainNotices(page).length) parts.notices = [WITHHELD_NOTICE];
+	if (events.hasChooser(page)) parts.modal = [WITHHELD_MODAL];
+	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+}
+
 async function dispatchWatched(
 	handler: DaemonHandler,
 	spec: CommandSpec,
@@ -169,6 +217,8 @@ async function dispatchWatched(
 	const listedBefore = listedNow(ctx);
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
+	const first = currentPage(ctx);
+	if (listedBefore && spec.hidesOutcome && first) return dispatchHidden(handler, spec, args, ctx, options, first);
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);

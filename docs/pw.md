@@ -326,7 +326,9 @@ Rules:
 - Approve the sites before you go away. A prompt that waits for an answer holds
   the agent for 60 seconds, then the verb fails with `Nothing ran.`
 - The grants panel lists a read-only grant as `Site access (read-only)` for
-  this session. Revoke removes it, and the next read verb asks again.
+  this session. Revoke removes it with the values, unmask,
+  iframe password and trusted input approvals of that site in this session, and
+  the next read verb asks again.
 
 ### Scope and Remember
 
@@ -378,8 +380,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   update the extension or pass `--local`.
 - Local mode is weaker than `--ext` mode, and the review of this change found
   gaps that are not closed yet. The refusal checks the address of the current
-  page before the verb runs. It does not look at frames or a
-  popup that a listed page filled in. `route` can serve a script to a listed
+  page before the verb runs. It does not look at frames. A
+  blank popup counts by the page that opened it, also when that page moved
+  to another site or closed later. `route` can serve a script to a listed
   origin, and `run-code` and a download can reach page content. A listed page
   gets no automatic snapshot, and the page header shows the origin only. Local
   mode refuses `snapshot`, `screenshot`, `eval`, `run-code`, `console`,
@@ -391,6 +394,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   page moves, the title that the browser reports can still hold the address that
   is loading. A title is left out when the address changed while the title was
   read. A driver error on a listed page reads "details hidden: PHI site".
+  `check` and `uncheck` dismiss a dialog that they open on a listed page. The
+  reply does not report it, nor a download, a new tab or a new page, because
+  each can tell what the box was. The next command shows where the browser is.
+  Both verbs refuse to run while a dialog is open on the page.
   Console lines, download notices and dialog text of a listed page are held
   back when the reply sees the move, also when the page turns listed during the
   load wait. Lines that wait for the next reply and a download that ends after

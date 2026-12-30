@@ -114,6 +114,15 @@ function assertSerializableArgs(args: unknown[] | undefined): void {
 	if (args?.some((arg) => bad(arg, true))) throw new Error("Value is unserializable.");
 }
 
+/** Answers the probe for a loaded document itself, so executeScript sees only the scripts that do something. */
+export function withReady<T extends { executeScript(details: never): Promise<unknown> }>(scripting: T, ready: () => unknown = () => undefined): T {
+	return {
+		...scripting,
+		executeScript: async (details: { func?: { name: string } }) =>
+			details.func?.name === "pwExtReady" ? [{ frameId: 0, ...((await ready()) as object | undefined) }] : scripting.executeScript(details as never),
+	};
+}
+
 export function createFakeBrowser(
 	seed: {
 		windows?: FakeWindow[];
@@ -146,6 +155,7 @@ export function createFakeBrowser(
 		duringCapture: undefined as (() => void) | undefined,
 		debuggerLog: [] as { call: string; method?: string; params?: unknown }[],
 		onDebugger: undefined as ((entry: { call: string; method?: string }) => void | Promise<void>) | undefined,
+		ready: undefined as (() => unknown) | undefined,
 		frames: undefined as { frameId: number; parentFrameId: number; url?: string; documentId?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
@@ -430,7 +440,7 @@ export function createFakeBrowser(
 
 	return {
 		raw,
-		api: raw as unknown as PwExtBrowserApi,
+		api: { ...raw, scripting: withReady(raw.scripting, () => state.ready?.()) } as unknown as PwExtBrowserApi,
 		state,
 		windows,
 		tabs,

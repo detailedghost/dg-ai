@@ -87,9 +87,9 @@ export function createPageVerbHandler({
 				holds: () => control.allowed(sessionId, site.key),
 				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`,
 			},
-			() =>
+			(target) =>
 				browserApi.scripting.executeScript({
-					target: { tabId },
+					target,
 					world: "MAIN",
 					func: evaluate as never,
 					args: [request.expression, tab.url],

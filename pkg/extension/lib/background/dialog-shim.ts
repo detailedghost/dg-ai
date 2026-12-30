@@ -88,17 +88,17 @@ function inject(
 }
 
 function unseal(api: DialogShimApi, tab: BrowserTab, tabId: number, epoch: string | undefined): Promise<unknown> {
-	const send = (func: unknown, action: unknown) =>
+	const send = (func: unknown, action: unknown, checks: unknown[] = []) =>
 		api.scripting
 			.executeScript({
 				target: { tabId },
 				world: "MAIN",
 				injectImmediately: true,
 				func: func as never,
-				args: [action, ...(epoch === undefined ? [] : [tab.url, tab.groupId, epoch])],
+				args: [action, ...checks],
 			})
 			.catch(() => undefined);
-	return Promise.all([send(pwExtNetwork, { kind: "unseal" }), ...(epoch === undefined ? [] : [send(pwExtDialogs, { kind: "read", markSeen: false })])]);
+	return Promise.all([send(pwExtNetwork, { kind: "unseal" }, epoch === undefined ? [] : [tab.url, tab.groupId, epoch]), send(pwExtDialogs, { kind: "forget" })]);
 }
 
 function atMost(ms: number, work: Promise<unknown>): Promise<unknown> {

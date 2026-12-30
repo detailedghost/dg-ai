@@ -13,6 +13,9 @@ type GuardDeps = {
 
 type ReadyApi = { executeScript(details: never): Promise<unknown> };
 const READY_DEADLINE_MS = 15_000;
+const READY_RETRY_MS = 50;
+
+export type InjectTarget = { tabId: number; frameIds?: number[]; documentIds?: string[] };
 
 export type InjectCheck = {
 	tabId: number;
@@ -24,8 +27,8 @@ export type InjectCheck = {
 	/** When set, the live tab must still be on this URL. */
 	url?: string;
 	signal?: AbortSignal;
-	/** The document that an action runs in. The browser holds a script back until the document is loaded, so while the tab loads that wait comes before the checks. */
-	page?: { scripting: ReadyApi; target: { tabId: number; frameIds?: number[]; documentIds?: string[] } };
+	/** The page or frame that an action runs in. The browser holds a script back until the document is loaded, so that wait comes before the checks and inject gets the document that passed it. */
+	page?: { scripting: ReadyApi; target: InjectTarget };
 	/** The last check, for example a grant or an allowed site; refuse when it answers false. */
 	holds?: () => Promise<boolean>;
 	heldError?: string;
@@ -35,22 +38,28 @@ export type Injected<T> = { ok: true; value: T } | { ok: false; error: string; c
 
 function pwExtReady(): void {}
 
-/** Waits until the browser runs scripts in the document, and no longer than the request itself; false when the wait took too long. */
-async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]>, over: AbortSignal[]): Promise<boolean> {
-	const late = AbortSignal.timeout(READY_DEADLINE_MS);
-	const end = AbortSignal.any([late, ...over]);
-	if (end.aborted) return true;
-	const ended = new Promise<void>((resolve) => end.addEventListener("abort", () => resolve(), { once: true }));
-	await Promise.race([ended, scripting.executeScript({ target, func: pwExtReady, args: [] } as never).catch(() => undefined)]);
-	return !late.aborted;
+/** Waits until the browser runs scripts in the document and names that document, or until the request ends; holds the error when the document went away first, after a short pause. */
+async function whenLoaded({ scripting, target }: NonNullable<InjectCheck["page"]>, end: AbortSignal): Promise<{ target: InjectTarget } | { gone: unknown }> {
+	if (end.aborted) return { target };
+	const ended = new Promise<{ target: InjectTarget }>((resolve) => end.addEventListener("abort", () => resolve({ target }), { once: true }));
+	const probe = async () => {
+		try {
+			const [frame] = ((await scripting.executeScript({ target, func: pwExtReady, args: [] } as never)) ?? []) as { documentId?: string }[];
+			return { target: frame?.documentId === undefined ? target : { tabId: target.tabId, documentIds: [frame.documentId] } };
+		} catch (gone) {
+			await new Promise((resolve) => setTimeout(resolve, READY_RETRY_MS));
+			return { gone };
+		}
+	};
+	return Promise.race([ended, probe()]);
 }
 
 /**
  * Runs inject only after the abort signal, the session's ownership and then the live tab (still in its group, on its page),
- * the PHI gate, the optional last check and then the live tab once more pass. All of them run again after a wait for the page to load. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
+ * the PHI gate, the optional last check and then the live tab once more pass. For an action in a page all of them run again after the page is loaded, and the action runs only in the document that was loaded then. The last check must be short, because the PHI answer is older. inject is called right after the final await, so no
  * state can change between the check and the call to executeScript inside it.
  */
-export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: () => Promise<T>): Promise<Injected<T>> {
+export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inject: (target: InjectTarget) => Promise<T>): Promise<Injected<T>> {
 	const canceled = { ok: false, error: CANCELED_BEFORE_RUN, canceled: true } as const;
 	const needsLive = check.sessionId !== undefined || check.groupId !== undefined || check.url !== undefined || check.page !== undefined;
 	let loading = false;
@@ -77,10 +86,15 @@ export async function guardedInject<T>(deps: GuardDeps, check: InjectCheck, inje
 	};
 	const refused = await refusal();
 	if (refused) return refused;
-	if (loading && check.page) {
-		if (!(await whenLoaded(check.page, [check.phi.gate.ended, ...(check.signal ? [check.signal] : [])]))) return { ok: false, error: STILL_LOADING };
+	if (!check.page) return { ok: true, value: await inject({ tabId: check.tabId }) };
+	const late = AbortSignal.timeout(READY_DEADLINE_MS);
+	const end = AbortSignal.any([late, check.phi.gate.ended, ...(check.signal ? [check.signal] : [])]);
+	for (let settled = !loading; ; settled = !loading) {
+		const ready = await whenLoaded(check.page, end);
+		if (late.aborted) return { ok: false, error: STILL_LOADING };
 		const after = await refusal();
 		if (after) return after;
+		if ("target" in ready) return { ok: true, value: await inject(ready.target) };
+		if (check.page.target.documentIds || (settled && !loading)) throw ready.gone;
 	}
-	return { ok: true, value: await inject() };
 }

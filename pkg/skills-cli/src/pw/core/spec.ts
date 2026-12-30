@@ -33,6 +33,8 @@ export type CommandSpec = {
 	targets?: readonly number[];
 	/** The verb picks an option by its text. */
 	looksUpValue?: true;
+	/** On a listed page the reply must not depend on what the verb did there, so the dialogs that it opens are dismissed. */
+	hidesOutcome?: true;
 };
 
 export type ParsedArgs = {

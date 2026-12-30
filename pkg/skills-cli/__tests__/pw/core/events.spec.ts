@@ -177,6 +177,22 @@ describe("modal state", () => {
 		expect(events.hasChooser(asPage(existing))).toBe(false);
 	});
 
+	test("puts back the file chooser from before, and drops one that opened later", () => {
+		const { existing, events, asPage } = setup();
+		const restoreNone = events.hideEvents(asPage(existing));
+		const before = {};
+		existing.emit("filechooser", before);
+		const restoreFirst = events.hideEvents(asPage(existing));
+		existing.emit("filechooser", {});
+
+		restoreFirst();
+		expect(events.takeChooser(asPage(existing))).toBe(before as never);
+
+		existing.emit("filechooser", {});
+		restoreNone();
+		expect(events.hasChooser(asPage(existing))).toBe(false);
+	});
+
 	test("watchDialog resolves when a dialog opens, and at once when one is already pending", async () => {
 		const { existing, events, asPage } = setup();
 		const watch = events.watchDialog(asPage(existing));
@@ -211,6 +227,22 @@ describe("downloads", () => {
 			`- Downloaded report.csv to ${saved[0]}`,
 		]);
 		expect(events.drainNotices(asPage(existing))).toEqual([]);
+	});
+
+	test("never reports a download that began while events were hidden, and reports one from before", async () => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		const finish: (() => void)[] = [];
+		const download = (name: string) => ({ suggestedFilename: () => name, saveAs: (file: string) => new Promise<void>((resolve) => finish.push(() => (writeFileSync(file, "x"), resolve()))) });
+		existing.emit("download", download("before.csv"));
+		const show = events.hideEvents(asPage(existing));
+		existing.emit("download", download("during.csv"));
+		show();
+		existing.emit("download", download("after.csv"));
+
+		for (const end of finish) end();
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		expect(events.drainNotices(asPage(existing)).map((notice) => notice.split(" ")[2])).toEqual(["before.csv", "after.csv"]);
 	});
 
 	test("reports a failed download without throwing", async () => {

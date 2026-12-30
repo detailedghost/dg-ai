@@ -96,6 +96,24 @@ describe("check and uncheck on a PHI page", () => {
 		expect(replies[1]).toEqual(replies[0] as never);
 	});
 
+	it.each(["check", "uncheck"] as const)("%s leaves the page scrolled to the same place for both states", (kind) => {
+		const views = ["#a", "#b"].map((target) => {
+			page('<input id="a" type="checkbox"><input id="b" type="checkbox" checked>');
+			let view = "where it was";
+			const box = el<HTMLElement>(target);
+			Object.assign(box, {
+				scrollIntoView: (how: ScrollIntoViewOptions) => void (view = `${how.block} ${how.inline}`),
+				focus: (how?: FocusOptions) => void (how?.preventScroll || view === "center center" || (view = "nearest edge")),
+			});
+
+			pwExtInputAction({ kind, target }, URL_OK, HIDDEN);
+
+			return view;
+		});
+
+		expect(views).toEqual(["center center", "center center"]);
+	});
+
 	it.each((["check", "uncheck"] as const).flatMap((kind) => ["", "hidden", "moves focus"].map((how) => [kind, how] as const)))("%s leaves the focus in one place for both states, so a later type says nothing (%s)", (kind, how) => {
 		const typed = ["#a", "#b"].map((target) => {
 			page('<input id="note"><input id="next"><input id="a" type="checkbox"><input id="b" type="checkbox" checked>');

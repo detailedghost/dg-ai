@@ -4,6 +4,7 @@ import {
 	createStorageVerbHandler,
 	writeStorage,
 } from "@/lib/background/pw-verbs/storage";
+import { withReady } from "./utils/fake-browser";
 import { gated } from "./utils/gated";
 
 type Frame = { result?: unknown };
@@ -39,12 +40,12 @@ function setup({
 					return found;
 				},
 			},
-			scripting: {
+			scripting: withReady({
 				executeScript: async (details: { args: unknown[]; world?: string; target: { tabId: number } }) => {
 					executed.push({ args: details.args, world: details.world, tabId: details.target.tabId });
 					return [frame];
 				},
-			},
+			}),
 		} as never,
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),

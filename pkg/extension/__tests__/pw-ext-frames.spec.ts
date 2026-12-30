@@ -80,6 +80,7 @@ function harness(
 		phiMarked?: (url: string) => boolean;
 		pageEcho?: boolean;
 		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
+		onPhiCheck?: (url: string, pass: unknown) => void;
 	} = {},
 ) {
 	const asked: ApprovalRequest[] = [];
@@ -155,6 +156,11 @@ function harness(
 		runningThirdParty: async () => [],
 		lock,
 		control: { ...allowAllSites, allowed: async (_id: string, key: string) => options.allowed?.(key) ?? true },
+		siteAllow: {
+			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
+			assertCaptureAllowed: async (_session, url, pass) => options.onPhiCheck?.(url, pass),
+		},
 	});
 	const run = (request: PwExtRequest) =>
 		handler({
@@ -232,6 +238,22 @@ describe("pw --ext iframes", () => {
 			[PANEL, "f1"],
 			[NESTED, "f2"],
 		]);
+	});
+
+	it("checks all frames of a snapshot in one PHI pass", async () => {
+		const passes: unknown[] = [];
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				...[1, 2, 3, 4].map((frameId) => ({ frameId, parentFrameId: TOP, url: `https://f${frameId}.test/` })),
+			],
+			onPhiCheck: (url, pass) => void (url.startsWith("https://f") && passes.push(pass)),
+		});
+
+		await h.run({ verb: "snapshot" });
+
+		expect(passes[0]).toBeDefined();
+		expect(new Set(passes.slice(0, 4)).size).toBe(1);
 	});
 
 	it("fills an element in an iframe through its frame ref", async () => {
