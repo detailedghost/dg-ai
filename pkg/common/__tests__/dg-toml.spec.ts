@@ -640,3 +640,29 @@ describe("plugins allow_remote", () => {
 		);
 	});
 });
+
+describe("plugins.notify.settings.enabled", () => {
+	const key = "plugins.notify.settings.enabled";
+	let home: string;
+	let env: Record<string, string>;
+	beforeEach(() => {
+		home = mkdtempSync(join(tmpdir(), "dg-toml-notify-"));
+		env = { HOME: home, DG_HOME: home };
+	});
+	afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+	test("defaults to true", () => {
+		expect(DG_TOML_DEFAULTS[key]).toBe(true);
+		expect(setting<boolean>(key, { env })).toBe(true);
+	});
+
+	test("refuses a value that is not a boolean before it saves it", () => {
+		expect(() => writeDgToml(key, "flase", env)).toThrow(`${key} must be a boolean, got "flase"`);
+		expect(setting<boolean>(key, { env })).toBe(true);
+	});
+
+	test("saves false", () => {
+		writeDgToml(key, false, env);
+		expect(setting<boolean>(key, { env })).toBe(false);
+	});
+});

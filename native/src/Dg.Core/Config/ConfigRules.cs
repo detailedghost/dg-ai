@@ -18,6 +18,7 @@ public static partial class ConfigRules
         new("install.cli_only", false),
         new("ssms.allow_send", false),
         new("ssms.google.send_enabled", false),
+        new("plugins.notify.settings.enabled", true),
     ];
 
     public static FrozenDictionary<string, object> Defaults { get; } = Entries.ToFrozenDictionary(StringComparer.Ordinal);
