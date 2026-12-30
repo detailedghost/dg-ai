@@ -19,4 +19,18 @@ describe("writeStdout with a closed reader", () => {
 
 		expect(stderr).toBe("caught EPIPE\n");
 	});
+
+	it("adds no listener per write", async () => {
+		const script = `
+			import { writeStdout } from ${JSON.stringify(MODULE)};
+			for (let n = 0; n < 500; n++) await writeStdout("x\\n");
+			console.error("listeners " + process.stdout.listenerCount("error"));
+		`;
+		const child = Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "pipe" });
+
+		const stderr = await new Response(child.stderr).text();
+		await child.exited;
+
+		expect(stderr).toBe("listeners 1\n");
+	});
 });
