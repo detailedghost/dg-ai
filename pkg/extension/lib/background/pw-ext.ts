@@ -1387,27 +1387,32 @@ export function createPwExtHandler({
 	}
 
 	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
-	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>, passed: readonly (string | undefined)[] = []): Promise<string | undefined> {
+	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>, passed: () => readonly (string | undefined)[] = () => []): Promise<string | undefined> {
 		const listed = await listEveryFrame(api, tab.id);
 		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
-		const addresses = [...passed, ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
+		const checked = new Set<string | undefined>();
+		let addresses = [...passed(), ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
 		const shown = new Map<string, string>();
 		const pass: CapturePass = {};
-		for (const url of addresses) {
-			if (url === undefined) return FRAMES_UNKNOWN;
-			let site: string;
-			try {
-				site = siteOf(url).key;
-			} catch {
-				return FRAMES_UNKNOWN;
+		while (addresses.length > 0) {
+			for (const url of addresses) {
+				checked.add(url);
+				if (url === undefined) return FRAMES_UNKNOWN;
+				let site: string;
+				try {
+					site = siteOf(url).key;
+				} catch {
+					return FRAMES_UNKNOWN;
+				}
+				const origin = phiAddress(phiPageAddress(url));
+				if (shown.has(origin)) continue;
+				context.gate.watch(url);
+				const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
+				if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
+				shown.set(origin, url);
 			}
-			const origin = phiAddress(phiPageAddress(url));
-			if (shown.has(origin)) continue;
-			context.gate.watch(url);
-			const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
-			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
-			shown.set(origin, url);
+			addresses = passed().filter((url) => !checked.has(url));
 		}
 		for (const url of shown.values()) context.gate.use(url);
 		return undefined;
@@ -2695,7 +2700,7 @@ export function createPwExtHandler({
 					);
 					const watch = watchTab(tab);
 					try {
-						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded);
 						if (phiNow) return { ok: false, error: phiNow };
 						if (watch.changed()) return { ok: false, error: SHOT_CHANGED };
 						const over = ended();
@@ -2717,7 +2722,7 @@ export function createPwExtHandler({
 							current?.id !== tab.id
 						)
 							return { ok: false, error: SHOT_CHANGED };
-						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded);
 						if (phiAfter) return { ok: false, error: phiAfter };
 					} finally {
 						watch.stop();
