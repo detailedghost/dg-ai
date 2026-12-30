@@ -123,10 +123,17 @@ public sealed class PwPhiSitesFactsTests : IDisposable
         Assert.Equal(["https://a.phi.test"], facts.PwPhiSites!.Value.Sites);
     }
 
+    [Fact]
+    public void For_APwExtRequestWithAnEscapedType_ReadsTheList()
+    {
+        Read("[pw]\nphi_sites = [\"https://a.phi.test\"]\n");
+
+        Assert.Equal(["https://a.phi.test"], For("""{"type":"cli-pw-ext-reques\u0074","requestId":"r-1","request":{"verb":"current"}}""").PwPhiSites?.Sites);
+    }
+
     [Theory]
     [InlineData("{}")]
     [InlineData("not json")]
-    [InlineData("""{"type":"cli-pw-ext-reques\u0074","requestId":"r-1","request":{"verb":"current"}}""")]
     [InlineData("""{"type":"cli-pw-ext-cancel","requestId":"r-1"}""")]
     [InlineData("""{"type":"cli-proto-request","requestId":"r-1","note":"cli-pw-ext-request"}""")]
     [InlineData("""{"type":"message","text":"cli-pw-ext-request"}""")]

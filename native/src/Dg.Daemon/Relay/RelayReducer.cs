@@ -402,8 +402,7 @@ public static class RelayReducer
 
     private static List<string>? MergedPhiSites(ReadOnlySpan<byte> request, IReadOnlyList<string> configured)
     {
-        var merged = configured.Distinct(StringComparer.Ordinal).ToList();
-        var asked = false;
+        List<string>? asked = null;
         var reader = PwExtJson.Reader(request);
         reader.Read();
         while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.PropertyName)
@@ -412,18 +411,15 @@ public static class RelayReducer
             reader.Read();
             if (isSites && reader.TokenType == System.Text.Json.JsonTokenType.StartArray)
             {
-                asked = true;
+                asked = [];
                 while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.String)
-                {
-                    var site = reader.GetString()!;
-                    if (!merged.Contains(site, StringComparer.Ordinal))
-                        merged.Add(site);
-                }
+                    asked.Add(reader.GetString()!);
             }
             else
                 reader.Skip();
         }
-        return merged.Count > 0 || asked ? merged : null;
+        var merged = configured.Concat(asked ?? []).Distinct(StringComparer.Ordinal).ToList();
+        return merged.Count > 0 || asked is not null ? merged : null;
     }
 
     private static void RefuseSettled(RelayTurn turn, RelayFeatureId feature, long requester, string sessionId, RelayCliFacts cli, string error)

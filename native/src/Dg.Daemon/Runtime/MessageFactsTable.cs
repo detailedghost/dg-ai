@@ -80,7 +80,7 @@ public static class MessageFactsTable
     }
 
     private static bool IsPwExtRequest(ReadOnlySpan<byte> payload) =>
-        payload.IndexOf("cli-pw-ext-request"u8) >= 0 && RelayRaw.Scan(payload).Type == PwExtFormat.CliRequestType;
+        (payload.IndexOf("cli-pw-ext-request"u8) >= 0 || payload.IndexOf("\\u"u8) >= 0) && RelayRaw.Scan(payload).Type == PwExtFormat.CliRequestType;
 
     private static string? TryPinnedOrigin(FactSources? sources, DaemonLogger logger)
     {

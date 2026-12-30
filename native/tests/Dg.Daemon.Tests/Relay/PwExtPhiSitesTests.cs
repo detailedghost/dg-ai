@@ -109,6 +109,20 @@ public sealed class PwExtPhiSitesTests
     }
 
     [Fact]
+    public void Request_WithTwoSiteLists_UsesOnlyTheLastOne()
+    {
+        using var rig = new RelayRig();
+        rig.Rig.PwPhi = new PhiSitesRead([Phi], false);
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
+
+        rig.PostText(cli, """{"type":"cli-pw-ext-request","requestId":"r-1","timeoutMs":60000,"request":{"verb":"tabs","phiSites":["not a site"],"phiSites":["https://records.phi.test"]}}""");
+
+        var request = JsonNode.Parse(Assert.Single(rig.Sent(extension, Forward)).GetProperty("request").GetRawText());
+        Assert.Equal([Phi, Other], request!["phiSites"]!.AsArray().Select(site => site!.GetValue<string>()));
+    }
+
+    [Fact]
     public void Request_WhenTheConfigCannotBeRead_IsRefusedAndNothingIsForwarded()
     {
         using var rig = new RelayRig();
