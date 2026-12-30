@@ -36,8 +36,8 @@ export type Events = {
 	hasChooser(page: Page): boolean;
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
-	/** Returns a function that puts back the file chooser of now, or none, and so drops one that opened since. */
-	keepChooser(page: Page): () => void;
+	/** Hides each file chooser that opens and each download that begins until the returned function is called; it puts back the chooser of now. */
+	hideEvents(page: Page): () => void;
 	watchDialog(page: Page): DialogWatch;
 };
 
@@ -50,6 +50,7 @@ type Tab = {
 	warnings: number;
 	dialog?: Dialog;
 	chooser?: FileChooser;
+	hidden: boolean;
 	waiters: Set<() => void>;
 };
 
@@ -97,6 +98,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				notices: [],
 				errors: 0,
 				warnings: 0,
+				hidden: false,
 				waiters: new Set(),
 			};
 			tabs.set(page, tab);
@@ -118,6 +120,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		download: Download,
 	): Promise<void> => {
 		const tab = tabFor(page);
+		const notices = tab.hidden ? [] : tab.notices;
 		const name = download.suggestedFilename();
 		try {
 			const file = resolveOutput(
@@ -126,10 +129,10 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			);
 			await download.saveAs(file);
 			restrictFile(file);
-			push(tab.notices, `- Downloaded ${name} to ${file}`);
+			push(notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
 			push(
-				tab.notices,
+				notices,
 				`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
@@ -193,9 +196,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		},
 		drainNotices(page) {
 			const tab = tabFor(page);
-			const notices = tab.notices;
-			tab.notices = [];
-			return notices;
+			return tab.notices.splice(0);
 		},
 		modal(page) {
 			const { dialog, chooser } = tabFor(page);
@@ -224,11 +225,13 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			tab.chooser = undefined;
 			return chooser;
 		},
-		keepChooser(page) {
+		hideEvents(page) {
 			const tab = tabFor(page);
 			const { chooser } = tab;
+			tab.hidden = true;
 			return () => {
 				tab.chooser = chooser;
+				tab.hidden = false;
 			};
 		},
 		watchDialog(page) {

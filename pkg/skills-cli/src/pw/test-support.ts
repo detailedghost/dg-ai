@@ -257,7 +257,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		hasChooser: () => false,
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
-		keepChooser: () => () => undefined,
+		hideEvents: () => () => undefined,
 		watchDialog: () => ({
 			opened: new Promise<void>(() => undefined),
 			dispose: () => undefined,

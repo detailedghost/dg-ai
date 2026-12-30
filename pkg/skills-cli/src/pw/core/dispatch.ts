@@ -193,15 +193,18 @@ async function dispatchWatched(
 	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
 	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
 	const first = currentPage(ctx);
-	const outcomeTells = listedBefore !== undefined && spec.hidesOutcome === true;
-	const held = outcomeTells && first !== undefined && ctx.events.hasDialog(first);
-	const hidesOutcome = outcomeTells && !held;
-	const restoreChooser = hidesOutcome && first ? ctx.events.keepChooser(first) : undefined;
+	const hidesOutcome = listedBefore !== undefined && spec.hidesOutcome === true;
+	if (hidesOutcome && first && ctx.events.hasDialog(first))
+		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
+	const showEvents = hidesOutcome && first ? ctx.events.hideEvents(first) : undefined;
 	let outcome: HandlerResult;
 	try {
-		outcome = held ? {} : await (hidesOutcome ? runDismissing : runHandler)(handler, ctx, args);
+		outcome = await (hidesOutcome ? runDismissing : runHandler)(handler, ctx, args);
 	} catch (error) {
-		if (error instanceof UsageError) throw error;
+		if (error instanceof UsageError) {
+			showEvents?.();
+			throw error;
+		}
 		outcome = { error: describeError(error) };
 	}
 
@@ -228,7 +231,7 @@ async function dispatchWatched(
 		const hidesDialogs = (tab: Page) => hidesOutcome && (tab === first || listedNow(ctx, tab) !== undefined);
 		if (!hidesDialogs(page) && ctx.events.hasDialog(page)) {
 			if (hidesOutcome && first) await dismissDialog(ctx, first);
-			restoreChooser?.();
+			showEvents?.();
 			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
@@ -258,14 +261,11 @@ async function dispatchWatched(
 		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
+		showEvents?.();
 		const notices = ctx.events.drainNotices(page);
-		if (hidesOutcome) {
-			restoreChooser?.();
-			parts.modal = ctx.events.hasChooser(page) ? [WITHHELD_MODAL] : undefined;
-		} else {
-			parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
-			parts.modal = modalOf(listedSince);
-		}
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		if (hidesOutcome) parts.modal = ctx.events.hasChooser(page) ? [WITHHELD_MODAL] : undefined;
+		else parts.modal = modalOf(listedSince);
 	}
 
 	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();

@@ -24,6 +24,7 @@ import snapshot from "../../../src/pw/commands/snapshot/spec";
 import select from "../../../src/pw/commands/select/spec";
 import { COMMANDS } from "../../../src/pw/commands/index";
 import { type DispatchOptions, dispatch } from "../../../src/pw/core/dispatch";
+import { UsageError } from "../../../src/pw/core/args";
 import type { CommandSpec, DaemonHandler, HandlerResult } from "../../../src/pw/core/spec";
 import tabClose from "../../../src/pw/commands/tab-close/run";
 import tabCloseSpec from "../../../src/pw/commands/tab-close/spec";
@@ -971,15 +972,16 @@ describe("check and uncheck on a listed site", () => {
 	const withDialogs = () => {
 		let open: { dismiss(): Promise<void> } | undefined;
 		const waiters = new Set<() => void>();
-		const state = { dismissed: 0, chooser: false, notices: [] as string[] };
+		const state = { dismissed: 0, chooser: false, hidden: false, notices: [] as string[] };
 		const events: Parameters<typeof fakeCtx>[2] = {
 			hasDialog: () => open !== undefined,
 			hasChooser: () => state.chooser,
 			modal: () => [...(open ? ['- ["confirm" dialog with message "Jane Doe"]: x'] : []), ...(state.chooser ? ["- [File chooser]: x"] : [])],
 			drainNotices: () => state.notices.splice(0),
-			keepChooser: () => {
+			hideEvents: () => {
 				const { chooser } = state;
-				return () => void (state.chooser = chooser);
+				state.hidden = true;
+				return () => void Object.assign(state, { chooser, hidden: false });
 			},
 			takeDialog: () => {
 				const taken = open;
@@ -1017,7 +1019,7 @@ describe("check and uncheck on a listed site", () => {
 						await dialogs.ask();
 						await dialogs.ask();
 						dialogs.state.chooser = true;
-						dialogs.state.notices.push("- Downloaded jane-doe.pdf to /tmp/x.pdf");
+						if (!dialogs.state.hidden) dialogs.state.notices.push("- Downloaded jane-doe.pdf to /tmp/x.pdf");
 					},
 				});
 				const shared = options({ phiSites, raw });
@@ -1062,9 +1064,14 @@ describe("check and uncheck on a listed site", () => {
 		Object.assign(page.locator("#box"), { [name]: async () => void tried++ });
 		void dialogs.ask();
 
-		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+		const [out, raw] = [await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites })), await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites, raw: true }))];
 
 		expect(out.text).toContain("### Modal state");
+		for (const reply of [out, raw]) {
+			expect(reply.exitCode).toBe(1);
+			expect(reply.text).toContain(`A dialog is open, so pw ${name} did not run.`);
+			expect(reply.text).not.toContain("Jane");
+		}
 		expect([tried, dialogs.state.dismissed]).toEqual([0, 0]);
 	});
 
@@ -1105,6 +1112,17 @@ describe("check and uncheck on a listed site", () => {
 
 		expect(out.text).not.toContain("### Snapshot");
 		expect(readdirSync(scratch.dir)).toEqual([]);
+	});
+
+	test.each(VERBS)("%s shows events again after a usage error", async (_name, _handler, spec) => {
+		const dialogs = withDialogs();
+		const { ctx } = fakeCtx(scratch.dir, undefined, dialogs.events);
+		const wrong: DaemonHandler = async () => {
+			throw new UsageError("wrong");
+		};
+
+		await expect(dispatch(wrong, spec, argsFor(spec, "#box"), ctx, options({ phiSites }))).rejects.toThrow("wrong");
+		expect(dialogs.state.hidden).toBe(false);
 	});
 
 	test.each(VERBS)("%s leaves the dialog open on a page that is not listed", async (name, handler, spec) => {
