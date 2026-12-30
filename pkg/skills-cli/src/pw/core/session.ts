@@ -128,6 +128,13 @@ function sweep({ events }: Session, list: PhiList): void {
 	events.purgeDownloads();
 }
 
+/** Deletes the downloads and the running video that a list change since the last check covers, and names each file that is still there. It needs no answer from the browser, so it also works while a verb runs. */
+export function checkFiles(session: Session, list: PhiList): string {
+	sweep(session, list);
+	sweepVideo(session, list);
+	return undeletedNote(undeletedFiles(session)).trim();
+}
+
 function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): void {
 	const video = ctx.state.video;
 	if (video && (video.discarded || list.changes() !== checkedAt)) discardStaged(video.recording);
@@ -144,9 +151,7 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 		},
 	);
 	await within(session.events.savesEnded(), STOP_MS);
-	sweep(session, list);
-	sweepVideo(session, list);
-	const left = undeletedNote(undeletedFiles(session)).trim();
+	const left = checkFiles(session, list);
 	if (left) console.error(left);
 	return { closed, left };
 }

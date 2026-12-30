@@ -358,6 +358,36 @@ describe("a download that is being saved when its address joins the list", () =>
 		expect(events.drainNotices(tab)).toEqual([]);
 	});
 
+	test("loses the part that is on the disk at once, also when the save never ends", async () => {
+		const { events, list, tab } = begin(async (target) => {
+			writeFileSync(target, "PH");
+			await new Promise(() => undefined);
+		});
+		list.on = true;
+		events.purgeDownloads();
+		events.purgeDownloads();
+		expect(readdirSync(scratch.dir).filter((name) => name.startsWith("download-"))).toEqual([]);
+		expect(events.undeleted()).toEqual([]);
+		expect(events.drainNotices(tab)).toEqual([BLOCKED_DOWNLOAD_NOTICE]);
+	});
+
+	test("names the part that it cannot delete", async () => {
+		let part = "";
+		const { events, list } = begin(async (target) => {
+			part = target;
+			writeFileSync(target, "PH");
+			await new Promise(() => undefined);
+		});
+		list.on = true;
+		chmodSync(scratch.dir, 0o500);
+		try {
+			events.purgeDownloads();
+			expect(events.undeleted()).toEqual([part]);
+		} finally {
+			chmodSync(scratch.dir, 0o700);
+		}
+	});
+
 	test("leaves no file when it still ends after its address left the list again", async () => {
 		const { events, list, tab } = begin(async (target, canceled) => {
 			await canceled;
@@ -493,6 +523,22 @@ describe("a request to a listed address", () => {
 		expect(seen()).toEqual(["https://late.test/a", "https://ok.test/b"]);
 		hosts = ["late.test"];
 		expect(seen()).toEqual(["https://ok.test/b"]);
+	});
+});
+
+describe("the request log of a page whose address names a listed host", () => {
+	test.each([
+		["an address that names it", "https://ok.test/login?back=https://ehr.test/", []],
+		["a listed frame", "https://ok.test/next", ["https://ehr.test/chart"]],
+	])("holds no request of the page before it, with %s", (_name, next, frames) => {
+		const { existing, events, asPage } = setup(scratch.dir, (url) => url.startsWith("https://ehr.test"));
+		const send = (url: string, navigates: boolean) => existing.emit("request", { url: () => url, isNavigationRequest: () => navigates, serviceWorker: () => null, frame: () => existing.main });
+		send("https://ok.test/", true);
+		send("https://ok.test/a", false);
+		expect(events.requests(asPage(existing))).toHaveLength(2);
+		existing.shown = ["https://ok.test/", ...frames];
+		send(next, true);
+		expect(events.requests(asPage(existing))).toEqual([]);
 	});
 });
 

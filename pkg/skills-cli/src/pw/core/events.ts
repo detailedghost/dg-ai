@@ -112,10 +112,12 @@ function savedState(file: string): SavedDownload["state"] | undefined {
 	}
 }
 
-/** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. */
-type Incoming = { url: string; condemned: boolean; cancel(): Promise<void> };
+/** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
+type Tracked = { url: string; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
 
-type SavedDownload = { file: string; state: FileState | "unknown"; url: string; page: WeakRef<Page>; condemned: boolean; hidden: boolean };
+type Incoming = Tracked & { file?: string; cancel(): Promise<void> };
+
+type SavedDownload = Tracked & { file: string; state: FileState | "unknown" };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -170,7 +172,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
-	const discard = ({ file, state, page, hidden }: SavedDownload): boolean => {
+	const discard = ({ file, state, page, quiet }: SavedDownload): boolean => {
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
@@ -185,7 +187,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				return false;
 			}
 			if (same) rmSync(file, { force: true });
-			if (!hidden) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			if (!quiet) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
 			return true;
 		} catch {
 			push(tab.notices, undeletedNotice(file));
@@ -193,12 +195,25 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		}
 	};
 
-	const condemn = (download: SavedDownload | Incoming): boolean => (download.condemned ||= listed(download.url));
+	const condemn = (download: Tracked): boolean => (download.condemned ||= listed(download.url));
+
+	/** The part of a file that a save has written so far. */
+	const partOf = ({ file, url, page, condemned, quiet }: Incoming): SavedDownload | undefined => {
+		const state = file === undefined ? undefined : savedState(file);
+		return file === undefined || state === undefined ? undefined : { file, state, url, page, condemned, quiet };
+	};
 
 	const purgeDownloads = (): void => {
-		for (const download of incoming) if (condemn(download)) void download.cancel().catch(() => undefined);
-		const due = saved.filter(condemn);
-		undeleted = due.filter((download) => !discard(download));
+		undeleted = [];
+		for (const download of incoming) {
+			if (!condemn(download)) continue;
+			void download.cancel().catch(() => undefined);
+			const part = partOf(download);
+			if (part === undefined) continue;
+			if (discard(part)) download.quiet = true;
+			else undeleted.push(part);
+		}
+		undeleted.push(...saved.filter(condemn).filter((download) => !discard(download)));
 		saved = saved.filter((download) => !download.condemned || undeleted.includes(download));
 	};
 
@@ -206,25 +221,24 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const { hidden } = tabFor(page);
-		const note = (text: string): void => {
-			if (!hidden) push(tabFor(page).notices, text);
-		};
 		const name = download.suggestedFilename();
-		const entry: Incoming = { url: download.url(), condemned: false, cancel: () => download.cancel() };
+		const entry: Incoming = { url: download.url(), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
+		const note = (text: string): void => {
+			if (!entry.quiet) push(tabFor(page).notices, text);
+		};
 		if (condemn(entry)) {
 			await download.cancel().catch(() => undefined);
 			note(BLOCKED_DOWNLOAD_NOTICE);
 			return;
 		}
 		incoming.add(entry);
-		let file: string | undefined;
 		let failure: unknown;
 		try {
-			file = resolveOutput(
+			const file = resolveOutput(
 				outputDir,
 				timestampedName("download", safeExtension(name)),
 			);
+			entry.file = file;
 			await download.saveAs(file);
 			noteSaved(file);
 			restrictFile(file);
@@ -232,13 +246,13 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			failure = error;
 		}
 		incoming.delete(entry);
-		const state = file === undefined ? undefined : savedState(file);
 		const listedNow = condemn(entry);
-		if (file !== undefined && state) saved.push({ file, state, url: entry.url, page: new WeakRef(page), condemned: listedNow, hidden });
+		const kept = partOf(entry);
+		if (kept) saved.push(kept);
 		if (listedNow) {
-			if (state) purgeDownloads();
+			if (kept) purgeDownloads();
 			else note(BLOCKED_DOWNLOAD_NOTICE);
-		} else if (failure === undefined) note(`- Downloaded ${name} to ${file}`);
+		} else if (failure === undefined) note(`- Downloaded ${name} to ${entry.file}`);
 		else note(`- Download of ${name} failed: ${failure instanceof Error ? failure.message : String(failure)}`);
 	};
 
@@ -251,9 +265,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			record(page, { type: "error", text: error.message }, error.stack ?? ""),
 		);
 		page.on("request", (request) => {
-			if (request.serviceWorker() || showsListed(page) || namesListed(request.url(), listed)) return;
+			if (request.serviceWorker()) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
+			if (showsListed(page) || namesListed(request.url(), listed)) return;
 			push(tab.requests, request);
 		});
 		page.on("framenavigated", (frame) => {

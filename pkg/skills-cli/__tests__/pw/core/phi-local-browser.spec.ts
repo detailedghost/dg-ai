@@ -41,7 +41,7 @@ import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERR
 import { publishPrivate, writePrivate } from "../../../src/pw/core/files";
 import { resolveOutput } from "../../../src/pw/core/response";
 import { addRoute, buildRoute } from "../../../src/pw/core/routes";
-import { canGuard, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
+import { canGuard, checkFiles, closeSession, openSession, ping, prepareVerb, type Session } from "../../../src/pw/core/session";
 import { visibleCookies } from "../../../src/pw/core/cookies";
 import { visibleState } from "../../../src/pw/core/states";
 import { buildStartArgs } from "../../../src/pw/core/windows";
@@ -945,6 +945,31 @@ describe("the end of a session", () => {
 		await closeSession(session, moving);
 		expect(saved).toBe(true);
 		expect(downloads()).toEqual([]);
+	});
+
+	test("deletes the part of a download whose save does not end in time", async () => {
+		const { session, moving, download, save, grow } = ending();
+		download(async (file) => {
+			await save(file);
+			await new Promise(() => undefined);
+		});
+		grow();
+		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
+		expect(downloads()).toEqual([]);
+	});
+
+	test("the check before a kill deletes a download at once and names one that changed", async () => {
+		const { session, moving, download, save, grow } = ending();
+		download(save);
+		await Bun.sleep(5);
+		const changed = path.join(scratch.dir, downloads()[0] as string);
+		writeFileSync(changed, "my own notes");
+		download(save);
+		await Bun.sleep(5);
+		expect(downloads()).toHaveLength(2);
+		grow();
+		expect(checkFiles(session, moving)).toContain(changed);
+		expect(downloads()).toEqual([path.basename(changed)]);
 	});
 
 	test("names a download that it cannot delete", async () => {

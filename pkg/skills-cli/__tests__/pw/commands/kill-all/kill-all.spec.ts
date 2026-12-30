@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { killRegistered } from "../../../../src/pw/commands/kill-all/run";
 import spec from "../../../../src/pw/commands/kill-all/spec";
 import {
@@ -14,6 +15,7 @@ import {
 import {
 	argsFor,
 	startFakeDaemon,
+	useTempEnv,
 	useTempScratch,
 } from "../../../../src/pw/test-support";
 
@@ -140,11 +142,59 @@ describe("killRegistered and the downloads of a listed site", () => {
 		try {
 			await killRegistered(list());
 			await daemon.child.exited;
-			expect(seen).toEqual(["ping alive=true"]);
+			expect(seen).toEqual(["check alive=true"]);
 			expect(daemon.child.signalCode).toBe("SIGKILL");
 		} finally {
 			daemon.dispose();
 		}
+	});
+});
+
+describe("what killRegistered tells about files of a listed site", () => {
+	const env = useTempEnv("DG_HOME");
+	const listed = () => {
+		const folder = path.join(env.dir, "config");
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(path.join(folder, "config.toml"), '[pw]\nphi_sites = ["https://ehr.test"]\n');
+	};
+	const warningsOf = async (respond?: Parameters<typeof startFakeDaemon>[2], overrides: Partial<SessionRecord> = {}) => {
+		const daemon = await startFakeDaemon("alpha", overrides, respond);
+		const warnings: string[] = [];
+		try {
+			await killRegistered(list(), undefined, (text) => void warnings.push(text));
+			await daemon.child.exited;
+			return warnings;
+		} finally {
+			daemon.dispose();
+		}
+	};
+	const broken = () => {
+		throw new Error("stuck");
+	};
+
+	test("names the files that a session could not delete", async () => {
+		expect(await warningsOf(() => ({ text: "could not delete /out/a.bin", exitCode: 0 }))).toEqual(["could not delete /out/a.bin"]);
+	});
+
+	test("says nothing when the check left no file", async () => {
+		listed();
+		expect(await warningsOf()).toEqual([]);
+	});
+
+	test("says that a session gave no answer while the list is not empty, and where its files are", async () => {
+		listed();
+		const warnings = await warningsOf(broken);
+		expect(warnings).toHaveLength(1);
+		expect(warnings[0]).toContain("gave no answer");
+		expect(warnings[0]).toContain("/tmp/out");
+	});
+
+	test("says nothing about no answer while no list can cover the files", async () => {
+		expect(await warningsOf(broken)).toEqual([]);
+	});
+
+	test("says that a session with another config.toml gave no answer", async () => {
+		expect(await warningsOf(broken, { config: "/other/config.toml" })).toHaveLength(1);
 	});
 });
 

@@ -483,6 +483,17 @@ describe("stopSession force path", () => {
 		}
 	});
 
+	test("says that a daemon that it had to kill gave no answer about its files", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml" });
+		const warnings: string[] = [];
+		try {
+			await stopSession({ ...daemon.record, socketPath: path.join(scratch.dir, "missing.sock") }, { graceMs: 50, termMs: 500, warn: (text) => void warnings.push(text) });
+			expect(warnings.join()).toContain("gave no answer");
+		} finally {
+			daemon.dispose();
+		}
+	});
+
 	test("skips the Windows close when the daemon exits on its own", async () => {
 		const daemon = await startFakeDaemon("gh", {
 			mode: "cdp",

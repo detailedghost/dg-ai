@@ -2,6 +2,7 @@ import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
 	DAEMON_PATTERN,
+	fileWarning,
 	isLive,
 	isWindowsSession,
 	readAll,
@@ -16,15 +17,18 @@ import { browserSurvived, closeWindowsBrowser } from "../../core/windows";
 
 const CHECK_MS = 3_000;
 
-/** Returns the Windows profiles whose browser did not close; their records stay for a retry. */
+/** Returns the Windows profiles whose browser did not close; their records stay for a retry. `warn` gets the files of a listed site that a session could not delete, or that it gave no answer. */
 export async function killRegistered(
 	records: SessionRecord[],
 	closeBrowser: (profileDir: string) => Promise<unknown> = closeWindowsBrowser,
+	warn: (text: string) => void = console.error,
 ): Promise<string[]> {
 	await Promise.all(
-		records
-			.filter(isLive)
-			.map((record) => call(record, { id: "check", method: "ping" }, CHECK_MS).catch(() => undefined)),
+		records.filter(isLive).map(async (record) => {
+			const reply = await call(record, { id: "check", method: "check" }, CHECK_MS).catch(() => undefined);
+			const warning = fileWarning(record, reply);
+			if (warning !== undefined) warn(warning);
+		}),
 	);
 	const profiles = [
 		...new Set(
@@ -55,7 +59,7 @@ export async function killRegistered(
 const killAll: ClientHandler = async (_args, env) => {
 	const records = readAll();
 	const running = records.filter(isLive).length;
-	const failed = await killRegistered(records);
+	const failed = await killRegistered(records, closeWindowsBrowser, env.err);
 	Bun.spawnSync(["pkill", "-9", "-f", DAEMON_PATTERN], {
 		stdout: "ignore",
 		stderr: "ignore",

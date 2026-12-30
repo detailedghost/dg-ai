@@ -10,8 +10,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { cwdHash, scratchDir } from "@dg/common/node";
+import { configFile, readPhiSites } from "../../utils/phi-config";
 import { ensurePrivateDir } from "./files";
-import { call } from "./socket";
+import { call, type DaemonResponse } from "./socket";
 import { browserSurvived, closeWindowsBrowser } from "./windows";
 
 export const BROWSERS = [
@@ -256,6 +257,22 @@ async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
 	return !isAlive(pid);
 }
 
+/** What to tell when a daemon ended without an answer, or undefined when no PHI list can cover its files. */
+export function uncheckedNote(record: Pick<SessionRecord, "name" | "outputDir" | "config">, read: () => readonly string[] = () => readPhiSites()): string | undefined {
+	const note = `Session '${record.name}' gave no answer, so pw cannot tell if it checked its saved downloads against [pw] phi_sites. Ask the person to look in ${record.outputDir} and delete each file from a listed site.`;
+	if (record.config !== undefined && record.config !== configFile()) return note;
+	try {
+		return read().length > 0 ? note : undefined;
+	} catch {
+		return note;
+	}
+}
+
+/** The text of a daemon about the files that it left, or the note above when it gave none. */
+export function fileWarning(record: SessionRecord, reply: DaemonResponse | undefined): string | undefined {
+	return reply && "result" in reply ? reply.result.text || undefined : uncheckedNote(record);
+}
+
 export type StopOptions = {
 	graceMs?: number;
 	termMs?: number;
@@ -263,7 +280,7 @@ export type StopOptions = {
 	warn?: (text: string) => void;
 };
 
-/** Returns false, and keeps the record for a retry, when the browser did not close. The daemon answers after its browser closed, and `warn` gets the files of a listed site that it could not delete. */
+/** Returns false, and keeps the record for a retry, when the browser did not close. The daemon answers after its browser closed, and `warn` gets the files of a listed site that it could not delete, or that no answer came. */
 export async function stopSession(
 	record: SessionRecord,
 	{
@@ -277,7 +294,8 @@ export async function stopSession(
 	const reply = await call(record, { id: "stop", method: "stop" }, graceMs).catch(
 		() => undefined,
 	);
-	if (reply && "result" in reply && reply.result.text) warn(reply.result.text);
+	const warning = fileWarning(record, reply);
+	if (warning !== undefined) warn(warning);
 	const restMs = Math.max(termMs, graceMs - (Date.now() - askedAt));
 	if (await waitForExit(record.pid, restMs)) return read(record.key) === null;
 	signalDaemon(record, "SIGTERM");
