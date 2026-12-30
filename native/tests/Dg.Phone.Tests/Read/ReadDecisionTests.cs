@@ -662,7 +662,14 @@ public sealed class ReadDecisionTests : IDisposable
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public Action? AfterRead { get; set; }
+
+        public override long GetTimestamp()
+        {
+            var now = Interlocked.Read(ref _ticks);
+            AfterRead?.Invoke();
+            return now;
+        }
 
         public override DateTimeOffset GetUtcNow() => wall.GetUtcNow();
 
@@ -728,6 +735,32 @@ public sealed class ReadDecisionTests : IDisposable
 
         Assert.Equal(0, result.Exit);
         Assert.Equal(["m1"], Ids(result));
+    }
+
+    [Fact]
+    public async Task Watch_WriterReleasesTheLockWithinATick_CountsTheWaitTowardTheBound()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 10);
+        using var other = _rig.OtherConnection();
+        SteppedTime time = new(_rig.Time);
+        var reads = 0;
+        var seams = LockedAfterOpen(
+            _rig.Seams() with { Time = time },
+            other,
+            () => time.AfterRead = () =>
+            {
+                if (++reads != 2)
+                    return;
+                time.Step(TimeSpan.FromMilliseconds(200));
+                PhoneDbHarness.Seed(other, "ROLLBACK");
+            }
+        );
+
+        var result = await _rig.RunAsync(seams, ["watch", "--for", "1"]);
+
+        Assert.Equal(["m1"], Ids(result));
+        Assert.Equal(800, _rig.ClockMs);
     }
 
     [Fact]
