@@ -124,8 +124,22 @@ jobs:
         run: bun scripts/daemon-schema-snapshot.ts --check
 
       - name: Run the native tests, including the phone listener tests
+        if: matrix.rid != 'osx-x64'
         working-directory: native
         run: dotnet test --solution Dg.slnx -c Release
+
+      - name: Run the native tests without a job of their own, one project at a time
+        if: matrix.rid == 'osx-x64'
+        working-directory: native
+        env:
+          OWN_JOB: Dg.Phone.Tests Dg.Daemon.Tests
+        run: |
+          failed=0
+          for project in tests/*.Tests; do
+            case " $OWN_JOB " in *" ${project#tests/} "*) continue ;; esac
+            dotnet test --project "$project" -c Release || failed=1
+          done
+          exit "$failed"
 
       - name: Write the daemon databases that the C# store makes for the Bun store to read
         if: matrix.rid == 'linux-x64'
@@ -267,6 +281,46 @@ jobs:
             native/publish/${{ matrix.rid }}/*e_sqlite3*
           if-no-files-found: error
           retention-days: 7
+
+  native-osx-x64-tests:
+    name: native-osx-x64-${{ matrix.project }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Dg.Phone.Tests, Dg.Daemon.Tests]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Mask secrets in later log output
+        uses: ./.github/actions/mask-secrets
+
+      - name: Set up the .NET SDK from native/global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: native/global.json
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.1
+
+      - name: Install the Bun dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Build the page files that the daemon embeds
+        run: bun pkg/pages/build.ts
+
+      - name: Generate the route table
+        run: bun scripts/native-routes.ts
+
+      - name: Generate the completion copy
+        run: bun scripts/native-completion.ts
+
+      - name: Run this test project
+        working-directory: native
+        run: dotnet test --project tests/${{ matrix.project }} -c Release
 
   native-daemon:
     name: native-daemon-linux-x64
