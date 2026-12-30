@@ -373,13 +373,12 @@ public static class RelayReducer
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.Stopped);
                 return null;
             }
-            var read = turn.Facts.PwPhiSites?.Invoke();
-            if (read is { Unreadable: true })
+            if (turn.Facts.PwPhiSites is not { Unreadable: false } configured)
             {
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiConfigUnreadable);
                 return null;
             }
-            if (read is { } configured && MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
+            if (MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
             {
                 if (merged.Count > PhiSites.Max)
                 {

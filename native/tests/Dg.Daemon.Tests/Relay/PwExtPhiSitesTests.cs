@@ -76,11 +76,17 @@ public sealed class PwExtPhiSitesTests
     }
 
     [Fact]
-    public void Request_WithNoReadAtAll_IsSentAsReceived()
+    public void Request_WithNoReadAtAll_IsRefusedAndNothingIsForwarded()
     {
         using var rig = new RelayRig();
+        rig.Rig.PwPhi = null;
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension();
 
-        Assert.Null(Sent(rig, null, null)!["phiSites"]);
+        rig.Post(cli, RelayRig.PwRequest("r-1"));
+
+        Assert.Empty(rig.Sent(extension, Forward));
+        Assert.Equal(PwExtRelay.PhiConfigUnreadable, Assert.Single(rig.Sent(cli, "cli-pw-ext-result")).GetProperty("error").GetString());
     }
 
     [Theory]
