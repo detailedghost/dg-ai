@@ -135,16 +135,20 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 	});
 });
 
-test.skipIf(!browser).each([
-	["joins the list", '[pw]\nphi_sites = ["http://127.0.0.1"]\n'],
-	["may be on a list that cannot be read", "[pw\nphi_sites = "],
-])("a playwright capture gives no image when its host %s while the capture closes", async (_case, text) => {
+const LAUNCHED = '[pw]\nphi_sites = ["https://ehr.example.org", "https://again"]\n';
+const JOINED = '[pw]\nphi_sites = ["https://ehr.example.org", "https://again", "http://127.0.0.1"]\n';
+
+test.skipIf(!browser).each<[string, (string | undefined)[]]>([
+	["joins the list while the capture closes", [undefined, JOINED]],
+	["may be on a list that cannot be read while the capture closes", [undefined, "[pw\nphi_sites = "]],
+	["is on the list only until the capture closes", [JOINED, LAUNCHED]],
+])("a playwright capture gives no image when its host %s", async (_case, [before, after]) => {
 	const home = mkdtempSync(join(tmpdir(), "dg-verify-close-"));
 	const previous = process.env.DG_HOME;
 	process.env.DG_HOME = home;
 	const config = join(home, "config", "config.toml");
 	mkdirSync(join(home, "config"));
-	writeFileSync(config, '[pw]\nphi_sites = ["https://ehr.example.org"]\n');
+	writeFileSync(config, LAUNCHED);
 	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("<title>t</title>PHI-PAGE", { headers: { "content-type": "text/html" } }) });
 	const { chromium } = await loadCompanion("pw");
 	const launch = chromium.launch.bind(chromium);
@@ -155,9 +159,20 @@ test.skipIf(!browser).each([
 		started.newContext = async (contextOptions) => {
 			const context = await newContext(contextOptions);
 			const close = context.close.bind(context);
+			const newPage = context.newPage.bind(context);
+			context.newPage = async () => {
+				const page = await newPage();
+				const evaluate = page.evaluate.bind(page) as (...args: unknown[]) => Promise<unknown>;
+				page.evaluate = (async (...args: unknown[]) => {
+					const value = await evaluate(...args);
+					if (before !== undefined && closing === 1) writeFileSync(config, before);
+					return value;
+				}) as typeof page.evaluate;
+				return page;
+			};
 			context.close = async () => {
 				await close();
-				if (++closing === 2) writeFileSync(config, text);
+				if (++closing === 2) writeFileSync(config, after as string);
 			};
 			return context;
 		};

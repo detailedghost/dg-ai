@@ -191,6 +191,7 @@ export async function openPlaywrightCapturer(options?: {
 			const png = new Uint8Array(await page.screenshot({ type: "png", fullPage: false }));
 			const html = await page.content();
 			const scrollY = await page.evaluate(() => window.scrollY);
+			checkList();
 			return {
 				png,
 				html,
@@ -209,7 +210,19 @@ export async function openPlaywrightCapturer(options?: {
 		}
 	};
 	return {
-		shot: (request) => hidingListed(block.sites, () => shoot(request)),
+		async shot(request) {
+			let stale: StaleListError | undefined;
+			try {
+				return await hidingListed(block.sites, () =>
+					shoot(request).catch((error) => {
+						if (error instanceof StaleListError) stale = error;
+						throw error;
+					}),
+				);
+			} catch (error) {
+				throw stale ?? error;
+			}
+		},
 		async close() {
 			await browser.close();
 		},
