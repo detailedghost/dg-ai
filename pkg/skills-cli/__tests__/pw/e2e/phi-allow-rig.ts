@@ -3,11 +3,12 @@ import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { call } from "../../../src/pw/core/socket";
+import type { StorageState } from "../../../src/pw/core/states";
 import { headlessShell, SECRET } from "./phi-sites-fixture";
 
 export type Call = { mode: string; url?: string; site?: string; agentSession?: string; session?: string };
 
-export type RigOptions = { cdp?: boolean; sites: "listed" | "none" | "two"; serve?: (request: Request, hits: { host: string; path: string; cookie: string }[]) => Response | undefined };
+export type RigOptions = { cdp?: boolean; sites: "listed" | "none" | "two"; savedState?: StorageState; serve?: (request: Request, hits: { host: string; path: string; cookie: string }[]) => Response | undefined };
 
 export async function startRig(options: RigOptions, executablePath: string) {
 	const root = mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "phi-allow-rig-"));
@@ -50,6 +51,8 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		}
 	}
 
+	const stateFile = path.join(root, "state.json");
+	if (options.savedState) writeFileSync(stateFile, JSON.stringify(options.savedState));
 	const spec: LaunchSpec = {
 		name: "rig",
 		key: "rig",
@@ -59,9 +62,10 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		mode: options.cdp ? "cdp" : "local",
 		browser: "chromium",
 		headless: true,
-		scratch: false,
+		scratch: options.savedState !== undefined,
 		codegen: false,
-		profileDir: options.cdp ? null : path.join(root, "profile"),
+		profileDir: options.cdp || options.savedState ? null : path.join(root, "profile"),
+		...(options.savedState ? { storageState: stateFile } : {}),
 		...(options.cdp ? { cdpUrl } : { executablePath }),
 	};
 	mkdirSync(spec.outputDir, { recursive: true });

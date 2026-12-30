@@ -40,6 +40,41 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 	const third = () => site("third.clinic.localhost");
 	const hits = (host: string) => (rig as Rig).detailed.filter((hit) => hit.host === host);
 
+	const savedCookie = (name: string, value: string, domain: string) => ({ name, value, domain, path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" as const });
+	const seeded = async (): Promise<Rig> =>
+		(rig = await startRig(
+			{ sites: "listed", serve, savedState: { cookies: [savedCookie("sso", "SHARED-TOKEN", ".clinic.localhost"), savedCookie("open", "OPEN-TOKEN", "portal.clinic.localhost")], origins: [] } },
+			shell as string,
+		));
+
+	test("a Yes gives the shared login of a saved state to that host only, and a sister host asks on its own", async () => {
+		const r = await seeded();
+		r.answer({ login: "yes", alive: "yes" });
+		await r.pw("goto", `${portal()}/a`);
+		expect(r.calls().filter((call) => call.mode === "login")).toMatchObject([{ url: r.listed, site: portal() }]);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).toContain("sso=SHARED-TOKEN");
+		expect(await r.pw("cookie-list")).not.toContain("SHARED-TOKEN");
+
+		r.answer({ login: "deny", alive: "yes" });
+		await r.pw("goto", `${third()}/b`);
+		expect(r.calls().filter((call) => call.mode === "login").at(-1)).toMatchObject({ site: third() });
+		expect(hits("third.clinic.localhost").at(-1)).toMatchObject({ path: "/b", cookie: "" });
+		expect(hits("ehr.clinic.localhost")).toEqual([]);
+	}, 120_000);
+
+	test("a No keeps the shared login of a saved state out of every request, also after a later Yes", async () => {
+		const r = await seeded();
+		r.answer({ login: "deny" });
+		await r.pw("goto", `${portal()}/a`);
+		expect(r.calls().filter((call) => call.mode === "login")).toHaveLength(1);
+		r.answer({ login: "yes", alive: "yes" });
+		await r.pw("goto", `${portal()}/b`);
+		expect(hits("portal.clinic.localhost").filter((hit) => hit.path !== "/favicon.ico").map(({ path, cookie }) => ({ path, cookie }))).toEqual([
+			{ path: "/a", cookie: "open=OPEN-TOKEN" },
+			{ path: "/b", cookie: "open=OPEN-TOKEN" },
+		]);
+	}, 120_000);
+
 	test("S1: a Stop of one session ends its login and leaves the login of the other session", async () => {
 		const r = await start();
 		await r.pw("goto", `${portal()}/sso`);
