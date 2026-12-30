@@ -225,6 +225,7 @@ const staleAfterVerb = (gate: VerbGate): string | undefined => withUndeleted(gat
 function staleReason(options: VerbGate): string | undefined {
 	try {
 		const live = options.recheck();
+		if (options.unguarded && live.length > 0) return UNGUARDED_ERROR;
 		if (phiHostsMissing(options.launchSites, live)) return STALE_ERROR;
 		return options.changed() ? LIST_GREW_ERROR : undefined;
 	} catch (error) {

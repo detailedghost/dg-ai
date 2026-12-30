@@ -353,6 +353,9 @@ describe("run-code, and a browser that dg cannot guard", () => {
 		const { ran, out } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true })();
 		expect(ran).toBe(false);
 		expect(out.text).toContain(UNGUARDED_ERROR);
+		const attached = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, launchSites: [] })();
+		expect(attached.ran).toBe(false);
+		expect(attached.out.text).toContain(UNGUARDED_ERROR);
 		const free = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, phiSites: [] })();
 		expect(free.ran).toBe(true);
 	});

@@ -494,8 +494,10 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
   directory, deleted when the browser closes, so a response that the profile
   cached before the site was listed cannot answer. dg does not wipe a profile
-  that you name, but at the start it removes each service worker that the profile stored for a listed site,
-  because a worker answers with no request; one that it cannot remove fails the start. The recorder and `ssms` still delete the service worker stores
+  that you name, but while the list is not empty each start deletes the stored service workers of
+  every site from it, because a worker answers with no request and a restored tab
+  can run one before dg reaches the browser. A site registers its worker again at the next
+  visit, and a push subscription of that worker is lost. A worker store that dg cannot delete, or that is a link to a place outside the profile, fails the start. The recorder and `ssms` still delete the service worker stores
   of their own profile, because they have no guard. Proven only with the
   Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
   are open. A cache directory that a killed daemon left behind

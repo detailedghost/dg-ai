@@ -1,8 +1,13 @@
 import { existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 
 const STORED_PAGES = ["Cache", "Code Cache", "Service Worker", "Shared Dictionary"];
+
+function assertInside(profileDir: string, entry: string): void {
+	if (!realpathSync(join(profileDir, entry)).startsWith(`${realpathSync(profileDir)}${sep}`))
+		throw new Error(`The folder ${entry} of the browser profile ${profileDir} is a link to a place outside that profile, so dg does not start a browser on it while [pw] phi_sites is not empty. Next: use a profile without such a link.`);
+}
 
 /** The profile folders of a Chromium user data directory. It throws when it cannot tell what the directory holds, or when a folder is a link to a place outside it, which another browser can use. */
 export function profileFolders(profileDir: string): string[] {
@@ -13,16 +18,23 @@ export function profileFolders(profileDir: string): string[] {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
 	}
-	const root = realpathSync(profileDir);
-	for (const entry of entries)
-		if (!realpathSync(join(profileDir, entry)).startsWith(`${root}${sep}`))
-			throw new Error(`The folder ${entry} of the browser profile ${profileDir} is a link to a place outside that profile, so dg does not start a browser on it while [pw] phi_sites is not empty. Next: use a profile without such a link.`);
+	for (const entry of entries) assertInside(profileDir, entry);
 	return entries.map((entry) => join(profileDir, entry));
 }
 
 /** Deletes the HTTP cache and the service workers of a profile before a browser starts on it with a block. The launch flag stops a name lookup, and a cached page or a service worker answers with none. */
 export function forgetStoredPages(profileDir: string): void {
 	for (const folder of profileFolders(profileDir)) for (const name of STORED_PAGES) rmSync(join(folder, name), { recursive: true, force: true });
+}
+
+/** Deletes the service workers of every site from a profile before a browser starts on it, because a restored tab runs one before dg can reach the browser. A site registers its worker again at the next visit. The caches that a page can read stay. */
+export function forgetStoredWorkers(profileDir: string): void {
+	for (const folder of profileFolders(profileDir)) {
+		const workers = join(folder, "Service Worker");
+		if (!existsSync(workers)) continue;
+		assertInside(profileDir, relative(profileDir, workers));
+		for (const name of ["Database", "ScriptCache"]) rmSync(join(workers, name), { recursive: true, force: true });
+	}
 }
 
 const CACHE_PREFIX = "dg-phi-cache-";

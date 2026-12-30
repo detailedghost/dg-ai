@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
@@ -365,7 +365,7 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			["a navigation of the page", (address) => `(() => { setTimeout(() => (location = ${JSON.stringify(address)}), 50); return 1; })()`],
 		];
 
-		test.each(VECTORS)("neither the worker nor its document runs for %s after the site is listed, and the worker of another site stays", async (_name, open_) => {
+		test.each(VECTORS)("neither the worker nor its document runs for %s after the site is listed, and another site loads", async (_name, open_) => {
 			const profile = path.join(root, `sw-prof${counter++}`);
 			const other = `http://ehr-other.localhost:${stored.port}`;
 			const before = await rig([], { profile });
@@ -390,12 +390,32 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				await r.run("eval", open_(`${listed()}/pg`));
 				await settle(1000);
 				expect(ran).toEqual([]);
+				await r.run("goto", `${other}/reg`);
+				await settle(1500);
 				await r.run("goto", `${other}/pg`);
 				await settle(500);
 				expect(ran).toContain("page-ehr-other");
 			} finally {
 				await r.close();
 			}
+		}, 90_000);
+
+		test("the browser process of a listed start finds no stored worker, so a restored tab cannot run one", async () => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const seen = path.join(root, `sw-seen${counter++}`);
+			const workers = path.join(profile, "Default", "Service Worker", "Database");
+			const script = path.join(root, `sw-start${counter++}.sh`);
+			writeFileSync(script, `#!/bin/sh\nif [ -e '${workers}' ]; then echo stored >> '${seen}'; else echo none >> '${seen}'; fi\nexec '${executablePath}' "$@"\n`, { mode: 0o755 });
+			for (const list of [[], [], [listed()]]) {
+				const r = await rig(list, { profile, executable: script });
+				try {
+					await r.run("goto", list.length === 0 ? `${listed()}/reg` : `${open()}/x`);
+					await settle(1500);
+				} finally {
+					await r.close();
+				}
+			}
+			expect(readFileSync(seen, "utf8").trim().split("\n")).toEqual(["none", "stored", "none"]);
 		}, 90_000);
 
 		test("no verb shows the page that the worker answers for a popup or a frame after the site is listed", async () => {

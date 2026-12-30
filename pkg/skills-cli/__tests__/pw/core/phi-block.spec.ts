@@ -9,7 +9,7 @@ import { resolveDgPaths } from "@dg/common/node/dg-paths";
 import { GUARD_VERSION } from "../../../src/pw/core/registry";
 import { guardRefusal } from "../../../src/pw/core/client";
 import { forgetSharedLogins } from "../../../src/utils/stored-logins";
-import { forgetStoredPages, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
+import { forgetStoredPages, forgetStoredWorkers, freshCache, removeStaleCaches } from "../../../src/utils/stored-pages";
 import { configFile } from "../../../src/utils/phi-config";
 import { holdProfile } from "../../../src/utils/profile-lock";
 import { phiHostListed } from "@dg/common";
@@ -527,6 +527,35 @@ describe("forgetStoredPages", () => {
 
 	test("does nothing for a profile that does not exist", () => {
 		expect(() => forgetStoredPages(path.join(tmpdir(), "fsp-missing-profile"))).not.toThrow();
+	});
+});
+
+describe("forgetStoredWorkers", () => {
+	let dir: string;
+	beforeEach(() => void (dir = mkdtempSync(path.join(tmpdir(), "fsw-"))));
+	afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+	const fill = (...at: string[]): string => {
+		const folder = path.join(dir, ...at);
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(path.join(folder, "f"), "x");
+		return folder;
+	};
+
+	test("deletes the workers of each profile folder and keeps the caches that a page can read", () => {
+		const gone = ["Default", "Profile 1"].flatMap((name) => ["Database", "ScriptCache"].map((store) => fill(name, "Service Worker", store)));
+		const kept = [fill("Default", "Service Worker", "CacheStorage"), fill("Default", "Cache"), fill("Default", "IndexedDB")];
+		forgetStoredWorkers(dir);
+		expect(gone.filter((folder) => existsSync(folder))).toEqual([]);
+		expect(kept.filter((folder) => !existsSync(folder))).toEqual([]);
+	});
+
+	test("refuses a worker folder that is a link to another profile, and deletes nothing there", () => {
+		const other = fill("other", "Service Worker", "Database");
+		mkdirSync(path.join(dir, "mine", "Default"), { recursive: true });
+		symlinkSync(path.dirname(other), path.join(dir, "mine", "Default", "Service Worker"));
+		expect(() => forgetStoredWorkers(path.join(dir, "mine"))).toThrow(/outside that profile/);
+		expect(existsSync(path.join(other, "f"))).toBe(true);
 	});
 });
 

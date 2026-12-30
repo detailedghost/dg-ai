@@ -221,7 +221,7 @@ export async function start(
 	let closeBrowser: () => Promise<void>;
 	let loginWithheld = false;
 	if (spec.profileDir) {
-		const { freshCache } = await import("../../utils/stored-pages");
+		const { forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
 		const { forgetSharedLogins } = await import("../../utils/stored-logins");
 		const { holdProfile } = await import("../../utils/profile-lock");
 		const releaseProfile = await holdProfile(spec.profileDir);
@@ -232,6 +232,7 @@ export async function start(
 		};
 		try {
 			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, sites);
+			if (sites.length > 0) forgetStoredWorkers(spec.profileDir);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),

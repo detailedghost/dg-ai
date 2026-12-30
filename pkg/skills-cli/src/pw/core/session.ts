@@ -6,7 +6,6 @@ import { attach } from "./events";
 import { deleteLeftovers, discardStaged } from "./files";
 import { liveSites } from "../../utils/phi-config";
 import { proveBlock } from "../../utils/phi-probe";
-import { forgetListedWorkers } from "../../utils/stored-workers";
 import { installPhiGuard, type PhiGuard, type PhiList, SHARED_LOGIN_NOTICE, undeletedNote, UNGUARDED_ERROR, within } from "./phi-guard";
 import { phiOrigin, pingText, trackOpeners } from "./phi";
 import { isProtectedSession } from "./protected-session";
@@ -169,7 +168,6 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	let events: ReturnType<typeof attach>;
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
-		if (spec.mode === "local" && spec.profileDir) await forgetListedWorkers(handle.context, launchSites);
 		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined, () => list.get().length === 0);
 		trackOpeners(handle.context);
 		list.onChange(events.purgeDownloads);
