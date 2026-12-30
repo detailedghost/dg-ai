@@ -25,7 +25,7 @@ export type PlayerArgv = Omit<PlayerJob, "script" | "phiSites" | "profile">;
 export const DEFAULT_TIMEOUT_MIN = 30;
 
 export const SETUP_NEEDS_PERSON =
-	"demo: setup steps need a person; use --wsl-headed, or --windows if phi_sites is empty, or set includeSetup: true";
+	"demo: setup steps that need a person: use --wsl-headed, or --windows if phi_sites is empty, or set includeSetup: true";
 
 export class SetupRefusedError extends Error {
 	readonly exitCode = 2;
