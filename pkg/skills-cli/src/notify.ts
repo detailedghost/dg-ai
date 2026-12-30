@@ -30,7 +30,7 @@ function isAbsent(path: string): boolean {
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 	}
 	for (let at = path; ; at = dirname(at)) {
-		if (isBrokenLink(at)) throw new Error(`notify: ${at} is a broken link`);
+		if (isBrokenLink(at)) throw Object.assign(new Error(`notify: ${at} is a broken link`), { code: "ENOENT" });
 		if (dirname(at) === at) return true;
 	}
 }

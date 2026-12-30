@@ -11,7 +11,11 @@ const switchCheck: DoctorCheck = {
 				? ok("dg notify notices are on")
 				: warn(`dg notify notices are turned off. To turn them on: ${NOTICES_ON_COMMAND}`);
 		} catch (error) {
-			return fail(describeError(error), "dg config edit");
+			if (typeof (error as NodeJS.ErrnoException).code !== "string") return fail(describeError(error), "dg config edit");
+			return {
+				status: "fail",
+				detail: `${describeError(error)}. Repair the link or permissions of ${ctx.paths.configTomlPath}`,
+			};
 		}
 	},
 };
