@@ -48,6 +48,8 @@ export type Events = {
 	purgeDownloads(): void;
 	/** The saved downloads of a listed site that the last purge could not delete. */
 	undeleted(): readonly string[];
+	/** The saved downloads that no purge has condemned yet. */
+	kept(): readonly string[];
 	/** Resolves when each download that is being saved now is saved or has failed. */
 	savesEnded(): Promise<void>;
 };
@@ -341,6 +343,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		},
 		purgeDownloads,
 		undeleted: () => undeleted.map(({ file }) => file),
+		kept: () => saved.filter(({ condemned }) => !condemned).map(({ file }) => file),
 		savesEnded: async () => void (await Promise.all(saving)),
 		hideEvents(page) {
 			const tab = tabFor(page);

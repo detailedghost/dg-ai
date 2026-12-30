@@ -273,6 +273,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		takeChooser: () => undefined,
 		purgeDownloads: () => undefined,
 		undeleted: () => [],
+		kept: () => [],
 		savesEnded: async () => undefined,
 		hideEvents: () => () => undefined,
 		watchDialog: () => ({

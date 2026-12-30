@@ -137,7 +137,14 @@ function sweep({ events }: Session, list: PhiList): void {
 export function checkFiles(session: Session, list: PhiList): string {
 	sweep(session, list);
 	sweepVideo(session, list);
-	return undeletedNote(undeletedFiles(session)).trim();
+	return (undeletedNote(undeletedFiles(session)) + uncheckedNote(session, list)).trim();
+}
+
+function uncheckedNote({ events }: Session, list: PhiList): string {
+	const failure = list.failure();
+	const kept = events.kept();
+	if (failure === undefined || kept.length === 0) return "";
+	return ` ${failure}, so pw did not check these downloads against [pw] phi_sites: ${kept.join(", ")}. Ask the person to look at them.`;
 }
 
 function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): void {
@@ -145,7 +152,7 @@ function sweepVideo({ ctx, checkedAt }: Session, list: PhiList): void {
 	if (video && (video.discarded || list.changes() !== checkedAt)) discardStaged(video.recording);
 }
 
-/** Closes the browser and deletes the downloads and the running video that a list change since the last check covers. A list that cannot be read keeps the last one, so a broken config never stops a close. `left` names each file that could not be deleted. */
+/** Closes the browser and deletes the downloads and the running video that a list change since the last check covers. A list that cannot be read keeps the last one, so a broken config never stops a close. `left` names each file that could not be deleted, and each kept download that a broken config left unchecked. */
 export async function closeSession(session: Session, list: PhiList): Promise<{ closed: boolean; left: string }> {
 	sweep(session, list);
 	const closed = await session.handle.close().then(
