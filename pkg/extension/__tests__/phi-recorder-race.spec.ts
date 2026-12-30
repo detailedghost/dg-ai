@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { IDBKeyRange as FakeIDBKeyRange, IDBFactory } from "fake-indexeddb";
+import { IDBKeyRange as FakeIDBKeyRange, IDBFactory, IDBObjectStore as FakeIDBObjectStore } from "fake-indexeddb";
 import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
@@ -275,6 +275,18 @@ describe("a take that stops while the check of a short visit still runs", () => 
 			const open = db.open.bind(db);
 			return () => {
 				db.open = (...args: unknown[]) => ((db.open = open), end(), open(...args));
+			};
+		}],
+		["while the database commits the release", (end: () => void) => {
+			const store = FakeIDBObjectStore.prototype as any;
+			const put = store.put;
+			return () => {
+				store.put = function (...args: unknown[]) {
+					store.put = put;
+					const request = put.apply(this, args);
+					end();
+					return request;
+				};
 			};
 		}],
 	])("is deleted when the allowance ends %s", async (when, arm) => {

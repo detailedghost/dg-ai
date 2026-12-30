@@ -133,7 +133,7 @@ export async function removeTake(tabId: number, takeId: string): Promise<void> {
 	});
 }
 
-/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write, and a false answer writes nothing. gone means that no video of this take is stored. */
+/** Lets readers get the stored recording of the tab, only when it belongs to this take. mayRelease is asked right before the write, and a false answer writes nothing. It is asked again when the write is done, and held then means that the caller must decide again. gone means that no video of this take is stored. */
 export async function releaseTake(tabId: number, takeId: string | undefined, mayRelease: () => boolean): Promise<"released" | "held" | "gone"> {
 	const db = await openDb();
 	let outcome: "released" | "held" | "gone" = "gone";
@@ -149,7 +149,7 @@ export async function releaseTake(tabId: number, takeId: string | undefined, may
 			const { unreleased: _, ...readable } = entry;
 			store.put(readable);
 		};
-		bindTxLifecycle(db, tx, reject, () => resolve(outcome));
+		bindTxLifecycle(db, tx, reject, () => resolve(outcome === "released" && !mayRelease() ? "held" : outcome));
 	});
 }
 
