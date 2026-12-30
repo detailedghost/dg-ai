@@ -389,6 +389,7 @@ async function dispatchWatched(
 			parts.page = header;
 		options.state.lastHeader = key;
 		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
+		if (listedSince && spec.readsPage) return refusal(listedSince, spec, options);
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = options.raw && !listedSince ? [] : ctx.events.drainNotices(page);

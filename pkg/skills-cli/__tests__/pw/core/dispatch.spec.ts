@@ -447,6 +447,24 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("jane-doe");
 	});
 
+	test.each([
+		["stays there", false],
+		["is gone again", true],
+	])("replaces the result when the page reaches a listed site while the header is read and %s", async (_name, leaves) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.title = async () => {
+			page.navigated("https://example.test/patients/jane-doe");
+			if (leaves) page.url = () => "https://other.org/";
+			return "Jane Doe chart";
+		};
+		const out = await dispatch(returning({ result: "chart row 42" }), evalSpec, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("chart row 42");
+		expect(out.text).not.toMatch(/jane.doe/i);
+	});
+
 	test("reduces the page header to the origin on a listed site", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://example.test/patients/jane-doe";
