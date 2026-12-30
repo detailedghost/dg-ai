@@ -25,11 +25,11 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 		route: async () => undefined,
 		routeWebSocket: async () => undefined,
 		cookies: async () => rig.jar,
-		clearCookies: async ({ name }: { name: string }) => {
+		clearCookies: async ({ domain }: { domain: string }) => {
 			if (rig.failClear.hang) return new Promise<void>(() => undefined);
 			if (rig.failClear.error) throw rig.failClear.error;
-			rig.cleared.push(name);
-			rig.jar = rig.jar.filter((cookie) => cookie.name !== name);
+			rig.cleared.push(domain);
+			rig.jar = rig.jar.filter((cookie) => cookie.domain !== domain);
 		},
 	};
 	const events = fakeEvents({
@@ -44,9 +44,15 @@ async function rigWith(jar: ReturnType<typeof shared>[], failClear: Rig["failCle
 describe("a clear that removes a shared login", () => {
 	test("also clears the recorded requests of each page and discards a running trace", async () => {
 		const rig = await rigWith([shared("sso")]);
-		expect(rig.cleared).toEqual(["sso"]);
+		expect(rig.cleared).toEqual([".clinic.example"]);
 		expect(rig.cleaned).toHaveLength(1);
 		expect(rig.discards).toBe(1);
+	});
+
+	test("clears each domain one time, because each clear reads all cookies of the browser", async () => {
+		const rig = await rigWith([shared("a"), shared("b"), shared("c", ".other.example"), shared("own", "idp.clinic.example")]);
+		expect(rig.cleared).toEqual([".clinic.example", ".other.example"]);
+		expect(rig.jar.map(({ name }) => name)).toEqual(["own"]);
 	});
 
 	test("leaves requests and trace alone when no shared login was there", async () => {

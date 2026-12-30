@@ -1091,13 +1091,23 @@ describe("the end of a session", () => {
 		expect(existsSync(recording)).toBe(!changed);
 	});
 
-	test("closes with a config that cannot be read, and keeps an unlisted download", async () => {
+	test("closes with a config that cannot be read, keeps an unlisted download and says that it is not checked", async () => {
 		const { session, moving, download, save, fail } = ending();
 		download(save);
 		await Bun.sleep(5);
 		fail();
-		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
+		const { closed, left } = await closeSession(session, moving);
+		expect(closed).toBe(true);
+		expect(left).toContain("bad toml");
+		expect(left).toContain(scratch.dir);
+		expect(checkFiles(session, moving)).toBe(left);
 		expect(downloads()).toHaveLength(1);
+	});
+
+	test("closes with a config that cannot be read and says nothing of downloads when there are none", async () => {
+		const { session, moving, fail } = ending();
+		fail();
+		expect(await closeSession(session, moving)).toEqual({ closed: true, left: "" });
 	});
 
 	test("deletes the download also when the browser does not close", async () => {

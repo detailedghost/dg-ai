@@ -19,17 +19,21 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 	const home = useTempEnv("DG_HOME");
 	let server: ReturnType<typeof Bun.serve>;
 	let reached: string[];
+	let during: () => void;
 
 	beforeEach(() => {
 		mkdirSync(join(home.dir, "config"), { recursive: true });
 		writeFileSync(join(home.dir, "config", "config.toml"), '[pw]\nphi_sites = ["https://ehr.example.org", "http://localhost"]\n');
 		reached = [];
+		during = () => undefined;
 		server = Bun.serve({
 			hostname: "127.0.0.1",
 			port: 0,
 			fetch(request) {
 				const url = new URL(request.url);
 				reached.push(url.hostname);
+				during();
+				if (url.pathname === "/page") return new Response("<title>t</title>PHI-PAGE", { headers: { "content-type": "text/html" } });
 				if (url.pathname === "/away") return Response.redirect("https://ehr.example.org/chart?name=jane", 302);
 				if (url.pathname === "/local") return Response.redirect(`http://localhost:${server.port}/chart?name=jane`, 302);
 				return new Response("gone", { status: 404 });
@@ -38,6 +42,39 @@ describe.each(ENGINES)("the errors of a %s capture that meets a listed site", (_
 	});
 
 	afterEach(() => void server.stop(true));
+
+	const shotOf = (capturer: Capturer, path: string) =>
+		capturer.shot({ url: `http://127.0.0.1:${server.port}${path}`, headers: {}, cookies: [], width: 800, height: 600, theme: "light", state: "default", menuSelector: "x" }).then(({ html }) => html, String);
+
+	test.skipIf(!runs)("gives no page of a host that joined the list after an earlier capture, or while one ran", async () => {
+		const list = () => writeFileSync(join(home.dir, "config", "config.toml"), '[pw]\nphi_sites = ["http://127.0.0.1"]\n');
+		const capturer = await open();
+		try {
+			expect(await shotOf(capturer, "/page")).toContain("PHI-PAGE");
+			during = list;
+			const joined = await shotOf(capturer, "/page");
+			reached = [];
+			const later = await shotOf(capturer, "/page");
+			for (const reply of [joined, later]) {
+				expect(reply).not.toContain("PHI-PAGE");
+				expect(reply).toContain("phi_sites");
+			}
+			expect(reached).toEqual([]);
+		} finally {
+			await capturer.close();
+		}
+	});
+
+	test.skipIf(!runs)("stop when the list cannot be read any more", async () => {
+		const capturer = await open();
+		try {
+			writeFileSync(join(home.dir, "config", "config.toml"), "[pw\nphi_sites = ");
+			expect(await shotOf(capturer, "/page")).not.toContain("PHI-PAGE");
+			expect(reached).toEqual([]);
+		} finally {
+			await capturer.close();
+		}
+	});
 
 	test.skipIf(!runs).each([
 		["a redirect to it", "/away", "a site in [pw] phi_sites"],
