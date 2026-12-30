@@ -257,15 +257,6 @@ buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that r
 `--no-payment`, `--qty`, `--no-confirmation` and `--recipe`, and `GET /__state` prints its counts. The specs call the same
 `shopFetch` in process.
 
-`sendDesktopNotice` in `pkg/common/src/node/notice.ts` shows a desktop notice with the tool of the platform and never
-throws. It returns `sent`, `failed` or `off`.
-
-| Platform | Tool |
-| --- | --- |
-| Linux | `notify-send` |
-| macOS | `osascript` |
-| WSL and Windows | `powershell.exe` |
-
 Scratch/state tool and bucket directories use mode `0700`; proxy transcripts
 use exclusive creation with mode `0600` before any backend starts. On POSIX,
 foreign-owned or group/other-writable roots and managed descendants fail closed;
@@ -279,6 +270,29 @@ the root may be group- or other-writable, and only with the sticky bit. A
 shell `umask` of `0002` or `0000` creates such directories, so create the root
 with mode `0700`, or run `chmod go-w` on it.
 Windows retains directory/symlink checks but cannot enforce POSIX ownership.
+
+#### Desktop notices
+
+For each desktop notice, use the one shared utility. Do not call `notify-send`, `osascript` or `powershell.exe` for a
+notice from other code.
+
+- In TypeScript, call `sendDesktopNotice` from `@dg/common/node`. Make it a dependency that a test can replace, so no
+  test shows a real notice.
+- From everything else (skill text, shell, a job), run `dg notify --title <text> --body <text>`.
+
+`sendDesktopNotice` is in `pkg/common/src/node/notice.ts`. It shows a notice with the tool of the platform and never
+throws. It returns `sent`, `failed` or `off`.
+
+| Platform | Tool |
+| --- | --- |
+| Linux | `notify-send` |
+| macOS | `osascript` |
+| WSL and Windows | `powershell.exe` |
+
+A skill sends a notice only when a person must act or a long run ends, and only from the main loop. The one exception is
+`/dg:proto`: the agent that blocks on the pick sends it, also a builder subagent. The skill adds
+`|| true`, so a missing tool never stops a step. It writes fixed text: a lock screen can show the notice, and text from
+a PR, a page or a file must not reach the command line. When no notice shows, run `dg doctor notify`.
 
 #### VCS provider
 
