@@ -17,6 +17,7 @@ public sealed class LinkReceiveTests : IDisposable
     private readonly Person _alice = Person.New();
     private readonly ReceiveRig _direct;
     private readonly ReceiveRig _relayed;
+    private readonly ManualTime _linkTime = new();
     private readonly LinkSide _server;
     private readonly LinkSide _client;
 
@@ -27,8 +28,8 @@ public sealed class LinkReceiveTests : IDisposable
         _relayed = new ReceiveRig(me: _me);
         Befriend(_direct);
         Befriend(_relayed);
-        _server = new LinkSide(_direct.Time, _direct.Pipeline, _direct.MeKey);
-        _client = new LinkSide(_direct.Time, new RecordingPipeline());
+        _server = new LinkSide(_linkTime, _direct.Pipeline, _direct.MeKey);
+        _client = new LinkSide(_linkTime, new RecordingPipeline());
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
