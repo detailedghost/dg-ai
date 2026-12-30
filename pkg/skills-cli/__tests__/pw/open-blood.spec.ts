@@ -82,12 +82,13 @@ describe("--browser=blood while pw.phi_sites is not empty", () => {
 		const args = argsFor(spec, "--browser=blood", URL);
 		const key = sessionKey({ name: args.session, scratch: true });
 		const daemon = await startFakeDaemon(key, { browser: "chromium" });
-		const { deps, launched } = harness({ phiSites: () => ["a.test"] });
+		const { deps, launched, resolved } = harness({ phiSites: () => ["a.test"] });
 		const env = clientEnv();
 		try {
 			expect(await runOpen(args, env, deps)).toBe(1);
 			expect(env.stderr.join("\n")).toContain(BLOOD_START_ERROR);
 			expect(launched).toEqual([]);
+			expect(resolved).toEqual([]);
 			expect(read(key)).not.toBeNull();
 		} finally {
 			daemon.dispose();
@@ -95,7 +96,7 @@ describe("--browser=blood while pw.phi_sites is not empty", () => {
 	});
 
 	test("refuses when it cannot read the list", async () => {
-		const { deps, launched } = harness({
+		const { deps, launched, resolved } = harness({
 			phiSites: () => {
 				throw new Error("unreadable");
 			},
@@ -104,6 +105,7 @@ describe("--browser=blood while pw.phi_sites is not empty", () => {
 		expect(code).toBe(1);
 		expect(env.stderr.join("\n")).toContain(BLOOD_START_ERROR);
 		expect(launched).toEqual([]);
+		expect(resolved).toEqual([]);
 	});
 });
 

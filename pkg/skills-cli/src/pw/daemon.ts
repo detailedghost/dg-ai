@@ -9,7 +9,7 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { resolveBlood } from "./core/blood";
+import { BLOOD_START_ERROR, bloodSites, resolveBlood } from "./core/blood";
 import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
@@ -26,7 +26,7 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { configFile } from "../utils/phi-config";
+import { configFile, readPhiSites } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
@@ -320,10 +320,15 @@ function storageState(wire: Wire): Pick<LaunchSpec, "storageState"> {
 	return { storageState: file };
 }
 
+function bloodTarget(): Pick<LaunchSpec, "executablePath"> {
+	if (bloodSites(() => readPhiSites()).length > 0) throw new Error(BLOOD_START_ERROR);
+	return { executablePath: resolveBlood().path };
+}
+
 function chromiumTarget(
 	browser: BrowserName,
 ): Pick<LaunchSpec, "executablePath"> {
-	if (browser === "blood") return { executablePath: resolveBlood().path };
+	if (browser === "blood") return bloodTarget();
 	if (browser !== "chromium") return {};
 	const executablePath = chromiumExecutable();
 	return executablePath ? { executablePath } : {};

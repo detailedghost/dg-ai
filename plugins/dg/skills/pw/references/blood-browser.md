@@ -123,7 +123,7 @@ Without `--headless`, dg prints one notice on stderr:
 
     pw state-load is refused in a Blood Browser session: dg puts no saved login into Blood Browser.
 
-When the program is missing, `--browser=blood` exits 3 with one of these:
+When `[pw] phi_sites` is empty and the program is missing, `--browser=blood` exits 3 with one of these:
 
     Blood Browser not found. Tried:
       DG_BLOOD_BROWSER (unset)
@@ -144,7 +144,7 @@ dg knows the program by the file name `blood-browser`, in capital or small lette
 
 ## PHI rule
 
-Blood Browser does not start while `[pw] phi_sites` is not empty: dg cannot keep it off the listed sites. No approval changes that. A headless scratch open then uses Chromium with its block. `--browser=blood` prints this and exits 1:
+Blood Browser does not start while `[pw] phi_sites` is not empty: dg cannot keep it off the listed sites. No approval changes that. A headless scratch open then uses Chromium with its block. dg reads the list before it looks for the program, so `pw open` does not run `blood-browser` at all then. `--browser=blood` prints this and exits 1, also when the program is missing or the list cannot be read:
 
     Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.
 

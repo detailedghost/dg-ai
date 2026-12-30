@@ -288,11 +288,11 @@ async function openBlood(
 	picked: boolean,
 ): Promise<number> {
 	if (!picked) {
-		(deps.resolveBlood ?? resolveBlood)();
 		if (listedSites(deps) !== 0) {
 			env.err(BLOOD_START_ERROR);
 			return 1;
 		}
+		(deps.resolveBlood ?? resolveBlood)();
 		if (args.flags["headless"] !== true) env.err(BLOOD_NO_WINDOW_NOTICE);
 	}
 	const key = sessionKey({ name: args.session, scratch: true });

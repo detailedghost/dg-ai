@@ -21,7 +21,9 @@ describe.skipIf(chromium === undefined)("each path that starts Blood Browser or 
 		mkdirSync(path.dirname(rig.configFile), { recursive: true });
 		writeFileSync(rig.configFile, text);
 	};
-	const bloodStarts = (): number => (existsSync(at("starts")) ? readFileSync(at("starts"), "utf8").trim().split("\n").length : 0);
+	const lines = (name: string): number => (existsSync(at(name)) ? readFileSync(at(name), "utf8").trim().split("\n").length : 0);
+	const bloodStarts = (): number => lines("starts");
+	const bloodRuns = (): number => lines("runs");
 	const running = (): string[] =>
 		readdirSync("/proc")
 			.filter((name) => /^\d+$/.test(name))
@@ -42,6 +44,7 @@ describe.skipIf(chromium === undefined)("each path that starts Blood Browser or 
 		writeFileSync(
 			at("blood-browser"),
 			`#!/bin/sh
+echo run >> "${at("runs")}"
 if [ "$1" = --version ]; then echo "blood-browser 0.1.1"; exit 0; fi
 echo start >> "${at("starts")}"
 [ -f "${at("on-start")}" ] && cp "${at("on-start")}" "${rig.configFile}"
@@ -56,7 +59,7 @@ exit 0
 	beforeEach(() => setConfig(""));
 	afterEach(async () => {
 		await pw("close");
-		for (const name of ["starts", "on-start", "on-end", "fail"]) rmSync(at(name), { force: true });
+		for (const name of ["runs", "starts", "on-start", "on-end", "fail"]) rmSync(at(name), { force: true });
 		rig.clear();
 	});
 	afterAll(async () => {
@@ -87,6 +90,8 @@ exit 0
 		expect(bloodStarts()).toBe(1);
 		await pw("close");
 
+		const runs = bloodRuns();
+		expect(runs).toBeGreaterThan(1);
 		setConfig(LISTED);
 		const listed = await pw(...SCRATCH, rig.url);
 		expect([listed.code, listed.out.includes("- Browser: blood"), bloodStarts()]).toEqual([0, false, 1]);
@@ -96,7 +101,7 @@ exit 0
 		rig.clear();
 		setConfig(UNREADABLE);
 		expect((await pw(...SCRATCH, rig.url)).code).not.toBe(0);
-		expect(bloodStarts()).toBe(1);
+		expect([bloodStarts(), bloodRuns()]).toEqual([1, runs]);
 		expectNothing();
 	}, TIMEOUT_MS);
 
@@ -105,14 +110,24 @@ exit 0
 		expect((await pw(...explicit)).out).toContain("- Browser: blood");
 		await pw("close");
 		rig.clear();
+		const runs = bloodRuns();
 		for (const config of [LISTED, UNREADABLE]) {
 			setConfig(config);
 			const refused = await pw(...explicit);
 			expect(refused.code).not.toBe(0);
 			if (config === LISTED) expect(refused.err).toContain(BLOOD_START_ERROR);
-			expect(bloodStarts()).toBe(1);
+			expect([bloodStarts(), bloodRuns()]).toEqual([1, runs]);
 			expectNothing();
 		}
+	}, TIMEOUT_MS);
+
+	test("an open with --browser=blood and no program exits 1 with a listed site and 3 with an empty list", async () => {
+		const missing = () => rig.pwEnv({ DG_BLOOD_BROWSER: at("gone") }, "open", "--browser=blood", rig.url);
+		expect((await missing()).code).toBe(3);
+		setConfig(LISTED);
+		const refused = await missing();
+		expect([refused.code, refused.err.includes(BLOOD_START_ERROR)]).toEqual([1, true]);
+		expectNothing();
 	}, TIMEOUT_MS);
 
 	test("the Chromium after a Blood Browser that does not start", async () => {

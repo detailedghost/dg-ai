@@ -1,6 +1,6 @@
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
-import { BLOOD_CONFIG_ERROR, bloodStartCheck } from "./blood";
+import { bloodSites, bloodStartCheck } from "./blood";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
 import { type BloodFacts, describeError, type Dispatched, type DispatchState, newTabOpen, pingReply, type VerbGate } from "./dispatch";
 import { attach } from "./events";
@@ -191,17 +191,9 @@ export async function closeSession(session: Session, list: PhiList, close: () =>
 	return { closed, left };
 }
 
-function bloodSites(list: PhiList): readonly string[] {
-	try {
-		return liveSites(list);
-	} catch (error) {
-		throw new Error(BLOOD_CONFIG_ERROR(describeError(error)));
-	}
-}
-
 export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Session> {
 	const guardable = canGuard(spec);
-	const live = spec.browser === "blood" ? bloodSites(list) : liveSites(list);
+	const live = spec.browser === "blood" ? bloodSites(() => liveSites(list)) : liveSites(list);
 	if (!guardable && spec.mode === "cdp" && live.length > 0)
 		throw new Error(UNGUARDED_ERROR);
 	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : live;

@@ -6,6 +6,7 @@ covers: ["pkg/skills-cli/src/pw/core/blood.ts","pkg/skills-cli/src/pw/core/blood
 
 - A session whose browser is `blood` is never guardable and never gets an allowance for a listed site. Do not add `blood` to `blocksSites` without a proof, with the real program of that version and build, that the launch flag `--host-resolver-rules` alone blocks each path.
 - A Blood session is always `scratch: true` with `profileDir: null` and no `storageState`. The daemon check of the launch spec enforces it, and `state-load` never runs in it.
+- `resolveBlood` runs the program for its version. `pw open` and `validateSpec` read `pw.phi_sites` first and do not call it while the list holds a site or cannot be read. Only `dg doctor pw` calls it with each list.
 - Blood Browser is found only by `resolveBlood`. Keep it out of `pickLaunch`, `chromiumExecutable` and `findInstalledChromium`, and refuse `DG_BROWSER` and `DG_VERIFY_BROWSER` that point at it.
 - dg picks Blood Browser by itself only in `pickBlood`, for a local, headless, scratch open with no `--browser`, `--from` or `--profile`, an empty PHI list and `pw.blood` on.
 - The daemon that owns the session does the switch inside its queue of verbs, through `openSession`. Do not free the key, stop the daemon or start a second one for a switch.

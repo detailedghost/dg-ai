@@ -96,6 +96,15 @@ export function resolveBlood(overrides: Partial<BloodSeams> = {}): BloodProgram 
 	);
 }
 
+/** The PHI list for a start of Blood Browser. A list that cannot be read throws. */
+export function bloodSites(read: () => readonly string[]): readonly string[] {
+	try {
+		return read();
+	} catch (error) {
+		throw new Error(BLOOD_CONFIG_ERROR(String(error instanceof Error ? error.message : error).split("\n")[0] ?? ""));
+	}
+}
+
 export type PickDeps = {
 	env: Record<string, string | undefined>;
 	bloodEnabled(): boolean;
