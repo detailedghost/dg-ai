@@ -1,4 +1,4 @@
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import {
 	type DesktopNotice,
@@ -7,7 +7,7 @@ import {
 	resolveDgPaths,
 	sendDesktopNotice,
 } from "@dg/common/node";
-import { readDgTomlFor } from "@dg/common/node/dg-toml";
+import { parseDgToml } from "@dg/common/node/dg-toml";
 
 const SWITCH_KEY = "plugins.notify.settings.enabled";
 export const NOTICES_OFF_COMMAND = `dg config set ${SWITCH_KEY} false`;
@@ -55,8 +55,9 @@ export function noticesEnabled(
 	env: Record<string, string | undefined> = process.env,
 	paths: DgPaths = resolveDgPaths({ env }),
 ): boolean {
-	if (isAbsent(paths.configTomlPath)) return true;
-	return readDgTomlFor(paths, { env }).plugins.notify?.settings.enabled !== false;
+	const file = paths.configTomlPath;
+	if (isAbsent(file)) return true;
+	return parseDgToml(readFileSync(file, "utf8"), file).plugins.notify?.settings.enabled !== false;
 }
 
 function parse(argv: string[]): DesktopNotice | undefined {
