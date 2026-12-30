@@ -70,6 +70,14 @@ describe("dialog shim", () => {
 		expect(page().confirm("Delete?")).toBe(false);
 	});
 
+	it("forgets the set answer on forget", () => {
+		pwExtDialogs({ kind: "install" });
+		pwExtDialogs({ kind: "answer", answer: "accept" });
+
+		expect(pwExtDialogs({ kind: "forget" })).toEqual({ dialogs: [] });
+		expect(page().confirm("Delete?")).toBe(false);
+	});
+
 	it("answers the next dialog once from the set policy, then goes back to dismiss", () => {
 		pwExtDialogs({ kind: "install" });
 		pwExtDialogs({ kind: "answer", answer: "accept", text: "Grace" });

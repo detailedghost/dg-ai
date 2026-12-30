@@ -674,7 +674,7 @@ describe("a revoke while a request runs", () => {
 		const epochs: unknown[] = [];
 		const h = await allowed({
 			onScript: (call) => {
-				if (call.func === func) epochs.push(call.args[at]);
+				if (call.func === func && readKind(call) !== "forget") epochs.push(call.args[at]);
 				if (call.func === "pwExtPageAction") epochs.push((call.args[0] as { epoch?: string }).epoch);
 				return call.func === "pwExtDialogs" ? { dialogs: [] } : call.func === "pwExtPageAction" ? { started: false, entries: [] } : undefined;
 			},
@@ -692,7 +692,7 @@ describe("a revoke while a request runs", () => {
 		expect(before.has(epochs[0])).toBe(false);
 	});
 
-	it("tells the page at once to forget the dialog answer that the agent set", async () => {
+	it.each(["works", "fails"])("tells the page at once to forget the dialog answer that the agent set, also when the read of the capture epoch %s", async (read) => {
 		const calls: unknown[][] = [];
 		const h = await allowed({
 			onScript: ({ func, args }) => {
@@ -703,11 +703,11 @@ describe("a revoke while a request runs", () => {
 		});
 		await h.run({ verb: "dialog", answer: "accept" });
 		const seen = calls.length;
+		if (read === "fails") h.control.captureEpoch = () => Promise.reject(new Error("storage down"));
 
 		await h.control.dropSite(SITE);
 
-		expect(calls.slice(seen)).toEqual([[{ kind: "read", markSeen: false }, `${SITE}/home`, GROUP, expect.any(String)]]);
-		expect(calls.at(-1)?.[3]).not.toBe(calls[0]?.[3]);
+		expect(calls.slice(seen)).toEqual([[{ kind: "forget" }]]);
 	});
 
 	it.each([
