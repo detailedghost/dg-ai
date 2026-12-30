@@ -348,6 +348,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     [Fact]
     public async Task Run_PeerStops_IsResetAndANewOfferLinksAgain()
     {
+        _a.Rig.Db.SetJson("presence", "false");
+        _b.Rig.Db.SetJson("presence", "false");
         await LinkedAsync();
         await _b.StopAsync();
         await _a.UntilStateAsync(_b.Me, "reset");
@@ -894,6 +896,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     [Fact]
     public async Task Run_CloseArrivesAfterTheRetryStarted_IsNotOfferedAgain()
     {
+        _a.Rig.Db.SetJson("presence", "false");
+        _b.Rig.Db.SetJson("presence", "false");
         await LinkedAsync();
         var sid = LinkWire.Bodies(_pool, _a.Me, _b.Me)[^1].Sid;
         await _b.StopAsync();
@@ -1630,6 +1634,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     [Fact]
     public async Task Run_PeerClosesAfterTheSocketEnded_IsNotOfferedAgain()
     {
+        _a.Rig.Db.SetJson("presence", "false");
+        _b.Rig.Db.SetJson("presence", "false");
         await LinkedAsync();
         await _b.StopAsync();
         await _a.UntilStateAsync(_b.Me, "reset");
