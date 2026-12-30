@@ -200,3 +200,10 @@ condition = "AND"
 regexTarget = "secret"
 paths = ['''(?:^|/)native/tests/Dg\.Daemon\.Tests/DgDb/AgeUnwrapperTests\.cs$''']
 regexes = ['''^AGE-SECRET-KEY-1Q+$''']
+
+[[allowlists]]
+description = "Sequential hex handoff token in the phone watch spec"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)pkg/dg-agent/__tests__/phone/commands\.spec\.ts$''']
+regexes = ['''^0123456789abcdef0123456789abcdef$''']
