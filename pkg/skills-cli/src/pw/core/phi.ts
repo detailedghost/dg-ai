@@ -84,6 +84,9 @@ export function namesListed(text: string, listed: (url: string) => boolean): boo
 /** The text, or a fixed one when it names a listed host. It hides the whole text, because nothing in a text says where an address ends. */
 export const redactListed = (text: string, listed: (url: string) => boolean): string => (namesListed(text, listed) ? `(${PHI_HIDDEN})` : text);
 
+/** The same for a text that a reply shows. An empty list reads nothing in the text. */
+export const hideListed = (text: string, sites: readonly string[]): string => (sites.length === 0 ? text : redactListed(text, (url) => phiOrigin(url, sites) !== undefined));
+
 /** Stands in for the address of a page of the browser itself. */
 export const BROWSER_PAGE_LABEL = "a browser page";
 
@@ -233,9 +236,8 @@ export async function shownPage(
 	const after = page.url();
 	const origin = hiddenIn(page, sites, hiddenPage);
 	if (origin) return { url: origin, title: "", listed: true };
-	const isListed = (address: string): boolean => phiOrigin(address, sites) !== undefined;
-	const url = namesListed(after, isListed) ? phiAddress(after) : after;
-	return { url, title: before === after || sites.length === 0 ? redactListed(title, isListed) : "", listed: false };
+	const url = hideListed(after, sites) === after ? after : phiAddress(after);
+	return { url, title: before === after || sites.length === 0 ? hideListed(title, sites) : "", listed: false };
 }
 
 export async function pageHeader(

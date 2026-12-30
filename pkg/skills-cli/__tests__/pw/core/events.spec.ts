@@ -533,6 +533,26 @@ describe("the request log of a page whose address names a listed host", () => {
 	});
 });
 
+describe("a session whose list is empty", () => {
+	test("searches no text of a page for a host", () => {
+		const context = new EventEmitter() as EventEmitter & { pages(): Page[] };
+		const tab = new FakeTab();
+		tab.shown = ["https://ok.test/"];
+		context.pages = () => [tab as unknown as Page];
+		let checks = 0;
+		let empty = true;
+		const events = attach(context as unknown as BrowserContext, scratch.dir, () => (checks++, false), () => empty);
+		tab.log("log", "see https://ok.test/");
+		tab.emit("request", { url: () => "https://ok.test/a", isNavigationRequest: () => false, serviceWorker: () => null, frame: () => tab.main });
+		expect(events.console(tab as unknown as Page)).toHaveLength(1);
+		expect(events.requests(tab as unknown as Page)).toHaveLength(1);
+		expect(checks).toBe(0);
+		empty = false;
+		events.console(tab as unknown as Page);
+		expect(checks).toBeGreaterThan(0);
+	});
+});
+
 describe("a dialog or a download of an unlisted page that names a listed host", () => {
 	test("shows no text of it", async () => {
 		const { existing, events, asPage } = setup(scratch.dir, (url) => url.startsWith("https://ehr.test"));

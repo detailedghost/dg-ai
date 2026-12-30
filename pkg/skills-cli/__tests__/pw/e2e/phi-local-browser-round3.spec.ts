@@ -323,7 +323,9 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 
 	describe("N2 and N3: a service worker that the profile stored for the listed origin", () => {
 		let stored: ReturnType<typeof Bun.serve>;
-		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{if(new URL(e.request.url).pathname==="/pg")e.respondWith(new Response("<title>PHI-T</title><h1>PHI-SW-PAGE</h1>",{headers:{"content-type":"text/html"}}))}`;
+		const ran: string[] = [];
+		const PAGE = `<title>PHI-T</title><h1>PHI-SW-PAGE</h1><script>navigator.sendBeacon("//ok.localhost:"+location.port+"/ran?page-"+location.hostname.split(".")[0])</script>`;
+		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{const u=new URL(e.request.url);if(u.pathname!=="/pg")return;fetch("http://ok.localhost:"+u.port+"/ran?worker-"+u.hostname.split(".")[0],{mode:"no-cors"}).catch(()=>0);e.respondWith(new Response(${JSON.stringify(PAGE)},{headers:{"content-type":"text/html"}}))}`;
 		const listed = () => `http://ehr.localhost:${stored.port}`;
 		const open = () => `http://ok.localhost:${stored.port}`;
 
@@ -334,6 +336,7 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				fetch(request) {
 					const url = new URL(request.url);
 					const html = { "content-type": "text/html" };
+					if (url.pathname === "/ran") ran.push(url.search.slice(1));
 					if (!(request.headers.get("host") ?? "").startsWith("ehr")) return new Response("ok", { headers: html });
 					if (url.pathname === "/sw.js") return new Response(SW, { headers: { "content-type": "text/javascript" } });
 					return new Response(`<script>navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(()=>document.title="ready")</script>`, { headers: html });
@@ -353,6 +356,45 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				expect(await before.run("snapshot")).toContain("PHI-SW-PAGE");
 			} finally {
 				await before.close();
+			}
+		}, 90_000);
+
+		const VECTORS: [string, (address: string) => string][] = [
+			["a popup", (address) => `(() => { window.open(${JSON.stringify(address)}); return 1; })()`],
+			["a frame", (address) => `(() => { const f = document.createElement("iframe"); f.src = ${JSON.stringify(address)}; document.body.append(f); return 1; })()`],
+			["a navigation of the page", (address) => `(() => { setTimeout(() => (location = ${JSON.stringify(address)}), 50); return 1; })()`],
+		];
+
+		test.each(VECTORS)("neither the worker nor its document runs for %s after the site is listed, and the worker of another site stays", async (_name, open_) => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const other = `http://ehr-other.localhost:${stored.port}`;
+			const before = await rig([], { profile });
+			try {
+				for (const site of [listed(), other]) {
+					await before.run("goto", `${site}/reg`);
+					await settle(1500);
+				}
+				ran.length = 0;
+				await before.run("goto", `${open()}/x`);
+				await before.run("eval", open_(`${listed()}/pg`));
+				await settle(1000);
+				expect(ran).toContain("worker-ehr");
+				expect(ran).toContain("page-ehr");
+			} finally {
+				await before.close();
+			}
+			ran.length = 0;
+			const r = await rig([listed()], { profile });
+			try {
+				await r.run("goto", `${open()}/x`);
+				await r.run("eval", open_(`${listed()}/pg`));
+				await settle(1000);
+				expect(ran).toEqual([]);
+				await r.run("goto", `${other}/pg`);
+				await settle(500);
+				expect(ran).toContain("page-ehr-other");
+			} finally {
+				await r.close();
 			}
 		}, 90_000);
 

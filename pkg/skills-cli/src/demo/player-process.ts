@@ -411,17 +411,23 @@ async function narrate(job: PlayerJob, context: BrowserContext, texts: string[],
 
 type Finished = Pick<DemoResult, "video" | "encoded" | "audio">;
 
+const NO_VIDEO: Finished = { encoded: false, audio: "none" };
+
+/** Encodes beside the recording and moves the video to its place only when `mayKeep` still holds, because the encoder blocks the poll of the list. */
 function finishVideo(
 	job: PlayerJob,
 	webm: string,
 	voice: string | undefined,
 	startMs: number,
 	hooks: PlayerHooks,
+	mayKeep: () => boolean,
 ): Finished {
 	const target = job.out ?? freeName(join(job.dir, `${job.slug}-${stamp()}.mp4`));
-	mkdirSync(dirname(target), { recursive: true });
-	const outcome = encodeMp4({ webm, out: target, audio: voice, startMs }, hooks.encode);
+	const staged = join(dirname(webm), `encoded${extname(target)}`);
+	const outcome = encodeMp4({ webm, out: staged, audio: voice, startMs }, hooks.encode);
+	if (!mayKeep()) return NO_VIDEO;
 	if (outcome.encoded) {
+		moveFile(staged, target);
 		if (voice) rmSync(voice, { force: true });
 		if (!job.out) chmodSync(target, 0o600);
 		return { video: target, encoded: true, audio: voice ? "muxed" : "none" };
@@ -489,7 +495,7 @@ export async function runPlayer(
 			}, hooks.listPollMs ?? 1_000)
 		: undefined;
 	let session: PlayerSession | undefined;
-	let finished: Finished = { encoded: false, audio: "none" };
+	let finished: Finished = NO_VIDEO;
 	let startOffsetMs: number | undefined;
 	let end: { outcome: DemoResult["outcome"]; error?: string } = { outcome: "done" };
 	let refusal: number | undefined;
@@ -596,11 +602,15 @@ export async function runPlayer(
 			const wav = assembleNarrationWav(placed);
 			writeFileAtomic(voiceFile, Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength), 0o600);
 		}
-		if (hooks.list) checkList();
-		if (listError !== undefined) return;
+		const mayKeep = (): boolean => {
+			if (hooks.list) checkList();
+			return listError === undefined;
+		};
+		if (!mayKeep()) return;
 		try {
-			finished = finishVideo(job, webm, placed.length > 0 ? voiceFile : undefined, result.startMs, hooks);
+			finished = finishVideo(job, webm, placed.length > 0 ? voiceFile : undefined, result.startMs, hooks, mayKeep);
 		} catch (error) {
+			if (!mayKeep()) return;
 			keepRaw = true;
 			const voice = placed.length > 0 ? ` and the narration in ${voiceFile}` : "";
 			throw new Error(`could not save the video: ${messageOf(error)}; the raw recording stays in ${recDir}${voice}`);

@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 import { UsageError } from "./args";
 import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
-import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, isNewTab, learnOpener, listedNow, lookupRefusal, namesListed, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, phiOrigin, refusedAddress, watchTabs } from "./phi";
+import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, hideListed, isNewTab, learnOpener, listedNow, lookupRefusal, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, undeletedNote, UNGUARDED_ERROR } from "./phi-guard";
 import { normalizeUrl } from "./url";
@@ -350,7 +350,7 @@ async function dispatchWatched(
 	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
 	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
-	const shownError = (text: string): string => (namesListed(text, (url) => phiOrigin(url, options.phiSites) !== undefined) ? PHI_BROWSER_FAILED : text);
+	const shownError = (text: string): string => (hideListed(text, options.phiSites) === text ? text : PHI_BROWSER_FAILED);
 	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : shownError(outcome.error);
 	else if (outcome.result !== undefined) {
 		parts.result =

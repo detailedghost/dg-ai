@@ -121,8 +121,8 @@ const readableNotice = (file: string): string =>
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
-/** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. */
-export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean): Events {
+/** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. While `listEmpty` is true it searches no text. */
+export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean, listEmpty: () => boolean = () => false): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let saved: SavedDownload[] = [];
 	let undeleted: SavedDownload[] = [];
@@ -148,12 +148,14 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		return tab;
 	};
 
-	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: redactListed(text, listed) });
+	const names = (text: string): boolean => !listEmpty() && namesListed(text, listed);
+	const shown = (text: string): string => (listEmpty() ? text : redactListed(text, listed));
+	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: shown(text) });
 
-	const showsListed = (page: Page): boolean => page.frames().some((frame) => listed(frame.url()));
+	const showsListed = (page: Page): boolean => !listEmpty() && page.frames().some((frame) => listed(frame.url()));
 
 	const record = (page: Page, reported: ConsoleEntry, source: string): void => {
-		if (showsListed(page) || namesListed(source, listed)) return;
+		if (showsListed(page) || names(source)) return;
 		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);
@@ -202,7 +204,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const name = redactListed(download.suggestedFilename(), listed);
+		const name = shown(download.suggestedFilename());
 		const entry: Incoming = { url: download.url(), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
@@ -249,7 +251,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (request.serviceWorker()) return;
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
 				tab.requests = [];
-			if (showsListed(page) || namesListed(request.url(), listed)) return;
+			if (showsListed(page) || names(request.url())) return;
 			push(tab.requests, request);
 		});
 		page.on("framenavigated", (frame) => {
@@ -293,7 +295,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.errors = 0;
 			tab.warnings = 0;
 		},
-		requests: (page) => tabFor(page).requests.filter((request) => !namesListed(request.url(), listed)),
+		requests: (page) => tabFor(page).requests.filter((request) => !names(request.url())),
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},
@@ -315,7 +317,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const lines: string[] = [];
 			if (dialog) {
 				lines.push(
-					`- ["${dialog.type()}" dialog with message "${firstLine(redactListed(dialog.message(), listed))}"]: ` +
+					`- ["${dialog.type()}" dialog with message "${firstLine(shown(dialog.message()))}"]: ` +
 						'can be handled by the "dialog-accept" or "dialog-dismiss" command',
 				);
 			}

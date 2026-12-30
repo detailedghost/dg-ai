@@ -1,7 +1,7 @@
 import type { Request } from "playwright-core";
 import { PHI_HIDDEN } from "@dg/common";
 import { stringFlag, UsageError } from "../../core/args";
-import { phiOrigin, redactListed } from "../../core/phi";
+import { hideListed } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const isFetch = (request: Request): boolean =>
@@ -27,7 +27,7 @@ export function renderRequest(
 	allowHeaders?: readonly string[],
 	phiSites: readonly string[] = [],
 ): string {
-	const shown = (text: string): string => redactListed(text, (url) => phiOrigin(url, phiSites) !== undefined);
+	const shown = (text: string): string => hideListed(text, phiSites);
 	const response = request.existingResponse();
 	let text = `[${request.method().toUpperCase()}] ${request.url()}`;
 	if (response) text += ` => [${response.status()}] ${response.statusText()}`;

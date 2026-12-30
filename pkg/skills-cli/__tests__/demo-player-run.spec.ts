@@ -589,6 +589,33 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(result().video).toBeUndefined();
 	});
 
+	test.each([
+		["ends", 0],
+		["fails", 1],
+	])("keeps no video, and leaves an older file at --out alone, when a host joined the list while an encode that %s ran", async (_name, status) => {
+		const out = join(dir, "mine.mp4");
+		writeFileSync(out, "older");
+		let current: string[] = [];
+		const { deps } = fakeEncode();
+		const code = await runPlayer(job({ out }), {
+			launch: fakeBrowser({ dir }).launch,
+			encode: {
+				...deps,
+				run: (command) => {
+					current = listed;
+					return status === 0 ? deps.run(command) : { status, stdout: "", stderr: "boom" };
+				},
+			},
+			list: { refresh: () => current, failure: () => undefined },
+			listPollMs: 600_000,
+		});
+		expect(code).not.toBe(0);
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+		expect(readFileSync(out, "utf8")).toBe("older");
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
 	test("deletes the recording and writes its result also when the browser does not close", async () => {
 		const code = await runPlayer(job({ timeoutMin: 1 }), {
 			launch: async () => {

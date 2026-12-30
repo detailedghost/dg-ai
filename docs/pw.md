@@ -494,7 +494,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
   directory, deleted when the browser closes, so a response that the profile
   cached before the site was listed cannot answer. dg does not wipe a profile
-  that you name. The recorder and `ssms` still delete the service worker stores
+  that you name, but at the start it removes each service worker that the profile stored for a listed site,
+  because a worker answers with no request; one that it cannot remove fails the start. The recorder and `ssms` still delete the service worker stores
   of their own profile, because they have no guard. Proven only with the
   Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
   are open. A cache directory that a killed daemon left behind
@@ -549,7 +550,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more
   before it keeps the video, and stops the run and keeps no video when a host
-  joins that the browser has no block for.
+  joins that the browser has no block for, also while the video is encoded.
   `dg demo --verify` also refuses a plan that opens a listed host or a page of
   the browser, and the player command ignores a `profile` in its job.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
