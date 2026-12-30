@@ -1,3 +1,4 @@
+import { phiHostsMissing } from "@dg/common";
 import { collectLayout, PROTOTYPE_CHROME_SELECTOR, settleAnimations } from "../layout/fingerprint";
 import { addressText, hidingListed, phiOrigin } from "../pw/core/phi";
 import { phiBlock } from "../utils/phi-block";
@@ -15,6 +16,9 @@ import {
 } from "./capture-model";
 import { isLoopbackHost, isLoopbackUrl } from "./urls";
 import { loadCompanion } from "../install/companion";
+
+const STALE_LIST_ERROR =
+	"A host in [pw] phi_sites is new since this verify browser started, so the browser has no block for it and verify captures nothing more in it. Next: run verify again.";
 
 function isLoopbackOrigin(origin: string): boolean {
 	return URL.canParse(origin) && isLoopbackUrl(new URL(origin));
@@ -88,7 +92,11 @@ export async function openPlaywrightCapturer(options?: {
 		await browser.close().catch(() => undefined);
 		throw error;
 	}
+	const checkList = (): void => {
+		if (phiHostsMissing(block.sites, readPhiSites())) throw new Error(STALE_LIST_ERROR);
+	};
 	const shoot = async (request: CaptureRequest): Promise<CaptureShot> => {
+		checkList();
 		const saved = request.stateName ? loadState(request.stateName) : undefined;
 		const context = await browser.newContext({
 			...(saved ? { storageState: loopbackStorageState(saved, block.sites) } : {}),
@@ -174,6 +182,7 @@ export async function openPlaywrightCapturer(options?: {
 			const png = new Uint8Array(await page.screenshot({ type: "png", fullPage: false }));
 			const html = await page.content();
 			const scrollY = await page.evaluate(() => window.scrollY);
+			checkList();
 			return {
 				png,
 				html,

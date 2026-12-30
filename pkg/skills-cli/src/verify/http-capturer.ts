@@ -20,13 +20,20 @@ function cookieHeader(cookies: CaptureRequest["cookies"]): string {
 	return cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
 }
 
-async function followLoopback(target: string, headers: Headers, timeoutMs: number, sites: readonly string[]): Promise<{ html: string; finalUrl: string }> {
+function refuseListed(url: string): readonly string[] {
+	const sites = readPhiSites();
+	if (phiOrigin(url, sites)) throw new Error(`verify refused a request to ${addressText(url, sites)}`);
+	return sites;
+}
+
+async function followLoopback(target: string, headers: Headers, timeoutMs: number): Promise<{ html: string; finalUrl: string }> {
 	let current = target;
 	for (let hop = 0; hop < 3; hop++) {
-		if (phiOrigin(current, sites)) throw new Error(`verify refused a request to ${addressText(current, sites)}`);
+		const sites = refuseListed(current);
 		const response = await fetch(current, { headers, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
 		if (response.status < 300 || response.status >= 400) {
 			const html = await response.text();
+			refuseListed(current);
 			if (!response.ok) throw new Error(`verify capture HTTP ${response.status} for ${current}`);
 			return { html, finalUrl: current };
 		}
@@ -48,7 +55,7 @@ export function createHttpCapturer(timeoutMs = 10_000): Capturer {
 			const headers = new Headers(request.headers);
 			if (request.cookies.length > 0) headers.set("cookie", cookieHeader(request.cookies));
 			const target = withCaptureQuery(request.url, request.theme, request.state);
-			const { html, finalUrl } = await hidingListed(sites, () => followLoopback(target, headers, timeoutMs, sites));
+			const { html, finalUrl } = await hidingListed(sites, () => followLoopback(target, headers, timeoutMs));
 			const menuFound = request.state === "menu" && menuIsOpen(html);
 			const scrolled = request.state === "scrolled" && pageMarkedScrolled(html);
 			return {
