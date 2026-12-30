@@ -6,7 +6,7 @@ covers: ["pkg/skills-cli/src/snipe/**","plugins/dg/skills/snipe/**","pkg/common/
 
 - `dg snipe run` needs `--ext`, makes no AI call and waits in its own process. Never start it as a daemon job.
 - A recipe has four verbs (`open`, `click`, `fill`, `check`) and CSS or `getBy` targets. It holds no code, no secret and no snapshot ref.
-- The driver sends nine verbs. Never send `--trusted`, `eval` or `fetch`, and never act on a bot check, a queue or a rate limit page. Stop and alert.
+- The driver of a click recipe sends nine verbs. A `direct` recipe has its own list (ADR 0081). Never send `--trusted` or `eval`, never send `fetch` from a click recipe, and never act on a bot check, a queue or a rate limit page. Stop and alert.
 - Never put a password, card number, CVV or code in a recipe, log, file, alert or argument. Use `fill --credential pw/<site>/<name>`.
 - Refuse a site in `pw.phi_sites` before any request. A denied site, a PHI site and a Stop click end the run.
 - Click buy only with `--max-total`, a proven recipe, a readable total at or under the limit and no order record for the item.

@@ -228,17 +228,22 @@ and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/sni
 | Verb | What it does |
 | --- | --- |
 | `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps` and `proven`. |
-| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
+| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof and its notice. |
 | `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
 
 `run` takes `--at <time>`, `--find <name>`, `--max-total <amount>`, `--allow-repeat`, `--dry-run` and `--stop-at-review`.
 A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the
 limit and no order record. Only the flags set a limit or allow a repeat.
 
+A recipe with `direct` never buys. It opens the Shop Pay checkout of one variant, checks the order and stops, and the
+person clicks Pay. See [ADR 0081](adr/0081-dg-snipe-stops-at-the-shop-pay-review-page-and-prints-a-notice-before-each-run.md). `run.ts` runs the click recipes and
+`shop-pay.ts` the direct ones, with a driver that has no verb that acts on an element. `checks.ts` holds the checks, and
+`identity.ts` says if an address belongs to a run. `terms.ts` makes the notice that each run prints first.
+
 A recipe is one JSON file for each shop, in `<data>/snipe/recipes/<shop>.json`. It has the keys `version`, `shop`,
-`origins`, `signedIn`, `signIn`, `drop`, `pages`, `stopIf` and `review`, and four verbs: `open`, `click`, `fill` and
+`origins`, `terms`, `signedIn`, `signIn`, `drop`, `pages`, `stopIf` and `review`, and four verbs: `open`, `click`, `fill` and
 `check`. Targets are CSS selectors or `getBy` locators. A recipe holds no secret. The skill reference
-`plugins/dg/skills/snipe/references/recipe.md` has the format.
+`plugins/dg/skills/snipe/references/recipe.md` has the format, and `shop-pay.md` there has the format of a `direct` recipe.
 
 `dg snipe run` prints one JSON object. The status is `dry-run-passed`, `dry-run-failed`, `at-review`, `bought`, `unknown`
 or `stopped`, and the exit code is 0, 3, 0, 0, 4 and 3. The reasons are in `plugins/dg/skills/snipe/references/run.md`.

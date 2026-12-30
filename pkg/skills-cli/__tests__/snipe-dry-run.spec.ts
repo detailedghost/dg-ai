@@ -41,6 +41,7 @@ const KEYS = [
 	"endedAt",
 	"alert",
 	"notice",
+	"useNotice",
 ];
 
 let home: TempHome;
