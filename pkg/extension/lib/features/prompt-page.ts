@@ -2,6 +2,7 @@ import type { ApprovalRequest } from "@/lib/background/approval";
 import { escapeControlChars, REASON_MAX_CHARS, denyReasonSuffix, siteDenyText } from "@/lib/background/deny-reason";
 import { type AnswerDuration, type AnswerScope, type GrantAnswer, REMEMBER_MS } from "@/lib/background/grant-store";
 import type { SiteAllowRequest } from "@/lib/background/site-allow-prompt";
+import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { button, element } from "./dom";
 
 type CardChoice = GrantAnswer["choice"];
@@ -17,6 +18,8 @@ export type PromptView = {
 	groupAvailable: boolean;
 	denyText?: string;
 	where?: string;
+	/** The addresses where an allowance lets agents read a PHI page. */
+	readable?: readonly string[];
 	sessionEnd: string;
 };
 
@@ -32,6 +35,13 @@ const PHI_CARD: Card = {
 	hint: "Open, click and type. No snapshots, screenshots, selection, console, count, network, storage, fetch, call, tools or eval.",
 };
 
+const EVERYTHING = `"${PHI_ALLOWANCE_LABELS.all}"`;
+
+const phiCard = (readable: readonly string[]): Card =>
+	readable.length === 0
+		? PHI_CARD
+		: { choice: "phi", title: "Allow (PHI)", hint: `Open, click and type. ${EVERYTHING} is on in the DeeGee popup for ${readable.join(", ")}, so agents can read the page there until it ends. No page reads on the rest of the site.` };
+
 const CHIPS = ["Wrong account", "Ask me first", "Not this site"] as const;
 const ARGS_PREFIX = "Args: ";
 const ARGS_COLLAPSED_ROWS = 3;
@@ -39,6 +49,7 @@ const FIELD_LINE = /^([A-Z][A-Za-z ]{0,24}): (.+)$/;
 
 export function siteAllowView(request: SiteAllowRequest): PromptView {
 	const named = request.named ?? request.siteKey;
+	const readable = request.readable ?? [];
 	return {
 		title: "Allow the agent on this site?",
 		subject: named,
@@ -49,13 +60,14 @@ export function siteAllowView(request: SiteAllowRequest): PromptView {
 		lines: [],
 		cards: [
 			...(request.marked === true ? [] : [ALLOW_CARD, ...(request.need === "full" ? [] : [READ_CARD])]),
-			PHI_CARD,
+			phiCard(readable),
 			{ choice: "deny", title: "Deny", hint: "The agent gets an error that names this site." },
 		],
 		durations: true,
 		groupAvailable: request.groupAvailable === true,
 		denyText: siteDenyText(named),
 		where: named,
+		readable,
 		sessionEnd: "this dg session",
 	};
 }
@@ -245,7 +257,9 @@ export function buildPromptPage(
 
 	function ruleText(): string {
 		const readOnly = choice === "read";
-		const verb = choice === "phi" ? "Allowed with no page reads" : readOnly ? "Allowed read-only" : "Allowed";
+		const open = view.readable ?? [];
+		const reads = open.length === 0 ? "" : `, except on ${open.join(", ")} while ${EVERYTHING} is on there,`;
+		const verb = choice === "phi" ? `Allowed with no page reads${reads}` : readOnly ? "Allowed read-only" : "Allowed";
 		const target = view.where === undefined ? "" : ` on ${view.where}`;
 		const who = scope === "all" && !readOnly ? "all agent sessions" : "this agent session";
 		const until =

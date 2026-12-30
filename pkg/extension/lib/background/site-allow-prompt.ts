@@ -6,9 +6,10 @@ import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
 import { phiKeysOf, phiSiteKey, siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
+import type { PhiAllowances } from "./phi-allowance";
 
-/** named is how the agent's refusal calls the site; marked is set on the request the page reads when the person already flagged the site as PHI; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
-export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; marked?: boolean; need?: "full" };
+/** named is how the agent's refusal calls the site; marked is set on the request the page reads when the person already flagged the site as PHI; readable names the addresses of the site with an Everything allowance; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
+export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; marked?: boolean; readable?: string[]; need?: "full" };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** reason is the person's typed note on a Deny; access is set only on an allow that grants read-only. */
@@ -92,6 +93,7 @@ export function createSiteAllow({
 	windows,
 	pageUrl,
 	grants,
+	allowances,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
@@ -101,6 +103,7 @@ export function createSiteAllow({
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
 	grants?: SiteGrantLookup;
+	allowances?: Pick<PhiAllowances, "all">;
 	timeoutMs?: number;
 	newId?: () => string;
 	now?: () => number;
@@ -267,9 +270,14 @@ export function createSiteAllow({
 		return shared({ kind: "site", site: siteKey })?.phi === true || remembered.phiSites.some((site) => phiSiteKey(site) === marked);
 	}
 
+	async function readableOrigins(siteKey: string): Promise<string[]> {
+		return Object.entries((await allowances?.all()) ?? {}).flatMap(([origin, level]) => (level === "all" && siteOf(origin).key === phiSiteKey(siteKey) ? [origin] : []));
+	}
+
 	async function ask({ sessionId, siteKey, named, need }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
 		if (stale()) return { answer: "closed" };
 		const marked = await siteMarked(siteKey).catch(() => true);
+		const readable = await readableOrigins(siteKey);
 		if (stale()) return { answer: "closed" };
 		const decision = await prompt({
 			sessionId,
@@ -278,6 +286,7 @@ export function createSiteAllow({
 			...(need === undefined ? {} : { need }),
 			groupAvailable: groupKey !== undefined,
 			...(marked ? { marked } : {}),
+			...(readable.length > 0 ? { readable } : {}),
 		});
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (stale()) return { answer: "closed" };

@@ -297,7 +297,8 @@ Rules:
   for every agent until the browser restarts. A plain Allow, an older grant or
   a grant for all sessions does not open it. The site question then shows no
   plain Allow card and points to the popup. "Everything" in the popup lifts it
-  for that site. "Recording and prototypes only" keeps reads refused.
+  for that site. "Recording and prototypes only" keeps reads refused. While
+  "Everything" is on, the site question names the address where agents can read.
 - Allow read-only lets the agent read the site for this dg session and nothing
   else. It covers ten verbs: `open`, `new`, `current`, `snapshot`,
   `screenshot`, `selection`, `console`, `count`, `network` and `storage`. It

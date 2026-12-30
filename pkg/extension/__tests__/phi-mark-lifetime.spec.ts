@@ -46,8 +46,10 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 	const allowed = new Set<string>();
 	const ids: string[] = [];
 	const frames: Record<number, { frameId: number; parentFrameId: number; url: string }[]> = {};
+	const allowances = createPhiAllowances({ storage });
 	const make = () =>
 		createSiteAllow({
+			allowances,
 			control: {
 				allowed: async (sessionId: string, siteKey: string) => allowed.has(`${sessionId}${siteKey}`),
 				allow: async (sessionId: string, siteKey: string) => {
@@ -70,7 +72,6 @@ function browser(groupOf: Record<string, string | undefined> = { s1: GROUP, s2: 
 			},
 		});
 	const siteAllow = make();
-	const allowances = createPhiAllowances({ storage });
 	const gateOf = (allow: ReturnType<typeof make>) =>
 		createPhiGate({
 			siteAllow: allow,
@@ -99,6 +100,23 @@ async function endSession(world: World, sessionId: string, groupKey?: string) {
 }
 
 const KNOWN_EMPTY = { sites: [], readable: true };
+
+describe("the site question names the addresses that agents can read now", () => {
+	it.each([
+		["the address with Everything", "all", PHI, SITE_KEY, [PHI]],
+		["the address of a site key with a final dot", "all", PHI, `${SITE_KEY}.`, [PHI]],
+		["none with recording only", "capture", PHI, SITE_KEY, undefined],
+		["none for another site", "all", "https://plain.test", SITE_KEY, undefined],
+	] as const)("%s", async (_, level, origin, siteKey, readable) => {
+		const world = browser();
+		await world.allowances.set(origin, level);
+
+		void world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey });
+		await settle();
+
+		expect(world.siteAllow.show(world.ids.at(-1) as string)?.readable).toEqual(readable as never);
+	});
+});
 
 describe("a PHI mark that the person set blocks capture until the browser restarts", () => {
 	it("holds after the session that set it ends", async () => {

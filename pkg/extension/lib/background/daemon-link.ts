@@ -262,7 +262,9 @@ export function registerDaemonLink(
 		});
 	const pwExtApi = api as unknown as PwExtBrowserApi;
 	const sessionControl = createSessionControl({ storage: api.storage as unknown as AgentTabsStorage });
+	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
 	const siteAllow = createSiteAllow({
+		allowances,
 		control: sessionControl,
 		storage: api.storage as unknown as AgentTabsStorage,
 		windows: popupWindows(api as unknown as PopupWindowApi, SITE_ALLOW_POPUP),
@@ -273,7 +275,6 @@ export function registerDaemonLink(
 			groupKeyOf: (sessionId) => sessionControl.groupKey(sessionId),
 		},
 	});
-	const allowances = createPhiAllowances({ storage: api.storage as unknown as AgentTabsStorage });
 	const phiGate = createPhiGate({ siteAllow, allowances, storage: api.storage as unknown as AgentTabsStorage, frames: api as unknown as FramesApi });
 	const pwExtRelay = createPwExtHandler({
 		browserApi: pwExtApi,
