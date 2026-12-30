@@ -430,7 +430,8 @@ export function createPhiGate({
 			let unknown = state === "unknown";
 			try {
 				const list = await configList();
-				phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
+				if (list.readable === false) phi = unknown = true;
+				else phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
 			} catch {
 				phi = unknown = true;
 			}

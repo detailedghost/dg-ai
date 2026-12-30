@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { createPhiAllowances, createPhiGate, PHI_ALLOWANCE_MSG, registerPhiAllowance } from "@/lib/background/phi-allowance";
+import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPhiGate, PHI_ALLOWANCE_MSG, registerPhiAllowance } from "@/lib/background/phi-allowance";
 
 const ID = "ext-id";
 const POPUP = { id: ID, url: `chrome-extension://${ID}/popup.html` };
@@ -187,6 +187,19 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 
 		expect((await slow)?.ok).toBe(false);
 		expect(await h.allowances.levelOf(SHOWN)).toBe("all");
+	});
+
+	it.each(["capture", "all"])("does not give %s while the dg daemon could not read the PHI site list", async (choice) => {
+		const h = popup();
+		await h.allowances.set(SHOWN, "capture");
+		await h.session.set({ [CONFIG_READABLE_KEY]: false, [`${CONFIG_SITES_PREFIX}earlier`]: [SHOWN] });
+
+		const reply = await h.send(give(choice, SHOWN));
+
+		expect(reply).toMatchObject({ ok: false, reason: expect.stringContaining("could not be read"), view: { phi: true, unknown: true } });
+		expect(await h.allowances.levelOf(SHOWN)).toBe("capture");
+		expect((await h.send(give("off", SHOWN)))?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({});
 	});
 
 	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
