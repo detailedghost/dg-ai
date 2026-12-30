@@ -196,6 +196,7 @@ async function dispatchWatched(
 	const outcomeTells = listedBefore !== undefined && spec.hidesOutcome === true;
 	const held = outcomeTells && first !== undefined && ctx.events.hasDialog(first);
 	const hidesOutcome = outcomeTells && !held;
+	const restoreChooser = hidesOutcome && first ? ctx.events.keepChooser(first) : undefined;
 	let outcome: HandlerResult;
 	try {
 		outcome = held ? {} : await (hidesOutcome ? runDismissing : runHandler)(handler, ctx, args);
@@ -255,8 +256,10 @@ async function dispatchWatched(
 		const events = ctx.events.drain(page);
 		parts.events = listedSince ? undefined : events;
 		const notices = ctx.events.drainNotices(page);
-		if (hidesOutcome) ctx.events.takeChooser(page);
-		else {
+		if (hidesOutcome) {
+			restoreChooser?.();
+			parts.modal = ctx.events.hasChooser(page) ? [WITHHELD_MODAL] : undefined;
+		} else {
 			parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
 			parts.modal = modalOf(listedSince);
 		}

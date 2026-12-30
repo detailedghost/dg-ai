@@ -177,6 +177,22 @@ describe("modal state", () => {
 		expect(events.hasChooser(asPage(existing))).toBe(false);
 	});
 
+	test("puts back the file chooser from before, and drops one that opened later", () => {
+		const { existing, events, asPage } = setup();
+		const restoreNone = events.keepChooser(asPage(existing));
+		const before = {};
+		existing.emit("filechooser", before);
+		const restoreFirst = events.keepChooser(asPage(existing));
+		existing.emit("filechooser", {});
+
+		restoreFirst();
+		expect(events.takeChooser(asPage(existing))).toBe(before as never);
+
+		existing.emit("filechooser", {});
+		restoreNone();
+		expect(events.hasChooser(asPage(existing))).toBe(false);
+	});
+
 	test("watchDialog resolves when a dialog opens, and at once when one is already pending", async () => {
 		const { existing, events, asPage } = setup();
 		const watch = events.watchDialog(asPage(existing));

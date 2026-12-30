@@ -977,7 +977,10 @@ describe("check and uncheck on a listed site", () => {
 			hasChooser: () => state.chooser,
 			modal: () => [...(open ? ['- ["confirm" dialog with message "Jane Doe"]: x'] : []), ...(state.chooser ? ["- [File chooser]: x"] : [])],
 			drainNotices: () => state.notices.splice(0),
-			takeChooser: () => void (state.chooser = false),
+			keepChooser: () => {
+				const { chooser } = state;
+				return () => void (state.chooser = chooser);
+			},
 			takeDialog: () => {
 				const taken = open;
 				open = undefined;
@@ -1028,6 +1031,27 @@ describe("check and uncheck on a listed site", () => {
 			expect(changed.replies).toEqual(same.replies);
 			expect(changed.replies[0]?.text).toContain(`Tried to ${name}.`);
 			expect([changed.dismissed, same.dismissed]).toEqual([3, 0]);
+		},
+	);
+
+	test.each(VERBS.flatMap((verb) => ["nothing", "a file chooser", "a failure"].map((how) => [verb[0], how, verb] as const)))(
+		"%s keeps a file chooser from before and shows it the same way when the box gives %s",
+		async (name, how, [, handler, spec]) => {
+			const dialogs = withDialogs();
+			const { ctx, page } = fakeCtx(scratch.dir, undefined, dialogs.events);
+			dialogs.state.chooser = true;
+			Object.assign(page.locator("#box"), {
+				[name]: async () => {
+					if (how === "a failure") throw new Error("Element is not attached to the DOM");
+					if (how === "a file chooser") dialogs.state.chooser = true;
+				},
+			});
+
+			const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+			expect(dialogs.state.chooser).toBe(true);
+			expect(out.text).toContain("### Modal state");
+			expect(out.text).toContain(`Tried to ${name}.`);
 		},
 	);
 

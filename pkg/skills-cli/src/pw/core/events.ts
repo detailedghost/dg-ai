@@ -36,6 +36,8 @@ export type Events = {
 	hasChooser(page: Page): boolean;
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
+	/** Returns a function that puts back the file chooser of now, or none, and so drops one that opened since. */
+	keepChooser(page: Page): () => void;
 	watchDialog(page: Page): DialogWatch;
 };
 
@@ -221,6 +223,13 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const { chooser } = tab;
 			tab.chooser = undefined;
 			return chooser;
+		},
+		keepChooser(page) {
+			const tab = tabFor(page);
+			const { chooser } = tab;
+			return () => {
+				tab.chooser = chooser;
+			};
 		},
 		watchDialog(page) {
 			const tab = tabFor(page);
