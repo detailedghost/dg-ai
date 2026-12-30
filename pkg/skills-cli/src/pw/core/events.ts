@@ -216,7 +216,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		download: Download,
 	): Promise<void> => {
 		const name = shown(download.suggestedFilename());
-		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: false, quiet: tabFor(page).hidden, cancel: () => download.cancel() };
+		const { hidden } = tabFor(page);
+		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
 		};

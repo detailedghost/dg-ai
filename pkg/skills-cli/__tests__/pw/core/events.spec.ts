@@ -248,7 +248,7 @@ describe("downloads", () => {
 	test("never reports a download that began while events were hidden, and reports one from before", async () => {
 		const { existing, events, asPage } = setup(scratch.dir);
 		const finish: (() => void)[] = [];
-		const download = (name: string) => ({ suggestedFilename: () => name, url: () => `http://ok.test/${name}`, saveAs: (file: string) => new Promise<void>((resolve) => finish.push(() => (writeFileSync(file, "x"), resolve()))) });
+		const download = (name: string) => ({ suggestedFilename: () => name, url: () => `http://ok.test/${name}`, cancel: async () => undefined, saveAs: (file: string) => new Promise<void>((resolve) => finish.push(() => (writeFileSync(file, "x"), resolve()))) });
 		existing.emit("download", download("before.csv"));
 		const show = events.hideEvents(asPage(existing));
 		existing.emit("download", download("during.csv"));
@@ -259,6 +259,24 @@ describe("downloads", () => {
 		await new Promise((resolve) => setTimeout(resolve, 5));
 
 		expect(events.drainNotices(asPage(existing)).map((notice) => notice.split(" ")[2])).toEqual(["before.csv", "after.csv"]);
+	});
+
+	test("cancels a download from any address that began while events were hidden, and leaves no file and no notice", async () => {
+		const { existing, events, asPage } = setup(scratch.dir);
+		let cancels = 0;
+		const show = events.hideEvents(asPage(existing));
+		existing.emit("download", {
+			suggestedFilename: () => "export.csv",
+			url: () => "http://ok.test/export.csv",
+			cancel: async () => void cancels++,
+			saveAs: async (file: string) => writeFileSync(file, "PHI"),
+		});
+		show();
+		await events.savesEnded();
+		expect(cancels).toBe(1);
+		expect(leftFiles()).toEqual([]);
+		expect(events.kept()).toEqual([]);
+		expect(events.drainNotices(asPage(existing))).toEqual([]);
 	});
 
 	test("reports a failed download without throwing", async () => {
