@@ -71,15 +71,19 @@ internal static class ReadHost
         }
     }
 
-    public static void PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, TimeSpan releaseWait)
+    public static void PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, TimeSpan printWait, TimeSpan releaseWait)
     {
         var done = 0;
         try
         {
             for (; done < taken.Count; done++)
-                write(taken[done].Text);
+            {
+                var text = taken[done].Text;
+                if (!Task.Run(() => write(text)).Wait(printWait))
+                    throw new IOException("the output did not drain");
+            }
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or AggregateException { InnerException: IOException })
         {
             throw Release(db, ext, taken[done..], releaseWait);
         }

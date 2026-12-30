@@ -365,6 +365,33 @@ public sealed class ReadDecisionTests : IDisposable
         }
     }
 
+    private sealed class StuckPipe(Stream inner, ManualResetEventSlim gate) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => gate.Wait();
+    }
+
     private void AddIn(string id, long ts) => _rig.Db.AddMessage(new MessageWrite(id, "in", ts, Bob, Bob, id, 0));
 
     [Fact]
@@ -397,6 +424,28 @@ public sealed class ReadDecisionTests : IDisposable
         Assert.Equal(1, broken.Exit);
         Assert.Equal(["m1"], Ids(broken));
         Assert.Equal(["m2"], Ids(again));
+    }
+
+    [Fact]
+    public async Task Unread_StdoutStopsDraining_GivesTheRowsBackAndExitsOne()
+    {
+        SeedRoom();
+        AddIn("m1", PhoneDbHarness.Start - 20);
+        AddIn("m2", PhoneDbHarness.Start - 10);
+        using var gate = new ManualResetEventSlim();
+
+        try
+        {
+            var stuck = await _rig.RunAsync(_rig.Seams() with { PrintWait = TimeSpan.FromMilliseconds(50) }, ["unread"], null, s => new StuckPipe(s, gate));
+            Assert.Equal(1, stuck.Exit);
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        var again = await _rig.RunAsync(_rig.Seams(), ["unread"]);
+        Assert.Equal(["m1", "m2"], Ids(again));
     }
 
     [Fact]

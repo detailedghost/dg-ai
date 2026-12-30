@@ -144,7 +144,7 @@ internal sealed class WatchLoop(
             row => line.Build(row, Fields) + "\n",
             leftWait > TimeSpan.Zero ? leftWait : TimeSpan.Zero
         );
-        ReadHost.PrintTaken(write, db, ext, taken, seams.ReleaseWait);
+        ReadHost.PrintTaken(write, db, ext, taken, seams.PrintWait, seams.ReleaseWait);
         return untilMessage && taken.Any(static t => t.Row is { Direction: "in" } row && row.Sender != PhoneDb.SystemSender);
     }
 

@@ -22,5 +22,7 @@ internal sealed record ReadSeams
 
     public bool Listen { get; init; } = true;
 
+    public TimeSpan PrintWait { get; init; } = TimeSpan.FromSeconds(5);
+
     public TimeSpan ReleaseWait { get; init; } = TimeSpan.FromSeconds(30);
 }
