@@ -499,8 +499,9 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
   or page read of it. A verb that began before a host joined the list, and
   that the browser has no block for, returns the stale-list error and no data;
-  the error names each file that it already saved, with its full path, so
-  delete it. A persistent browser that starts while the list is not empty (pw
+  pw deletes each file that the verb wrote and puts back the old content of a
+  file that it replaced. The error names a file that pw could not undo, so
+  delete that one. A persistent browser that starts while the list is not empty (pw
   with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
   directory, deleted when the browser closes, so a response that the profile
   cached before the site was listed cannot answer. dg does not wipe a profile

@@ -169,7 +169,7 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test.each([2, 3, 4, 5, 6])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
+	test.each([2, 3, 4, 5, 6, 7, 8])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
 		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 

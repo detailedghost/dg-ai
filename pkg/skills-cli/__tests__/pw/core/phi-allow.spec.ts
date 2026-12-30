@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
@@ -7,6 +10,7 @@ import { askExtension, type AskLink, NO_EXTENSION } from "../../../src/pw/core/p
 import { sisterHostBlocked } from "../../../src/utils/phi-block";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
 import type { PhiList } from "../../../src/utils/phi-config";
+import { readSeed } from "../../../src/pw/core/states";
 import { fakePhiList } from "../../../src/pw/test-support";
 
 const parentOf = async (_context: unknown, host: string): Promise<string | undefined> => (host.endsWith(".clinic.example") ? "clinic.example" : undefined);
@@ -395,6 +399,25 @@ describe("shared logins", () => {
 		const { jar, logins } = await cleared();
 		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 		expect(logins.pending([EHR], PORTAL_HOST)).toEqual([EHR]);
+	});
+
+	test("a shared login of a saved state stays out of the browser, and a Yes puts back a host-only copy", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "phi-seed-"));
+		try {
+			const file = join(dir, "state.json");
+			writeFileSync(file, JSON.stringify({ cookies: [shared(), cookie("open", "other.example")], origins: [] }));
+			const { state, withheld } = readSeed(file, [EHR]);
+			expect(state.cookies.map(({ name }) => name)).toEqual(["open"]);
+			const jar = fakeContext([]);
+			const logins = createSharedLogins();
+			logins.hold(withheld);
+			expect(logins.pending([EHR], PORTAL_HOST)).toEqual([EHR]);
+			expect(jar.jar()).toEqual([]);
+			await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+			expect(names(jar)).toEqual([`sso@${PORTAL_HOST}`]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	test("the copy is offered only to a host that the cookie domain reaches", async () => {

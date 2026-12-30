@@ -226,7 +226,7 @@ export async function start(
 	let loginWithheld = false;
 	let withheld: Cookie[] = [];
 	if (spec.profileDir) {
-		const { forgetStoredPages, forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
+		const { forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
 		const { forgetSharedLogins } = await import("../../utils/stored-logins");
 		const { holdProfile } = await import("../../utils/profile-lock");
 		const releaseProfile = await holdProfile(spec.profileDir);
@@ -238,7 +238,6 @@ export async function start(
 		try {
 			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, listedSites);
 			if (listedSites.length > 0) forgetStoredWorkers(spec.profileDir);
-			if (sisters && sisters.parents.length > 0) forgetStoredPages(spec.profileDir);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
