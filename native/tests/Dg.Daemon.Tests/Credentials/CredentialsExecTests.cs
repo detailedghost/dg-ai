@@ -371,6 +371,29 @@ public sealed class CredentialsExecTests : IDisposable
     }
 
     [Fact]
+    public async Task Exec_ChildWhoseDetachedGrandchildKeepsStdoutOpen_StillSendsTheOutputTheScrubberHeldBack()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "setsid");
+        _rig.Set("db/pg1", Value);
+        var pid = Path.Combine(_rig.Credentials.Home.Root, "grandchild");
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", "setsid sleep 30 & echo $! > \"$1\"; printf fix", "sh", pid]));
+        var requestId = frame["requestId"]!.GetValue<string>();
+        _rig.Sockets.Frame(_rig.Socket, frame);
+        try
+        {
+            var answer = await _rig.ResultWhenReadyAsync(_rig.Socket, requestId, TimeSpan.FromSeconds(10));
+
+            Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
+            Assert.Equal("fix", Joined(requestId, "stdout"));
+        }
+        finally
+        {
+            if (File.Exists(pid) && int.TryParse(File.ReadAllText(pid).Trim(), System.Globalization.CultureInfo.InvariantCulture, out var grandchild))
+                ProcessLauncher.KillTree(grandchild, TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
     public async Task Exec_ChildThatWritesMuchOutputAndExits_LosesNoOutput()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
@@ -384,6 +407,55 @@ public sealed class CredentialsExecTests : IDisposable
         Assert.Equal(0, answer.GetProperty("value").GetProperty("exitCode").GetInt32());
         Assert.Equal(new string('x', total), Joined(requestId, "stdout"));
         Assert.Equal(new string('y', total), Joined(requestId, "stderr"));
+    }
+
+    [Fact]
+    public async Task Exec_ClientThatStopsReadingPastTheDrainGraceAfterTheChildExits_GetsAllTheOutput()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        const int total = ChildInterpreter.OutputWindow + 4;
+        _rig.Set("db/pg1", Value);
+        _rig.CompleteSends = false;
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"i=0; while [ $i -lt {total} ]; do printf x; sleep 0.05; i=$((i+1)); done; exit 3"]));
+        var requestId = frame["requestId"]!.GetValue<string>();
+        _rig.Sockets.Frame(_rig.Socket, frame);
+        Assert.True(await _rig.PumpUntilAsync(() => OutputSends().Count == ChildInterpreter.OutputWindow, TimeSpan.FromSeconds(10)));
+        await _rig.PumpUntilAsync(() => false, TimeSpan.FromMilliseconds(2 * ChildInterpreter.DefaultGraceMs + 1000));
+        Assert.Single(_rig.Rig.State.Credentials.Execs);
+
+        _rig.CompleteSends = true;
+        var answer = await _rig.ResultWhenReadyAsync(_rig.Socket, requestId, TimeSpan.FromSeconds(10));
+
+        Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
+        Assert.Equal(3, answer.GetProperty("value").GetProperty("exitCode").GetInt32());
+        Assert.Equal(new string('x', total), Joined(requestId, "stdout"));
+    }
+
+    [Theory]
+    [InlineData("exec yes")]
+    [InlineData("while :; do echo y; sleep 0.1; done")]
+    [InlineData("while :; do dd if=/dev/zero bs=16384 count=1 2>/dev/null; sleep 1; done")]
+    public async Task Exec_ChildWhoseDetachedGrandchildNeverStopsWriting_StillAnswers(string writer)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "setsid");
+        _rig.Set("db/pg1", Value);
+        var pid = Path.Combine(_rig.Credentials.Home.Root, "grandchild");
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", "setsid sh -c \"$2\" & echo $! > \"$1\"", "sh", pid, writer]));
+        var requestId = frame["requestId"]!.GetValue<string>();
+        _rig.Sockets.Frame(_rig.Socket, frame);
+        try
+        {
+            var answer = await _rig.ResultWhenReadyAsync(_rig.Socket, requestId, TimeSpan.FromSeconds(20));
+
+            Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
+            Assert.NotEmpty(Joined(requestId, "stdout"));
+            Assert.Empty(_rig.Rig.State.Credentials.Execs);
+        }
+        finally
+        {
+            if (File.Exists(pid) && int.TryParse(File.ReadAllText(pid).Trim(), System.Globalization.CultureInfo.InvariantCulture, out var grandchild))
+                ProcessLauncher.KillTree(grandchild, TimeSpan.Zero);
+        }
     }
 
     [Fact]

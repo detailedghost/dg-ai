@@ -436,6 +436,7 @@ public static class CredentialsReducer
             {
                 Values = exec.Values,
                 DrainGraceMs = ChildInterpreter.DefaultGraceMs,
+                DrainsAllOutput = true,
             }
         );
     }

@@ -19,8 +19,11 @@ public sealed record StartChild(string Key, ProcessStart Start) : IDaemonEffect
     /// <summary>True when a start failure comes back as <see cref="ChildStartFailed"/> instead of an effect failure.</summary>
     public bool ReportsStartFailure { get; init; }
 
-    /// <summary>When set, the exit is posted once the child exits and its pipes drain or this many milliseconds pass, as Bun dispatch and credentials exec race the drain.</summary>
+    /// <summary>When set, the exit is posted once the child exits and its pipes drain or this many milliseconds pass, as Bun dispatch races the drain.</summary>
     public int? DrainGraceMs { get; init; }
+
+    /// <summary>True when the grace counts only the pipes that a descendant holds open, so a slow reader loses no output.</summary>
+    public bool DrainsAllOutput { get; init; }
 
     private bool PrintMembers(StringBuilder builder)
     {
