@@ -1,3 +1,4 @@
+using System.Net;
 using Dg.Phone.Keys;
 using Dg.Phone.Vault;
 
@@ -132,7 +133,7 @@ public sealed class DaemonVaultKeysTests : IDisposable
     [Fact]
     public async Task EnsureAsync_LockHeldByLiveProcess_WaitsUntilTheHolderReleases()
     {
-        var holder = $$"""{"pid":{{Environment.ProcessId}},"host":"{{Environment.MachineName}}","id":"x"}""";
+        var holder = $$"""{"pid":{{Environment.ProcessId}},"host":"{{Dns.GetHostName()}}","id":"x"}""";
         await File.WriteAllTextAsync(Path.Join(_root, DaemonVaultKeys.KeyLockFile), holder, TestContext.Current.CancellationToken);
         var pending = Keys().EnsureAsync(Period, CancellationToken.None);
 

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -126,7 +127,7 @@ internal static class FileLock
     private static string Token(string? start)
     {
         var builder = new StringBuilder("{\"pid\":").Append(Environment.ProcessId).Append(",\"host\":");
-        EventId.AppendString(builder, Environment.MachineName);
+        EventId.AppendString(builder, Dns.GetHostName());
         if (start is not null)
         {
             builder.Append(",\"start\":");
@@ -181,7 +182,7 @@ internal static class FileLock
                 || pid <= 0
                 || !root.TryGetProperty("host", out var host)
                 || host.ValueKind != JsonValueKind.String
-                || host.GetString() != Environment.MachineName
+                || host.GetString() != Dns.GetHostName()
             )
                 return null;
             if (!LockHolder.IsAlive(pid))

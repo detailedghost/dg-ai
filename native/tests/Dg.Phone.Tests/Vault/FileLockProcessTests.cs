@@ -1,3 +1,4 @@
+using System.Net;
 using System.Diagnostics;
 using Dg.Phone.Tests.Store.Schema;
 using Dg.Phone.Vault;
@@ -142,7 +143,7 @@ public sealed class FileLockProcessTests : IAsyncLifetime
         child.WaitForExit();
         File.WriteAllText(
             Path.Join(_root, Name),
-            $$"""{"pid":{{child.Id}},"host":"{{Environment.MachineName}}","id":"dead"}"""
+            $$"""{"pid":{{child.Id}},"host":"{{Dns.GetHostName()}}","id":"dead"}"""
         );
     }
 }
