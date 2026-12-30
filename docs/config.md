@@ -50,6 +50,7 @@ default.
 | `plugins.<name>.fail_closed` | boolean | `false` | Makes a crash or a timeout of an external hook plugin block the tool call. The block message names the plugin and this key. `false` lets the tool call go on, as before. A plugin that is not approved, or an approval key that dg cannot read because the daemon is down, never blocks: the run prints the reason and exits 1, whatever this key says. |
 | `plugins.<name>.allow_remote` | boolean | `false` | Lets a plugin whose manifest says `remote = true` connect to a remote URL. Both must be set. |
 | `plugins.<name>.settings` | table | empty | The plugin's own settings. The standup skill reads `plugins.standup.settings.outlook_host`, the host of your Outlook calendar, such as `outlook.example.com`. |
+| `plugins.notify.settings.enabled` | boolean | `true` | `false` turns off every `dg notify` notice: it shows nothing, prints `off` and exits 0. `dg snipe` alerts still show. |
 | `plugins.snipe.settings.alert_to` | string | none | Your own phone target, such as `+<handle>`. `dg snipe` sends each alert there and as a desktop notice. With no value, a timed run needs the desktop notice. |
 | `plugins.clockout.settings.api_key` | credential | none | Your Clockify API key, as a credential reference. Required by every `dg clockout` subcommand except `week`. |
 | `plugins.clockout.settings.workspace_id` | string | your active workspace | The Clockify workspace to use. Empty means the active workspace from `GET /user`. |

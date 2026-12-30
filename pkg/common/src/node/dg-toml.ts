@@ -58,6 +58,7 @@ export const DG_TOML_DEFAULTS: Readonly<Record<string, unknown>> = {
 	"install.cli_only": false,
 	"ssms.allow_send": false,
 	"ssms.google.send_enabled": false,
+	"plugins.notify.settings.enabled": true,
 };
 
 const SECRET_FIELDS: ReadonlySet<string> = new Set(["inbox.gmail.clientSecret", "inbox.outlook.clientSecret"]);
@@ -266,12 +267,14 @@ function plugin(where: Where, key: string, value: unknown): PluginEntry {
 	const entry = table(where, key, value);
 	onlyKeys(where, key, entry, ["enabled", "allow_remote", "fail_closed", "source", "settings"]);
 	const source = optionalString(where, `${key}.source`, entry.source);
+	const settings = table(where, `${key}.settings`, entry.settings);
+	if (key === "plugins.notify") optionalBoolean(where, `${key}.settings.enabled`, settings.enabled, true);
 	return {
 		enabled: optionalBoolean(where, `${key}.enabled`, entry.enabled, true),
 		allow_remote: optionalBoolean(where, `${key}.allow_remote`, entry.allow_remote, false),
 		fail_closed: optionalBoolean(where, `${key}.fail_closed`, entry.fail_closed, false),
 		...(source === undefined ? {} : { source }),
-		settings: table(where, `${key}.settings`, entry.settings),
+		settings,
 	};
 }
 

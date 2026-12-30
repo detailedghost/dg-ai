@@ -62,3 +62,4 @@
 - [2026-12-26] Test a block by counting connections, datagrams and requests at the listed server, and navigate each control page away after its attack (an EventSource or STUN retry leaks into the next test).
 - [2026-12-26] Code that `demo/local.ts` loads must not import the pw tree or the TOML reader: `demo-size-budget` and `pw/lazy-graph` fail. The command layer reads config and hands the list down.
 - [2026-12-26] A block that has a second start path or a second spelling is not a block: list every launcher and every host spelling in a table before a fix, and make the list a required member so a missing one is a type error. A cached page and a service worker answer with no name lookup, so a persistent profile loses them at start.
+- [2026-12-29] A SKILL.md has an 8192-byte cap and some flows a token cap (scripts/skill-token-budgets.json). After an edit to the demo or proto skill, run `bun scripts/package-chat-skills.ts --refresh-sources`.

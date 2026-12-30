@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.6.0 (2026-12-29)
+
+### Features
+
+- feat(skills): send a desktop notice when a skill waits on a person ([#358](https://github.com/detailedghost/dg-ai/pull/358))
+
 ## v10.5.0 (2026-12-29)
 
 ### Features
