@@ -186,6 +186,7 @@ async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: P
 	if (events.hasDialog(page))
 		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
 	const parts: Parts = {};
+	const askedBefore = new Set(ctx.context.pages().filter((tab) => events.hasDialog(tab)));
 	const showEvents = events.hideEvents(page);
 	try {
 		const { code, result } = await runDismissing(handler, ctx, args);
@@ -195,7 +196,7 @@ async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: P
 		if (error instanceof UsageError) throw error;
 		parts.error = PHI_BROWSER_FAILED;
 	} finally {
-		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || listedNow(ctx, tab)) await dismissDialog(ctx, tab);
+		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || (listedNow(ctx, tab) && !askedBefore.has(tab))) await dismissDialog(ctx, tab);
 		showEvents();
 	}
 	events.drain(page);

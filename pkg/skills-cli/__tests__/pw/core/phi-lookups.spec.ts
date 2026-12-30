@@ -1103,6 +1103,30 @@ describe("check and uncheck on a listed site", () => {
 		},
 	);
 
+	test.each(VERBS.flatMap((verb) => [["from before", true], ["that the box opens", false]].map(([when, stays]) => [verb[0], when, stays, verb] as const)))(
+		"%s that ends on another listed tab with a dialog %s leaves it open: %s",
+		async (name, when, stays, [, handler, spec]) => {
+			let open = when === "from before";
+			const other = new FakePage();
+			other.navigated("https://example.test/other");
+			const { ctx, page, context } = fakeCtx(scratch.dir, undefined, {
+				hasDialog: (tab) => open && tab === (other as never),
+				takeDialog: (tab) => (open && tab === (other as never) ? ({ dismiss: async () => void (open = false) } as never) : undefined),
+			});
+			context.pages().push(other as never);
+			Object.assign(page.locator("#box"), {
+				[name]: async () => {
+					open = true;
+					ctx.selectTab(1);
+				},
+			});
+
+			await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+			expect(open).toBe(stays as boolean);
+		},
+	);
+
 	test.each(VERBS)("%s gives the same reply when the box moves the page, and the next command shows the new page", async (name, handler, spec) => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		Object.assign(page.locator("#box"), { [name]: async () => page.navigated("https://other.org/next") });
