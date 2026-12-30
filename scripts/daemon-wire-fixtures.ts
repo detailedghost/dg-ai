@@ -1674,6 +1674,8 @@ const PW_REGISTRY: Record<string, Registered> = {
 			phiHostListed: notPorted("only the Bun skills decide if a local browser address is on a listed host; the daemon has no caller"),
 			phiCookieDomainListed: notPorted("only the Bun skills filter the cookies of a local browser; the daemon has no caller"),
 			phiHostRules: notPorted("only the Bun skills start a local browser, and the flag is theirs; the daemon has no caller"),
+			PHI_RULES_MAX_BYTES: notPorted("the config validator of Dg.Core has the same limit, and its own test holds the number"),
+			phiRulesTooLong: notPorted("the config validator of Dg.Core counts the same bytes in SiteKey.RuleBytes; the wire has no caller"),
 			phiHostsMissing: notPorted("only the Bun skills compare the live list with the list a local browser started with; the daemon has no caller"),
 			phiListedHosts: notPorted("only the Bun skills turn the list into host names for a local browser; the daemon has no caller"),
 			phiSpellings: notPorted("only the Bun skills list the host strings a local browser sends for a listed host; the daemon has no caller"),
