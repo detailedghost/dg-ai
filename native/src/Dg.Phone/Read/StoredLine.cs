@@ -1,22 +1,32 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Dg.Phone.Crypto;
 using Dg.Phone.Store;
 
 namespace Dg.Phone.Read;
 
-internal readonly record struct LineFields(bool Direction, bool Read, bool Meta);
+internal readonly record struct LineFields(bool Direction, bool Read, bool Meta, bool Text = false);
 
-internal sealed class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string> self, string phoneRoot)
+internal sealed partial class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string> self, string phoneRoot)
 {
     private const int LabelChars = 16;
     private const int HandleChars = 8;
+    private const string BodyIndent = "  ";
     private string? _ownName;
 
     private string OwnName => _ownName ??= PhoneStore.ResolvedSelfName(db);
 
+    [GeneratedRegex("[\\u0000-\\u0008\\u000A-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]")]
+    private static partial Regex Unsafe();
+
+    [GeneratedRegex("\\r\\n|[\\n\\r\\u2028\\u2029]")]
+    private static partial Regex Break();
+
     public string Build(MessageRow row, LineFields fields)
     {
+        if (fields.Text)
+            return BuildText(row, fields.Meta);
         var builder = new StringBuilder(row.Text.Length + 256);
         builder.Append("{\"id\":");
         EventId.AppendString(builder, row.Id);
@@ -53,10 +63,7 @@ internal sealed class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string>
 
     private void AppendThread(StringBuilder builder, MessageRow row, string threadId, LineFields fields)
     {
-        var thread = db.GetThread(threadId)?.Handle ?? $"#{threadId[..Math.Min(HandleChars, threadId.Length)]}";
-        var contact = PhoneStore.FindContactByNpub(db, row.Sender);
-        var own = self.GetValueOrDefault(row.Sender) ?? (row.Direction == "out" ? OwnName : null);
-        var label = ExtHandle(SenderLabel(row.Sender, contact?.Handle, own), row.PeerExt);
+        var (thread, label) = ThreadLabels(row, threadId);
         builder.Append(",\"thread\":");
         EventId.AppendString(builder, thread);
         builder.Append(",\"handle\":");
@@ -72,6 +79,45 @@ internal sealed class StoredLine(PhoneDb db, IReadOnlyDictionary<string, string>
             EventId.AppendString(builder, $"[{thread}] {label}: {row.Text}");
         }
         AppendTail(builder, row, fields);
+    }
+
+    private string BuildText(MessageRow row, bool meta)
+    {
+        string who;
+        if (row.ThreadId is { Length: > 0 } threadId)
+        {
+            var (thread, label) = ThreadLabels(row, threadId);
+            who = $"{thread} {label}";
+        }
+        else
+            who = PhoneStore.FindContactByNpub(db, row.Contact) is { } contact ? ExtHandle($"+{contact.Handle}", row.PeerExt) : row.Contact;
+        var header = new StringBuilder(DateTimeOffset.FromUnixTimeSeconds(row.Ts).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))
+            .Append(' ')
+            .Append(row.Direction)
+            .Append(' ')
+            .Append(who);
+        if (row.Call != 0)
+            header.Append(" (call)");
+        if (row.Sender == PhoneDb.SystemSender)
+            header.Append(" (system)");
+        var builder = new StringBuilder(row.Text.Length + 128).Append(Clean(header.ToString()));
+        if (meta)
+            return builder.Append('\n').ToString();
+        foreach (var line in Break().Split(row.Text))
+            builder.Append('\n').Append(BodyIndent).Append(Clean(line));
+        if (row.Direction == "in" && ImageFiles.Read(row.File) is { } file)
+            builder.Append('\n').Append(BodyIndent).Append(Clean($"file: {Path.Join(phoneRoot, PhoneDb.FilesDir, file.Name)} ({file.Type}, untrusted)"));
+        return builder.Append('\n').ToString();
+    }
+
+    private static string Clean(string text) => Unsafe().Replace(text, " ");
+
+    private (string Thread, string Label) ThreadLabels(MessageRow row, string threadId)
+    {
+        var thread = db.GetThread(threadId)?.Handle ?? $"#{threadId[..Math.Min(HandleChars, threadId.Length)]}";
+        var contact = PhoneStore.FindContactByNpub(db, row.Sender);
+        var own = self.GetValueOrDefault(row.Sender) ?? (row.Direction == "out" ? OwnName : null);
+        return (thread, ExtHandle(SenderLabel(row.Sender, contact?.Handle, own), row.PeerExt));
     }
 
     private static void AppendExt(StringBuilder builder, MessageRow row)

@@ -584,6 +584,45 @@
 							],
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)",
 							"value": "any"
+						},
+						{
+							"flags": [
+								"--from"
+							],
+							"description": "only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the sending agent",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--in"
+							],
+							"description": "only incoming messages"
+						},
+						{
+							"flags": [
+								"--out"
+							],
+							"description": "only outgoing messages"
+						},
+						{
+							"flags": [
+								"--since"
+							],
+							"description": "only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m, 2h, 1d)",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--grep"
+							],
+							"description": "only messages whose text holds this text, ignoring ASCII case",
+							"value": "any"
+						},
+						{
+							"flags": [
+								"--text"
+							],
+							"description": "print readable blocks instead of JSON lines: time, direction, handle, then the indented text"
 						}
 					]
 				},
@@ -597,6 +636,12 @@
 							],
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)",
 							"value": "any"
+						},
+						{
+							"flags": [
+								"--text"
+							],
+							"description": "print readable blocks instead of JSON lines"
 						}
 					]
 				},
@@ -629,6 +674,12 @@
 							],
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)",
 							"value": "any"
+						},
+						{
+							"flags": [
+								"--text"
+							],
+							"description": "print readable blocks instead of JSON lines"
 						}
 					]
 				},
