@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { phiLaunchArgs } from "../../utils/phi-block";
 import { UsageError } from "./args";
 
 export const WINDOWS_BROWSERS = ["chrome", "msedge"] as const;
@@ -84,12 +83,13 @@ export function resolveWindowsBrowser(
 	);
 }
 
-export function buildStartArgs({
+export async function buildStartArgs({
 	port,
 	profileDir,
 	headless,
 	phiSites,
-}: StartArgsOptions): string[] {
+}: StartArgsOptions): Promise<string[]> {
+	const { phiLaunchArgs } = await import("../../utils/phi-block");
 	return [
 		`--remote-debugging-port=${port}`,
 		`--user-data-dir=${profileDir}`,
@@ -289,7 +289,7 @@ export async function startWindowsBrowser(options: {
 	assertSafeProfileDir(options.profileDir);
 	const { browser, exe } = resolveWindowsBrowser(options.browser);
 	const port = await pickFreePort();
-	const args = buildStartArgs({
+	const args = await buildStartArgs({
 		port,
 		profileDir: options.profileDir,
 		headless: options.headless,

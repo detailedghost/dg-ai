@@ -3,7 +3,7 @@ import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType, Cookie } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
-import { phiBlock, type SisterBlock } from "../../utils/phi-block";
+import type { SisterBlock } from "../../utils/phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -210,6 +210,7 @@ export async function start(
 		throw new Error(NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
+	const { phiBlock } = await import("../../utils/phi-block");
 	const block = phiBlock(sites, process.env, sisters);
 	const launchOptions = {
 		headless: spec.headless,

@@ -406,10 +406,10 @@ describe("run-code, and a browser that dg cannot guard", () => {
 		expect(phiLaunchArgs([])).toEqual([]);
 	});
 
-	test("the Windows browser that dg starts gets the same flag", () => {
+	test("the Windows browser that dg starts gets the same flag", async () => {
 		const base = { port: 9222, profileDir: "C:\\p", headless: false, phiSites: [] };
-		expect(buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
-		expect(buildStartArgs(base).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
+		expect(await buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
+		expect((await buildStartArgs(base)).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
 	});
 });
 
