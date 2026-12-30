@@ -70,6 +70,7 @@ public sealed class LanNetworkTests
     [Fact]
     public async Task AcceptAsync_FirstSocketIsReset_GivesTheNextSocket()
     {
+        Assert.SkipUnless(DirectLinks.IsSupported, "no direct link on Windows");
         var token = TestContext.Current.CancellationToken;
         using var port = SocketPort.Bind(IPAddress.Loopback, IPAddress.Loopback);
         using (var reset = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))

@@ -514,6 +514,7 @@ public sealed class PhoneDbTests : IDisposable
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void PruneMessages_WithLockWaitAndAFileThatCannotBeRemoved_KeepsTheRowDeletions()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
         _db.AddMessage(new MessageWrite("old", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true));
         var orphan = Place(PhoneDb.FilesDir, $"{Other}.png", PhoneDb.PhiTtlSeconds + 1);
         _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;

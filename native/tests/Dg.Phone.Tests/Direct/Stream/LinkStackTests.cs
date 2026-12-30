@@ -4,6 +4,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using Dg.Phone.Direct;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
@@ -23,6 +24,7 @@ public sealed class LinkStackTests : IDisposable
 
     public LinkStackTests()
     {
+        Assert.SkipUnless(DirectLinks.IsSupported, "no direct link on Windows");
         _client = new LinkSide(_time, _clientInbox, Key);
         _server = new LinkSide(_time, _serverInbox, Key);
     }

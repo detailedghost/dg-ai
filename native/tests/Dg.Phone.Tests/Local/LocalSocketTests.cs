@@ -395,6 +395,7 @@ public sealed class LocalSocketTests
     [Fact]
     public async Task Frame_Of300KiB_ClosesThatClientOnly()
     {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         await using var rig = LocalRig.With(new FakePool());
         await using var healthy = await rig.ClientAsync();
         using var socket = await HelloSocketAsync(rig);

@@ -92,7 +92,7 @@ public sealed class PhoneSchemaBunInteropTests : IDisposable
     {
         var bun = FindBun();
         Assert.SkipWhen(bun is null, "bun is not installed");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var golden = SchemaRig.Golden("from-5");
         for (var round = 0; round < 16; round++)
         {

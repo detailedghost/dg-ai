@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Dg.Phone.Direct;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
@@ -21,6 +22,7 @@ public sealed class LinkReceiveTests : IDisposable
 
     public LinkReceiveTests()
     {
+        Assert.SkipUnless(DirectLinks.IsSupported, "no direct link on Windows");
         _direct = new ReceiveRig(me: _me);
         _relayed = new ReceiveRig(me: _me);
         Befriend(_direct);
