@@ -37,7 +37,7 @@ public sealed class ListenerLocalSocketTests : IDisposable
 
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(SocketPath));
         Assert.True(File.Exists(LockClaim.PathIn(_rig.Paths)));
-        await using var client = await LocalClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken);
+        await using var client = await LiveClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken);
         Assert.NotNull(client);
     }
 
@@ -116,7 +116,7 @@ public sealed class ListenerLocalSocketTests : IDisposable
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         await StartedAsync();
         await _rig.WaitUntilAsync(() => File.Exists(SocketPath));
-        await using var client = await LocalClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken);
+        await using var client = await LiveClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken);
         var rows = (await client!.SubscribeAsync(TestContext.Current.CancellationToken))!.GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         _rig.Pool.Deliver(_rig.FromPeer("hello there", ListenerRig.Start - 5));
@@ -132,7 +132,7 @@ public sealed class ListenerLocalSocketTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         await StartedAsync();
         await _rig.WaitUntilAsync(() => File.Exists(SocketPath));
-        await using var client = await LocalClient.ConnectAsync(_rig.Paths.PhoneRoot, ct);
+        await using var client = await LiveClient.ConnectAsync(_rig.Paths.PhoneRoot, ct);
         var to = TestKeys.New("to");
         _rig.Db.SetJson(PhoneStore.PublishConfirmSetting, "42000");
 

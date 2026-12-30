@@ -84,19 +84,20 @@ internal static class LeakMeter
                 ThreadPool.ThreadCount
             );
         }
+        var slope = (double)(samples[^1].HeapBytes - samples[0].HeapBytes) / ((batches - 1) * perBatch);
         return new LeakReport(
-            (double)MedianStep(samples, static sample => sample.HeapBytes) / perBatch,
-            (int)MedianStep(samples, static sample => sample.OpenFiles),
+            slope,
+            MedianStep(samples),
             samples[^1].Threads - samples[0].Threads,
             samples
         );
     }
 
-    private static long MedianStep(BatchSample[] samples, Func<BatchSample, long> value)
+    private static int MedianStep(BatchSample[] samples)
     {
-        var steps = new long[samples.Length - 1];
+        var steps = new int[samples.Length - 1];
         for (var i = 1; i < samples.Length; i++)
-            steps[i - 1] = value(samples[i]) - value(samples[i - 1]);
+            steps[i - 1] = samples[i].OpenFiles - samples[i - 1].OpenFiles;
         Array.Sort(steps);
         return steps[steps.Length / 2];
     }

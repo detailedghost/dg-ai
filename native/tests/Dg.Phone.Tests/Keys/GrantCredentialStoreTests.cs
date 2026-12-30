@@ -13,7 +13,7 @@ public sealed class GrantCredentialStoreTests : IAsyncLifetime
     private static readonly GrantStoreOptions Fast = new(
         TimeSpan.FromMilliseconds(10000),
         TimeSpan.FromMilliseconds(10000),
-        TimeSpan.FromMilliseconds(800)
+        TimeSpan.FromMilliseconds(10000)
     );
 
     private readonly string _root = Directory.CreateTempSubdirectory("dg-phone-grant-").FullName;

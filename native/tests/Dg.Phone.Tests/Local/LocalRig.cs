@@ -52,8 +52,7 @@ internal sealed class LocalRig : IAsyncDisposable
     public string SocketPath => LocalEndpoint.SocketPath(Root);
 
     public async ValueTask<LocalClient> ClientAsync() =>
-        await LocalClient.ConnectAsync(Root, TestContext.Current.CancellationToken)
-        ?? throw new InvalidOperationException("no listener answered");
+        await LiveClient.ConnectAsync(Root, TestContext.Current.CancellationToken);
 
     public async ValueTask<LocalConnection> RawAsync(bool hello = true)
     {

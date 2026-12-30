@@ -11,6 +11,7 @@ using Dg.Phone.Receive;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Listener;
+using Dg.Phone.Tests.Local;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
@@ -216,7 +217,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _a.StartAsync();
         var to = TestKeys.New("publish-to");
         var wrap = TestKeys.Wrap(to, "hello", ListenerRig.Start);
-        await using var client = await LocalClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
+        await using var client = await LiveClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
 
         var reply = await client!.PublishAsync(wrap, NpubCodec.FromHex(to.Pub), [ListenerRig.RelayUrl], LocalProtocol.Full, 10_000, Token);
 
@@ -229,7 +230,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     public async Task Run_LiveLink_IsReportedByTheLocalSocket()
     {
         await LinkedAsync();
-        await using var client = await LocalClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
+        await using var client = await LiveClient.ConnectAsync(_a.Rig.Paths.PhoneRoot, Token);
 
         Assert.Equal([new LinkState(_b.Me.Npub, "live")], await client!.LinksAsync(Token));
     }
@@ -1404,8 +1405,10 @@ public sealed class ListenerLinkTests : IAsyncLifetime
 
         _a.Rig.Time.Advance(LinkAttempt.OfferLife);
 
-        await LinkHost.UntilAsync(() => Count("offered") == 2, "the last two offers");
-        Assert.Equal(16, Count("no-answer"));
+        await LinkHost.UntilAsync(
+            () => Count("no-answer") == DirectLinks.MaxOffers && Count("offered") == 2,
+            "the first offers to end and the last two offers"
+        );
     }
 
     [Fact]

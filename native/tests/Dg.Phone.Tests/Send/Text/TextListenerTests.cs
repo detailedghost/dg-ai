@@ -1,6 +1,7 @@
 using Dg.Phone.Local;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
+using Dg.Phone.Tests.Local;
 using Dg.Phone.Tests.Relay;
 
 namespace Dg.Phone.Tests.Send.Text;
@@ -66,7 +67,7 @@ public sealed class TextListenerTests
         public string PhoneRoot { get; }
 
         public async ValueTask<LocalClient?> ConnectAsync(CancellationToken ct) =>
-            await LocalClient.ConnectAsync(PhoneRoot, TestContext.Current.CancellationToken);
+            await LiveClient.ConnectAsync(PhoneRoot, TestContext.Current.CancellationToken);
 
         public async ValueTask DisposeAsync()
         {

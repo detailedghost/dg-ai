@@ -4,6 +4,7 @@ using Dg.Phone.Receive;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Listener;
+using Dg.Phone.Tests.Local;
 using Dg.Phone.Tests.Relay;
 
 namespace Dg.Phone.Tests.Send;
@@ -38,7 +39,7 @@ public sealed class ListenerOwnRelaysTests : IDisposable
         await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count >= 2);
         var socket = LocalEndpoint.SocketPath(_rig.Paths.PhoneRoot);
         await _rig.WaitUntilAsync(() => File.Exists(socket));
-        await using var client = (await LocalClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken))!;
+        await using var client = await LiveClient.ConnectAsync(_rig.Paths.PhoneRoot, TestContext.Current.CancellationToken);
         var recipient = TestKeys.New("far-recipient");
         var wrap = TestKeys.Wrap(recipient, "hello", 1_800_000_000);
 

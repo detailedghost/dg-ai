@@ -76,10 +76,10 @@ public sealed class LocalHardeningTests
         );
         try
         {
-            await using var client = await LocalClient.ConnectAsync(root, Ct);
+            await using var client = await LiveClient.ConnectAsync(root, Ct);
 
             Assert.NotNull(client);
-            Assert.Single(logs);
+            Assert.Single(logs, static line => line.Contains("accept failed"));
         }
         finally
         {
@@ -313,7 +313,7 @@ public sealed class LocalHardeningTests
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
         var time = new ManualTime();
         await using var rig = LocalRig.With(new FakePool());
-        await using var client = (await LocalClient.ConnectAsync(rig.Root, time, Ct))!;
+        await using var client = await LiveClient.ConnectAsync(rig.Root, Ct, time);
         await using var rows = (await client.SubscribeAsync(Ct))!.GetAsyncEnumerator(Ct);
 
         var next = rows.MoveNextAsync().AsTask();

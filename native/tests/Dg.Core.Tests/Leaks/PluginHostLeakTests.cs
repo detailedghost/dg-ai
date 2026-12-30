@@ -139,7 +139,7 @@ public sealed class PluginHostLeakTests(ITestOutputHelper output)
         var host = fixture.Host(Enabled);
         var message = RuntimeFixture.HookMessage();
 
-        const int batches = 4;
+        const int batches = 12;
         const int perBatch = 400;
         const int warmup = 500;
         var successes = 0;
