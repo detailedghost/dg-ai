@@ -225,7 +225,10 @@ async function dispatchWatched(
 			const lines = ctx.events.modal(page);
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
-		if (!hidesOutcome && ctx.events.hasDialog(page)) {
+		const hidesDialogs = (tab: Page) => hidesOutcome && (tab === first || listedNow(ctx, tab) !== undefined);
+		if (!hidesDialogs(page) && ctx.events.hasDialog(page)) {
+			if (hidesOutcome && first) await dismissDialog(ctx, first);
+			restoreChooser?.();
 			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
 			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
@@ -235,11 +238,11 @@ async function dispatchWatched(
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		if (hidesOutcome) await dismissDialog(ctx, page);
+		for (const tab of new Set([first ?? page, page])) if (hidesDialogs(tab)) await dismissDialog(ctx, tab);
 		const listedAfter = listedNow(ctx, page);
 		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !listedAfter)
+			if (!outcome.error && !ctx.restricted && !listedAfter && !hidesOutcome)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
 			const movedTo = listedNow(ctx, page);

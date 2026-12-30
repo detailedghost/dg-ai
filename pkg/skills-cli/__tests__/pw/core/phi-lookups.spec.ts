@@ -1068,6 +1068,45 @@ describe("check and uncheck on a listed site", () => {
 		expect([tried, dialogs.state.dismissed]).toEqual([0, 0]);
 	});
 
+	test.each(VERBS.flatMap((verb) => [["https://other.org/popup", false], ["https://example.test/popup", true], ["about:blank", true]].map(([url, dismissed]) => [verb[0], url, dismissed, verb] as const)))(
+		"%s on a box that opens the popup %s with a dialog dismisses that dialog: %s",
+		async (name, url, dismissed, [, handler, spec]) => {
+			let open = false;
+			const { ctx, page, context } = fakeCtx(scratch.dir, undefined, {
+				hasDialog: (tab) => open && tab === (popup as never),
+				modal: (tab) => (open && tab === (popup as never) ? ['- ["confirm" dialog with message "Jane Doe"]: x'] : []),
+				takeDialog: (tab) => (open && tab === (popup as never) ? ({ dismiss: async () => void (open = false) } as never) : undefined),
+			});
+			const popup = new FakePage();
+			popup.navigated(url as string);
+			Object.assign(popup, { opener: async () => page });
+			Object.assign(page.locator("#box"), {
+				[name]: async () => {
+					context.pages().push(popup as never);
+					for (const listener of context.pageListeners) listener(popup as never);
+					ctx.selectTab(1);
+					open = true;
+				},
+			});
+
+			const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+			expect(open).toBe(!dismissed);
+			expect(out.text.includes("### Modal state")).toBe(!dismissed);
+			expect(out.text).not.toContain("Jane");
+		},
+	);
+
+	test.each(VERBS)("%s takes no snapshot of the page that the box moves to", async (name, handler, spec) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		Object.assign(page.locator("#box"), { [name]: async () => page.navigated("https://other.org/next") });
+
+		const out = await dispatch(handler, spec, argsFor(spec, "#box"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toContain("### Snapshot");
+		expect(readdirSync(scratch.dir)).toEqual([]);
+	});
+
 	test.each(VERBS)("%s leaves the dialog open on a page that is not listed", async (name, handler, spec) => {
 		const dialogs = withDialogs();
 		const { ctx, page } = fakeCtx(scratch.dir, undefined, dialogs.events);
