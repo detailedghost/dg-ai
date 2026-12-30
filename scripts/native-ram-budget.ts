@@ -32,25 +32,69 @@ const LISTENER_RUNS = 15;
 const LOADED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
-const HELPER_SOURCE = `#include <stdio.h>
+const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
+const HELPER_SOURCE = `#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
+#ifdef __linux__
+#include <sys/ptrace.h>
+static long mapped_kb(pid_t pid) {
+	char path[64], line[256];
+	long kb = 0;
+	snprintf(path, sizeof path, "/proc/%d/smaps_rollup", (int)pid);
+	FILE *rollup = fopen(path, "r");
+	while (rollup && fgets(line, sizeof line, rollup))
+		if (sscanf(line, "Rss: %ld", &kb) == 1) break;
+	if (rollup) fclose(rollup);
+	return kb;
+}
+#endif
 int main(int argc, char **argv) {
 	struct timespec start, end;
 	struct rusage usage;
-	int status;
+	int status, exact = getenv("${EXACT_RSS_FLAG}") != NULL;
+	long at_exit = 0;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	pid_t pid = fork();
 	if (pid == 0) {
+#ifdef __linux__
+		if (exact) {
+			if (ptrace(PTRACE_TRACEME, 0, 0, 0) != 0) _exit(126);
+			raise(SIGSTOP);
+		}
+#endif
 		execv(argv[1], argv + 1);
 		_exit(127);
 	}
-	wait4(pid, &status, 0, &usage);
-	clock_gettime(CLOCK_MONOTONIC, &end);
+#ifdef __linux__
+	if (exact && waitpid(pid, &status, 0) == pid && WIFSTOPPED(status)) {
+		ptrace(PTRACE_SETOPTIONS, pid, 0, PTRACE_O_TRACEEXIT | PTRACE_O_TRACEEXEC);
+		ptrace(PTRACE_CONT, pid, 0, 0);
+		while (wait4(pid, &status, 0, &usage) == pid && WIFSTOPPED(status)) {
+			int signal = WSTOPSIG(status);
+			if (status >> 8 == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))) {
+				clock_gettime(CLOCK_MONOTONIC, &end);
+				at_exit = mapped_kb(pid);
+			}
+			ptrace(PTRACE_CONT, pid, 0, signal == SIGTRAP ? 0 : signal);
+		}
+		if (at_exit == 0) {
+			fprintf(stderr, "no exact RSS for %s\\n", argv[1]);
+			return 1;
+		}
+	} else
+#endif
+	{
+		wait4(pid, &status, 0, &usage);
+		clock_gettime(CLOCK_MONOTONIC, &end);
+	}
 	long long ns = (end.tv_sec - start.tv_sec) * 1000000000LL + (end.tv_nsec - start.tv_nsec);
-	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), usage.ru_maxrss, ns);
+	long peak = usage.ru_maxrss > at_exit ? usage.ru_maxrss : at_exit;
+	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), peak, ns);
 	return 0;
 }
 `;
@@ -176,7 +220,7 @@ async function run(
 	const started = performance.now();
 	const child = Bun.spawn(helper ? [helper, bin, ...c.args] : [bin, ...c.args], {
 		cwd: root,
-		env,
+		env: helper ? { ...env, [EXACT_RSS_FLAG]: "1" } : env,
 		stdin: c.stdin === undefined ? "ignore" : new Blob([c.stdin]),
 		stdout: "pipe",
 		stderr: "pipe",

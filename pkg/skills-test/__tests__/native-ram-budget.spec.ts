@@ -1,11 +1,46 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
+import { buildHelper, fencedEnv, measureCase, median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
 import { makeTempDir, removeTempDirs, REPO_ROOT } from "./test-support";
 import { parseWorkflow } from "./workflow-support";
 
 const SCRIPT = join(REPO_ROOT, "scripts", "native-ram-budget.ts");
+
+const THREADS_SOURCE = `#define _GNU_SOURCE
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#define THREADS 16
+#define PAGES 31
+static void *touch(void *arg) {
+	long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+	cpu_set_t set;
+	CPU_ZERO(&set);
+	CPU_SET((long)arg % cpus, &set);
+	sched_setaffinity(0, sizeof set, &set);
+	char *memory = mmap(0, PAGES * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	for (int i = 0; i < PAGES; i++) memory[i * 4096] = 1;
+	return 0;
+}
+int main(void) {
+	pthread_t threads[THREADS];
+	for (long i = 0; i < THREADS; i++) pthread_create(&threads[i], 0, touch, (void *)i);
+	for (int i = 0; i < THREADS; i++) pthread_join(threads[i], 0);
+	char line[256];
+	long kb = 0;
+	FILE *rollup = fopen("/proc/self/smaps_rollup", "r");
+	while (rollup && fgets(line, sizeof line, rollup))
+		if (sscanf(line, "Rss: %ld", &kb) == 1) break;
+	FILE *out = fopen("rss-kb", "w");
+	fprintf(out, "%ld", kb);
+	fclose(out);
+	puts("ok");
+	return 0;
+}
+`;
 
 afterEach(removeTempDirs);
 
@@ -47,6 +82,22 @@ describe("native ram budget", () => {
 		expect(proc.exitCode).toBe(process.platform === "linux" ? 2 : 0);
 		if (process.platform !== "linux") return;
 		expect(proc.stderr.toString()).toContain("native-ram-no-such-rid.json");
+	});
+
+	test.skipIf(process.platform !== "linux")("counts every page that threads on several CPUs touch", async () => {
+		const root = makeTempDir("native-ram-threads-");
+		mkdirSync(root, { recursive: true });
+		const source = join(root, "threads.c");
+		const bin = join(root, "threads");
+		writeFileSync(source, THREADS_SOURCE);
+		expect(Bun.spawnSync(["cc", "-O1", "-pthread", "-o", bin, source]).exitCode).toBe(0);
+
+		const probe = { name: "threads", args: [], expect: /ok/ };
+		const measured = await measureCase(bin, probe, 1, root, fencedEnv(root), buildHelper(root));
+
+		const mappedBytes = Number(readFileSync(join(root, "rss-kb"), "utf8")) * 1024;
+		expect(mappedBytes).toBeGreaterThan(0);
+		expect(measured?.peakRssBytes).toBeGreaterThanOrEqual(mappedBytes);
 	});
 
 	describe("stageBinary", () => {
