@@ -180,13 +180,16 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;
-	const events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined, () => list.get().length === 0);
+	let refused = false;
+	const events = attach(handle.context, spec.outputDir, (url) => refused || phiOrigin(url, list.get()) !== undefined, () => list.get().length === 0);
 	trackOpeners(handle.context);
 	list.onChange(events.purgeDownloads);
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
+		refused = true;
+		events.purgeDownloads();
 		await handle.close().catch(() => undefined);
 		await within(events.savesEnded(), STOP_MS);
 		throw error;
