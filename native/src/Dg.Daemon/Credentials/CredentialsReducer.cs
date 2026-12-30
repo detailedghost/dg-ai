@@ -27,6 +27,7 @@ public static class CredentialsReducer
                 or EffectFailed { Effect: ICredentialsEffect }
         || message is EffectFailed { Effect: StartChild start } && start.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
         || message is ChildOutput output && output.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
+        || message is ChildWaited waited && waited.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal)
         || message is ChildExited exited && exited.Key.StartsWith(ExecKeyPrefix, StringComparison.Ordinal);
 
     public const string ExecKeyPrefix = "credentials-exec:";
@@ -41,6 +42,7 @@ public static class CredentialsReducer
             EffectFailed { Effect: ICredentialsEffect failed } => Resume(state, failed.Ticket, null, facts),
             EffectFailed { Effect: StartChild start } => StartFailed(state, start.Key),
             ChildOutput output => Output(state, output),
+            ChildWaited => new ReduceResult(state, []),
             ChildExited exited => Exited(state, exited),
             SocketClosed closed => Closed(state, closed),
             SendCompleted completed => Completed(state, completed),
@@ -430,7 +432,13 @@ public static class CredentialsReducer
         var arguments = new string[spec.Argv.Count - 1];
         for (var i = 1; i < spec.Argv.Count; i++)
             arguments[i - 1] = spec.Argv[i];
-        turn.Effects.Add(new StartChild(key, new ProcessStart(program, arguments) { Cwd = cwd, Environment = environment }) { Values = exec.Values });
+        turn.Effects.Add(new StartChild(key, new ProcessStart(program, arguments) { Cwd = cwd, Environment = environment })
+            {
+                Values = exec.Values,
+                DrainGraceMs = ChildInterpreter.DefaultGraceMs,
+                DrainsAllOutput = true,
+            }
+        );
     }
 
     private static ReduceResult StartFailed(DaemonState state, string key)
