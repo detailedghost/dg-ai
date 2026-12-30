@@ -356,7 +356,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
 	});
 
-	it.each([[kept("none")], [kept([PHI_SITE, 7])], [kept([], null)], [kept([], "text")], [{ [CONFIG_READABLE_KEY]: true }]])("refuses every page while the stored list is not a whole one (%p)", async (damaged) => {
+	it.each([[kept("none")], [kept([PHI_SITE, 7])], [kept([`${PHI_SITE}/`])], [kept([OTHER_SITE, "phi.test"])], [kept([""])], [kept([], null)], [kept([], "text")], [{ [CONFIG_READABLE_KEY]: true }]])("refuses every page while the stored list is not a whole one (%p)", async (damaged) => {
 		const session = area();
 		await session.set(damaged);
 		const { gate } = gateOf(session);

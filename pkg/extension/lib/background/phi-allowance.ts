@@ -1,4 +1,4 @@
-import { isPhiSite, phiPageAddress, withoutFinalDots } from "@dg/common";
+import { isPhiSite, isSiteKey, phiPageAddress, withoutFinalDots } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { frameAddressUnknown, type FramesApi, listEveryFrame } from "./frames";
 import { createRejectingQueue } from "./grant-store";
@@ -295,7 +295,7 @@ export function createPhiGate({
 		const all = await storage.session.get(null);
 		const keys = Object.keys(all).filter((key) => key.startsWith(CONFIG_SITES_PREFIX));
 		const lists = keys.map((key) => (Array.isArray(all[key]) ? (all[key] as unknown[]) : [undefined]));
-		const sites = lists.flat().filter((site): site is string => typeof site === "string");
+		const sites = lists.flat().filter((site): site is string => typeof site === "string" && isSiteKey(site));
 		const readable = all[CONFIG_READABLE_KEY];
 		const whole = keys.length > 0 && sites.length === lists.flat().length;
 		return { readable: typeof readable === "boolean" && !(await doubt.held()) ? readable && whole : undefined, sites: union(sites), keys };
