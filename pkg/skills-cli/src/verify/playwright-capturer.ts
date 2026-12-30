@@ -9,6 +9,7 @@ import { resolveBrowserBinary, sandboxDisabled } from "../utils/cdp-harness";
 import {
 	menuIsOpen,
 	pageMarkedScrolled,
+	StaleListError,
 	withCaptureQuery,
 	type Capturer,
 	type CaptureRequest,
@@ -16,9 +17,6 @@ import {
 } from "./capture-model";
 import { isLoopbackHost, isLoopbackUrl } from "./urls";
 import { loadCompanion } from "../install/companion";
-
-const STALE_LIST_ERROR =
-	"A host in [pw] phi_sites is new since this verify browser started, so the browser has no block for it and verify captures nothing more in it. Next: run verify again.";
 
 function isLoopbackOrigin(origin: string): boolean {
 	return URL.canParse(origin) && isLoopbackUrl(new URL(origin));
@@ -89,16 +87,15 @@ export async function openPlaywrightCapturer(options?: {
 		await browser.close().catch(() => undefined);
 		throw error;
 	}
-	const checkList = (): void => {
-		if (phiHostsMissing(block.sites, readPhiSites())) throw new Error(STALE_LIST_ERROR);
-	};
 	const listKept = (): boolean => {
 		try {
-			checkList();
-			return true;
+			return !phiHostsMissing(block.sites, readPhiSites());
 		} catch {
 			return false;
 		}
+	};
+	const checkList = (): void => {
+		if (!listKept()) throw new StaleListError();
 	};
 	const shoot = async (request: CaptureRequest): Promise<CaptureShot> => {
 		checkList();
@@ -199,15 +196,28 @@ export async function openPlaywrightCapturer(options?: {
 				engine: "playwright",
 				...(fingerprint ? { fingerprint } : {}),
 			};
-		} catch (error) {
-			checkList();
-			throw error;
 		} finally {
-			await context.close();
+			try {
+				await context.close();
+			} finally {
+				checkList();
+			}
 		}
 	};
 	return {
-		shot: (request) => hidingListed(block.sites, () => shoot(request)),
+		async shot(request) {
+			let stale: StaleListError | undefined;
+			try {
+				return await hidingListed(block.sites, () =>
+					shoot(request).catch((error) => {
+						if (error instanceof StaleListError) stale = error;
+						throw error;
+					}),
+				);
+			} catch (error) {
+				throw stale ?? error;
+			}
+		},
 		async close() {
 			await browser.close();
 		},
