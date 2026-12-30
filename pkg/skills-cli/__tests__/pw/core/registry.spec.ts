@@ -4,6 +4,7 @@ import path from "node:path";
 import { cwdHash } from "@dg/common/node";
 import {
 	defaultOutputDir,
+	GUARD_VERSION,
 	isAlive,
 	isDaemonOf,
 	isLive,
@@ -467,6 +468,51 @@ describe("stopSession force path", () => {
 		try {
 			expect(await stopSession(daemon.record)).toBe(true);
 			expect(existsSync(recordPath("gh"))).toBe(false);
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("shows the files that the daemon could not delete", async () => {
+		const daemon = await startFakeDaemon("gh", {}, undefined, { stopText: "could not delete /out/a.bin" });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
+			expect(warnings).toEqual(["could not delete /out/a.bin"]);
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("says that a daemon that it had to kill gave no answer about its files", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml" });
+		const warnings: string[] = [];
+		try {
+			await stopSession({ ...daemon.record, socketPath: path.join(scratch.dir, "missing.sock") }, { graceMs: 50, termMs: 500, warn: (text) => void warnings.push(text) });
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("says that a current daemon of another config checked its files only against its own list", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml", guard: GUARD_VERSION });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("shows the undeleted files of a daemon of another config and also says that it did not use this list", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml", guard: GUARD_VERSION }, undefined, { stopText: "could not delete /out/a.bin" });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
+			expect(warnings.join()).toContain("could not delete /out/a.bin");
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
 		} finally {
 			daemon.dispose();
 		}

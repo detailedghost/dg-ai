@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Cookie } from "playwright-core";
-import { formatCookie, formatCookieDetail, sharedLogin } from "../../../src/pw/core/cookies";
+import { formatCookie, formatCookieDetail } from "../../../src/pw/core/cookies";
+import { sharedLogin } from "../../../src/utils/phi-cookie";
 
 const cookie: Cookie = {
 	name: "sid",

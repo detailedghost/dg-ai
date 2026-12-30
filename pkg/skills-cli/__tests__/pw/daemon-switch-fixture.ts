@@ -24,6 +24,10 @@ function writeConfig(text: string): void {
 
 function log(line: string): void {
 	appendFileSync(path.join(dir, "log"), `${line}\n`);
+	reach(line);
+}
+
+function reach(line: string): void {
 	if (!plan.config) return;
 	if (seen > 0 && line === plan.config.undo) writeConfig("");
 	if (line.startsWith(plan.config.at) && ++seen === (plan.config.count ?? 1)) writeConfig(plan.config.text);
@@ -79,6 +83,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[],
 		},
 		rateLimited: () => limited,
 		modal: () => {
+			reach(`${browser} modal`);
 			dialog = plan.lateDialog === true && !blood;
 			return [];
 		},
@@ -103,6 +108,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[],
 		unguarded: blood,
 		blood: blood ? { fallback: current.fallback === true } : undefined,
 		launchSites: sites,
+		checkedAt: list.changes(),
 	};
 }
 

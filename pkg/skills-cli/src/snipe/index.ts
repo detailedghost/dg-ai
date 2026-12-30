@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DgCliError, isPhiSite } from "@dg/common";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node/dg-paths";
 import type { DesktopNotice, NoticeResult } from "@dg/common/node";
-import { readDgToml } from "@dg/common/node/dg-toml";
+import { readDgToml, readPhiSites } from "@dg/common/node/dg-toml";
 import { assertExtensionInstalled } from "../utils/cli-only";
 import type { ExtDeps, Sleep } from "./driver";
 import { LOOPBACK_HOSTS, type Recipe, parseRecipe, recipeHash } from "./recipe";
@@ -89,7 +89,7 @@ async function runShop(shop: string | undefined, options: SnipeOptions, deps: Sn
 	const recipe = readRecipe(paths, shop ?? "");
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
 	const item = itemUrl(options.item, recipe);
-	const phiSites = readDgToml(env).pw.phi_sites;
+	const phiSites = readPhiSites(env);
 	refusePhiOrigins(recipe, phiSites);
 	const mode = options.dryRun === true ? "dry-run" : options.stopAtReview === true ? "stop-at-review" : "buy";
 	const key = orderKey(recipe.shop, item);
@@ -152,7 +152,7 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 
 	if (sub === "recipe-save") {
 		const recipe = parseRecipe(readRecipeFile(args[0]));
-		refusePhiOrigins(recipe, readDgToml(env).pw.phi_sites);
+		refusePhiOrigins(recipe, readPhiSites(env));
 		const hash = recipeHash(recipe);
 		const proven = readState(paths).proofs[recipe.shop]?.hash === hash;
 		saveRecipe(paths, recipe);

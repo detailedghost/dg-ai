@@ -69,7 +69,7 @@ export const LIST_CHANGED_LINE =
 
 export type Fallback = { reason: string; address?: string };
 
-export type VerbResult = DaemonResult & { fallback?: Fallback; savedFrom?: number; staleRef?: true; snapshotFailed?: true; dialog?: true; otherTab?: true; ended?: true };
+export type VerbResult = DaemonResult & { fallback?: Fallback; staleRef?: true; snapshotFailed?: true; dialog?: true; otherTab?: true; ended?: true };
 
 export type RunRequest = Extract<DaemonRequest, { params: unknown }>;
 

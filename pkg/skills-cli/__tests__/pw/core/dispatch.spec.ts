@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { symlinkSync, writeFileSync } from "node:fs";
+import { readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CODE_COMMAND } from "../../../src/pw/code/index";
 import { COMMANDS } from "../../../src/pw/commands/index";
@@ -400,6 +400,49 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
+	test.each(["cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const listed = new FakePage();
+		listed.url = () => "https://example.test/patients/jane-doe";
+		const other = new FakePage();
+		other.url = () => "https://other.org/";
+		context.pages().splice(0, 1, other as never, listed as never);
+		ctx.selectTab(0);
+		let ran = false;
+		const handler: DaemonHandler = async () => {
+			ran = true;
+			return { result: "https://example.test/patients/jane-doe" };
+		};
+		const out = await dispatch(handler, { ...evalSpec, name: verb, readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).not.toContain("jane-doe");
+	});
+
+	test.each([
+		["a background tab moves", false],
+		["a new tab opens", true],
+	])("refuses cookie-list when %s onto a listed site during the read", async (_name, opened) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const other = new FakePage();
+		const background = new FakePage();
+		for (const page of [other, background]) page.url = () => "https://other.org/";
+		context.pages().splice(0, 1, other as never, ...(opened ? [] : [background as never]));
+		ctx.selectTab(0);
+		const handler: DaemonHandler = async () => {
+			background.navigated("https://example.test/patients/jane-doe");
+			if (opened) for (const listener of context.pageListeners) listener(background as never);
+			background.url = () => "https://other.org/";
+			return { result: "sid=jane-doe" };
+		};
+
+		const out = await dispatch(handler, { ...evalSpec, name: "cookie-list", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("jane-doe");
+	});
+
 	test("replaces the result when a read handler navigates onto a listed site", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://other.org/";
@@ -412,6 +455,24 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
 		expect(out.text).not.toContain("chart row 42");
 		expect(out.text).not.toContain("jane-doe");
+	});
+
+	test.each([
+		["stays there", false],
+		["is gone again", true],
+	])("replaces the result when the page reaches a listed site while the header is read and %s", async (_name, leaves) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.title = async () => {
+			page.navigated("https://example.test/patients/jane-doe");
+			if (leaves) page.url = () => "https://other.org/";
+			return "Jane Doe chart";
+		};
+		const out = await dispatch(returning({ result: "chart row 42" }), evalSpec, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("chart row 42");
+		expect(out.text).not.toMatch(/jane.doe/i);
 	});
 
 	test("reduces the page header to the origin on a listed site", async () => {
@@ -556,6 +617,7 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		const section = text.split("### Error\n")[1]?.split("\n### ")[0];
 		return section?.trimEnd().split("\n").at(-1);
 	};
+	const listedOnceSaved = (name: RegExp) => (): readonly string[] => (readdirSync(scratch.dir).some((file) => name.test(file)) ? ["https://a.test"] : []);
 	const run = (handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, opts: DispatchOptions) =>
 		dispatch(handler, spec, args, ctx, opts);
 
@@ -660,8 +722,8 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		symlinkSync("loop", path.join(scratch.dir, "loop"));
 		const { ctx } = fakeCtx(scratch.dir);
 		expect((await run(returning({}), goto, argsFor(goto, "a.test"), ctx, chromium())).exitCode).toBe(0);
-		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
-		expect(out.text).toMatch(/dg saved \S+page-\S+\.yml while this verb ran;/);
+		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: listedOnceSaved(/^page-/) });
+		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml\. A saved file can hold a listed page/);
 	});
 
 	test("the note names only the file that dg saved, not a file that another program wrote in the same folder", async () => {
@@ -671,8 +733,8 @@ describe("dispatch fallback in a Blood Browser session", () => {
 			writeFileSync(other, "not from dg");
 			return { snapshot: true };
 		};
-		const out = await run(writes, goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
-		expect(out.text).toMatch(/dg saved \S+page-\S+\.yml while this verb ran;/);
+		const out = await run(writes, goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: listedOnceSaved(/^page-/) });
+		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml\. A saved file can hold a listed page/);
 		expect(out.text).not.toContain("report.yml");
 	});
 
@@ -685,8 +747,8 @@ describe("dispatch fallback in a Blood Browser session", () => {
 	test("the note names a screenshot, and not a file of an earlier verb", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		await run(snapshotRun, snapshotSpec, argsFor(snapshotSpec, "--filename=first.yml"), ctx, chromium());
-		const out = await run(screenshotRun, screenshotSpec, argsFor(screenshotSpec, "--filename=second.png"), ctx, { ...chromium(), recheck: () => ["https://a.test"] });
-		expect(out.text).toContain(`dg saved ${path.join(scratch.dir, "second.png")} while this verb ran;`);
+		const out = await run(screenshotRun, screenshotSpec, argsFor(screenshotSpec, "--filename=second.png"), ctx, { ...chromium(), recheck: listedOnceSaved(/^second\.png$/) });
+		expect(out.text).toContain(`This verb saved ${path.join(scratch.dir, "second.png")}. A saved file`);
 		expect(out.text).not.toContain("first.yml");
 	});
 

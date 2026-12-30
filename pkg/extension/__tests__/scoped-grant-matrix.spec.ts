@@ -14,7 +14,7 @@ const BASELINE: Record<PwExtVerb, readonly [Gate, Gate, Gate, Gate]> = {
 	"console": ["prompt","prompt","through","refused"],
 	"tools": ["through","refused","through","refused"],
 	"tabs": ["through","through","through","through"],
-	"count": ["prompt","prompt","through","through"],
+	"count": ["prompt","prompt","through","refused"],
 	"network": ["prompt","prompt","through","refused"],
 	"storage": ["prompt","prompt","through","refused"],
 	"open": ["prompt","prompt","through","through"],

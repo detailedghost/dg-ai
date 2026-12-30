@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { readDgToml } from "@dg/common/node";
+import { readPhiSites as readListedSites } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
 
 /** The `[pw] phi_sites` list. A config that cannot be read throws, so a caller never opens a browser without the list. */
-export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readDgToml(env).pw.phi_sites;
+export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readListedSites(env);
 
 const READ_TTL_MS = 1_000;
 
@@ -11,25 +11,44 @@ export type PhiList = {
 	get(): readonly string[];
 	refresh(): readonly string[];
 	failure(): string | undefined;
+	/** Counts each read that gave another list or another failure, so a change that is gone again still shows. */
+	changes(): number;
+	/** Sets the one listener that is called after each such read. */
+	onChange(listener: () => void): void;
 };
+
+/** The list as it is now. It throws when the list cannot be read, for a caller that must not go on with the last one. */
+export function liveSites(list: Pick<PhiList, "refresh" | "failure">): readonly string[] {
+	const sites = list.refresh();
+	const failure = list.failure();
+	if (failure !== undefined) throw new Error(failure);
+	return sites;
+}
 
 const MESSAGE_MAX = 200;
 
-const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
+/** The config.toml whose list this process enforces. */
+export const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
 
 /** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(
-	read: () => readonly string[] = () => readDgToml(process.env).pw.phi_sites,
+	read: () => readonly string[] = () => readPhiSites(),
 	now: () => number = Date.now,
 	exists: () => boolean = () => existsSync(configFile()),
 ): PhiList {
 	let sites = read();
 	let readAt = now();
 	let failure: string | undefined;
+	let changes = 0;
+	let present = exists();
+	let listener = (): void => {};
 	const refresh = (): readonly string[] => {
+		const before = JSON.stringify([sites, failure]);
 		try {
 			const next = read();
-			if (next.length === 0 && sites.length > 0 && !exists()) throw new Error("the file is gone");
+			const here = exists();
+			if (!here && (present || (next.length === 0 && sites.length > 0))) throw new Error("the file is gone");
+			present = here;
 			sites = next;
 			failure = undefined;
 		} catch (error) {
@@ -37,8 +56,12 @@ export function configPhiList(
 			failure = `config.toml cannot be read: ${reason.slice(0, MESSAGE_MAX)}`;
 		}
 		readAt = now();
+		if (JSON.stringify([sites, failure]) !== before) {
+			changes++;
+			listener();
+		}
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (next) => void (listener = next) };
 }
 

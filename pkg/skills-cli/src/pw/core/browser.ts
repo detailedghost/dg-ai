@@ -4,7 +4,6 @@ import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { BLOOD_START_ERROR } from "./blood";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock } from "../../utils/phi-block";
-import { freshCache } from "../../utils/stored-pages";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -14,6 +13,7 @@ import {
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
+import { readSeed } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -121,6 +121,8 @@ export type BrowserHandle = {
 	context: BrowserContext;
 	closed: Promise<void>;
 	close(): Promise<void>;
+	/** True when the start took a shared login of a listed site out of the profile or the saved state. */
+	loginWithheld?: boolean;
 };
 
 const ACTION_TIMEOUT_MS = 5_000;
@@ -223,25 +225,38 @@ export async function start(
 
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
+	let loginWithheld = false;
 	if (spec.profileDir) {
-		const cache = chromiumBased ? freshCache(sites) : freshCache([]);
+		const { forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
+		const { forgetSharedLogins } = await import("../../utils/stored-logins");
+		const { holdProfile } = await import("../../utils/profile-lock");
+		const releaseProfile = await holdProfile(spec.profileDir);
+		const cache = freshCache(chromiumBased ? sites : []);
+		const letGo = async (): Promise<void> => {
+			cache.remove();
+			await releaseProfile();
+		};
 		try {
+			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, sites);
+			if (sites.length > 0) forgetStoredWorkers(spec.profileDir);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
 				...viewport,
 			});
 		} catch (error) {
-			cache.remove();
+			await letGo();
 			throw error;
 		}
-		closeBrowser = () => context.close().finally(cache.remove);
+		closeBrowser = () => context.close().then(letGo);
 	} else {
+		const seed = spec.storageState ? readSeed(spec.storageState, sites) : undefined;
+		loginWithheld = seed?.loginWithheld ?? false;
 		const browser = await type.launch(launchOptions);
 		try {
 			context = await browser.newContext({
 				...viewport,
-				...(spec.storageState ? { storageState: spec.storageState } : {}),
+				...(seed ? { storageState: seed.state } : {}),
 			});
 			await context.newPage();
 		} catch (error) {
@@ -254,5 +269,5 @@ export async function start(
 	const closed = new Promise<void>((resolve) =>
 		context.once("close", () => resolve()),
 	);
-	return finish(context, closed, closeBrowser);
+	return { ...finish(context, closed, closeBrowser), loginWithheld };
 }

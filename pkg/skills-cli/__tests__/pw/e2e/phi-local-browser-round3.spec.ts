@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
 import { fullChromium, headlessShell, SECRET, type Sites, startSites } from "./phi-sites-fixture";
 import { chromium } from "playwright-core";
+import { describeError } from "../../../src/pw/core/dispatch";
 import { savePlan } from "../../../src/demo/plan-file";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
 import { proveBlock } from "../../../src/utils/phi-probe";
+import { holdProfile } from "../../../src/utils/profile-lock";
 import { openRig, type Rig, type RigOptions, savedBytes } from "./phi-rig-fixture";
 
 const executablePath = headlessShell();
@@ -110,6 +112,15 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			return { port: server.port as number, seen, stop: () => void server.stop(true) };
 		};
 
+		test.each(["https://invalid", "https://dg-flag-canary.invalid"])("a browser starts with %s on the list", async (site) => {
+			const r = await rig([site]);
+			try {
+				expect(await r.run("goto", `${ok()}/x`)).not.toMatch(/error/i);
+			} finally {
+				await r.close();
+			}
+		}, 60_000);
+
 		test("fails when the browser runs without the launch flag", async () => {
 			const browser = await chromium.launch({ executablePath: executablePath as string });
 			try {
@@ -177,16 +188,16 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				}
 			}
 		};
-		const home = (): string => {
+		const home = (entry = "http://ehr.test"): string => {
 			const dir = path.join(root, `cdp-home${counter++}`);
 			mkdirSync(path.join(dir, "config"), { recursive: true });
-			writeFileSync(path.join(dir, "config", "config.toml"), `[pw]\nphi_sites = ["http://ehr.test"]\n`);
+			writeFileSync(path.join(dir, "config", "config.toml"), `[pw]\nphi_sites = ["${entry}"]\n`);
 			return dir;
 		};
-		const gnome = (port: number): Record<string, string> => {
+		const gnome = (port: number, ignored = "@as []"): Record<string, string> => {
 			const dir = path.join(root, `cdp-gn${counter++}`);
 			mkdirSync(path.join(dir, "glib-2.0", "settings"), { recursive: true });
-			writeFileSync(path.join(dir, "glib-2.0", "settings", "keyfile"), `[system/proxy]\nmode='manual'\n\n[system/proxy/http]\nhost='127.0.0.1'\nport=${port}\n`);
+			writeFileSync(path.join(dir, "glib-2.0", "settings", "keyfile"), `[system/proxy]\nmode='manual'\nignore-hosts=${ignored}\n\n[system/proxy/http]\nhost='127.0.0.1'\nport=${port}\n`);
 			return { XDG_CURRENT_DESKTOP: "GNOME", DESKTOP_SESSION: "gnome", GSETTINGS_BACKEND: "keyfile", XDG_CONFIG_HOME: dir };
 		};
 		const launch = (env: Record<string, string>) =>
@@ -205,8 +216,17 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			}
 		}, 90_000);
 
-		test("a browser with no proxy starts", async () => {
-			const page = await launch({});
+		test("a system proxy that answers with a redirect to an address that has no name stops the start", async () => {
+			const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: ({ url }) => (new URL(url).hostname.includes("ehr.test") ? new Response(null, { status: 302, headers: { location: "http://nowhere.invalid/" } }) : new Response("x")) });
+			try {
+				await expect(launch(gnome(proxy.port as number, "['*.invalid']"))).rejects.toThrow(/proxy/i);
+			} finally {
+				proxy.stop(true);
+			}
+		}, 90_000);
+
+		test.each(["http://ehr.test", "https://ehr.fixture-zz.dev"])("a browser with no proxy starts with %s on the list", async (entry) => {
+			const page = await launch({ DG_HOME: home(entry) });
 			await page.close();
 		}, 90_000);
 	});
@@ -304,7 +324,9 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 
 	describe("N2 and N3: a service worker that the profile stored for the listed origin", () => {
 		let stored: ReturnType<typeof Bun.serve>;
-		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{if(new URL(e.request.url).pathname==="/pg")e.respondWith(new Response("<title>PHI-T</title><h1>PHI-SW-PAGE</h1>",{headers:{"content-type":"text/html"}}))}`;
+		const ran: string[] = [];
+		const PAGE = `<title>PHI-T</title><h1>PHI-SW-PAGE</h1><script>navigator.sendBeacon("//ok.localhost:"+location.port+"/ran?page-"+location.hostname.split(".")[0])</script>`;
+		const SW = `self.oninstall=()=>self.skipWaiting();self.onactivate=(e)=>e.waitUntil(clients.claim());self.onfetch=(e)=>{const u=new URL(e.request.url);if(u.pathname!=="/pg")return;fetch("http://ok.localhost:"+u.port+"/ran?worker-"+u.hostname.split(".")[0],{mode:"no-cors"}).catch(()=>0);e.respondWith(new Response(${JSON.stringify(PAGE)},{headers:{"content-type":"text/html"}}))}`;
 		const listed = () => `http://ehr.localhost:${stored.port}`;
 		const open = () => `http://ok.localhost:${stored.port}`;
 
@@ -315,6 +337,7 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				fetch(request) {
 					const url = new URL(request.url);
 					const html = { "content-type": "text/html" };
+					if (url.pathname === "/ran") ran.push(url.search.slice(1));
 					if (!(request.headers.get("host") ?? "").startsWith("ehr")) return new Response("ok", { headers: html });
 					if (url.pathname === "/sw.js") return new Response(SW, { headers: { "content-type": "text/javascript" } });
 					return new Response(`<script>navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(()=>document.title="ready")</script>`, { headers: html });
@@ -335,6 +358,65 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			} finally {
 				await before.close();
 			}
+		}, 90_000);
+
+		const VECTORS: [string, (address: string) => string][] = [
+			["a popup", (address) => `(() => { window.open(${JSON.stringify(address)}); return 1; })()`],
+			["a frame", (address) => `(() => { const f = document.createElement("iframe"); f.src = ${JSON.stringify(address)}; document.body.append(f); return 1; })()`],
+			["a navigation of the page", (address) => `(() => { setTimeout(() => (location = ${JSON.stringify(address)}), 50); return 1; })()`],
+		];
+
+		test.each(VECTORS)("neither the worker nor its document runs for %s after the site is listed, and another site loads", async (_name, open_) => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const other = `http://ehr-other.localhost:${stored.port}`;
+			const before = await rig([], { profile });
+			try {
+				for (const site of [listed(), other]) {
+					await before.run("goto", `${site}/reg`);
+					await settle(1500);
+				}
+				ran.length = 0;
+				await before.run("goto", `${open()}/x`);
+				await before.run("eval", open_(`${listed()}/pg`));
+				await settle(1000);
+				expect(ran).toContain("worker-ehr");
+				expect(ran).toContain("page-ehr");
+			} finally {
+				await before.close();
+			}
+			ran.length = 0;
+			const r = await rig([listed()], { profile });
+			try {
+				await r.run("goto", `${open()}/x`);
+				await r.run("eval", open_(`${listed()}/pg`));
+				await settle(1000);
+				expect(ran).toEqual([]);
+				await r.run("goto", `${other}/reg`);
+				await settle(1500);
+				await r.run("goto", `${other}/pg`);
+				await settle(500);
+				expect(ran).toContain("page-ehr-other");
+			} finally {
+				await r.close();
+			}
+		}, 90_000);
+
+		test("the browser process of a listed start finds no stored worker, so a restored tab cannot run one", async () => {
+			const profile = path.join(root, `sw-prof${counter++}`);
+			const seen = path.join(root, `sw-seen${counter++}`);
+			const workers = path.join(profile, "Default", "Service Worker", "Database");
+			const script = path.join(root, `sw-start${counter++}.sh`);
+			writeFileSync(script, `#!/bin/sh\nif [ -e '${workers}' ]; then echo stored >> '${seen}'; else echo none >> '${seen}'; fi\nexec '${executablePath}' "$@"\n`, { mode: 0o755 });
+			for (const list of [[], [], [listed()]]) {
+				const r = await rig(list, { profile, executable: script });
+				try {
+					await r.run("goto", list.length === 0 ? `${listed()}/reg` : `${open()}/x`);
+					await settle(1500);
+				} finally {
+					await r.close();
+				}
+			}
+			expect(readFileSync(seen, "utf8").trim().split("\n")).toEqual(["none", "stored", "none"]);
 		}, 90_000);
 
 		test("no verb shows the page that the worker answers for a popup or a frame after the site is listed", async () => {
@@ -435,6 +517,94 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 		}, 90_000);
 	});
 
+	test("a scratch browser that starts from a saved state gets no cookie and no storage of a listed site", async () => {
+		const file = path.join(root, `seed${counter++}.json`);
+		const cookie = (name: string, domain: string) => ({ name, value: name, domain, path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" });
+		const origin = (url: string) => ({ origin: url, localStorage: [{ name: "token", value: url }] });
+		writeFileSync(file, JSON.stringify({ cookies: [cookie("OWN", "ehr.clinic.localhost"), cookie("SHARED", ".clinic.localhost"), cookie("KEPT", "ok.localhost")], origins: [origin(`http://ehr.clinic.localhost:${sites.listedPort}`), origin(ok())] }));
+		const r = await rig(["http://ehr.clinic.localhost"], { storageState: file });
+		try {
+			const state = await r.session.ctx.context.storageState({ indexedDB: true });
+			expect(state.cookies.map(({ name }) => name)).toEqual(["KEPT"]);
+			expect(state.origins.map((stored) => stored.origin)).toEqual([ok()]);
+			expect(await r.run("goto", `${ok()}/x`)).toContain("A shared login was withheld");
+		} finally {
+			await r.close();
+			sites.reset();
+		}
+	}, 60_000);
+
+	describe("a tab that starts downloads while the block is proved", () => {
+		const open = async (name: string, dropped = "about:blank") => {
+			let served = 0;
+			const server = Bun.serve({
+				hostname: "127.0.0.1",
+				port: 0,
+				fetch: (request) =>
+					new URL(request.url).pathname === "/file" && ++served
+						? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
+						: new Response('<a id="d" href="/file">x</a><script>onload = () => { let left = 10; const timer = setInterval(() => (left-- ? document.getElementById("d").click() : clearInterval(timer)), 50); }</script>', { headers: { "content-type": "text/html" } }),
+			});
+			const wrapper = path.join(root, `${name}.sh`);
+			writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; case "$given" in about:blank|${dropped}) ;; *) set -- "$@" "$given" ;; esac; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
+			const id = counter;
+			const opening = rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, name) });
+			return { opening, out: path.join(root, `o${id}`), served: () => served, stop: () => server.stop(true) };
+		};
+
+		test("has each of them saved and tracked", async () => {
+			const { opening, stop } = await open("restored");
+			const r = await opening;
+			try {
+				await settle(1_500);
+				expect(r.session.events.kept()).toHaveLength(10);
+			} finally {
+				await r.close();
+				stop();
+			}
+		}, 60_000);
+
+		test("leaves no file when the block is not proved", async () => {
+			const { opening, out, served, stop } = await open("unproved", "--host-resolver-rules=*");
+			try {
+				await expect(opening).rejects.toThrow("could not prove");
+				expect(served()).toBe(10);
+				expect(readdirSync(out).filter((name) => /^(download-|\.pw-)/.test(name))).toEqual([]);
+			} finally {
+				stop();
+			}
+		}, 60_000);
+	});
+
+	test.skipIf(process.getuid?.() === 0)("a start that fails names a download that it could not delete", async () => {
+		const server = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: (request) =>
+				new URL(request.url).pathname === "/file"
+					? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
+					: new Response('<a id="d" href="/file">x</a><script>onload = () => setTimeout(() => document.getElementById("d").click(), 100)</script>', { headers: { "content-type": "text/html" } }),
+		});
+		const wrapper = path.join(root, "locked.sh");
+		writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; case "$given" in about:blank|--host-resolver-rules=*) ;; *) set -- "$@" "$given" ;; esac; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
+		const out = path.join(root, `o${counter}`);
+		const opening = rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, "locked") }).then(() => "opened", String);
+		const saved = () => readdirSync(out).find((name) => name.startsWith("download-"));
+		try {
+			let settled = false;
+			void opening.then(() => (settled = true));
+			while (!saved() && !settled) await Bun.sleep(20);
+			expect(saved()).toBeDefined();
+			chmodSync(out, 0o500);
+			const error = describeError(new Error(await opening));
+			expect(error).toContain("could not prove");
+			expect(error).toContain(saved() as string);
+		} finally {
+			chmodSync(out, 0o700);
+			server.stop(true);
+		}
+	}, 60_000);
+
 	describe("the stale-list error and a download that the verb started", () => {
 		test("control: with the list empty the same click saves a download file", async () => {
 			const r = await rig([]);
@@ -442,6 +612,40 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				await r.run("goto", `${ok()}/x`);
 				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
 				expect(r.files().some((name) => /^download-.*\.bin$/.test(name))).toBe(true);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+		}, 60_000);
+
+		test("a close right after the site joined the list leaves no download and no video of it", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("video-start");
+				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
+				expect(r.files().some((name) => /^download-.*\.bin$/.test(name))).toBe(true);
+				expect(r.files().some((name) => name.startsWith(".pw-"))).toBe(true);
+				r.set([listedUrl()]);
+			} finally {
+				await r.close();
+				sites.reset();
+			}
+			expect(r.files().filter((name) => /^(download-|\.pw-)/.test(name))).toEqual([]);
+		}, 60_000);
+
+		test("a site that is on the list only while a verb ends still loses its saved download", async () => {
+			const r = await rig([]);
+			try {
+				await r.run("goto", `${ok()}/x`);
+				await r.run("eval", `new Promise((resolve) => { const a = document.createElement("a"); a.href = ${JSON.stringify(`${listedUrl()}/file`)}; document.body.append(a); a.click(); setTimeout(() => resolve("x"), 1500); })`);
+				expect(r.files().some((name) => /^download-/.test(name))).toBe(true);
+				const pending = r.run("eval", 'new Promise((resolve) => setTimeout(() => resolve("x"), 800))');
+				await settle(300);
+				r.set([listedUrl()]);
+				expect(await pending).toContain("close this browser and open it again");
+				r.set([]);
+				expect(r.files().filter((name) => /^download-/.test(name))).toEqual([]);
 			} finally {
 				await r.close();
 				sites.reset();
@@ -500,4 +704,18 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			});
 		}, 90_000);
 	});
+});
+
+describe.skipIf(full === undefined)("a profile that a browser which dg did not start has open (full Chromium)", () => {
+	test("is refused before any stored login is deleted, and is free again after that browser ended", async () => {
+		const profile = mkdtempSync(path.join(tmpdir(), "phl-"));
+		const browser = await chromium.launchPersistentContext(profile, { executablePath: full as string, headless: true });
+		try {
+			await expect(holdProfile(profile)).rejects.toThrow(/open in another browser/);
+		} finally {
+			await browser.close();
+		}
+		await (await holdProfile(profile))();
+		rmSync(profile, { recursive: true, force: true });
+	}, 60_000);
 });

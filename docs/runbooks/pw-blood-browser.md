@@ -23,7 +23,7 @@ tags:
 
 ## What it does and who uses it
 
-`dg pw open --scratch --headless` runs Blood Browser first when it is installed, and falls back to the regular headless Chromium one time when Blood Browser fails in a way that a clean session can survive. Agents and people who open a page that needs no sign-in use it. See [pw](../pw.md#blood-browser) and ADR 0079.
+`dg pw open --scratch --headless` runs Blood Browser first when it is installed, and falls back to the regular headless Chromium one time when Blood Browser fails in a way that a clean session can survive. Agents and people who open a page that needs no sign-in use it. See [pw](../pw.md#blood-browser) and ADR 0082.
 
 ## Config and secrets
 

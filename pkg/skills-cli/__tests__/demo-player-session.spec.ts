@@ -138,7 +138,7 @@ mock.module("playwright-core", () => ({
 const { openSession } = await import(${JSON.stringify(src("demo/player-process.ts"))});
 let error = "";
 try {
-  await openSession({ slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [] }, plan: { mode: "windows" } });
+  await openSession({ slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [] }, plan: { mode: "windows" }, phiSites: [] });
 } catch (e) { error = e.message; }
 console.log(JSON.stringify({ error, closed }));
 `;

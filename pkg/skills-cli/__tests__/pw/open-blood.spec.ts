@@ -269,6 +269,19 @@ describe("the pick of Blood Browser for a headless scratch open", () => {
 		expect(resolved).toEqual([]);
 	});
 
+	test.each([
+		["a picked open", ["--scratch", "--headless"]],
+		["an open in Chromium", ["--scratch", "--headless", "--browser=chromium"]],
+	])("%s starts no browser at all while the list cannot be read", async (_name, flags) => {
+		const { deps, launched } = harness({
+			phiSites: () => {
+				throw new Error("config broken");
+			},
+		});
+		await expect(run(deps, ...flags, URL)).rejects.toThrow("config broken");
+		expect(launched).toEqual([]);
+	});
+
 	test("runs as the base does and prints nothing when the program is missing", async () => {
 		const seen: LaunchSpec[] = [];
 		const { deps } = harness({

@@ -2,6 +2,7 @@ using Dg.Core.Redact;
 using Dg.Daemon.Credentials;
 using Dg.Daemon.Dispatch;
 using Dg.Daemon.Overwatch;
+using Dg.Daemon.Relay;
 using Dg.Daemon.Http;
 using Dg.Daemon.Jobs;
 using Dg.Daemon.Serve;
@@ -11,6 +12,7 @@ using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Runtime;
 
@@ -61,8 +63,11 @@ public static class MessageFactsTable
             case OverwatchRequested or CommandInvocationRequested:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
                 break;
-            case SocketFrameReceived or SessionCreated or HandshakeReceived:
-                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = sources is null ? null : new Func<PhiSitesRead>(sources.PwPhiSites) };
+            case SocketFrameReceived frame:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = IsPwExtRequest(frame.Payload.Span) ? sources?.PwPhiSites() : null };
+                break;
+            case SessionCreated or HandshakeReceived:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
                 break;
             case SessionClosed:
                 facts = facts with { PinnedOrigin = TryPinnedOrigin(sources, logger) };
@@ -73,6 +78,9 @@ public static class MessageFactsTable
         }
         return facts;
     }
+
+    private static bool IsPwExtRequest(ReadOnlySpan<byte> payload) =>
+        (payload.IndexOf("cli-pw-ext-request"u8) >= 0 || payload.IndexOf("\\u"u8) >= 0) && RelayRaw.Scan(payload).Type == PwExtFormat.CliRequestType;
 
     private static string? TryPinnedOrigin(FactSources? sources, DaemonLogger logger)
     {

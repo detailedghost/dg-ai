@@ -1,4 +1,4 @@
-import { readDgToml } from "@dg/common/node";
+import { readPhiSites } from "../../../utils/phi-config";
 import { stringFlag, UsageError } from "../../core/args";
 import type { LaunchSpec } from "../../core/browser";
 import { launch, releaseKey } from "../../core/launch";
@@ -26,7 +26,7 @@ const attach: ClientHandler = async (args, env) => {
 		);
 		return 1;
 	}
-	if (readDgToml(process.env).pw.phi_sites.length > 0) {
+	if (readPhiSites().length > 0) {
 		env.err(`### Error\n${UNGUARDED_ERROR}`);
 		return 1;
 	}

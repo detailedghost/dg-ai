@@ -1,5 +1,5 @@
 import { PHI_SITES_MAX, type PW_EXT_RELAY, pwExtStep } from "@dg/common";
-import { readDgTomlFor } from "@dg/common/node";
+import { readPhiSitesFor } from "@dg/common/node";
 import { deleteStagedAsset } from "../assets/delete";
 import type { RelayHooks } from "./browser-relay";
 import type { FrameHandlerDeps } from "./frame-handlers";
@@ -36,7 +36,7 @@ export function pwExtRelayHooks(
 			if (revokedSessions(deps).has(sessionId)) return { error: PW_EXT_STOPPED };
 			let configured: readonly string[];
 			try {
-				configured = readDgTomlFor(deps.paths).pw.phi_sites;
+				configured = readPhiSitesFor(deps.paths);
 			} catch {
 				return { error: PW_EXT_PHI_CONFIG_UNREADABLE };
 			}

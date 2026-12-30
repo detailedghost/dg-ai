@@ -15,6 +15,7 @@ internal static partial class DgTomlValidator
             ? "run dg config edit."
             : $"{NextEdit} {target ?? key} <value>.";
     private const int PhiSitesMax = 256;
+    private const int PhiRulesMaxBytes = 130_944;
 
     private static readonly string[] Sections =
     [
@@ -281,6 +282,9 @@ internal static partial class DgTomlValidator
             sites.Add(text);
             index++;
         }
+        var bytes = SiteKey.RuleBytes(sites);
+        if (bytes > PhiRulesMaxBytes)
+            throw Fail(where, key, $"{key} needs {bytes} bytes of browser rules; the limit is {PhiRulesMaxBytes}.", $"{NextEdit} {key} <value>.");
         return sites;
     }
 
@@ -316,12 +320,15 @@ internal static partial class DgTomlValidator
         var entry = Table(where, key, value);
         OnlyKeys(where, key, entry, ["enabled", "allow_remote", "fail_closed", "source", "settings"]);
         var source = OptionalString(where, $"{key}.source", Get(entry, "source"));
+        var settings = Table(where, $"{key}.settings", Get(entry, "settings"));
+        if (key == "plugins.notify")
+            OptionalBoolean(where, $"{key}.settings.enabled", Get(settings, "enabled"), true);
         return new PluginEntry(
             OptionalBoolean(where, $"{key}.enabled", Get(entry, "enabled"), true),
             OptionalBoolean(where, $"{key}.allow_remote", Get(entry, "allow_remote"), false),
             OptionalBoolean(where, $"{key}.fail_closed", Get(entry, "fail_closed"), false),
             source,
-            Table(where, $"{key}.settings", Get(entry, "settings"))
+            settings
         );
     }
 }

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { servePlayer } from "../src/demo/local";
+import { fakePhiList } from "../src/pw/test-support";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TourScript } from "@dg/common";
@@ -76,6 +78,15 @@ describe("runPlayer recording", () => {
 		expect(code).toBe(0);
 		expect(result().video).toBe(out);
 		expect(readFileSync(out, "utf8")).toBe("mp4");
+	});
+
+	test.each([true, false])("keeps the mode of a private file at --out that it replaces (encoded: %p)", async (encoded) => {
+		const out = join(dir, "mine.mp4");
+		const target = encoded ? out : join(dir, "mine.webm");
+		writeFileSync(target, "older", { mode: 0o600 });
+		await runPlayer(job({ out }), { launch: fakeBrowser({ dir }).launch, encode: fakeEncode(encoded).deps });
+		expect(readFileSync(target, "utf8")).not.toBe("older");
+		expect(statSync(target).mode & 0o777).toBe(0o600);
 	});
 
 	test("two runs in one minute keep both videos", async () => {
@@ -514,6 +525,46 @@ describe("runPlayer narration", () => {
 });
 
 
+describe("servePlayer", () => {
+	const argv = (planPath: string) => JSON.stringify({ ...job(), slug: "given", planPath, dir });
+	const recorded = () => JSON.parse(readFileSync(join(dir, "given.result.json"), "utf8"));
+
+	test("records a list that cannot be read at the start as the result of the run", async () => {
+		const code = await servePlayer(argv("plan.json"), () => {
+			throw new Error("config.toml: bad toml at line 3");
+		});
+		expect(code).toBe(1);
+		expect(recorded()).toMatchObject({ slug: "given", outcome: "error", error: "config.toml: bad toml at line 3" });
+	});
+
+	test("starts no browser when the list broke after the first read", async () => {
+		const plan = join(dir, "plan.json");
+		writeFileSync(plan, JSON.stringify({ startUrl: START, steps: [{ body: "Hi" }] }));
+		expect(await servePlayer(argv(plan), () => fakePhiList(() => [], () => "config.toml cannot be read: bad toml"))).toBe(1);
+		expect(recorded()).toMatchObject({ outcome: "error", steps: 0, error: "config.toml cannot be read: bad toml" });
+	});
+
+	test("records a plan that cannot be read as the result of the run", async () => {
+		expect(await servePlayer(argv(join(dir, "gone.json")), () => fakePhiList(() => []))).toBe(1);
+		expect(recorded()).toMatchObject({ outcome: "error" });
+	});
+});
+
+describe("runPlayer and an error of the browser", () => {
+	test("hides the text when it names a listed site, in the result and in the log", async () => {
+		const launch = fakeBrowser({ dir, gotoError: 'navigated to "https://ehr.example.org/chart?name=jane"' }).launch;
+		expect(await runPlayer(job({ phiSites: ["https://ehr.example.org"] }), { launch, encode: fakeEncode().deps })).toBe(1);
+		expect(result().outcome).toBe("error");
+		expect(`${JSON.stringify(result())}${logged()}`).not.toMatch(/jane|ehr\.example/);
+	});
+
+	test("still names the site of a plan that it refuses", async () => {
+		const plan = job({ phiSites: ["https://example.test"] });
+		expect(await runPlayer(plan, { launch: fakeBrowser({ dir }).launch, encode: fakeEncode().deps })).toBe(1);
+		expect(result().error).toContain("https://example.test is listed");
+	});
+});
+
 describe("runPlayer and a list that changes during the recording", () => {
 	const listed = ["https://ehr.example.org"];
 	const changing = (after: () => { sites: string[]; failure?: string }) => {
@@ -560,6 +611,79 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(result()).toMatchObject({ outcome: "error", encoded: false });
 		expect(result().error).toContain("phi_sites");
 		expect(result().video).toBeUndefined();
+	});
+
+	test.each([
+		["ends", 0],
+		["fails", 1],
+	])("keeps no video, and leaves an older file at --out alone, when a host joined the list while an encode that %s ran", async (_name, status) => {
+		const out = join(dir, "mine.mp4");
+		writeFileSync(out, "older");
+		let current: string[] = [];
+		const { deps } = fakeEncode();
+		const code = await runPlayer(job({ out }), {
+			launch: fakeBrowser({ dir }).launch,
+			encode: {
+				...deps,
+				run: (command) => {
+					current = listed;
+					return status === 0 ? deps.run(command) : { status, stdout: "", stderr: "boom" };
+				},
+			},
+			list: { refresh: () => current, failure: () => undefined },
+			listPollMs: 600_000,
+		});
+		expect(code).not.toBe(0);
+		expect(result().error).toContain("phi_sites");
+		expect(result().video).toBeUndefined();
+		expect(readFileSync(out, "utf8")).toBe("older");
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+	});
+
+	test("deletes the recording and writes its result also when the browser does not close", async () => {
+		const code = await runPlayer(job({ timeoutMin: 1 }), {
+			launch: async () => {
+				const session = await fakeBrowser({ dir, hang: true }).launch();
+				return {
+					open: async (...input) => Object.assign(await session.open(...input), { close: () => new Promise<void>(() => undefined) }),
+					close: () => new Promise<void>(() => undefined),
+				};
+			},
+			encode: fakeEncode().deps,
+			list: changing(() => ({ sites: listed })),
+			listPollMs: 20,
+			closeMs: 30,
+		});
+		expect(code).not.toBe(0);
+		expect(result()).toMatchObject({ outcome: "error", encoded: false });
+		expect(existsSync(join(dir, "rec"))).toBe(false);
+		expect(logged()).toContain("did not close");
+	});
+
+	test.each([
+		["does not end", () => new Promise<void>(() => undefined)],
+		["fails", async () => Promise.reject(new Error("stuck"))],
+	])("records nothing when the close of the setup browser %s", async (_name, close) => {
+		const browser = fakeBrowser({ dir });
+		const opened: boolean[] = [];
+		const code = await runPlayer(job({ script: script({ setup: { includeInTour: false, steps: [{ body: "Sign in", advance: 0 }] } }) }), {
+			launch: async () => {
+				const session = await browser.launch();
+				return {
+					...session,
+					open: async (record, state) => {
+						opened.push(record);
+						return Object.assign(await session.open(record, state), { close });
+					},
+				};
+			},
+			encode: fakeEncode().deps,
+			closeMs: 30,
+		});
+		expect(code).toBe(1);
+		expect(opened).toEqual([false]);
+		expect(result()).toMatchObject({ outcome: "error" });
+		expect(result().error).toContain("did not close");
 	});
 
 	test("keeps recording when the list does not change", async () => {

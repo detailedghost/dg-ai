@@ -138,6 +138,16 @@ describe("snipe driver reply classes", () => {
 		expect((await d.send("selection", [], 5000)).class).toBe("phi-site");
 	});
 
+	test.each([
+		"The person flagged this site as PHI while the request ran, so the reply was dropped.",
+		"pw --ext failed in the browser (details hidden: PHI site).",
+	])("a site that turns PHI while a request runs is phi-site: %s", async (text) => {
+		const d = driver();
+		await d.send("open", [ITEM], 75_000);
+		fake.failNext("count", text);
+		expect((await d.send("count", ["#buy"], 5000)).class).toBe("phi-site");
+	});
+
 	test("a denied site is site-not-allowed", async () => {
 		fake.denySite();
 		const reply = await driver().send("open", [ITEM], 75_000);

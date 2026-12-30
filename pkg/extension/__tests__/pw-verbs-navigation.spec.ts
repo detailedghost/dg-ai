@@ -3,6 +3,7 @@ import { PW_EXT_NO_TAB_ERROR } from "@dg/common";
 import { VERBS, type NavigationVerb } from "@dg/common/pw-ext-verbs/navigation";
 import { PW_EXT_BLOCKED_ERROR, PW_EXT_MAILBOX_ERROR, PW_EXT_PRIVATE_ERROR } from "@/lib/background/tab-guards";
 import { createNavigationHandler, type NavigationBrowserApi } from "@/lib/background/pw-verbs/navigation";
+import { gated } from "./utils/gated";
 
 const SESSION = "session-1";
 const OWNED = 7;
@@ -11,7 +12,7 @@ const WEB = "https://app.example.test/home";
 
 type Tab = { url?: string; incognito?: boolean };
 
-function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null, allowed = async () => true, hides = async () => false } = {}) {
+function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, selected = OWNED as number | null, allowed = async () => true, hides = async (_input: { url: string }) => false } = {}) {
 	const calls: string[] = [];
 	const api: NavigationBrowserApi = {
 		tabs: {
@@ -25,7 +26,7 @@ function harness({ tabs = { [OWNED]: { url: WEB } } as Record<number, Tab>, sele
 		owns: async ({ tabId }: { sessionId: string; tabId: number }) => tabId === OWNED,
 		selected: async () => (selected === null ? undefined : ({ tabId: selected } as never)),
 	};
-	return { calls, run: createNavigationHandler({ browserApi: api, agentTabs, control: { allowed }, hides }), api };
+	return { calls, run: gated(createNavigationHandler({ browserApi: api, agentTabs, control: { allowed } }), (url) => hides({ url })), api };
 }
 
 describe("navigation handler", () => {
@@ -81,12 +82,11 @@ describe("navigation handler", () => {
 				reload: async () => undefined,
 			},
 		};
-		const run = createNavigationHandler({
-			hides: async () => false,
+		const run = gated(createNavigationHandler({
 			control: { allowed: async () => true },
 			browserApi: api,
 			agentTabs: { owns: async () => true, selected: async () => undefined },
-		});
+		}));
 		expect(await run({ verb: "go-back", tabId: OWNED }, { sessionId: SESSION })).toEqual({
 			ok: false,
 			error: `pw --ext go-back failed on tab ${OWNED}: Cannot find a previous page in history.`,
@@ -120,5 +120,18 @@ describe("navigation error on a PHI page", () => {
 		};
 
 		expect(await run({ verb: "reload" }, { sessionId: SESSION })).toEqual({ ok: false, error: FIXED });
+	});
+
+	it.each([
+		["moved to a PHI page", async () => ({ url: "https://phi.example.test/records/12345" })],
+		["cannot be read any more", async () => Promise.reject(new Error("No tab"))],
+	])("answers with the fixed text when the tab %s meanwhile", async (_name, live) => {
+		const { run, api } = harness({ hides: async ({ url }) => url.startsWith("https://phi.") });
+		api.tabs.goBack = async () => {
+			api.tabs.get = live;
+			throw new Error('Cannot access url "https://phi.example.test/records/12345"');
+		};
+
+		expect(await run({ verb: "go-back" }, { sessionId: SESSION })).toEqual({ ok: false, error: FIXED });
 	});
 });

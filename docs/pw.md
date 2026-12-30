@@ -76,7 +76,8 @@ default, while `[pw] phi_sites` lists a site or cannot be read, because that
 browser has no fresh page cache; the text names the reason and says to use
 `pw open --browser=chrome` (add `--wsl-headed` to see it) or `pw --ext`. The
 Proton inbox uses this browser on WSL, so it does not open on WSL while
-`[pw] phi_sites` holds a site.
+`[pw] phi_sites` holds a site. `dg demo` does not record in it either then: it uses
+headless Chromium inside WSL and says so.
 `--wsl-headed` opens a headed browser through WSLg and is experimental. Agents
 never pass it unless the human asks.
 
@@ -306,17 +307,19 @@ Rules:
   Allow, but their replies hide page text on a PHI site: `tabs` and `current`
   show the tab number and the origin, with `(hidden: PHI site)` in place of the
   title, and a reply that names an element, such as `click` or `fill`, gives
-  its role only. `press`, `keydown`, `keyup` and `type` name no role, `press Tab`
+  its role only. `press`, `keydown`, `keyup` and `type` name no role,
+  `press Enter` and `type --submit` do not say if a form was sent, `press Tab`
   does not say where the focus moved, and `mousemove`, `mousedown`, `mouseup`
   and `mousewheel` name no tag, because all of these depend on page content. The
   focus still moves, and `type` says if a text field has it. Repeated `press Tab`
   and `type` can tell which radio button holds the answer. This is a known limit.
-  A dialog read hides the message. A browser error on such a page reads
+  A dialog read is refused as page data. A browser error on such a page reads
   "details hidden: PHI site".
   On such a page a verb may not search by text, label, name or value, because a
   yes or no answer would read the page one letter at a time. `click`, `fill`,
   `upload`, `hover`, `dblclick`, `drag`, `check` and `uncheck` take only a ref,
-  `getByRole('role')` or `getByTestId('id')` with no options, or a CSS selector
+  `getByRole('role')` or `getByTestId('id')` with no options (in `--ext` for
+  `click`, `fill` and `upload` only), or a CSS selector
   built from tags, `#id`, `.class`, `:first-child`, `:last-child`,
   `:nth-child(n)`, `:nth-of-type(n)` and `[id|name|type|role|data-testid=value]`
   with a space, `>`, `+`, `~` or a comma between parts. Every other form is
@@ -326,7 +329,9 @@ Rules:
   attribute test but the five above, `>>`, `xpath=` and `text=`. `pick` is
   refused, and `fill` into a select refuses, because both look an option up by
   its text. A lost ref, no match and many matches share one reply, `check` and
-  `uncheck` do not say if a box was already checked, and `localstorage-delete`,
+  `uncheck` do not say if a box was already checked or did not change, in
+  `--ext` and in local mode, and leave the focus on the box in both cases.
+  `localstorage-delete`,
   `sessionstorage-delete` and the clears do not say if a key was there or how
   many. `credential save` refuses the `local` and `session` sources there. A
   ref comes from `snapshot`, which a PHI page refuses, so an agent uses ids,
@@ -366,7 +371,9 @@ Rules:
 - Approve the sites before you go away. A prompt that waits for an answer holds
   the agent for 60 seconds, then the verb fails with `Nothing ran.`
 - The grants panel lists a read-only grant as `Site access (read-only)` for
-  this session. Revoke removes it, and the next read verb asks again.
+  this session. Revoke removes it with the values, unmask,
+  iframe password and trusted input approvals of that site in this session, and
+  the next read verb asks again.
 
 ### Scope and Remember
 
@@ -394,8 +401,9 @@ To revoke a remembered or shared site grant, open Grants in the toolbar popup me
 or all sessions), PHI yes or no, and the expiry date. A shared grant shows
 "all sessions, until <session> ends". Revoke removes the grant and takes the
 site off the allowed lists of the live sessions it covers and off the kept
-site list of its group. The next request for that site opens the prompt again.
-Revoke all clears every remembered and shared grant. It also clears the plain site allows of every session and the kept group lists, so running agents ask again. A Stop clears the grants of that session.
+site list of its group. It also ends the values, unmask, iframe password and trusted input
+approvals of that site in those sessions. The next request for that site opens the prompt again.
+Revoke all clears every remembered and shared grant. It also clears the plain site allows and the values, unmask, iframe password and trusted input approvals of every session, and the kept group lists, so running agents ask again. A Stop clears the grants of that session. A request that runs while you revoke its site or its Web MCP tool ends: nothing more runs, and the agent gets no result.
 - `pw.phi_sites` in `config.toml` flags sites for good, so no one has to tick
   the checkbox each session. It holds site keys such as `https://ehr.example.org`:
   a scheme, a registrable domain and any non-default port. A listed site and its
@@ -411,8 +419,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cannot read `config.toml`. An address that an agent gives to `open`, `new`,
   `goto` or `tab-new` loses its `#:~:` text directive, so the browser does not
   scroll to a text. Tab, newline and carriage return are removed from the
-  address first, as the URL parser removes them. A `blob:` or `filesystem:` frame counts by its inner origin
-  and `view-source:` by its target in `--ext` mode. An extension that does not
+  address first, as the URL parser removes them. A `blob:` or `filesystem:` page counts by its inner origin
+  and `view-source:` by its target, in `--ext` mode also for a frame. An extension that does not
   know `phi_sites` rejects every `--ext` call while the list is not empty, so
   update the extension or pass `--local`.
 - Local mode blocks a listed site in a browser that dg starts. This covers
@@ -432,7 +440,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   Worker WebSocket to it. A guard blanks or closes any tab or frame that shows
   a listed page or a page of the browser itself (`chrome://history` and the
   like), after it has loaded. The route exists only while the list is not
-  empty, because Playwright turns the HTTP cache off while a route exists.
+  empty and goes when the list becomes empty, because Playwright turns the HTTP cache off while a route exists.
   A read of `config.toml` that fails while the browser runs (a typo, a missing
   bracket, a deleted file) keeps the last list for the guard. While it fails,
   `pw` refuses every verb but `close` and names the config error, even when the
@@ -444,7 +452,7 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   runs has no flag in it. Then `pw` refuses every verb but `close`, with a text
   that says to close the browser and open it again; the guard still cuts open
   listed tabs, cancels a download from a listed address and deletes one that it
-  saved, and discards a trace or a video that runs. A request that a page
+  saved (it tries again when that fails, and a notice names the path), and discards a trace or a video that runs. A request that a page
   already in the browser sends to the new host is not stopped, so close and
   open again soon. Removing a site from the list also needs a new browser
   before the flag lets it through.
@@ -462,12 +470,14 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   each answer is a name error. The exact host and an IP host are loaded on port
   5, which no web server uses, so a proxy that takes the request asks for a
   closed port and never for a page; while the block works nothing is sent. The
-  flag also maps one invented name to a closed local port; if that name still
-  gets a name error, the browser ran without the flag and the start fails.
+  flag also maps one invented name to a closed local port; if that name does not
+  get a refused connection, nothing proves that the browser applied the flag and
+  the start fails.
   `ssms` and the extension check of `dg demo --verify --ext` run the same
   probe over raw CDP. `ssms` refuses to start when `messages.google.com` is
   listed. A site with preloaded HSTS counts: the answer is read from the
-  first address of the redirect. A proxy that the browser takes from the system, a PAC file, or the
+  first address of the redirect, and only the upgrade to https that the browser makes itself counts; a redirect that a
+  proxy answers fails the start. A proxy that the browser takes from the system, a PAC file, or the
   Windows proxy cannot be skipped, so the start fails
   with a text that says so. A PAC file that matches on the port or the path of
   the exact host is not found. An empty list changes nothing: no flag, no `no_proxy`, no probe.
@@ -477,7 +487,8 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   no cookie of the site goes with it.
   A pw daemon that ran before this guard existed has no guard version in its
   session record. `pw` refuses every verb but `close` for it while the list is
-  not empty or cannot be read.
+  not empty or cannot be read. A tab or frame that must stay closed and does not
+  close stops every verb but `close`.
   `attach`, Firefox and WebKit cannot be guarded: dg cannot set the flag, and
   the guard would close the person's own tabs. They refuse to start while the
   list is not empty, and a running one refuses every verb once the list grows.
@@ -485,19 +496,19 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   cookies of a listed site and `page.request` sends requests from dg itself.
   `cookie-list`, `cookie-get` and `state-save` leave out a cookie that a listed
   host sends or sets, which includes a parent domain cookie, and the stored
-  origins of a listed host. `state-load` skips them. A parent domain cookie
+  origins of a listed host. `state-load` and `open --scratch --from` skip them. A parent domain cookie
   (`Domain=.clinic.example` of a listed `ehr.clinic.example`) is a login that
   the listed site shares with its siblings. dg does not reuse it by default: it
   clears it from the browser at start, before each verb and every second, also
   when a profile stored it, a saved state seeded it or a page set it later, so
   an unlisted sibling gets no such cookie and `document.cookie` shows none. The
-  next reply says that a shared login was withheld, and that a sign-in that
+  next reply without `--raw` says that a shared login was withheld, and that a sign-in that
   uses the parent domain does not stay in this browser while the site is
   listed; it names no cookie, and it shows once for each parent domain in a
   session. The clear deletes the cookie from the profile, and it removes the
   login of an unlisted sibling that uses the same parent domain. A host-only
   cookie of an unlisted parent host is not shared (a browser never sends it to
-  the listed host), so it stays. When a clear removes a cookie, it also
+  the listed host), so it stays, and the cookie verbs and a saved state keep it. When a clear removes a cookie, it also
   clears the recorded requests of each tab and discards a running trace, so
   `network --request-headers` and a trace zip cannot show it afterwards. A
   clear that fails or takes more than three seconds fails the start; a later
@@ -508,36 +519,85 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   that. A later step will ask you before a shared login stays. An agent `route` never gets
   a request to a listed host. The checks of a listed page that remain in
   `dispatch` (the refusal of read verbs, the target rule, the hidden titles and
-  the held back console lines) stay as a second layer. In local mode a person
+  the held back console lines) stay as a second layer. They also hold when a tab
+  that the verb used, or a frame in it, was on a listed page or on the new tab page for a moment
+  while the verb ran, and a title is left out when the address changed while the
+  title was read. A blank popup counts by the page that opened it, also when that
+  page moved to another site or closed later. `check` and `uncheck` dismiss a dialog
+  that they open on a listed page. The reply does not report it, nor a download, a
+  new tab or a new page, because each can tell what the box was. The next command
+  shows where the browser is. Both verbs refuse to run while a dialog is open on
+  the page. `cookie-list` is refused while any open tab is on a listed
+  page. In local mode a person
   cannot sign in to a listed site; use `--ext`. The new tab page that the
   person opened is not closed. While the list is not empty, `goto` and
   `tab-new` refuse it, and `pw` gives no snapshot, title, address, text lookup
   or page read of it. A verb that began before a host joined the list, and
   that the browser has no block for, returns the stale-list error and no data;
-  the error names each file that it already saved in the output directory, so
+  the error names each file that it already saved, with its full path, so
   delete it. A persistent browser that starts while the list is not empty (pw
   with a profile, the demo recorder, `ssms`) gets a new empty HTTP cache
   directory, deleted when the browser closes, so a response that the profile
   cached before the site was listed cannot answer. dg does not wipe a profile
-  that you name. The recorder and `ssms` still delete the service worker stores
+  that you name, but while the list is not empty each start deletes the stored service workers of
+  every site from it, because a worker answers with no request and a restored tab
+  can run one before dg reaches the browser. A site registers its worker again at the next
+  visit, and a push subscription of that worker is lost. A worker store that dg cannot delete, or that is a link to a place outside the profile, fails the start. The recorder and `ssms` still delete the service worker stores
   of their own profile, because they have no guard. Proven only with the
   Playwright headless shell on Linux: Chrome, Edge, macOS and headed browsers
   are open. A cache directory that a killed daemon left behind
   (`dg-phi-cache-<pid>-...` in the temp directory) is removed at the next
-  start by a dg process of the same user, when the pid in its name is gone. A process in a container with its own pid
+  start by a dg process of the same user, when the pid in its name is gone and the directory holds the marker of dg. A process in a container with its own pid
   space can see a live pid as gone and delete that cache, so the browser loses
   its cache; nothing leaks. Data that a page of an unlisted origin stored itself (Cache Storage,
   local storage) is that origin's data and is not covered. A trace or a video
-  is stopped and deleted when a new tab page opens, and `video-start` is
+  is stopped and deleted when a new tab page opens or when the guard cuts a tab or
+  frame, and `video-start` is
   refused while one is open. `tracing-start` is refused while the list is not
   empty, so a trace cannot start in a browser that holds a listed site; a trace
-  that started before a site joined is discarded as above, and a clear of a
-  shared login that discards it makes `tracing-stop` say so; Edge is reported to serve that page
+  that started before a site joined is discarded as above, and `tracing-stop`
+  then says so, as it does after a clear of a shared login. A trace or a video
+  that does not stop is tried again each second, and no file is saved meanwhile. Any
+  change of the list, or a read of it that fails, discards both. `network` leaves out
+  each request to a listed host or with a listed address inside its own address. It hides the
+  value of each `cookie` header while the list is not empty, and the whole value of a header or a
+  body that names a listed host. The address of an unlisted page that holds a listed one is cut to its origin, and a console line, a page title, a dialog text, a download name, a response status text or a browser error that names a listed host is hidden in full (also in the errors of `dg verify` and `dg demo`), because a text does not say where an address ends. A
+  host name counts anywhere in an address or a text, also without a scheme. While a tab
+  shows a listed frame, pw records no console line and no request of that tab, and the same holds for a page of the browser itself. The cut forgets what came during it. A
+  verb that ran while the list changed in any way, or while the list could not be
+  read for a moment, gives no reply; run it again. A verb that goes on after its reply
+  because a dialog opened writes no file when the list changed. When the list changes during the
+  check before a verb, the check runs again first. While the request block of the
+  browser is not in place, every verb but `close` is refused. `state-save`,
+  `state-load`, `cookie-list` and `cookie-get` show no Playwright code while the
+  list is not empty, because that code has no filter. The recorder and
+  `ssms` hold their profile, and so does each `pw` browser with a profile, so none of
+  them deletes the stores of a live browser. A second one stops and says that the
+  profile is in use. The recorder, `ssms` and a `pw` browser do not start on a profile
+  whose folder is a link to a place outside it. Before a `pw` browser or the recorder starts on a
+  profile, dg deletes the shared logins of listed sites from its cookie store, because a
+  restored tab can send them before the guard runs. When the store cannot be read, or is a link to a place outside the profile, the
+  start fails. None of them starts on a profile that another browser has open. A `pw` session keeps to the list of the `config.toml`
+  that opened it; from another `DG_HOME` with a list, every verb but `close` is refused.
+  `pw close` reads the list a last time and deletes a download, or a video that still
+  runs, of a site that joined since the last check. When pw cannot delete such a
+  file, each reply and `pw close` name it, so the person can delete it (a `--raw` reply only when the command fails). A download
+  that is still being saved is canceled, and its file goes also when its site leaves the list before the
+  save ends. Each read of the list that finds a change checks the downloads at once, also the read after a verb. A download is
+  written to a private folder (`.pw-*`) beside its place first, and pw moves it when it is complete. A download that changed
+  after it was saved can hold work of the person, so pw does not delete it: it takes away all access
+  to the file (mode 000), keeps it in place and names its path, never its content, in each reply until it is gone.
+  The mode stays after the browser ends. It stops a normal read of the file. It does not stop a program that runs as
+  you and unlocks the file again. On Windows mode 000 has no effect, so pw keeps the file and names it as still readable;
+  the person must look at it and delete it. `pw kill-all` checks the downloads of each live session against the list
+  before it kills the daemon, also while a verb runs, for up to three seconds a session. It names each file that the check could
+  not delete. A daemon that does not answer in that time is killed with its downloads as they are; while the list is not empty,
+  `pw kill-all` and `pw close` then say so and name the output folder. They do the same for a daemon that is too old to check its downloads. Edge is reported to serve that page
   from `https://ntp.msn.com`, which pw treats the same way (unconfirmed, and not
   run against Edge).
   `dg demo` re-reads the list once a second during a recording and once more
   before it keeps the video, and stops the run and keeps no video when a host
-  joins that the browser has no block for.
+  joins that the browser has no block for, also while the video is encoded.
   `dg demo --verify` also refuses a plan that opens a listed host or a page of
   the browser, and the player command ignores a `profile` in its job.
 - `eval` and the storage write verbs (`localstorage-*`, `sessionstorage-*`)
@@ -717,13 +777,17 @@ Revoke all clears every remembered and shared grant. It also clears the plain si
   than GET or HEAD, `fetch --auth page`, and `credential save`. The popup says
   that values can hold personal or health data, that the agent can change data
   with the person's sign-in, and that saved values go to the credential store
-  unseen. It never asks again in that session. It ends at the session end or
-  on Stop.
+  unseen. It never asks again in that session. It ends at the session end, on
+  Stop or when you revoke the site.
 - After that Allow, the network hook keeps the newest value of each sign-in
   header (`Authorization`, `X-OWA-CANARY` and similar) that the page sends to
   its own origin. It keeps them in a sealed closure that `network` cannot read.
   They are used only for `fetch --auth page` and `credential save --from
   header:`. A change of an account header such as `X-AnchorMailbox` drops them.
+  A revoke of the site drops them too, and clears the captured requests of the
+  open page. A page that the revoke does not reach, such as one that Back
+  shows again, drops both before its next use. A page that was open before an
+  extension update has no capture until it is reloaded.
   `fetch` does not follow redirects, so a sign-in header never goes to another
   origin.
 - `credential save` reads a cookie through the browser's cookie API (so

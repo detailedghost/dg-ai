@@ -41,6 +41,8 @@ export type CommandSpec = {
 	recordsPages?: true;
 	/** The verb starts a trace, which can hold a login that a listed site shares with other sites. */
 	startsTrace?: true;
+	/** On a listed page the reply must not depend on what the verb did there, so the dialogs that it opens are dismissed. */
+	hidesOutcome?: true;
 };
 
 export type ParsedArgs = {
@@ -66,7 +68,8 @@ export type DaemonState = {
 	routes: RouteEntry[];
 	tracing: boolean;
 	traceDiscarded?: true;
-	video?: { page: Page; file: string; recording: string };
+	videoDiscarded?: true;
+	video?: { page: Page; file: string; recording: string; discarded?: true; stopping?: Promise<void> | undefined };
 };
 
 export type Ctx = {
@@ -79,6 +82,10 @@ export type Ctx = {
 	state: DaemonState;
 	restricted?: boolean;
 	phiSites: readonly string[];
+	/** The listed origin or the browser page label of a page that the command used since it began, or undefined. */
+	listedSince?(): string | undefined;
+	/** True when the list changed, or could not be read, since the command began. */
+	listMoved?(): boolean;
 };
 
 export type SnapshotRequest = {

@@ -122,11 +122,8 @@ function goNextAttention() {
   if (next !== undefined) go(next);
 }
 
-const CALM_GROUPS = ["#toc .orb:not(.orb-count)", "#toc .dot.working", "#summary .chip.working", "#end li.working"];
 function calm() {
-  for (const sel of CALM_GROUPS) {
-    document.querySelectorAll(sel).forEach((node, i) => node.classList.toggle("calm", i > 0));
-  }
+  document.querySelectorAll("#toc .orb:not(.orb-count)").forEach((node, i) => node.classList.toggle("calm", i > 0));
 }
 
 function renderToc() {
@@ -688,7 +685,6 @@ function renderEnd() {
   const stamp = el("p", "muted poll", "");
   stamp.id = "poll-stamp";
   end.append(stamp);
-  calm();
   startPoll();
 }
 

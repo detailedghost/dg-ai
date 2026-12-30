@@ -17,6 +17,7 @@ import {
 } from "../pw/core/browser";
 import { timestampedName } from "../pw/core/response";
 import { exePath } from "../pw/core/windows";
+import type { PhiList } from "../utils/phi-config";
 import type { TourScript } from "../utils/plan-format";
 import { demosDir, demosWriteDir } from "./paths";
 import { loadScript, savePlan } from "./plan-file";
@@ -256,9 +257,6 @@ export async function playLocal(
 	return 0;
 }
 
-/** Plays a job. The list comes from the caller, which read config.toml, and a list or a profile in the job is dropped. */
-export async function servePlayer(json: string, phiSites: readonly string[], list?: { refresh(): readonly string[]; failure(): string | undefined }): Promise<number> {
-	const { runPlayer } = await import("./player-process");
-	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
-	return runPlayer({ ...argv, script: await loadScript(argv.planPath), phiSites }, { list });
-}
+/** Plays a job in the player module, which loads on demand. */
+export const servePlayer = async (json: string, readList: () => PhiList): Promise<number> =>
+	(await import("./player-process")).servePlayer(json, readList);

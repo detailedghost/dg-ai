@@ -3,6 +3,7 @@ import { Window } from "happy-dom";
 import type { PointerRequest } from "@dg/common/pw-ext-verbs/pointer";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPointerHandler, pwExtPointerAction } from "@/lib/background/pw-verbs/pointer";
+import { gated } from "./utils/gated";
 import { createFakeBrowser, createLock, recordOf, tabOf, windowOf } from "./utils/fake-browser";
 
 const SESSION = "session-1";
@@ -28,7 +29,7 @@ function harness(tabs = [tabOf({ id: 7, windowId: WINDOW, groupId: GROUP, url: U
 		return { detail: "hovered <a>" };
 	};
 	const agentTabs = createAgentTabs({ browserApi: fake.api, storage: fake.api.storage, lock: createLock() });
-	const handle = createPointerHandler({ browserApi: fake.api as never, agentTabs, control: { allowed } });
+	const handle = gated(createPointerHandler({ browserApi: fake.api as never, agentTabs, control: { allowed } }));
 	return { handle, runs, fake };
 }
 const harnessWithFake = harness;

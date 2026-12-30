@@ -153,7 +153,7 @@ describe("the Blood Browser docs", () => {
 });
 
 describe("the Blood Browser decision record", () => {
-	const adrName = readdirSync(join(REPO_ROOT, "docs", "adr")).find((name) => name.startsWith("0079-pw-uses-blood-browser-first")) ?? "";
+	const adrName = readdirSync(join(REPO_ROOT, "docs", "adr")).find((name) => name.startsWith("0082-pw-uses-blood-browser-first")) ?? "";
 	const adr = adrName ? readRepoFile("docs", "adr", adrName) : "";
 	const decision = adrName ? readRepoFile(".agents", "decisions", adrName) : "";
 

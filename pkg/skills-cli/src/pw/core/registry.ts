@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { cwdHash, scratchDir, writeFileAtomic } from "@dg/common/node";
+import { configFile, readPhiSites } from "../../utils/phi-config";
 import { ensurePrivateDir } from "./files";
-import { call } from "./socket";
+import { call, type DaemonResponse } from "./socket";
 import { browserSurvived, closeWindowsBrowser } from "./windows";
 
 export const BROWSERS = [
@@ -43,11 +44,13 @@ export type SessionRecord = {
 	launchSites?: readonly string[];
 	fallback?: true;
 	guard?: number;
+	/** The config.toml whose PHI list the daemon enforces. */
+	config?: string;
 	startedAt: string;
 };
 
 /** The version of the PHI guard in a daemon. A record without it belongs to a daemon that has no guard. */
-export const GUARD_VERSION = 4;
+export const GUARD_VERSION = 8;
 
 type RuntimeDir = "sessions" | "sock" | "log";
 
@@ -255,25 +258,49 @@ async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
 	return !isAlive(pid);
 }
 
+/** What to tell when a daemon ended and did not say that it checked its files, or undefined when no PHI list can cover its files. */
+export function uncheckedNote(record: Pick<SessionRecord, "name" | "outputDir" | "config">, read: () => readonly string[] = () => readPhiSites()): string | undefined {
+	const note = `pw cannot tell if session '${record.name}' checked its saved downloads against [pw] phi_sites. Ask the person to look in ${record.outputDir} and delete each file from a listed site.`;
+	if (record.config !== undefined && record.config !== configFile()) return note;
+	try {
+		return read().length > 0 ? note : undefined;
+	} catch {
+		return note;
+	}
+}
+
+/** The text of a daemon about the files that it left, and the note above when it did not check them against this list. */
+export function fileWarning(record: SessionRecord, reply: DaemonResponse | undefined): string | undefined {
+	if (!reply || !("result" in reply)) return uncheckedNote(record);
+	const checked = (record.guard ?? 0) >= GUARD_VERSION && (record.config === undefined || record.config === configFile());
+	return [reply.result.text, checked ? undefined : uncheckedNote(record)].filter(Boolean).join("\n") || undefined;
+}
+
 export type StopOptions = {
 	graceMs?: number;
 	termMs?: number;
 	closeBrowser?: (profileDir: string) => Promise<unknown>;
+	warn?: (text: string) => void;
 };
 
-/** Returns false, and keeps the record for a retry, when the browser did not close. */
+/** Returns false, and keeps the record for a retry, when the browser did not close. The daemon answers after its browser closed, and `warn` gets the files of a listed site that it could not delete, or that no answer came. */
 export async function stopSession(
 	record: SessionRecord,
 	{
 		graceMs = 15_000,
 		termMs = 5_000,
 		closeBrowser = closeWindowsBrowser,
+		warn = console.error,
 	}: StopOptions = {},
 ): Promise<boolean> {
-	await call(record, { id: "stop", method: "stop" }, 5_000).catch(
+	const askedAt = Date.now();
+	const reply = await call(record, { id: "stop", method: "stop" }, graceMs).catch(
 		() => undefined,
 	);
-	if (await waitForExit(record.pid, graceMs)) return read(record.key) === null;
+	const warning = fileWarning(record, reply);
+	if (warning !== undefined) warn(warning);
+	const restMs = Math.max(termMs, graceMs - (Date.now() - askedAt));
+	if (await waitForExit(record.pid, restMs)) return read(record.key) === null;
 	signalDaemon(record, "SIGTERM");
 	if (!(await waitForExit(record.pid, termMs))) signalDaemon(record, "SIGKILL");
 	if (isWindowsSession(record)) {

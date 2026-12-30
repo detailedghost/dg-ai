@@ -5,10 +5,12 @@ import {
 	mkdirSync,
 	renameSync,
 	rmSync,
+	statSync,
 	unlinkSync,
 } from "node:fs";
 import { dirname, extname, join } from "node:path";
-import { holdFor, phiCookieDomainListed, phiHostListed, phiHostsMissing } from "@dg/common";
+import { holdFor, phiHostListed, phiHostsMissing } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import {
 	ensurePrivateDir,
 	wslChromiumArgs,
@@ -24,6 +26,7 @@ import {
 	DEFAULT_TIMEOUT_MIN,
 	type BrowserPlan,
 	EnvRefusedError,
+	type PlayerArgv,
 	type PlayerJob,
 	SetupRefusedError,
 	setupNeedsPerson,
@@ -31,9 +34,16 @@ import {
 	unsetFillVariables,
 } from "./player-job";
 import { type LaunchPick, pickLaunch, requestBrowserClose } from "../pw/core/browser";
+import { hideListed } from "../pw/core/phi";
 import { clearSharedLogins } from "../pw/core/cookies";
+import { phiCookieListed } from "../utils/phi-cookie";
 import { LIST_CHANGED_ERROR, phiBlock, phiPlanRefusal } from "../utils/phi-block";
+import { liveSites, type PhiList } from "../utils/phi-config";
+import type { TourScript } from "../utils/plan-format";
+import { loadScript } from "./plan-file";
+import { holdProfile } from "../utils/profile-lock";
 import { proveBlock } from "../utils/phi-probe";
+import { forgetSharedLogins } from "../utils/stored-logins";
 import { type FreshCache, forgetStoredPages, freshCache } from "../utils/stored-pages";
 import { playbackSteps, recordTour, settle, VIEWPORT } from "./recorder/drive";
 import { canEncode, type EncodeDeps, encodeMp4 } from "./recorder/encode";
@@ -72,12 +82,15 @@ export type PlayerHooks = {
 	encode?: EncodeDeps;
 	list?: { refresh(): readonly string[]; failure(): string | undefined };
 	listPollMs?: number;
+	closeMs?: number;
 };
 
 const OFFLINE_LINE =
 	"narration assets are not downloaded; running captions-only";
 const SETTLE_MS = 1_500;
 const LOGIN_SETTLE_MS = 15_000;
+const CLOSE_MS = 30_000;
+const NOT_CLOSED_ERROR = "the browser of the demo did not close, so the recording stopped. Next: close that browser, then run this again.";
 const PERSON_PROMPT = "Type it here, then continue.";
 
 export const contextOptions = (job: PlayerJob, record: boolean) => ({
@@ -105,12 +118,12 @@ function seedTabStorage({ origin, items }: TabStorage): void {
 function withoutListed(state: StorageState, sites: readonly string[]): StorageState {
 	if (sites.length === 0) return state;
 	return {
-		cookies: state.cookies.filter((cookie) => !phiCookieDomainListed(cookie.domain, sites)),
+		cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites)),
 		origins: state.origins.filter((origin) => {
 			try {
 				return !phiHostListed(new URL(origin.origin).hostname, sites);
 			} catch {
-				return true;
+				return false;
 			}
 		}),
 	};
@@ -143,15 +156,25 @@ export async function launchLocal(
 	const { chromium } = await loadCompanion("pw");
 	const profile = job.profile ?? guardedDest("demo-profile", profileDir());
 	ensurePrivateDir(profile);
-	let current: BrowserContext | undefined;
+	const releaseProfile = await holdProfile(profile);
+	let launching: Promise<BrowserContext> | undefined;
+	let gone: Promise<void> | undefined;
+	let live = false;
+	let ended = false;
+	const assertRunning = (): void => {
+		if (ended) throw new Error("the run was stopped");
+	};
 	const caches: FreshCache[] = [];
 	return {
 		async open(record, state) {
+			assertRunning();
+			if (live) throw new Error(NOT_CLOSED_ERROR);
 			const block = phiBlock(job.phiSites);
 			if (block.sites.length > 0) forgetStoredPages(profile);
+			forgetSharedLogins(profile, block.sites);
 			const cache = freshCache(block.sites);
 			caches.push(cache);
-			current = await chromium.launchPersistentContext(profile, {
+			launching = chromium.launchPersistentContext(profile, {
 				headless: !showsWindow(job, record, plan.headless),
 				...("channel" in plan.pick
 					? { channel: plan.pick.channel }
@@ -164,7 +187,16 @@ export async function launchLocal(
 				cache.remove();
 				throw error;
 			});
+			const current = await launching;
+			live = true;
+			gone = new Promise((resolve) =>
+				current.once("close", () => {
+					live = false;
+					resolve();
+				}),
+			);
 			try {
+				assertRunning();
 				await proveBlock(current, block.sites);
 				await clearSharedLogins(current, block.sites);
 				if (state) await restoreState(current, state, block.sites);
@@ -176,16 +208,23 @@ export async function launchLocal(
 			return current;
 		},
 		close: async () => {
-			await current?.close().catch(() => undefined);
+			ended = true;
+			const context = await launching?.catch(() => undefined);
+			await context?.close().catch(() => undefined);
+			await gone;
 			for (const cache of caches.splice(0)) cache.remove();
+			await releaseProfile();
 		},
 	};
 }
+
+const WINDOWS_LIST_ERROR = "the Windows profile can hold a stored page of a site in [pw] phi_sites";
 
 async function launchWindows(
 	job: PlayerJob,
 	plan: WindowsPlan,
 ): Promise<PlayerSession> {
+	if (job.phiSites.length > 0) throw new Error(WINDOWS_LIST_ERROR);
 	const { browserSurvived, closeWindowsBrowser, startWindowsBrowser, windowsProfileDir } =
 		await import("../pw/core/windows");
 	const { chromium } = await loadCompanion("pw");
@@ -194,7 +233,6 @@ async function launchWindows(
 	let visible: boolean | undefined;
 	let started = false;
 	let ended = false;
-	let launchSites: readonly string[] | undefined;
 	let stopping: Promise<void> = Promise.resolve();
 	const stopOnce = async (): Promise<void> => {
 		if (!started) return;
@@ -217,12 +255,11 @@ async function launchWindows(
 		if (browser && visible === show) return browser;
 		await stop();
 		if (ended) throw new Error("the run was stopped");
-		launchSites = job.phiSites;
 		const windows = await startWindowsBrowser({
 			browser: plan.browser,
 			profileDir: profile,
 			headless: !show,
-			phiSites: launchSites,
+			phiSites: job.phiSites,
 		});
 		started = true;
 		visible = show;
@@ -236,19 +273,11 @@ async function launchWindows(
 		return browser;
 	};
 	const open = async (record: boolean, state?: StorageState) => {
-		const sites = launchSites ?? job.phiSites;
-		const context = await (await connect(showsWindow(job, record, false))).newContext({
+		return (await connect(showsWindow(job, record, false))).newContext({
 			viewport: VIEWPORT,
-			...(state ? { storageState: withoutListed(state, sites) } : {}),
+			...(state ? { storageState: state } : {}),
 			...contextOptions(job, record),
 		});
-		try {
-			await proveBlock(context, sites);
-		} catch (error) {
-			await context.close().catch(() => undefined);
-			throw error;
-		}
-		return context;
 	};
 	try {
 		await (await open(true)).close();
@@ -259,7 +288,7 @@ async function launchWindows(
 	return { open, close };
 }
 
-const DEFAULT_LAUNCHERS: Launchers = {
+export const DEFAULT_LAUNCHERS: Launchers = {
 	pick: () => pickLaunch(),
 	local: launchLocal,
 	windows: launchWindows,
@@ -313,8 +342,11 @@ function freeName(path: string): string {
 	}
 }
 
+/** Moves a file and keeps the mode of the file that it replaces. */
 function moveFile(from: string, to: string): void {
 	mkdirSync(dirname(to), { recursive: true });
+	const replaced = statSync(to, { throwIfNoEntry: false });
+	if (replaced) chmodSync(from, replaced.mode & 0o777);
 	try {
 		renameSync(from, to);
 	} catch {
@@ -381,17 +413,23 @@ async function narrate(job: PlayerJob, context: BrowserContext, texts: string[],
 
 type Finished = Pick<DemoResult, "video" | "encoded" | "audio">;
 
+const NO_VIDEO: Finished = { encoded: false, audio: "none" };
+
+/** Encodes beside the recording and moves the video to its place only when `mayKeep` still holds, because the encoder blocks the poll of the list. */
 function finishVideo(
 	job: PlayerJob,
 	webm: string,
 	voice: string | undefined,
 	startMs: number,
 	hooks: PlayerHooks,
+	mayKeep: () => boolean,
 ): Finished {
 	const target = job.out ?? freeName(join(job.dir, `${job.slug}-${stamp()}.mp4`));
-	mkdirSync(dirname(target), { recursive: true });
-	const outcome = encodeMp4({ webm, out: target, audio: voice, startMs }, hooks.encode);
+	const staged = join(dirname(webm), `encoded${extname(target)}`);
+	const outcome = encodeMp4({ webm, out: staged, audio: voice, startMs }, hooks.encode);
+	if (!mayKeep()) return NO_VIDEO;
 	if (outcome.encoded) {
+		moveFile(staged, target);
 		if (voice) rmSync(voice, { force: true });
 		if (!job.out) chmodSync(target, 0o600);
 		return { video: target, encoded: true, audio: voice ? "muxed" : "none" };
@@ -459,10 +497,11 @@ export async function runPlayer(
 			}, hooks.listPollMs ?? 1_000)
 		: undefined;
 	let session: PlayerSession | undefined;
-	let finished: Finished = { encoded: false, audio: "none" };
+	let finished: Finished = NO_VIDEO;
 	let startOffsetMs: number | undefined;
 	let end: { outcome: DemoResult["outcome"]; error?: string } = { outcome: "done" };
 	let refusal: number | undefined;
+	let refusedPlan: string | undefined;
 	let keepRaw = false;
 
 	const open = async (record: boolean, state?: StorageState): Promise<BrowserContext> => {
@@ -477,9 +516,21 @@ export async function runPlayer(
 		});
 		return context;
 	};
-	const close = async (context: BrowserContext): Promise<void> => {
+	const closes = async (work: Promise<void>): Promise<boolean> => {
+		const closed = await withTimeout(
+			work.then(() => true, () => false),
+			hooks.closeMs ?? CLOSE_MS,
+			() => false,
+		);
+		if (!closed) console.log(`demo ${job.slug}: the browser did not close; it ends with this command`);
+		return closed;
+	};
+	const close = (context: BrowserContext): Promise<boolean> => {
 		closing.add(context);
-		await context.close().catch(() => undefined);
+		return closes(context.close());
+	};
+	const closeOrFail = async (context: BrowserContext): Promise<void> => {
+		if (!(await close(context))) throw new Error(NOT_CLOSED_ERROR);
 	};
 	const freshPage = async (context: BrowserContext) => {
 		const initial = context.pages()[0];
@@ -493,8 +544,8 @@ export async function runPlayer(
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
-		const refused = phiPlanRefusal(job.script, job.phiSites);
-		if (refused) throw new Error(refused);
+		refusedPlan = phiPlanRefusal(job.script, job.phiSites);
+		if (refusedPlan) throw new Error(refusedPlan);
 		const launched = await (hooks.launch ?? openSession)(job);
 		if (cancelled) {
 			await launched.close().catch(() => undefined);
@@ -523,7 +574,7 @@ export async function runPlayer(
 			);
 			state = await context.storageState({ indexedDB: true });
 			tab = await page.evaluate(readTabStorage).catch(() => undefined);
-			await close(context);
+			await closeOrFail(context);
 		}
 
 		const context = await open(true, state);
@@ -542,7 +593,7 @@ export async function runPlayer(
 		});
 		startOffsetMs = result.startMs;
 		const video = live.video();
-		await close(context);
+		await closeOrFail(context);
 		if (cancelled) return;
 		const webm = video ? await video.path().catch(() => undefined) : undefined;
 		if (!webm) throw new Error("no video was written: the browser could not record this run");
@@ -554,11 +605,15 @@ export async function runPlayer(
 			const wav = assembleNarrationWav(placed);
 			writeFileAtomic(voiceFile, Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength), 0o600);
 		}
-		if (hooks.list) checkList();
-		if (listError !== undefined) return;
+		const mayKeep = (): boolean => {
+			if (hooks.list) checkList();
+			return listError === undefined;
+		};
+		if (!mayKeep()) return;
 		try {
-			finished = finishVideo(job, webm, placed.length > 0 ? voiceFile : undefined, result.startMs, hooks);
+			finished = finishVideo(job, webm, placed.length > 0 ? voiceFile : undefined, result.startMs, hooks, mayKeep);
 		} catch (error) {
+			if (!mayKeep()) return;
 			keepRaw = true;
 			const voice = placed.length > 0 ? ` and the narration in ${voiceFile}` : "";
 			throw new Error(`could not save the video: ${messageOf(error)}; the raw recording stays in ${recDir}${voice}`);
@@ -576,7 +631,7 @@ export async function runPlayer(
 	else if (winner === "stopped") end = { outcome: "stopped" };
 	else if (winner !== undefined) {
 		const error = winner;
-		end = { outcome: "error", error: messageOf(error) };
+		end = { outcome: "error", error: refusedPlan ?? hideListed(messageOf(error), job.phiSites) };
 		if (error instanceof SetupRefusedError || error instanceof EnvRefusedError) {
 			refusal = error.exitCode;
 			console.error(error.message);
@@ -584,7 +639,7 @@ export async function runPlayer(
 	}
 
 	for (const context of opened) await close(context);
-	await session?.close().catch(() => undefined);
+	if (session) await closes(session.close());
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
 
@@ -605,4 +660,24 @@ export async function runPlayer(
 	writeResult(result, job.dir);
 	if (refusal !== undefined) return refusal;
 	return end.outcome === "error" ? 1 : 0;
+}
+
+/** Plays a job. The list comes from the reader of the caller, and a list or a profile in the job is dropped. A list or a plan that cannot be read is the result of the run. */
+export async function servePlayer(json: string, readList: () => PhiList): Promise<number> {
+	const { profile: _ignored, ...argv } = JSON.parse(json) as PlayerArgv & { profile?: string };
+	const startedAt = new Date().toISOString();
+	let list: PhiList;
+	let phiSites: readonly string[];
+	let script: TourScript;
+	try {
+		list = readList();
+		script = await loadScript(argv.planPath);
+		phiSites = liveSites(list);
+	} catch (cause) {
+		const error = messageOf(cause);
+		console.error(`demo ${argv.slug}: ${error}`);
+		writeResult({ slug: argv.slug, outcome: "error", mode: "video", steps: 0, encoded: false, audio: "none", plan: argv.planPath, startedAt, endedAt: new Date().toISOString(), error }, argv.dir);
+		return 1;
+	}
+	return runPlayer({ ...argv, script, phiSites }, { list });
 }

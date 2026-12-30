@@ -24,19 +24,21 @@ export async function readInput(cwd: string, file: string): Promise<string> {
 	return handle.text();
 }
 
-const savedFiles: string[] = [];
-
-export const noteSaved = (file: string): void => void savedFiles.push(file);
-
-export const savedMark = (): number => savedFiles.length;
-
-export const forgetSaved = (): void => void savedFiles.splice(0);
-
-/** The files that this process saved after `mark` and that are still there. */
-export const savedSince = (mark: number): string[] => [...new Set(savedFiles.slice(mark))].filter((file) => existsSync(file));
-
 export function restrictFile(file: string): void {
 	chmodSync(file, 0o600);
+}
+
+const savedRecorders = new Set<Set<string>>();
+
+export function noteSaved(file: string): void {
+	for (const saved of savedRecorders) saved.add(file);
+}
+
+/** Collects the path of each file that pw saves until `stop`. */
+export function recordSaved(): { files(): string[]; stop(): void } {
+	const saved = new Set<string>();
+	savedRecorders.add(saved);
+	return { files: () => [...saved].filter((file) => existsSync(file)), stop: () => void savedRecorders.delete(saved) };
 }
 
 export function writePrivate(file: string, data: string): void {
@@ -64,6 +66,25 @@ export function publishStaged(staging: string, file: string): void {
 	}
 }
 
+const leftovers = new Set<string>();
+
+/** Tries again to delete each staged file that must not stay, and returns the ones that are still there. */
+export function deleteLeftovers(): string[] {
+	for (const staging of leftovers) {
+		try {
+			rmSync(path.dirname(staging), { recursive: true, force: true });
+			leftovers.delete(staging);
+		} catch {}
+	}
+	return [...leftovers];
+}
+
+/** Deletes a staged file that must not be saved. One that cannot be deleted stays on the list of `deleteLeftovers`. */
+export function discardStaged(staging: string): void {
+	leftovers.add(staging);
+	deleteLeftovers();
+}
+
 /** Produces into a 0700 staging dir beside the target, then renames the 0600 result over it. */
 export async function publishPrivate(
 	file: string,
@@ -73,7 +94,7 @@ export async function publishPrivate(
 	try {
 		await produce(staging);
 	} catch (error) {
-		rmSync(path.dirname(staging), { recursive: true, force: true });
+		discardStaged(staging);
 		throw error;
 	}
 	publishStaged(staging, file);

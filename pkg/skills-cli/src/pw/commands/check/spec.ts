@@ -9,4 +9,5 @@ export default defineCommand({
 	help: "Check a checkbox or radio button",
 	changesPage: true,
 	targets: [0],
+	hidesOutcome: true,
 });

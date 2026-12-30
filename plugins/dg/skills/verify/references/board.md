@@ -22,7 +22,7 @@ Each screenshot has its own "Note on this" button.
 A verdict keeps the screenshot notes in `shotNotes` and the main note in `mainNote`.
 `note` holds the main note and one `[label] text` line per screenshot note, so `status`, `wait`, and `watch` show all of them.
 A screenshot note alone counts as a note: Approve becomes approve with a note, and Needs changes is allowed.
-When several items wait, only the first one in each list animates.
+Every item an agent is still working on shows a turning ring. When several rounds need attention, only the first marker in the left panel pulses.
 The browser tab shows the number of rounds that wait, the open round, and the board title, for example `(2) Settings r2 · Settings polish`.
 It adds `● New round` when a round arrives while the tab is in the background.
 The tab icon shows the same count in a red dot.

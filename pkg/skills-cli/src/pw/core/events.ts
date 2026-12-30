@@ -1,4 +1,5 @@
-import { rmSync } from "node:fs";
+import { phiPageAddress } from "@dg/common";
+import { chmodSync, existsSync, rmSync, statSync } from "node:fs";
 import type {
 	BrowserContext,
 	ConsoleMessage,
@@ -9,7 +10,8 @@ import type {
 	Request,
 	Response,
 } from "playwright-core";
-import { noteSaved, restrictFile } from "./files";
+import { discardStaged, publishStaged, stagingPathFor } from "./files";
+import { isHiddenBrowserPage, namesListed, redactListed, shownAddresses, showsHidden } from "./phi";
 import { resolveOutput, timestampedName } from "./response";
 
 export type ConsoleEntry = { type: string; text: string };
@@ -38,14 +40,24 @@ export type Events = {
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
+	/** Keeps a text for the next reply that can show it, on any tab. */
+	announce(text: string): void;
+	drainAnnouncements(): string[];
 	modal(page: Page): string[];
 	hasDialog(page: Page): boolean;
 	hasChooser(page: Page): boolean;
 	takeDialog(page: Page): Dialog | undefined;
 	takeChooser(page: Page): FileChooser | undefined;
+	/** Hides each file chooser that opens and each download that begins until the returned function is called; it puts back the chooser of now. */
+	hideEvents(page: Page): () => void;
 	watchDialog(page: Page): DialogWatch;
-	guardDownloads(listed: (url: string) => boolean): void;
 	purgeDownloads(): void;
+	/** The saved downloads of a listed site that the last purge could not delete. */
+	undeleted(): readonly string[];
+	/** The saved downloads that no purge has condemned yet. */
+	kept(): readonly string[];
+	/** Resolves when each download that is being saved now is saved or has failed. */
+	savesEnded(): Promise<void>;
 };
 
 type Tab = {
@@ -58,6 +70,7 @@ type Tab = {
 	document?: Response;
 	dialog?: Dialog;
 	chooser?: FileChooser;
+	hidden: boolean;
 	waiters: Set<() => void>;
 };
 
@@ -92,6 +105,37 @@ function firstLine(text: string): string {
 	return (text.split("\n")[0] ?? "").slice(0, MODAL_TEXT_MAX);
 }
 
+type FileState = { identity: string; content: string };
+
+function stateOf(file: string): FileState | undefined {
+	const stats = statSync(file, { throwIfNoEntry: false });
+	return stats && { identity: `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`, content: `${stats.size}:${stats.mtimeMs}` };
+}
+
+/** The addresses that a download counts as. One that names no host, such as a data: address, counts as the pages that its tab shows. */
+function sourcesOf(url: string, page: Page): readonly string[] {
+	try {
+		if (new URL(phiPageAddress(url)).hostname !== "") return [url];
+	} catch {}
+	return [url, ...shownAddresses(page)];
+}
+
+/** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
+type Tracked = { sources: readonly string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
+
+type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
+
+type SavedDownload = Tracked & { file: string; state: FileState; copy: string | undefined };
+
+const undeletedNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
+
+const changedNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it but took away all access to it: ${file}. Ask the person to look at it]`;
+
+const readableNotice = (file: string): string =>
+	`- [A saved download from a site in [pw] phi_sites changed after it was saved, so pw did not delete it. Windows has no mode 000, so it is still readable and may hold the listed page: ${file}. Ask the person to look at it and delete it]`;
+
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
 /** Playwright has no frame yet for the first document of a new tab, and throws. */
@@ -104,11 +148,15 @@ function isMainDocument(request: Request): boolean {
 	}
 }
 
-export function attach(context: BrowserContext, outputDir: string): Events {
+/** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. While `listEmpty` is true it searches no text. */
+export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean, listEmpty: () => boolean = () => false): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let rateLimited = false;
-	let listed: (url: string) => boolean = () => false;
-	let saved: { file: string; url: string; page: Page }[] = [];
+	let saved: SavedDownload[] = [];
+	let undeleted: SavedDownload[] = [];
+	const saving = new Set<Promise<void>>();
+	const incoming = new Set<Incoming>();
+	const announced = new Set<string>();
 
 	const tabFor = (page: Page): Tab => {
 		let tab = tabs.get(page);
@@ -120,6 +168,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				notices: [],
 				errors: 0,
 				warnings: 0,
+				hidden: false,
 				waiters: new Set(),
 			};
 			tabs.set(page, tab);
@@ -127,7 +176,15 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		return tab;
 	};
 
-	const record = (page: Page, entry: ConsoleEntry): void => {
+	const names = (text: string): boolean => !listEmpty() && namesListed(text, listed);
+	const shown = (text: string): string => (listEmpty() ? text : redactListed(text, listed));
+	const redacted = ({ type, text }: ConsoleEntry): ConsoleEntry => ({ type, text: shown(text) });
+
+	const hides = (page: Page): boolean => !listEmpty() && showsHidden(page, listed);
+
+	const record = (page: Page, reported: ConsoleEntry, source: string): void => {
+		if (hides(page) || names(source) || (!listEmpty() && isHiddenBrowserPage(source))) return;
+		const entry = redacted(reported);
 		const tab = tabFor(page);
 		push(tab.pending, entry);
 		push(tab.retained, entry);
@@ -136,47 +193,105 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		if (kind === "warning") tab.warnings++;
 	};
 
+	const discard = ({ file, state, page, quiet, copy }: SavedDownload): boolean => {
+		const pages = context.pages();
+		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
+		const tab = shown ? tabFor(shown) : { notices: [] };
+		tab.notices = tab.notices.filter((notice) => !notice.includes(file) && (copy === undefined || !notice.includes(copy)));
+		let copyGone = true;
+		try {
+			if (copy !== undefined) rmSync(copy, { force: true });
+		} catch {
+			copyGone = false;
+			push(tab.notices, undeletedNotice(copy as string));
+		}
+		try {
+			const now = stateOf(file);
+			const same = now?.identity === state.identity;
+			if (same && now.content !== state.content) {
+				const locked = process.platform !== "win32";
+				if (locked) chmodSync(file, 0);
+				push(tab.notices, locked ? changedNotice(file) : readableNotice(file));
+				return false;
+			}
+			if (same) rmSync(file, { force: true });
+			if (!quiet && copyGone) push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
+			return copyGone;
+		} catch {
+			push(tab.notices, undeletedNotice(file));
+			return false;
+		}
+	};
+
+	const condemn = (download: Tracked): boolean => (download.condemned ||= download.sources.some(listed));
+
+	const purgeDownloads = (): void => {
+		for (const download of incoming) {
+			if (!condemn(download)) continue;
+			void download.cancel().catch(() => undefined);
+			if (download.staging !== undefined) discardStaged(download.staging);
+		}
+		undeleted = saved.filter(condemn).filter((download) => !discard(download));
+		saved = saved.filter((download) => !download.condemned || undeleted.includes(download));
+	};
+
 	const saveDownload = async (
 		page: Page,
 		download: Download,
 	): Promise<void> => {
-		const tab = tabFor(page);
-		const name = download.suggestedFilename();
+		const name = shown(download.suggestedFilename());
+		const { hidden } = tabFor(page);
+		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
+		const dropCopy = (): void => void Promise.resolve()
+				.then(() => download.delete())
+				.catch(() => undefined);
+		const note = (text: string): void => {
+			if (!entry.quiet) push(tabFor(page).notices, text);
+		};
+		if (condemn(entry)) {
+			await download.cancel().catch(() => undefined);
+			dropCopy();
+			note(BLOCKED_DOWNLOAD_NOTICE);
+			return;
+		}
+		incoming.add(entry);
+		let staging: string | undefined;
+		let kept = false;
 		try {
-			if (listed(download.url())) {
-				await download.cancel().catch(() => undefined);
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-				return;
-			}
 			const file = resolveOutput(
 				outputDir,
-				timestampedName("download", safeExtension(name)),
+				timestampedName("download", safeExtension(download.suggestedFilename())),
 			);
-			noteSaved(file);
-			await download.saveAs(file).finally(() => noteSaved(file));
-			restrictFile(file);
-			if (listed(download.url())) {
-				rmSync(file, { force: true });
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-				return;
+			staging = entry.staging = stagingPathFor(file);
+			await download.saveAs(staging);
+			const copy = await Promise.resolve()
+				.then(() => download.path())
+				.catch(() => undefined);
+			const state = stateOf(staging);
+			if (!condemn(entry)) {
+				if (!state) throw new Error("the browser saved no file");
+				publishStaged(staging, file);
+				staging = undefined;
+				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, copy });
+				kept = true;
+				note(`- Downloaded ${name} to ${file}`);
 			}
-			saved.push({ file, url: download.url(), page });
-			push(tab.notices, `- Downloaded ${name} to ${file}`);
 		} catch (error) {
-			push(
-				tab.notices,
-				`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`,
-			);
+			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
+		incoming.delete(entry);
+		if (!kept) dropCopy();
+		if (staging !== undefined) discardStaged(staging);
+		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};
 
 	const track = (page: Page): void => {
 		const tab = tabFor(page);
 		page.on("console", (message: ConsoleMessage) =>
-			record(page, { type: message.type(), text: message.text() }),
+			record(page, { type: message.type(), text: message.text() }, message.location().url),
 		);
 		page.on("pageerror", (error: Error) =>
-			record(page, { type: "error", text: error.message }),
+			record(page, { type: "error", text: error.message }, error.stack ?? ""),
 		);
 		page.on("request", (request) => {
 			if (request.serviceWorker()) return;
@@ -184,6 +299,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 				tab.requests = [];
 				tab.document = undefined;
 			}
+			if (hides(page) || names(request.url())) return;
 			push(tab.requests, request);
 		});
 		page.on("response", (response) => {
@@ -205,7 +321,10 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		page.on("filechooser", (chooser) => {
 			tab.chooser = chooser;
 		});
-		page.on("download", (download) => void saveDownload(page, download));
+		page.on("download", (download) => {
+			const save = saveDownload(page, download).finally(() => saving.delete(save));
+			saving.add(save);
+		});
 	};
 
 	for (const page of context.pages()) track(page);
@@ -222,13 +341,13 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			const tab = tabFor(page);
 			const entries = tab.pending;
 			tab.pending = [];
-			return entries;
+			return entries.map(redacted);
 		},
 		totals(page) {
 			const { errors, warnings } = tabFor(page);
 			return { errors, warnings };
 		},
-		console: (page) => [...tabFor(page).retained],
+		console: (page) => tabFor(page).retained.map(redacted),
 		clearConsole(page) {
 			const tab = tabFor(page);
 			tab.retained = [];
@@ -236,7 +355,7 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			tab.errors = 0;
 			tab.warnings = 0;
 		},
-		requests: (page) => [...tabFor(page).requests],
+		requests: (page) => tabFor(page).requests.filter((request) => !names(request.url())),
 		document: (page) => tabFor(page).document,
 		rateLimited: () => rateLimited,
 		clearRequests(page) {
@@ -244,19 +363,23 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 		},
 		drainNotices(page) {
 			const tab = tabFor(page);
-			const notices = tab.notices;
-			tab.notices = [];
-			return notices;
+			return tab.notices.splice(0);
 		},
 		note(page, text) {
 			push(tabFor(page).notices, text);
+		},
+		announce: (text) => void announced.add(text),
+		drainAnnouncements() {
+			const texts = [...announced];
+			announced.clear();
+			return texts;
 		},
 		modal(page) {
 			const { dialog, chooser } = tabFor(page);
 			const lines: string[] = [];
 			if (dialog) {
 				lines.push(
-					`- ["${dialog.type()}" dialog with message "${firstLine(dialog.message())}"]: ` +
+					`- ["${dialog.type()}" dialog with message "${firstLine(shown(dialog.message()))}"]: ` +
 						'can be handled by the "dialog-accept" or "dialog-dismiss" command',
 				);
 			}
@@ -278,19 +401,22 @@ export function attach(context: BrowserContext, outputDir: string): Events {
 			tab.chooser = undefined;
 			return chooser;
 		},
-		guardDownloads(next) {
-			listed = next;
-		},
-		purgeDownloads() {
-			const gone = saved.filter((entry) => listed(entry.url));
-			if (gone.length === 0) return;
-			saved = saved.filter((entry) => !gone.includes(entry));
-			for (const { file, page } of gone) {
-				rmSync(file, { force: true });
-				const tab = tabFor(page);
-				tab.notices = tab.notices.filter((notice) => !notice.includes(file));
-				push(tab.notices, BLOCKED_DOWNLOAD_NOTICE);
-			}
+		purgeDownloads,
+		undeleted: () =>
+			undeleted.flatMap(({ file, copy }) => {
+				if (copy === undefined || !existsSync(copy)) return [file];
+				return existsSync(file) ? [file, copy] : [copy];
+			}),
+		kept: () => saved.filter(({ condemned }) => !condemned).map(({ file }) => file),
+		savesEnded: async () => void (await Promise.all(saving)),
+		hideEvents(page) {
+			const tab = tabFor(page);
+			const { chooser } = tab;
+			tab.hidden = true;
+			return () => {
+				tab.chooser = chooser;
+				tab.hidden = false;
+			};
 		},
 		watchDialog(page) {
 			const tab = tabFor(page);

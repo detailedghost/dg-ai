@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { PHI_CREDENTIAL_REFUSED, PHI_PICK_REFUSED, PHI_TARGET_REFUSED } from "@dg/common";
+import { PHI_CREDENTIAL_REFUSED, PHI_PICK_REFUSED, PHI_SELECTOR_REFUSED, PHI_TARGET_REFUSED } from "@dg/common";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSessionControl } from "@/lib/background/session-control";
@@ -73,6 +73,9 @@ const textOf = (result: Result) => (result.ok ? result.data.text : result.error)
 const pageCalls = (injected: Injected[]) => injected.filter((call) => /^pwExt(Page|Input|Pointer)Action$/.test(call.func));
 const UPLOAD = { assetId: "7f1c1c64-8f43-4a35-8f6e-6a5c2f0c1d11", fileName: "a.txt", fileType: "text/plain", fileSize: 3, filePath: "/tmp/a.txt" };
 
+const SELECTORS_ONLY = ["hover", "dblclick", "drag", "check", "uncheck"];
+const refusalOf = ({ verb }: Record<string, unknown>) => (SELECTORS_ONLY.includes(String(verb)) ? PHI_SELECTOR_REFUSED : PHI_TARGET_REFUSED);
+
 const LOOKUPS: [string, Record<string, unknown>][] = [
 	["click", { verb: "click", target: "getByText('Alice')" }],
 	["click by label", { verb: "click", target: "getByLabel('Name')" }],
@@ -101,7 +104,7 @@ describe("a lookup by text or value on a PHI site", () => {
 
 		expect(result.ok).toBe(false);
 		expect(pageCalls(h.injected)).toEqual([]);
-		if (request.verb !== "count") expect(textOf(result)).toBe(PHI_TARGET_REFUSED);
+		if (request.verb !== "count") expect(textOf(result)).toBe(refusalOf(request));
 	});
 
 	it.each(LOOKUPS.filter(([, request]) => request.verb !== "count"))("%s is refused for a site the person flagged", async (_name, request) => {
@@ -110,7 +113,7 @@ describe("a lookup by text or value on a PHI site", () => {
 
 		const result = await h.run(request);
 
-		expect(textOf(result)).toBe(PHI_TARGET_REFUSED);
+		expect(textOf(result)).toBe(refusalOf(request));
 		expect(pageCalls(h.injected)).toEqual([]);
 	});
 
@@ -126,7 +129,7 @@ describe("a lookup by text or value on a PHI site", () => {
 		const h = harness({ flagOnAsk: true, url: `${PHI}/records/1` });
 
 		expect(textOf(await h.run({ verb: "click", target: "getByText('Alice')" }))).toBe(PHI_TARGET_REFUSED);
-		expect(textOf(await h.run({ verb: "hover", target: "[title='Alice']" }))).toBe(PHI_TARGET_REFUSED);
+		expect(textOf(await h.run({ verb: "hover", target: "[title='Alice']" }))).toBe(PHI_SELECTOR_REFUSED);
 		expect(pageCalls(h.injected)).toEqual([]);
 	});
 
@@ -181,6 +184,23 @@ describe("a target that cannot reveal page text on a PHI site", () => {
 
 		expect(result.ok).toBe(true);
 		expect(pageCalls(h.injected).map((call) => call.func)).toEqual([func]);
+	});
+});
+
+describe("a getBy locator for a verb that takes selectors only", () => {
+	it.each([
+		["hover", { verb: "hover", target: "getByTestId('save')" }],
+		["drag", { verb: "drag", target: "#a", to: "getByTestId('save')" }],
+		["check", { verb: "check", target: "getByRole('checkbox')" }],
+	])("%s refuses it with a text that does not offer it", async (_name, request) => {
+		const h = harness();
+		await h.control.allow(SESSION, PHI);
+
+		const text = textOf(await h.run(request, [PHI]));
+
+		expect(text).toContain("Use a ref or a CSS selector");
+		expect(text).not.toContain("getBy");
+		expect(pageCalls(h.injected)).toEqual([]);
 	});
 });
 

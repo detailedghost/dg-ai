@@ -107,6 +107,7 @@ describe("the switch inside the session daemon", () => {
 		]);
 		const { fallback: _fallback, ...kept } = before as NonNullable<typeof before>;
 		expect(read(KEY)).toEqual({ ...kept, browser: "chromium", executablePath: "/dl/chromium/chrome" } as typeof before);
+		expect(kept.config).toBe(resolveDgPaths({ env: process.env }).configTomlPath);
 		expect(resolve("main")?.pid).toBe(child?.pid as number);
 		expect((await pw("goto", REFUSED)).err).toEqual([]);
 		expect(log().filter((line) => line.startsWith("open"))).toHaveLength(2);
@@ -136,7 +137,7 @@ describe("the switch inside the session daemon", () => {
 		save("login", { cookies: [], origins: [] });
 		const env = clientEnv(dir);
 		const record = resolve("main") as NonNullable<ReturnType<typeof resolve>>;
-		expect(await restoreState(record, "login", { cookies: [], origins: [] }, env)).toBe(0);
+		expect(await restoreState(record, "login", env)).toBe(0);
 		expect(env.stdout).toEqual(["Loaded 0 cookies, 0 origins into session 'main'."]);
 		expect(env.stderr).toEqual([NOTICE("state-load does not run in Blood Browser", "state-load")]);
 		expect(read(KEY)?.browser).toBe("chromium");
@@ -272,6 +273,8 @@ describe("the switch inside the session daemon", () => {
 		["the snapshot of the address load", { config: { at: "chromium snapshot", text: LISTED } }],
 		["the second run", { config: { at: "chromium snapshot", count: 2, text: LISTED } }],
 		["a dialog before the second run", { lateDialog: true, config: { at: "chromium snapshot", text: LISTED } }],
+		["the close of Blood Browser to a config that cannot be read", { config: { at: "blood close", text: "[pw\n" } }],
+		["the start of Chromium to a config that cannot be read", { config: { at: "open chromium", text: "[pw\n" } }],
 		["a config that cannot be read", { config: { at: "chromium snapshot", count: 2, text: "[pw\n" } }],
 	];
 
@@ -283,7 +286,7 @@ describe("the switch inside the session daemon", () => {
 		const moved = await pw("snapshot");
 		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml") && !before.has(name));
 		expect([moved.code, moved.out, moved.err.length]).toEqual([1, "", 1]);
-		const [text, ...rest] = (moved.err[0] ?? "").split(" dg saved ");
+		const [text, ...rest] = (moved.err[0] ?? "").split(" This verb saved ");
 		expect(text).toBe(LIST_CHANGED_LINE);
 		expect(rest.length).toBe(saved.length > 0 ? 1 : 0);
 		for (const name of saved) expect(rest[0]).toContain(name);
@@ -308,17 +311,27 @@ describe("the switch inside the session daemon", () => {
 		release("close-blood");
 		const saved = readdirSync(out()).filter((name) => name.endsWith(".yml") && name !== "other.yml");
 		expect(saved).toHaveLength(1);
-		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} dg saved ${path.join(out(), saved[0] ?? "")} while this verb ran; the file can hold a listed page, so delete it.`] });
+		expect(await moving).toEqual({ code: 1, out: "", err: [`${LIST_CHANGED_LINE} This verb saved ${path.join(out(), saved[0] ?? "")}. A saved file can hold a listed page, so delete it.`] });
 		expect((await waiting).err).toEqual([GONE]);
 	});
 
 	test.each(["nested/page.yml", "absolute"])("the fixed reply names the file of --filename=%s", async (name) => {
 		const file = name === "absolute" ? path.join(dir, "elsewhere.yml") : path.join(out(), name);
-		await open({ config: { at: "chromium snapshot", count: 2, text: LISTED } });
+		await open({ config: { at: "chromium modal", count: 2, text: LISTED } });
 		await pw("goto", LATER);
 		const moved = await pw("snapshot", `--filename=${name === "absolute" ? file : name}`);
 		expect(existsSync(file)).toBe(true);
 		expect(moved.err.join("\n")).toContain(file);
+	});
+
+	test("a list that changes while the second run reads the page keeps the file of --filename from being written", async () => {
+		const file = path.join(out(), "page.yml");
+		await open({ config: { at: "chromium snapshot", count: 2, text: LISTED } });
+		await pw("goto", LATER);
+		const moved = await pw("snapshot", "--filename=page.yml");
+		expect(existsSync(file)).toBe(false);
+		expect(moved.err.join("\n")).toStartWith(LIST_CHANGED_LINE);
+		expect(moved.err.join("\n")).not.toContain("page.yml");
 	});
 
 	test("a 429 answer that arrives while Blood Browser closes ends the session and starts no Chromium", async () => {

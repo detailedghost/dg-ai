@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "../src/errors";
 import { resolveDgPaths } from "../src/node/dg-paths";
-import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, mergeDgToml, readDgToml, setting, writeDgToml, writeDgTomlDoc } from "../src/node/dg-toml";
+import { DG_TOML_DEFAULTS, DG_TOML_SECTIONS, dbMigrateEnabled, mergeDgToml, readDgToml, readPhiSitesFor, setting, writeDgToml, writeDgTomlDoc } from "../src/node/dg-toml";
 
 const FAKE_TOKEN = `ghp_${"Fake0".repeat(7)}x`;
 
@@ -285,6 +285,98 @@ describe("writeDgToml", () => {
 			expect(readDgToml(env).pw.phi_sites).toHaveLength(4);
 		});
 
+		test.each([
+			["is not TOML", '[pw\nphi_sites = [ "https://a.test" ]\n'],
+			["holds a list of another type", '[pw]\nphi_sites = "https://a.test"\n'],
+			["holds an entry that is no site", '[pw]\nphi_sites = [ "https://a.test/chart" ]\n'],
+		])("writeDgTomlDoc refuses to replace a file that %s", (_name, text) => {
+			writeFileSync(file, text);
+
+			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
+			expect(readFileSync(file, "utf8")).toBe(text);
+		});
+
+		test.skipIf(process.getuid?.() === 0)("writeDgTomlDoc refuses to replace a file that it cannot read", () => {
+			chmodSync(file, 0o000);
+
+			caught(() => writeDgTomlDoc({ install: { cli_only: true } }, file));
+			chmodSync(file, 0o600);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
+		});
+
+		test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("writeDgTomlDoc refuses to replace a link into a folder that it cannot open", () => {
+			const closed = join(home, "closed");
+			mkdirSync(closed);
+			renameSync(file, join(closed, "config.toml"));
+			symlinkSync(join(closed, "config.toml"), file);
+			chmodSync(closed, 0o000);
+
+			expect(() => writeDgTomlDoc({ install: { cli_only: true } }, file)).toThrow();
+			chmodSync(closed, 0o700);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(2);
+		});
+
+		test("writeDgTomlDoc repairs another section and keeps the list", () => {
+			writeFileSync(file, '[pw]\nphi_sites = [ "https://a.test" ]\n[install]\ncli_only = "yes"\n');
+
+			writeDgTomlDoc({ pw: { phi_sites: ["https://a.test"] } }, file);
+			expect(readDgToml(env).pw.phi_sites).toEqual(["https://a.test"]);
+		});
+
+		test("a write through a link waits for the lock beside the real file", () => {
+			const linked = join(home, "linked");
+			mkdirSync(linked);
+			symlinkSync(file, join(linked, "config.toml"));
+			const lock = join(home, "config", ".config.lock");
+			writeFileSync(lock, `${process.pid}:`);
+
+			const error = caught(() => writeDgTomlDoc({ pw: { phi_sites: ["https://a.test", "https://b.test"] }, install: { cli_only: true } }, join(linked, "config.toml")));
+
+			expect(error.message).toContain(`${lock} is held`);
+			expect(readDgToml(env).install.cli_only).toBe(false);
+			expect(readdirSync(linked)).toEqual(["config.toml"]);
+		}, 15_000);
+
+		describe("a site that another dg process adds while the write waits for it", () => {
+			const addsWhileHeld = async () => {
+				const script = join(home, "hold.ts");
+				writeFileSync(
+					script,
+					`import { writeFileSync } from "node:fs";
+import { withInstallLockSync } from ${JSON.stringify(join(import.meta.dir, "..", "src", "node", "install-lock.ts"))};
+withInstallLockSync(${JSON.stringify(join(home, "config"))}, () => {
+	process.stdout.write("held");
+	Bun.sleepSync(300);
+	writeFileSync(${JSON.stringify(file)}, '[pw]\\nphi_sites = [ "https://a.test", "https://b.test", "https://new.test" ]\\n');
+}, { fileName: ".config.lock" });`,
+				);
+				const child = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
+				await child.stdout.getReader().read();
+				return child;
+			};
+
+			test("is not dropped by a write of a whole document", async () => {
+				const child = await addsWhileHeld();
+
+				const error = caught(() => writeDgTomlDoc({ pw: { phi_sites: ["https://a.test", "https://b.test"] } }, file));
+				await child.exited;
+
+				expect(error.message).toContain("https://new.test");
+				expect(readDgToml(env).pw.phi_sites).toHaveLength(3);
+			});
+
+			test("is kept by a write of another key", async () => {
+				const child = await addsWhileHeld();
+
+				writeDgToml("install.cli_only", true, env);
+				await child.exited;
+
+				expect(readDgToml(env).pw.phi_sites).toHaveLength(3);
+				expect(readDgToml(env).install.cli_only).toBe(true);
+				expect(readdirSync(join(home, "config"))).toEqual(["config.toml"]);
+			});
+		});
+
 		test("an unrelated write keeps the list", () => {
 			writeDgToml("install.cli_only", true, env);
 
@@ -438,6 +530,40 @@ describe("pw and front keys", () => {
 		expect(caught(() => readDgToml(env)).message).toBe(
 			`dg config: ${file}:2: pw.phi_sites holds more than 256 site keys. Next: run dg config edit, or dg config set pw.phi_sites <value>.`,
 		);
+	});
+
+	describe("the size of the block that pw.phi_sites needs", () => {
+		const host = (number: number, length: number) =>
+			[...`h${number}`.padEnd(length, "a")].map((letter, at) => (at % 64 === 63 ? "." : letter)).join("");
+		const long = Array.from({ length: 120 }, (_, n) => `https://${host(n, 253)}`);
+		const full = (last: string) => [...long, `https://${host(120, 177)}`, `https://${host(121, 177)}`, "http://[::1]", last];
+		const ipv4 = (count: number) => Array.from({ length: count }, (_, n) => `http://10.0.0.${n + 1}`);
+		const save = (sites: string[]) => writeFileSync(file, `[pw]\nphi_sites = ${JSON.stringify(sites)}\n`);
+
+		test("accepts a list that needs exactly the most bytes", () => {
+			save(full("http://[::12]"));
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(124);
+		});
+
+		test("rejects a list that needs one byte more", () => {
+			save(full("http://[::123]"));
+			expect(caught(() => readPhiSitesFor(resolveDgPaths({ env }), { env })).message).toBe(
+				`dg config: ${file}:2: pw.phi_sites needs 130945 bytes of browser rules; the limit is 130944. Next: run dg config edit, or dg config set pw.phi_sites <value>.`,
+			);
+		});
+
+		test("counts the rules of a host once when it is listed again with another scheme or port", () => {
+			save([...full("http://[::12]"), `http://${host(0, 253)}:8080`, "https://[::1]:3000"]);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(126);
+		});
+
+		test("counts the three rules of an IPv4 host", () => {
+			const names = [...long, `https://${host(120, 253)}`];
+			save([...names, ...ipv4(6)]);
+			expect(readDgToml(env).pw.phi_sites).toHaveLength(127);
+			save([...names, ...ipv4(7)]);
+			expect(caught(() => readDgToml(env)).message).toContain("needs 130955 bytes");
+		});
 	});
 
 	test("rejects a pw.phi_sites key whose host ends with a dot", () => {
@@ -651,6 +777,22 @@ describe("db.migrate key", () => {
 		expect(dbMigrateEnabled(paths, env)).toBe(true);
 	});
 
+	test.each(["config", join("config", "deeper")])("readPhiSites refuses a config folder that is a file or lies below one: %s", (folder) => {
+		rmSync(join(home, "config"), { recursive: true });
+		writeFileSync(join(home, "config"), "");
+		const paths = { ...resolveDgPaths({ env }), configTomlPath: join(home, folder, "config.toml") };
+
+		expect(caught(() => readPhiSitesFor(paths, { env })).message).toBe(
+			`dg config: ${paths.configTomlPath} cannot be read (ENOTDIR). Next: fix the link or the folder permissions.`,
+		);
+	});
+
+	test("readPhiSites gives no sites when the config folder does not exist", () => {
+		rmSync(join(home, "config"), { recursive: true });
+
+		expect(readPhiSitesFor(resolveDgPaths({ env }), { env })).toEqual([]);
+	});
+
 	test("rejects a db.migrate that is not a boolean with the text the C# parser also prints", () => {
 		writeFileSync(file, ["[db]", 'migrate = "yes"', ""].join("\n"));
 
@@ -701,5 +843,31 @@ describe("plugins allow_remote", () => {
 		expect(caught(() => readDgToml(env)).message).toBe(
 			`dg config: ${file}:2: plugins.foo.allow_remote must be a boolean, got "yes". Next: run dg config edit, or dg config set plugins.foo.allow_remote <value>.`,
 		);
+	});
+});
+
+describe("plugins.notify.settings.enabled", () => {
+	const key = "plugins.notify.settings.enabled";
+	let home: string;
+	let env: Record<string, string>;
+	beforeEach(() => {
+		home = mkdtempSync(join(tmpdir(), "dg-toml-notify-"));
+		env = { HOME: home, DG_HOME: home };
+	});
+	afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+	test("defaults to true", () => {
+		expect(DG_TOML_DEFAULTS[key]).toBe(true);
+		expect(setting<boolean>(key, { env })).toBe(true);
+	});
+
+	test("refuses a value that is not a boolean before it saves it", () => {
+		expect(() => writeDgToml(key, "flase", env)).toThrow(`${key} must be a boolean, got "flase"`);
+		expect(setting<boolean>(key, { env })).toBe(true);
+	});
+
+	test("saves false", () => {
+		writeDgToml(key, false, env);
+		expect(setting<boolean>(key, { env })).toBe(false);
 	});
 });

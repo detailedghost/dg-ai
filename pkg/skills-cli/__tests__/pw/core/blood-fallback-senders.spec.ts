@@ -50,11 +50,11 @@ describe("senders print the notice of the daemon on stderr", () => {
 	});
 
 	test("restoreState prints the notice and only the Loaded message", async () => {
-		const daemon = await startFakeDaemon("main@0123abcd", { scratch: true }, () => MOVED);
+		const daemon = await startFakeDaemon("main@0123abcd", { scratch: true }, () => ({ ...MOVED, text: "Loaded 2 cookies, 1 origins with localStorage." }));
 		const env = clientEnv();
-		expect(await restoreState(daemon.record, "login", { cookies: [], origins: [] }, env)).toBe(0);
+		expect(await restoreState(daemon.record, "login", env)).toBe(0);
 		daemon.dispose();
-		expect([env.stdout, env.stderr]).toEqual([["Loaded 0 cookies, 0 origins into session 'main'."], ["the notice"]]);
+		expect([env.stdout, env.stderr]).toEqual([["Loaded 2 cookies, 1 origins into session 'main'."], ["the notice"]]);
 	});
 });
 

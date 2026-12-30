@@ -1,5 +1,6 @@
 import { stringFlag } from "../../core/args";
 import { formatCookie, visibleCookies } from "../../core/cookies";
+import { unfilteredCode } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const cookieList: DaemonHandler = async (ctx, args) => {
@@ -15,7 +16,7 @@ const cookieList: DaemonHandler = async (ctx, args) => {
 			cookies.length === 0
 				? "No cookies found"
 				: cookies.map(formatCookie).join("\n"),
-		code: "await page.context().cookies();",
+		...unfilteredCode(ctx, "await page.context().cookies();"),
 	};
 };
 

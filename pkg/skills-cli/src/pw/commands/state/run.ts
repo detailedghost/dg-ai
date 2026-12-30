@@ -94,7 +94,7 @@ async function loadSession(
 	env: ClientEnv,
 	name: string,
 ): Promise<number> {
-	const state = load(name);
+	load(name);
 	const record = resolve(args.session);
 	if (!record) {
 		env.err(notOpen(args.session));
@@ -105,7 +105,7 @@ async function loadSession(
 		env.err(old);
 		return 1;
 	}
-	return restoreState(record, name, state, env);
+	return restoreState(record, name, env);
 }
 
 function run(

@@ -373,13 +373,12 @@ public static class RelayReducer
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.Stopped);
                 return null;
             }
-            var read = turn.Facts.PwPhiSites?.Invoke();
-            if (read is { Unreadable: true })
+            if (turn.Facts.PwPhiSites is not { Unreadable: false } configured)
             {
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiConfigUnreadable);
                 return null;
             }
-            if (read is { } configured && MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
+            if (MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
             {
                 if (merged.Count > PhiSites.Max)
                 {
@@ -403,9 +402,8 @@ public static class RelayReducer
 
     private static List<string>? MergedPhiSites(ReadOnlySpan<byte> request, IReadOnlyList<string> configured)
     {
-        var merged = new List<string>(configured);
-        var asked = false;
-        var reader = new System.Text.Json.Utf8JsonReader(request);
+        List<string>? asked = null;
+        var reader = PwExtJson.Reader(request);
         reader.Read();
         while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.PropertyName)
         {
@@ -413,18 +411,15 @@ public static class RelayReducer
             reader.Read();
             if (isSites && reader.TokenType == System.Text.Json.JsonTokenType.StartArray)
             {
-                asked = true;
+                asked = [];
                 while (reader.Read() && reader.TokenType == System.Text.Json.JsonTokenType.String)
-                {
-                    var site = reader.GetString()!;
-                    if (!merged.Contains(site, StringComparer.Ordinal))
-                        merged.Add(site);
-                }
+                    asked.Add(reader.GetString()!);
             }
             else
                 reader.Skip();
         }
-        return merged.Count > 0 || asked ? merged : null;
+        var merged = configured.Concat(asked ?? []).Distinct(StringComparer.Ordinal).ToList();
+        return merged.Count > 0 || asked is not null ? merged : null;
     }
 
     private static void RefuseSettled(RelayTurn turn, RelayFeatureId feature, long requester, string sessionId, RelayCliFacts cli, string error)

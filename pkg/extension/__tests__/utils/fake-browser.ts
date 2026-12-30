@@ -18,6 +18,7 @@ export type FakeTab = {
 	active: boolean;
 	incognito?: boolean;
 	discarded?: boolean;
+	status?: "loading" | "complete";
 	autoDiscardable?: boolean;
 	lastAccessed?: number;
 	width?: number;
@@ -41,7 +42,10 @@ export type AgentRecord = {
 	openedTabIds?: number[];
 };
 
+type FrameCommitted = (details: { tabId: number; frameId: number; url?: string }) => void;
+
 type Listeners = {
+	frameCommitted: Set<FrameCommitted>;
 	activated: Set<(info: { tabId: number; windowId: number }) => void>;
 	updated: Set<(tabId: number, change: Record<string, unknown>, tab?: unknown) => void>;
 	removed: Set<(tabId: number) => void>;
@@ -110,6 +114,15 @@ function assertSerializableArgs(args: unknown[] | undefined): void {
 	if (args?.some((arg) => bad(arg, true))) throw new Error("Value is unserializable.");
 }
 
+/** Answers the probe for a loaded document itself, so executeScript sees only the scripts that do something. */
+export function withReady<T extends { executeScript(details: never): Promise<unknown> }>(scripting: T, ready: () => unknown = () => undefined): T {
+	return {
+		...scripting,
+		executeScript: async (details: { func?: { name: string } }) =>
+			details.func?.name === "pwExtReady" ? [{ frameId: 0, ...((await ready()) as object | undefined) }] : scripting.executeScript(details as never),
+	};
+}
+
 export function createFakeBrowser(
 	seed: {
 		windows?: FakeWindow[];
@@ -126,6 +139,7 @@ export function createFakeBrowser(
 	const session = new Map<string, unknown>();
 	const local = new Map<string, unknown>();
 	const listeners: Listeners = {
+		frameCommitted: new Set(),
 		activated: new Set(),
 		updated: new Set(),
 		removed: new Set(),
@@ -141,6 +155,7 @@ export function createFakeBrowser(
 		duringCapture: undefined as (() => void) | undefined,
 		debuggerLog: [] as { call: string; method?: string; params?: unknown }[],
 		onDebugger: undefined as ((entry: { call: string; method?: string }) => void | Promise<void>) | undefined,
+		ready: undefined as (() => unknown) | undefined,
 		frames: undefined as { frameId: number; parentFrameId: number; url?: string; documentId?: string }[] | undefined,
 		script: ((_details: unknown): unknown => undefined) as (
 			details: unknown,
@@ -367,7 +382,11 @@ export function createFakeBrowser(
 			}),
 		},
 		webNavigation: {
-			getAllFrames: mock(async (_details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1 }]),
+			onCommitted: {
+				addListener: (fn: FrameCommitted) => listeners.frameCommitted.add(fn),
+				removeListener: (fn: FrameCommitted) => listeners.frameCommitted.delete(fn),
+			},
+			getAllFrames: mock(async (details: { tabId: number }): Promise<NonNullable<typeof state.frames> | undefined> => state.frames ?? [{ frameId: 0, parentFrameId: -1, url: tabs.get(details.tabId)?.url }]),
 		},
 		scripting: {
 			executeScript: mock(async (details: unknown) => {
@@ -421,7 +440,7 @@ export function createFakeBrowser(
 
 	return {
 		raw,
-		api: raw as unknown as PwExtBrowserApi,
+		api: { ...raw, scripting: withReady(raw.scripting, () => state.ready?.()) } as unknown as PwExtBrowserApi,
 		state,
 		windows,
 		tabs,
@@ -449,6 +468,10 @@ export function createFakeBrowser(
 		},
 		removeTab,
 		flushActivations,
+		commitFrame(details: { tabId: number; frameId: number; url?: string }) {
+			for (const fn of listeners.frameCommitted) fn(details);
+		},
+		frameListeners: () => listeners.frameCommitted.size,
 		fireActivated(info: { tabId: number; windowId: number }) {
 			for (const fn of listeners.activated) fn(info);
 		},

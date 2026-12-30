@@ -1,4 +1,5 @@
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { CODE_COMMAND } from "./code/index";
 import { COMMANDS } from "./commands/index";
 import {
@@ -13,9 +14,9 @@ import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLin
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
 import { notOpenMessage } from "./core/client";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
-import { forgetSaved } from "./core/files";
-import { CONFIG_ERROR, configPhiList, type PhiList } from "./core/phi-guard";
-import { openSession, prepareVerb, type Session } from "./core/session";
+import { recordSaved } from "./core/files";
+import { configPhiList } from "./core/phi-guard";
+import { checkFiles, closeSession, openSession, ping, prepareVerb, type Session, takeOver } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -25,7 +26,7 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { pingText } from "./core/phi";
+import { configFile } from "../utils/phi-config";
 import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
@@ -55,10 +56,8 @@ function late(message: string): never {
 }
 
 export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSession, pickLaunch: () => pickLaunch() }): Promise<void> {
-	const config = configPhiList();
-	let listed = false;
-	const noted = (sites: readonly string[]) => ((listed ||= sites.length > 0 || config.failure() !== undefined), sites);
-	const list: PhiList = { get: () => noted(config.get()), refresh: () => noted(config.refresh()), failure: config.failure };
+	const list = configPhiList();
+	let changesBefore = list.changes();
 	let session = await deps.openSession(spec, list);
 	let known = session;
 	let leftFor: string | undefined;
@@ -68,22 +67,13 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
 	let lost = false;
-	let purgeLeft = (): void => undefined;
-	const purgeAll = (): void => {
-		list.refresh();
-		session.events.purgeDownloads();
-		purgeLeft();
-	};
 	const startedAt = new Date().toISOString();
-	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, startedAt });
-	const watchList = setInterval(() => {
-		void prepareVerb(session, list).catch(() => undefined);
-		purgeLeft();
-	}, 1_000);
+	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt });
+	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
 	watchList.unref();
 
-	/** True when this read, or a read of any other part since the verb started, found a site on the list or could not read it. */
-	const listChanged = (): boolean => (list.refresh(), listed);
+	/** True when the list is not empty or cannot be read, or when any read since the verb started found a change. */
+	const listChanged = (): boolean => list.refresh().length > 0 || list.failure() !== undefined || list.changes() !== changesBefore;
 
 	const closeLeft = async (): Promise<void> => {
 		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), () => undefined)]);
@@ -91,23 +81,21 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		for (const result of results) if (result.status === "rejected") throw result.reason;
 	};
 
-	let cleanup: Promise<boolean> | undefined;
-	const end = (): Promise<boolean> => {
+	let cleanup: ReturnType<typeof closeSession> | undefined;
+	const close = (): ReturnType<typeof closeSession> => {
 		closing = true;
 		return (cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
-			const closed = await (lost ? closeLeft() : session.handle.close()).finally(purgeAll).then(
-				() => true,
-				(error) => {
-					console.error(`browser close failed: ${describeError(error)}`);
-					return false;
-				},
-			);
-			if (closed) remove(spec.key);
-			return closed;
+			const ended = await closeSession(session, list, lost ? closeLeft : undefined);
+			if (ended.closed) remove(spec.key);
+			return ended;
 		})());
 	};
-	const shutdown = async (code: number): Promise<never> => exitAfterDrain((await end()) ? code : code || 1);
+	const shutdown = async (code: number): Promise<never> => {
+		const { closed } = await close();
+		await setImmediate();
+		return exitAfterDrain(closed ? code : code || 1);
+	};
 
 	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (lost || handle === leaving ? undefined : shutdown(0)));
 
@@ -119,9 +107,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (closing || listChanged()) return false;
 			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
-			purgeLeft = session.events.purgeDownloads;
 			opening = deps.openSession(next, list);
-			session = await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
+			session = takeOver(await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`)), session, list);
 			opening = undefined;
 			if (closing) return false;
 			leftFor = reason;
@@ -192,41 +179,43 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 
 	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
-		listed = false;
-		forgetSaved();
-		const response = await run(request, from);
-		if ("error" in response) return response;
-		const { text, exitCode, fallback, savedFrom } = response.result;
-		if (fallback === undefined || savedFrom === undefined) return { id: request.id, result: { text, exitCode } };
-		const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
-			pickLaunch: deps.pickLaunch,
-			swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
-			run: async (again, secondRun) => {
-				const ran = await run(again, from, secondRun);
-				return "result" in ran ? ran.result : { text: ran.error, exitCode: 1, ended: true };
-			},
-		});
-		known = session;
-		if (!lost && !listChanged()) return { id: request.id, result };
-		lost = true;
-		await end();
-		setImmediate(() => void shutdown(1));
-		return { id: request.id, result: listChanged() ? { text: `${LIST_CHANGED_LINE} ${savedNote(savedFrom)}`.trimEnd(), exitCode: 1 } : result };
+		list.refresh();
+		changesBefore = list.changes();
+		const recorder = recordSaved();
+		try {
+			const response = await run(request, from);
+			if ("error" in response) return response;
+			const { text, exitCode, fallback } = response.result;
+			if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
+			const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
+				pickLaunch: deps.pickLaunch,
+				swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
+				run: async (again, secondRun) => {
+					const ran = await run(again, from, secondRun);
+					return "result" in ran ? ran.result : { text: ran.error, exitCode: 1, ended: true };
+				},
+			});
+			known = session;
+			if (!lost && !listChanged()) return { id: request.id, result };
+			lost = true;
+			const { left } = await close();
+			void shutdown(1);
+			if (!listChanged()) return { id: request.id, result };
+			return { id: request.id, result: { text: [LIST_CHANGED_LINE, savedNote(recorder.files()), left].filter(Boolean).join(" "), exitCode: 1 } };
+		} finally {
+			recorder.stop();
+		}
 	};
 
 	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
-			setImmediate(() => void shutdown(0));
-			return { id: request.id, result: { text: "", exitCode: 0 } };
+			const { left } = await close();
+			void shutdown(0);
+			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
+		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, list), exitCode: 0 } };
 		if (request.method === "ping") {
-			const text = await enqueue(async () => {
-				const tab = session.ctx.page();
-				const sites = list.refresh();
-				const failure = list.failure();
-				return failure === undefined ? pingText(tab, session.events.totals(tab), sites) : CONFIG_ERROR(failure);
-			});
-			return { id: request.id, result: { text, exitCode: 0 } };
+			return enqueue(async () => (closing || lost ? { id: request.id, error: notOpenMessage(spec.name) } : { id: request.id, result: await ping(session, list) }));
 		}
 		const from = known;
 		return enqueue(() => runOrSwitch(request, from));
