@@ -32,7 +32,7 @@ const LISTENER_RUNS = 15;
 const LOADED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
-const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
+export const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
 const HELPER_SOURCE = `#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -250,14 +250,16 @@ export async function measureCase(
 	env: Record<string, string>,
 	helper?: string,
 ): Promise<Measurement | undefined> {
+	const failed = (s: { code: number; stdout: string }) =>
+		s.code !== 0 || s.stdout.trim() === PLACEHOLDER_OUTPUT || !c.expect.test(s.stdout);
 	const probe = await run(bin, c, root, env, helper);
-	if (probe.code !== 0 || probe.stdout.trim() === PLACEHOLDER_OUTPUT || !c.expect.test(probe.stdout))
-		return undefined;
+	if (failed(probe)) return undefined;
 	const samples = [probe];
 	for (let i = 1; i < runs; i++) samples.push(await run(bin, c, root, env, helper));
 	const traced: typeof samples = [];
 	if (helper && process.platform === "linux")
 		for (let i = 0; i < runs; i++) traced.push(await run(bin, c, root, env, helper, true));
+	if (traced.some(failed)) return undefined;
 	const peaks = (traced.length > 0 ? traced : samples).flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
 		...(peaks.length > 0 ? { peakRssBytes: median(peaks) } : {}),

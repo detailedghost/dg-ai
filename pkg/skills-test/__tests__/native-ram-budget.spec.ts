@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { buildHelper, fencedEnv, measureCase, median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
+import { buildHelper, EXACT_RSS_FLAG, fencedEnv, measureCase, median, overBudget, stageBinary } from "../../../scripts/native-ram-budget";
 import { makeTempDir, removeTempDirs, REPO_ROOT } from "./test-support";
 import { parseWorkflow } from "./workflow-support";
 
@@ -41,6 +41,15 @@ int main(void) {
 	return 0;
 }
 `;
+
+function canTrace(): boolean {
+	const root = makeTempDir("native-ram-trace-");
+	mkdirSync(root, { recursive: true });
+	const helper = buildHelper(root);
+	return !!helper && Bun.spawnSync([helper, "/bin/true"], { env: { [EXACT_RSS_FLAG]: "1" } }).exitCode === 0;
+}
+
+const skipExactRss = process.platform !== "linux" || (!process.env.CI && !canTrace());
 
 afterEach(removeTempDirs);
 
@@ -84,7 +93,18 @@ describe("native ram budget", () => {
 		expect(proc.stderr.toString()).toContain("native-ram-no-such-rid.json");
 	});
 
-	test.skipIf(process.platform !== "linux")("counts every page that threads on several CPUs touch", async () => {
+	test.skipIf(skipExactRss)("refuses the memory of a traced run that fails", async () => {
+		const root = makeTempDir("native-ram-traced-");
+		mkdirSync(root, { recursive: true });
+		const bin = join(root, "fails-when-traced");
+		writeFileSync(bin, `#!/bin/sh\necho ok\n[ -z "$${EXACT_RSS_FLAG}" ]\n`, { mode: 0o755 });
+
+		const probe = { name: "traced", args: [], expect: /ok/ };
+
+		expect(await measureCase(bin, probe, 1, root, fencedEnv(root), buildHelper(root))).toBeUndefined();
+	});
+
+	test.skipIf(skipExactRss)("counts every page that threads on several CPUs touch", async () => {
 		const root = makeTempDir("native-ram-threads-");
 		mkdirSync(root, { recursive: true });
 		const source = join(root, "threads.c");
