@@ -1,0 +1,1 @@
+dg config: config.toml:2: plugins.notify.settings.enabled must be a boolean, got "flase". Next: run dg config edit, or dg config set plugins.notify.settings.enabled <value>.
