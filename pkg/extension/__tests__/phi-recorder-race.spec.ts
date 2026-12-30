@@ -430,6 +430,45 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect(await hasRecording(TAB)).toBe(false);
 	});
 
+	const atRelease = (then: () => unknown) => {
+		const local = (globalThis as any).chrome.storage.local;
+		const set = local.set;
+		local.set = async (items: Record<string, unknown>) => {
+			await set(items);
+			if (typeof items[KEY] !== "string") return;
+			local.set = set;
+			await then();
+		};
+	};
+
+	it("is dropped for a short PHI visit that begins while the write that opens it is done", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "visit" };
+		await storeActiveTake();
+		watchRecordingForPhi(gate);
+		atRelease(visit);
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "visit" });
+
+		expect(await openableRecording(TAB, openTake)).toBeUndefined();
+		expect(await hasRecording(TAB)).toBe(false);
+		expect(chrome.tabs.create).not.toHaveBeenCalled();
+	});
+
+	it("lets no other tab start a take while the write that opens it is done", async () => {
+		const { gate } = harness();
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "held" };
+		storageData[`demo_tour:${TAB + 1}`] = { script, phase: "tutorial" };
+		await storeActiveTake();
+		const start = mock(async () => undefined);
+		atRelease(() => maybeStartRecording({ id: TAB + 1 } as chrome.tabs.Tab, start, gate));
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "held" });
+
+		expect(start).not.toHaveBeenCalled();
+		expect(chrome.tabs.create).toHaveBeenCalledTimes(1);
+	});
+
 	it("tells the review page which take it may open after the decision", async () => {
 		const { gate } = harness();
 		expect(await askToOpen()).toEqual({});

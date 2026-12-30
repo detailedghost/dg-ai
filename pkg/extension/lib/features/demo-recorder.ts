@@ -96,6 +96,11 @@ const checksOf = (tabId: number): Promise<void>[] => [...checks].flatMap(([check
 /** The take whose last check is running or done, and whether a newer check of its tab began since. */
 let deciding: { tabId: number; stale: boolean } | undefined;
 
+/** The take whose slot the last write frees, until its release is final. */
+let finishing: ActiveRecording | undefined;
+
+const currentTake = async (): Promise<ActiveRecording | undefined> => finishing ?? getActive();
+
 /** True when a check of the running take failed, so nobody knows what the take showed. */
 let checkFailed = false;
 
@@ -322,7 +327,7 @@ let refused: { takeId: string; reason: string } | undefined;
 
 /** Drops this take while it is still the active one, keeping no frame, and tells its tab why. */
 async function discardLiveRecording({ tabId, takeId }: ActiveRecording, reason: string): Promise<void> {
-	const active = await getActive();
+	const active = await currentTake();
 	if (active?.tabId !== tabId || active.takeId !== takeId) return;
 	if (active.takeId !== undefined) refused = { takeId: active.takeId, reason };
 	try {
@@ -336,7 +341,7 @@ async function discardLiveRecording({ tabId, takeId }: ActiveRecording, reason: 
 /** Drops the active recording when its tab shows a PHI page without an allowance or the PHI state changes. */
 export function watchRecordingForPhi(gate: RecorderGate): void {
 	const check = async (only?: number, eventUrl?: string): Promise<void> => {
-		const active = await getActive();
+		const active = await currentTake();
 		if (!active || (only !== undefined && active.tabId !== only)) return;
 		const refusal = await takeRefusal(gate, active, eventUrl);
 		if (refusal) await discardLiveRecording(active, refusal);
@@ -462,7 +467,10 @@ export async function handleRecordingSaved(...report: Parameters<typeof endTake>
 	const decision = endTake(...report);
 	decisions.add(decision);
 	try {
-		const tabId = await decision.finally(() => decisions.delete(decision));
+		const tabId = await decision.finally(() => {
+			decisions.delete(decision);
+			if (decisions.size === 0) finishing = undefined;
+		});
 		if (tabId !== undefined) await openReviewTab(tabId);
 	} finally {
 		ending--;
@@ -493,6 +501,7 @@ async function endTake(
 		if (!problem && turn.stale) continue;
 		if (!problem) {
 			checkFailed = false;
+			finishing = active;
 			problem = await letGo(active).then(() => undefined, notOpened);
 		}
 		if (problem) {
@@ -731,7 +740,7 @@ export async function handleRecordingTabClosed(tabId: number): Promise<void> {
 export async function activeRecordingRefusal(
 	tabId: number,
 ): Promise<string | null> {
-	const existing = await getActive();
+	const existing = await currentTake();
 	if (!existing) return null;
 	if (existing.tabId === tabId) return (await recorderBusy()) || ending > 0 ? "This tab is already being recorded, or its recording is being saved." : null;
 	if (await tabIsOpen(existing.tabId)) {
