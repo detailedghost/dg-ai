@@ -764,3 +764,32 @@ jobs:
     steps:
       - name: Start the release patches
         run: gh workflow run release-patches.yml --repo "$GITHUB_REPOSITORY" -f tag="$TAG"
+
+  request-retry:
+    needs:
+      - detect
+      - blt-skills
+      - blt-ext
+      - blt-daemon
+      - blt-agent
+      - build-bundle
+      - build-front
+      - smoke-bundle
+      - build-ext
+      - build-narration
+      - release
+      - dispatch-patches
+    if: >-
+      !cancelled() && !inputs.dry_run && github.ref == 'refs/heads/master' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Ask for a retry in case a job never got a runner
+        run: >-
+          gh workflow run release-retry.yml --repo "$GITHUB_REPOSITORY" --ref master
+          -f run_id="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT"

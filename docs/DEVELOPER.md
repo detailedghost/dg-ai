@@ -655,6 +655,7 @@ bun test       # install logic + skill manifests + CLI smoke
 | `native` | PR: native, scripts/native-*, completion | AOT build and tests on six runners |
 | `compiled-dg` | every PR | lean gates: size, RAM, latency, skill tokens; see [lean-baseline.md](lean-baseline.md) |
 | `release` | push master, no path filter; manual dispatch | one `vX.Y.Z` release: eight compiled `dg` programs and six `dg-front-<rid>` front doors, each with a `.zst` and `.gz` copy, six uncompressed `dg-sqlite-<rid>` SQLite libraries, the `dg-pw-<v>.tar.zst` and `dg-db-<v>.tar.zst` companions, `dg-lib-<v>.tar.gz` and `runtime.json` (for the 6.3 bridge), the demo narration zip, 2 extension zips, both bootstraps, `SHA256SUMS` |
+| `release-retry` | dispatch from `release` | reruns the failed jobs of a release that got no runner |
 
 The skills-cli tests inside `skills-blt` run as four shards, `skills-cli (1)` through `skills-cli (4)`.
 Each shard and the job that follows it has a 30 minute backstop.
@@ -711,6 +712,17 @@ Only `release` has `contents: write`. It does the steps below in this order:
 
 To recover from a failed run, run **Release** again from `master`. If the tag exists, the job publishes from the tag.
 If a draft exists, the job deletes the draft and uploads again. No step deletes a tag.
+
+GitHub sometimes cancels a job because no hosted runner took it. The `request-retry` job then starts
+`release-retry`, which reruns the failed jobs. `scripts/release-retry.ts` reruns only when all of these are true:
+
+- Each job that did not succeed or skip has no runner, no steps and the "not acquired by Runner" annotation.
+- The run failed. A run that a person canceled does not count.
+- The run is below attempt 3.
+- `master` is still at the run's commit, and no other `release` run is active.
+
+To see the decision without a rerun:
+`GITHUB_REPOSITORY=detailedghost/dg-ai GITHUB_TOKEN="$(gh auth token)" bun scripts/release-retry.ts --run <id> --attempt <n> --dry-run`.
 
 The release builds one compiled `dg` program for each of the eight platform keys, the bundle tarball and `runtime.json`
 for the 6.3 bridge, the extension zips and the narration assets.
