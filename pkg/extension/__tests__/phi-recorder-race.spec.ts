@@ -119,6 +119,22 @@ describe("a take is judged by the address of the navigation event", () => {
 		expect(aborted()).toHaveLength(1);
 	});
 
+	it("is dropped when it showed a local file for a moment and the list was then lost and found", async () => {
+		const { gate, allowances } = harness();
+		await allowances.set(PLAIN, "capture");
+		storageData.demo_active_recording = { tabId: TAB, hideBody: false, takeId: "file" };
+		watchRecordingForPhi(gate);
+		for (const listener of committed) listener({ tabId: TAB, frameId: 0, url: "file:///tmp/a.html" });
+		await flush();
+		expect(aborted()).toHaveLength(0);
+
+		void gate.noteConfigList({ sites: [], readable: false });
+		void gate.noteConfigList({ sites: [], readable: true });
+		await flush();
+
+		expect(aborted().length).toBeGreaterThan(0);
+	});
+
 	it("is dropped when a frame commits to a PHI page and is gone before the frames are listed", async () => {
 		const { gate } = harness();
 		watchRecordingForPhi(gate);

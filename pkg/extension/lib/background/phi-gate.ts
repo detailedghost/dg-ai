@@ -5,6 +5,8 @@ export type PhiQuestion = "read" | "hide";
 
 /** The PHI state and the site approval of each page and frame that one request uses. Every injection, input and reply passes it. */
 export type PhiGate = {
+	/** The moment of the PHI state when the request began. */
+	readonly since: number;
 	/** True when the page is hidden from the agent. The first answer for an address stands for the whole request. Gates that enter together can share one pass. */
 	enter(url: string | undefined, question: PhiQuestion, pass?: CapturePass): Promise<boolean>;
 	/** Adds an address whose page the request acts in or shows. */
@@ -42,6 +44,7 @@ const MAX_PASSES = 5;
 
 /** moment moves with each change of the PHI state. */
 export function createPhiGate(decide: (url: string | undefined, question: PhiQuestion, pass?: CapturePass) => Promise<boolean>, revoked: (url: string) => boolean = () => false, moment: () => number = () => 0): PhiGate {
+	const since = moment();
 	const hidden = new Set<string | undefined>();
 	const used = new Map<string | undefined, PhiQuestion>();
 	const touched = new Set<string>();
@@ -73,6 +76,7 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		return false;
 	};
 	return {
+		since,
 		use,
 		watch: (url) => void touched.add(url),
 		rely: (revokedSince) => void relied.push(revokedSince),

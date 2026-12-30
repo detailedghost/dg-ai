@@ -12,7 +12,7 @@ import {
 } from "@dg/common";
 import { type Browser, browser } from "wxt/browser";
 import { callBrowserApi } from "@/lib/browser-call";
-import { eventAddress, originOf, SeenOrigins, type PhiGate } from "./phi-allowance";
+import { eventAddress, SeenOrigins, shownAs, type PhiGate } from "./phi-allowance";
 import {
 	PROTO_CAPTURE_PREVIEW,
 	PROTO_HAS_PENDING,
@@ -434,7 +434,7 @@ export function requestPrototypeBrowserWork(
 				return;
 			}
 			tabId = tab.id;
-			const first = originOf(request.markedUrl);
+			const first = shownAs(request.markedUrl);
 			if (first) seen.add(first);
 			pendingByTab.set(tabId, { asked: markedUrlForTimeout(request.markedUrl), onProgress, seen, checks: new Set(), resolve: finish });
 		})();
@@ -496,7 +496,7 @@ export function registerProto({
 	api.webNavigation?.onCommitted.addListener(({ tabId, frameId, url }) => {
 		const pending = pendingByTab.get(tabId);
 		if (!pending) return;
-		const visited = originOf(url);
+		const visited = shownAs(url);
 		if (visited) pending.seen.add(visited);
 		track(tabId, pending, eventAddress(url, frameId));
 	});

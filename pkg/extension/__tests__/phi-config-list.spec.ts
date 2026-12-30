@@ -477,9 +477,9 @@ describe("a tab with many frames", () => {
 
 describe("a capture that ran while the PHI list was unknown", () => {
 	const TAB = { id: 1, url: "https://plain.test/" };
-	const framed = (session: ReturnType<typeof area> = area()) => {
+	const framed = (session: ReturnType<typeof area> = area(), shown = { url: TAB.url }) => {
 		const allowances = createPhiAllowances({ storage: { session } });
-		const frames = { webNavigation: { getAllFrames: async () => [{ frameId: 0, parentFrameId: -1, url: TAB.url }] } };
+		const frames = { webNavigation: { getAllFrames: async () => [{ frameId: 0, parentFrameId: -1, url: shown.url }] } };
 		return { allowances, gate: createPhiGate({ siteAllow: { siteMarked: async () => false }, allowances, storage: { session }, frames }) };
 	};
 	const blink = async (gate: ReturnType<typeof framed>["gate"]) => {
@@ -496,6 +496,25 @@ describe("a capture that ran while the PHI list was unknown", () => {
 		await blink(gate);
 
 		expect(await gate.tabRefusal(TAB, seen)).toContain("config.toml");
+	});
+
+	it.each(["shows", "showed"])("is refused after the list is readable again when it %s a local file", async (when) => {
+		const file = { id: 1, url: "file:///home/someone/chart.html" };
+		const shown = { url: file.url };
+		const { gate, allowances } = framed(area(), shown);
+		await gate.noteConfigList({ sites: [], readable: true });
+		const seen = new SeenOrigins();
+		expect(await gate.tabRefusal(file, seen)).toBeUndefined();
+
+		await blink(gate);
+		if (when === "showed") {
+			shown.url = "https://allowed.test/";
+			await allowances.set(shown.url, "capture");
+		}
+		const refusal = await gate.tabRefusal({ id: 1, url: shown.url }, seen);
+
+		expect(refusal).toContain("config.toml");
+		expect(refusal).not.toContain("someone");
 	});
 
 	it("is kept when it began after the list was readable again", async () => {

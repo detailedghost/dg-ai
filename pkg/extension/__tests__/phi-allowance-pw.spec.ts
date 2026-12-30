@@ -28,7 +28,7 @@ function area(failGet = false) {
 	};
 }
 
-function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, siteAllow }: { siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: (pass?: unknown) => Promise<string[]> } = {}) {
+function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, configSites, listLostSince, siteAllow }: { listLostSince?: (since: number) => boolean; siteAllow?: Record<string, unknown>; url?: string; frames?: { frameId: number; parentFrameId: number; url?: string }[]; failRead?: boolean; onPage?: () => void; configSites?: (pass?: unknown) => Promise<string[]> } = {}) {
 	const fake = createFakeBrowser({
 		windows: [windowOf({ id: WINDOW })],
 		lastFocusedWindowId: WINDOW,
@@ -64,6 +64,7 @@ function harness({ url = `${PHI}/chart`, frames, failRead = false, onPage, confi
 		siteAllow: (siteAllow ?? { requestSiteAllow: async () => ({ answer: "allow" }), assertCaptureAllowed: async () => undefined, siteMarked: async () => false }) as never,
 		allowances,
 		...(configSites ? { configSites } : {}),
+		...(listLostSince ? { listLostSince } : {}),
 	});
 	const run = (request: Record<string, unknown>, phiSites: string[] = [PHI]) =>
 		handler({
@@ -172,6 +173,24 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 
 		expect(state.ended).toBe(true);
 		expect(textOf(result)).toBe(PHI_CHANGED_DURING);
+	});
+
+	it.each([
+		["drops", "with no allowance", undefined, false],
+		["keeps", "with Everything", "all" as const, true],
+	])("%s a screenshot when the list could not be read while it was taken, %s", async (_verb, _allowance, level, ok) => {
+		const state = { lost: false };
+		const h = await ready({ listLostSince: () => state.lost }, level);
+		h.fake.raw.tabs.captureVisibleTab.mockImplementation(async () => {
+			state.lost = true;
+			return "data:image/jpeg;base64,AA==";
+		});
+
+		const result = await h.run({ verb: "screenshot" }, []);
+
+		expect(state.lost).toBe(true);
+		expect(result.ok).toBe(ok);
+		if (!ok) expect(textOf(result)).toContain("config.toml");
 	});
 
 	it("covers the exact origin only, so a subdomain with an allowance elsewhere stays PHI", async () => {

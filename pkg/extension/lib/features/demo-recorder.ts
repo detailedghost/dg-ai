@@ -18,7 +18,7 @@
  * finally arrives on a freshly-woken worker.
  */
 
-import { eventAddress, originOf, SeenOrigins } from "@/lib/background/phi-allowance";
+import { eventAddress, SeenOrigins, shownAs } from "@/lib/background/phi-allowance";
 import { partitionTourSteps, slugify, wait } from "@dg/common";
 import { getConfig } from "@/lib/config";
 import { type DownloadResult, MSG } from "@/lib/demo-messages";
@@ -57,7 +57,7 @@ let shown: { takeId: string; origins: Promise<Set<string>> } | undefined;
 async function storedOrigins(takeId: string): Promise<Set<string>> {
 	const held = (await chrome.storage.session?.get(SHOWN_KEY))?.[SHOWN_KEY] as { takeId?: unknown; origins?: unknown } | undefined;
 	const origins: unknown[] | undefined = held?.takeId === takeId && Array.isArray(held.origins) ? held.origins : undefined;
-	if (!origins?.every((origin) => typeof origin === "string" && originOf(origin) === origin)) throw new Error("nobody knows what the take showed");
+	if (!origins?.every((origin) => typeof origin === "string" && shownAs(origin) === origin)) throw new Error("nobody knows what the take showed");
 	return new Set(origins as string[]);
 }
 
@@ -77,7 +77,7 @@ async function takeRefusal(gate: RecorderGate, active: ActiveRecording, eventUrl
 		if (seen) return seen;
 		const origins = await shownOrigins(active);
 		const known = origins.size;
-		const visited = originOf(eventUrl);
+		const visited = shownAs(eventUrl);
 		if (visited) origins.add(visited);
 		const tab = await chrome.tabs.get(active.tabId).catch(() => undefined);
 		const refusal = await gate.tabRefusal(tab, origins);

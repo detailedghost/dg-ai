@@ -141,7 +141,7 @@ import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
 import { phiSiteOf, siteOf } from "./site-key";
 import { createOpenQuestions } from "./open-questions";
-import { allowanceMoment, PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
+import { allowanceMoment, LIST_WAS_UNKNOWN, PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { createPhiGate, hiddenAround, type PhiGate, type PhiQuestion } from "./phi-gate";
 import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
@@ -835,6 +835,7 @@ export function createPwExtHandler({
 	siteAllow,
 	allowances,
 	configSites,
+	listLostSince,
 	closeGroupOnStop = readCloseGroupOnStop,
 }: {
 	browserApi: PwExtBrowserApi;
@@ -857,6 +858,7 @@ export function createPwExtHandler({
 	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
 	allowances?: Pick<PhiAllowances, "levelOf" | "endedSince"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: (pass?: CapturePass) => Promise<readonly string[]>;
+	listLostSince?: (since: number) => boolean;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -1416,6 +1418,7 @@ export function createPwExtHandler({
 			}
 			addresses = passed().filter((url) => !checked.has(url));
 		}
+		for (const url of shown.values()) if (listLostSince?.(context.gate.since) && (await allowances?.levelOf(url)) !== "all") return LIST_WAS_UNKNOWN;
 		for (const url of shown.values()) context.gate.use(url);
 		return undefined;
 	}

@@ -286,6 +286,7 @@ export function registerDaemonLink(
 		control: sessionControl,
 		allowances,
 		configSites: (pass) => phiGate.configSites(pass),
+		listLostSince: phiGate.listLostSince,
 		onStop: sendPwExtStop,
 		siteAllow,
 	});

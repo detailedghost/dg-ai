@@ -17,7 +17,7 @@ export const CONFIG_SITES_PREFIX = "phiConfigSites:";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
 
-const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
+export const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
 
 type ConfigList = { readable: boolean; sites: string[] };
 
@@ -39,6 +39,11 @@ export function originOf(url: string | undefined): string | undefined {
 	}
 }
 
+const LOCAL_FILE = "file:";
+
+/** The name of a page in the record of what a capture showed: its origin, or one name for every local file. */
+export const shownAs = (url: string | undefined): string | undefined => originOf(url) ?? (/^file:/i.test(url ?? "") ? LOCAL_FILE : undefined);
+
 const NO_SITE = "This page is blank or has no site of its own, and a PHI page can have filled it. Nothing was captured.";
 
 /** True for a page whose content another site can have written, with no address that names that site. */
@@ -56,7 +61,7 @@ let ends = 0;
 /** A moment to compare the end of an allowance with. It also moves with each new PHI mark and list. */
 export const allowanceMoment = (): number => ends;
 
-/** The origins that one capture showed, and the moment that it began. A plain set counts as older than every end. */
+/** The origins that one capture showed, with one name for every local file, and the moment that it began. A plain set counts as older than every end. */
 export class SeenOrigins extends Set<string> {
 	readonly since = allowanceMoment();
 }
@@ -358,6 +363,9 @@ export function createPhiGate({
 			});
 		},
 
+		/** True when the list could not be read at some time after this moment, also when it can be read again now. */
+		listLostSince: (since: number): boolean => listUnknownAt > since,
+
 		async configSites(pass?: CapturePass): Promise<string[]> {
 			return (await configList(pass)).sites;
 		},
@@ -401,15 +409,15 @@ export function createPhiGate({
 				seen.add(origin);
 				return true;
 			};
-			note(originOf(tab.url));
+			note(shownAs(tab.url));
 			for (const frame of listed) {
-				const origin = originOf(frame.url);
+				const origin = shownAs(frame.url);
 				if (origin === undefined && frame.parentFrameId === -1 && hasNoSite(frame.url)) return NO_SITE;
 				if (!note(origin)) continue;
 				const refusal = await gate.captureRefusal(frame.url, pass);
 				if (refusal && frame.parentFrameId === -1) return refusal;
 				if (refusal) {
-					const site = origin ?? "another site";
+					const site = originOf(frame.url) ?? "another site";
 					return `A frame of this page is on ${site}, and a capture would show it. ${refusal} An allowance for the page does not cover that frame; the person sets the allowance for ${site} in the popup on a tab of that site. Nothing was captured.`;
 				}
 			}
@@ -418,7 +426,7 @@ export function createPhiGate({
 				if (allowances.endedSince(origin, "capture", since)) return `The PHI allowance for ${origin} ended during the capture, so nothing was kept.`;
 				if (listUnknownAt > since && (await allowances.levelOf(origin)) === undefined) return LIST_WAS_UNKNOWN;
 				const refusal = checked.has(origin) ? undefined : await gate.captureRefusal(origin, pass);
-				if (refusal) return `The capture showed ${origin} before. ${refusal}`;
+				if (refusal) return `The capture showed ${origin === LOCAL_FILE ? "a local file" : origin} before. ${refusal}`;
 			}
 			return undefined;
 		},
