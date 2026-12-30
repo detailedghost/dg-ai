@@ -119,7 +119,7 @@ type Tracked = { sources: readonly string[]; page: WeakRef<Page>; condemned: boo
 
 type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
-type SavedDownload = Tracked & { file: string; state: FileState; dropCopy(): void };
+type SavedDownload = Tracked & { file: string; state: FileState; copy: string | undefined };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -176,13 +176,13 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		if (kind === "warning") tab.warnings++;
 	};
 
-	const discard = ({ file, state, page, quiet, dropCopy }: SavedDownload): boolean => {
-		dropCopy();
+	const discard = ({ file, state, page, quiet, copy }: SavedDownload): boolean => {
 		const pages = context.pages();
 		const shown = pages.find((open) => open === page.deref()) ?? pages[0];
 		const tab = shown ? tabFor(shown) : { notices: [] };
 		tab.notices = tab.notices.filter((notice) => !notice.includes(file));
 		try {
+			if (copy !== undefined) rmSync(copy, { force: true });
 			const now = stateOf(file);
 			const same = now?.identity === state.identity;
 			if (same && now.content !== state.content) {
@@ -240,20 +240,25 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			);
 			staging = entry.staging = stagingPathFor(file);
 			await download.saveAs(staging);
+			const copy = await Promise.resolve()
+				.then(() => download.path())
+				.catch(() => undefined);
 			const state = stateOf(staging);
 			if (!condemn(entry)) {
 				if (!state) throw new Error("the browser saved no file");
 				publishStaged(staging, file);
 				staging = undefined;
-				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, dropCopy });
+				saved.push({ file, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, copy });
 				note(`- Downloaded ${name} to ${file}`);
 			}
 		} catch (error) {
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
-		if (entry.condemned) dropCopy();
-		if (staging !== undefined) discardStaged(staging);
+		if (staging !== undefined) {
+			dropCopy();
+			discardStaged(staging);
+		}
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};
 

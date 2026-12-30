@@ -248,20 +248,36 @@ describe("downloads", () => {
 	test("leaves the copy of the browser after a save, so a script can save it too, until its address joins the list", async () => {
 		let on = false;
 		const { existing, events } = setup(scratch.dir, () => on);
-		const steps: string[] = [];
+		const copy = path.join(scratch.dir, "browser-copy");
+		writeFileSync(copy, "a,b");
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
 			url: () => "http://ok.test/report.csv",
-			delete: async () => void steps.push("delete"),
-			saveAs: async (file: string) => (writeFileSync(file, "a,b"), void steps.push("save")),
+			path: async () => copy,
+			saveAs: async (file: string) => writeFileSync(file, "a,b"),
 		});
 		await events.savesEnded();
-		expect(steps).toEqual(["save"]);
 		expect(events.kept()).toHaveLength(1);
+		expect(existsSync(copy)).toBe(true);
 		on = true;
 		events.purgeDownloads();
-		await Promise.resolve();
-		expect(steps).toEqual(["save", "delete"]);
+		expect(existsSync(copy)).toBe(false);
+		expect(leftFiles()).toEqual([]);
+	});
+
+	test("deletes the copy of the browser when the save fails, because no later check knows it", async () => {
+		const { existing, events } = setup(scratch.dir);
+		let deletes = 0;
+		existing.emit("download", {
+			suggestedFilename: () => "report.csv",
+			url: () => "http://ok.test/report.csv",
+			delete: async () => void deletes++,
+			saveAs: async () => {
+				throw new Error("disk full");
+			},
+		});
+		await events.savesEnded();
+		expect(deletes).toBe(1);
 	});
 
 	test("never reports a download that began while events were hidden, and reports one from before", async () => {
