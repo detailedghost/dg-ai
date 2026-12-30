@@ -43,6 +43,7 @@ int main(void) {
 `;
 
 function canTrace(): boolean {
+	if (!Bun.which("cc")) return false;
 	const root = makeTempDir("native-ram-trace-");
 	mkdirSync(root, { recursive: true });
 	const helper = buildHelper(root);

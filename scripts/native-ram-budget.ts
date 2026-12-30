@@ -258,7 +258,12 @@ export async function measureCase(
 	for (let i = 1; i < runs; i++) samples.push(await run(bin, c, root, env, helper));
 	const traced: typeof samples = [];
 	if (helper && process.platform === "linux")
-		for (let i = 0; i < runs; i++) traced.push(await run(bin, c, root, env, helper, true));
+		try {
+			for (let i = 0; i < runs; i++) traced.push(await run(bin, c, root, env, helper, true));
+		} catch (error) {
+			console.error(String(error));
+			return undefined;
+		}
 	if (traced.some(failed)) return undefined;
 	const peaks = (traced.length > 0 ? traced : samples).flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
