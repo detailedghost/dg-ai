@@ -228,7 +228,7 @@ and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/sni
 | Verb | What it does |
 | --- | --- |
 | `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps` and `proven`. |
-| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
+| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof and its notice. |
 | `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
 
 `run` takes `--at <time>`, `--find <name>`, `--max-total <amount>`, `--allow-repeat`, `--dry-run` and `--stop-at-review`.

@@ -203,5 +203,5 @@ export async function runSnipe(sub: SnipeSubcommand, args: string[], options: Sn
 
 	const recipe = readRecipe(paths, shop);
 	if (!recipe) throw new DgCliError(`No recipe is saved for ${shop}.`);
-	return print({ recipe, ...proofOf(recipe) });
+	return print({ recipe, ...proofOf(recipe), useNotice: useNotice(recipe) });
 }
