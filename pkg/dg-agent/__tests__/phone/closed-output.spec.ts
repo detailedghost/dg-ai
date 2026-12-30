@@ -52,6 +52,17 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread(null)).toEqual(["m2", "m3"]);
 	});
 
+	it("leaves the unprinted rows unread when the reader stops draining the output", async () => {
+		open(3);
+		deps.write = (text) => (printed.length === 0 ? Promise.resolve(void printed.push((JSON.parse(text) as { id: string }).id)) : new Promise<void>(() => {}));
+		deps.printWaitMs = 20;
+
+		await expect(phoneVoicemail(deps)).rejects.toThrow(CLOSED);
+
+		expect(printed).toEqual(["m1"]);
+		expect(unread(null)).toEqual(["m2", "m3"]);
+	});
+
 	it("removes the read marks of one agent and leaves the marks of another", async () => {
 		open(1);
 		deps.db.takeUnreadFor("kit");

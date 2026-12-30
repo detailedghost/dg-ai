@@ -1185,7 +1185,8 @@ async function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: Reado
 		for (; printed < rows.length; printed += 1) {
 			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
 			try {
-				await printJson(deps, row);
+				const drained = await withTimeout(Promise.resolve(printJson(deps, row)).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+				if (!drained) throw new Error("the output did not drain");
 			} catch {
 				throw new DgCliError(STDOUT_CLOSED);
 			}

@@ -86,9 +86,9 @@ public sealed partial class PhoneDb
             PruneHeldThreads();
             return true;
         }, lockWait);
-        PruneOutbox(cutoff, phiCutoff);
+        PruneOutbox(cutoff, phiCutoff, lockWait);
         PruneFiles(doomed, phiCutoff, now);
-        PruneVault(now);
+        PruneVault(now, lockWait);
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
@@ -112,7 +112,7 @@ public sealed partial class PhoneDb
             SyncHeldNotice();
     }
 
-    private void PruneVault(long now)
+    private void PruneVault(long now, TimeSpan? lockWait)
     {
         var folder = Path.Join(_dir, VaultDir);
         List<string> expired = [];
@@ -127,10 +127,16 @@ public sealed partial class PhoneDb
             while (reader.Read())
                 expired.Add(reader.GetString(0));
         }
-        foreach (var id in expired)
+        if (expired.Count > 0)
         {
-            RemoveVaultItem(id);
-            Remove(Path.Join(folder, id));
+            Transaction(() =>
+            {
+                foreach (var id in expired)
+                    RemoveVaultItem(id);
+                return true;
+            }, lockWait);
+            foreach (var id in expired)
+                Remove(Path.Join(folder, id));
         }
         foreach (var file in FilesIn(folder))
         {
@@ -148,7 +154,7 @@ public sealed partial class PhoneDb
         }
     }
 
-    private void PruneOutbox(long cutoff, long phiCutoff)
+    private void PruneOutbox(long cutoff, long phiCutoff, TimeSpan? lockWait)
     {
         HashSet<string> expired = [];
         using (
@@ -163,11 +169,15 @@ public sealed partial class PhoneDb
             while (reader.Read())
                 expired.Add(reader.GetString(0));
         }
-        Transaction(() =>
+        if (expired.Count > 0)
         {
-            foreach (var sha in expired)
-                RemoveOutbox(sha);
-        });
+            Transaction(() =>
+            {
+                foreach (var sha in expired)
+                    RemoveOutbox(sha);
+                return true;
+            }, lockWait);
+        }
         foreach (var file in FilesIn(Path.Join(_dir, OutboxDir)))
         {
             var stale =
