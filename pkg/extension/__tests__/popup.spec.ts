@@ -1761,6 +1761,15 @@ describe("PHI allowance in the popup", () => {
 		expect(harness.sent(SET)).toMatchObject([{ choice: "off", origin: "https://chart.phi.test" }]);
 	});
 
+	test("offers only Off and names the missing list while the daemon has not sent it", async () => {
+		const { root } = await mounted({ replies: { [GET]: { ok: true, view: { ...view().view, unknown: "no-list" } } } }, { tabId: 9 });
+		const box = root.querySelector(".phi") as HTMLElement;
+
+		expect([...box.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Off"]);
+		expect(box.textContent).toContain("has not sent its PHI site list");
+		expect(box.textContent).toContain("dg session");
+	});
+
 	test("says PHI is okay here and marks the choice while an allowance is on", async () => {
 		const { root } = await mounted({ replies: { [GET]: view("capture") } });
 		const box = root.querySelector(".phi") as HTMLElement;

@@ -7,7 +7,7 @@ import { siteOf } from "./site-key";
 
 import type { CapturePass, StoredPhiList } from "./site-allow-prompt";
 import type { PhiAllowanceChoice, PhiAllowanceLevel, PhiAllowanceView } from "@/lib/phi-allowance-messages";
-import { PHI_ALLOWANCE_MSG } from "@/lib/phi-allowance-messages";
+import { PHI_ALLOWANCE_MSG, PHI_LIST_NEEDED } from "@/lib/phi-allowance-messages";
 
 export { PHI_ALLOWANCE_MSG, type PhiAllowanceChoice, type PhiAllowanceLevel, type PhiAllowanceView };
 
@@ -16,8 +16,6 @@ export const CONFIG_READABLE_KEY = "phiConfigReadable";
 export const CONFIG_SITES_PREFIX = "phiConfigSites:";
 
 const FRAMES_UNKNOWN = "The frames of this page cannot be listed, so it cannot be checked for a PHI frame. Nothing was captured.";
-
-const DAEMON_FIRST = "The list comes with a dg session. Start the dg daemon and a dg session, for example with dg chat start, wait until the popup shows the session as connected, then try again.";
 
 const LIST_WAS_UNKNOWN = "The PHI sites could not be checked for a part of the capture, because config.toml or the stored list could not be read. Nothing was kept. Try again.";
 
@@ -378,7 +376,7 @@ export function createPhiGate({
 				}
 				const list = await configList(pass);
 				if (origin && isPhiSite(origin, list.sites)) return phiRefusal(origin);
-				if (list.readable === undefined) return `${name} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${DAEMON_FIRST}`;
+				if (list.readable === undefined) return `${name} cannot be checked: the dg daemon has not sent its PHI site list to this extension, so nothing was captured. ${PHI_LIST_NEEDED}`;
 				if (!list.readable) return `${name} cannot be checked: the dg daemon could not read config.toml, so it cannot tell which sites are PHI and nothing was captured. Fix config.toml, then try again.`;
 				return undefined;
 			} catch {
@@ -431,15 +429,16 @@ export function createPhiGate({
 			const state = await allowances.stateOf(url);
 			const level = state === "capture" || state === "all" ? state : undefined;
 			let phi = state !== "off";
-			let unknown = state === "unknown";
+			let unknown: PhiAllowanceView["unknown"] = state === "unknown" ? true : undefined;
 			try {
 				const list = await configList();
 				if (list.readable === false) phi = unknown = true;
 				else phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
+				if (phi && list.readable === undefined) unknown ??= "no-list";
 			} catch {
 				phi = unknown = true;
 			}
-			return { origin, phi, level, ...(unknown ? { unknown: true as const } : {}) };
+			return { origin, phi, level, ...(unknown ? { unknown } : {}) };
 		},
 
 		onChange(listener: () => void): void {
@@ -501,6 +500,7 @@ export function registerPhiAllowance({
 				if (url === undefined || originOf(url) !== shown) return moved(url);
 				const view = await gate.viewOf(url);
 				if (off) return { ok: true, view };
+				if (view.unknown === "no-list") return { ok: false, reason: `The dg daemon has not sent its PHI site list to this extension, so nothing was allowed for ${shown}. ${PHI_LIST_NEEDED}`, view };
 				if (view.unknown) return { ok: false, reason: `The PHI state of ${shown} could not be read, so nothing was allowed. Try again.`, view };
 				if (!view.phi) return { ok: false, reason: `${shown} is not a PHI site, so it needs no allowance.`, view };
 				const now = await tabUrl(tabId);

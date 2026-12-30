@@ -23,10 +23,11 @@ function area() {
 	};
 }
 
-type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: boolean; level?: string; unknown?: boolean } } | undefined;
+type Reply = { ok: boolean; reason?: string; view?: { origin?: string; phi: boolean; level?: string; unknown?: boolean | string } } | undefined;
 
-function popup(shownUrl = `${SHOWN}/chart/1`) {
+function popup(shownUrl = `${SHOWN}/chart/1`, { listed = true }: { listed?: boolean } = {}) {
 	const session = area();
+	if (listed) void session.set({ [CONFIG_READABLE_KEY]: true, [`${CONFIG_SITES_PREFIX}earlier`]: [] });
 	const marks = { read: async (): Promise<boolean> => true };
 	let url: string | undefined = shownUrl;
 	let held: Promise<void> = Promise.resolve();
@@ -202,13 +203,32 @@ describe("a PHI allowance goes to the site that the person saw", () => {
 		expect(await h.allowances.all()).toEqual({});
 	});
 
-	it("takes the allowance back with Off when the tab is gone, and gives none", async () => {
+	it.each(["capture", "all"])("does not give %s until the daemon has sent the PHI site list, and takes Off", async (choice) => {
+		const h = popup(undefined, { listed: false });
+
+		const shown = await h.send({ type: PHI_ALLOWANCE_MSG.get, tabId: TAB });
+		const reply = await h.send(give(choice, SHOWN));
+
+		expect(shown?.view).toEqual({ origin: SHOWN, phi: true, level: undefined, unknown: "no-list" });
+		expect(reply).toMatchObject({ ok: false, reason: expect.stringContaining("has not sent its PHI site list"), view: { phi: true, unknown: "no-list" } });
+		expect(await h.allowances.all()).toEqual({});
+		await h.allowances.set(SHOWN, "all");
+		expect((await h.send(give("off", SHOWN)))?.ok).toBe(true);
+		expect(await h.allowances.all()).toEqual({});
+	});
+
+	it("shows nothing about a site that nobody marked while there is no list", async () => {
+		const h = popup(undefined, { listed: false });
+		h.marks.read = async () => false;
+
+		expect((await h.send({ type: PHI_ALLOWANCE_MSG.get, tabId: TAB }))?.view).toEqual({ origin: SHOWN, phi: false, level: undefined });
+	});
+
+	it("ends Everything with Off when the tab is gone", async () => {
 		const h = popup();
 		await h.allowances.set(SHOWN, "all");
 		h.moveTo(undefined);
 
-		expect((await h.send(give("capture", SHOWN)))?.ok).toBe(false);
-		expect(await h.allowances.all()).toEqual({ [SHOWN]: "all" });
 		expect((await h.send(give("off", SHOWN)))?.ok).toBe(true);
 		expect(await h.allowances.all()).toEqual({});
 	});
