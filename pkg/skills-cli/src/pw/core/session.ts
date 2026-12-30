@@ -35,6 +35,7 @@ const ignore = (): undefined => undefined;
 const wholeList = (list: PhiList): readonly string[] => list.all?.() ?? list.get();
 
 const STOP_MS = 3_000;
+const KILL_CHECK_MS = 2_000;
 const LIST_READS = 3;
 
 const ended = async (stop: () => Promise<unknown>): Promise<boolean> => {
@@ -153,6 +154,13 @@ export function checkFiles(session: Session, list: PhiList): string {
 	return (undeletedNote(undeletedFiles(session)) + uncheckedNote(session, list)).trim();
 }
 
+/** `checkFiles`, and once more after the downloads that it canceled ended. It answers before `pw kill-all` stops to wait. */
+export async function checkBeforeKill(session: Session, list: PhiList): Promise<string> {
+	checkFiles(session, list);
+	await within(session.events.savesEnded(), KILL_CHECK_MS);
+	return checkFiles(session, list);
+}
+
 function uncheckedNote({ events }: Session, list: PhiList): string {
 	const failure = list.failure();
 	const kept = events.kept();
@@ -179,6 +187,16 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 	const left = checkFiles(session, list);
 	if (left) console.error(left);
 	return { closed, left };
+}
+
+/** Ends the session with its last check when `register` fails, and keeps that error. */
+export async function registerSession(session: Session, list: PhiList, register: () => Promise<void>): Promise<void> {
+	try {
+		await register();
+	} catch (error) {
+		await closeSession(session, list);
+		throw error;
+	}
 }
 
 export async function openSession(spec: LaunchSpec, list: PhiList, logins?: SharedLogins): Promise<Session> {

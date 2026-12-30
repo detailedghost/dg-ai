@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.8.0 (2026-12-30)
+
+### Features
+
+- feat(snipe): stop at the Shop Pay review page and print a notice before each run ([#363](https://github.com/detailedghost/dg-ai/pull/363))
+
 ## v10.7.1 (2026-12-30)
 
 ### Fixes

@@ -71,6 +71,7 @@ describe("only the release job can write to the repository", () => {
 		const grants: Record<string, Record<string, string>> = {
 			release: { contents: "write" },
 			"dispatch-patches": { actions: "write" },
+			"request-retry": { actions: "write" },
 		};
 		expect(releaseJob.permissions).toEqual(grants.release);
 		for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -95,6 +96,36 @@ describe("only the release job can write to the repository", () => {
 
 		expect(commands).not.toContain("bun install");
 		expect(commands).not.toContain("npm ");
+	});
+});
+
+describe("a job that never got a runner is retried", () => {
+	const request = workflow.jobs["request-retry"] as WorkflowJob;
+
+	test("the retry request waits for every other job", () => {
+		const others = Object.keys(workflow.jobs).filter((id) => id !== "request-retry");
+
+		expect(jobNeeds(request).sort()).toEqual(others.sort());
+	});
+
+	test("it asks only after a failed or canceled job, never on a canceled or dry run", () => {
+		expect(request.if).toContain("!cancelled()");
+		expect(request.if).toContain("!inputs.dry_run");
+		expect(request.if).toContain("contains(needs.*.result, 'failure')");
+		expect(request.if).toContain("contains(needs.*.result, 'cancelled')");
+	});
+
+	test("it only starts the retry workflow", () => {
+		const commands = (request.steps ?? []).map((s) => s.run ?? "");
+
+		expect(commands).toEqual([expect.stringMatching(/^gh workflow run release-retry\.yml /)]);
+	});
+
+	test("the retry workflow checks out no ref from the run it judges", () => {
+		const source = workflowText("release-retry.yml");
+
+		expect(source).not.toContain("ref:");
+		expect(source).toContain("persist-credentials: false");
 	});
 });
 
@@ -1269,12 +1300,12 @@ describe("a dispatch with dry_run builds and smokes a branch and publishes nothi
 		expect(step.run).toContain('--bump "$bump"');
 	});
 
-	test("the jobs that tag, push, publish or dispatch are exactly release and dispatch-patches", () => {
-		expect(publishingJobs().sort()).toEqual(["dispatch-patches", "release"]);
+	test("the jobs that tag, push, publish or dispatch are exactly release, dispatch-patches and request-retry", () => {
+		expect(publishingJobs().sort()).toEqual(["dispatch-patches", "release", "request-retry"]);
 	});
 
 	test("each publishing job carries the dry_run guard beside the skip guard", () => {
-		for (const id of publishingJobs()) {
+		for (const id of publishingJobs().filter((job) => job !== "request-retry")) {
 			expect([id, workflow.jobs[id]?.if]).toEqual([id, `needs.detect.outputs.mode != 'skip' && ${DRY_GUARD}`]);
 		}
 	});

@@ -16,7 +16,7 @@ import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList, within } from "./core/phi-guard";
-import { checkFiles, closeSession, discardRecordings, openSession, ping, prepareVerb } from "./core/session";
+import { checkBeforeKill, checkFiles, closeSession, discardRecordings, openSession, ping, prepareVerb, registerSession } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -222,7 +222,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			void shutdown(0);
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
-		if (request.method === "check") return { id: request.id, result: { text: checkFiles(session, view), exitCode: 0 } };
+		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, view), exitCode: 0 } };
 		if (request.method === "ping") {
 			const result = await enqueue(() => ping(session, view));
 			return { id: request.id, result };
@@ -235,13 +235,10 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		return enqueue(() => run(request));
 	};
 
-	try {
+	await registerSession(session, view, async () => {
 		await serve(spec.socketPath, onRequest);
 		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
-	} catch (error) {
-		await session.handle.close().catch(() => undefined);
-		throw error;
-	}
+	});
 	watchClosed(session.handle);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));

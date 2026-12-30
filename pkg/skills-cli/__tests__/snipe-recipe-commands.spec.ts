@@ -5,6 +5,7 @@ import { DgCliError } from "@dg/common";
 import { runSnipe } from "../src/snipe";
 import { recipeHash } from "../src/snipe/recipe";
 import { updateState } from "../src/snipe/store";
+import { useNotice } from "../src/snipe/terms";
 import { CARD_LIKE, FAKE_PASSWORD, type TempHome, tempHome, validRecipe } from "./snipe-fixtures";
 
 let home: TempHome;
@@ -146,7 +147,8 @@ describe("dg snipe recipe show", () => {
 		await runSnipe("recipe-show", ["fake-shop"], {}, deps());
 
 		const result = printed();
-		expect(Object.keys(result).sort()).toEqual(["hash", "proven", "provenAt", "recipe"]);
+		expect(Object.keys(result).sort()).toEqual(["hash", "proven", "provenAt", "recipe", "useNotice"]);
+		expect(result.useNotice).toEqual(useNotice(validRecipe()));
 		expect(result).toMatchObject({ recipe: validRecipe(), hash: recipeHash(validRecipe()), proven: true, provenAt: "2027-01-01T00:00:00.000Z" });
 	});
 

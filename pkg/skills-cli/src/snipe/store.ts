@@ -3,11 +3,12 @@ import { join } from "node:path";
 import { DgCliError } from "@dg/common";
 import { ensurePrivateDir, withFileLock, writeFileAtomic } from "@dg/common/node";
 import type { DgPaths } from "@dg/common/node/dg-paths";
-import { type Recipe, SHOP_NAME, parseRecipe } from "./recipe";
+import { plainHandle, productHandle } from "./direct";
+import { type AnyRecipe, SHOP_NAME, parseRecipe } from "./recipe";
 
 export type Proof = { hash: string; provenAt: string; run: string };
-export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent";
-export type OrderRecord = { key: string; run: string; state: OrderState; at: string };
+export type OrderState = "buy-sent" | "bought" | "unknown" | "not-sent" | "handed-off";
+export type OrderRecord = { key: string; run: string; state: OrderState; at: string; variant?: string };
 export type SnipeState = { version: 1; proofs: Record<string, Proof>; orders: OrderRecord[] };
 
 const PRIVATE_FILE = 0o600;
@@ -19,13 +20,13 @@ const recipeFile = (paths: DgPaths, shop: string) => join(recipesDir(paths), `${
 const stateDir = (paths: DgPaths) => join(paths.stateDir, "snipe");
 const stateFile = (paths: DgPaths) => join(stateDir(paths), "state.json");
 
-export function saveRecipe(paths: DgPaths, recipe: Recipe): void {
+export function saveRecipe(paths: DgPaths, recipe: AnyRecipe): void {
 	ensurePrivateDir(snipeDir(paths));
 	ensurePrivateDir(recipesDir(paths));
 	writeFileAtomic(recipeFile(paths, recipe.shop), `${JSON.stringify(recipe, null, 2)}\n`, PRIVATE_FILE);
 }
 
-export function readRecipe(paths: DgPaths, shop: string): Recipe | undefined {
+export function readRecipe(paths: DgPaths, shop: string): AnyRecipe | undefined {
 	if (!SHOP_NAME.test(shop)) throw new DgCliError(`${shop} is not a shop name. A shop name has lowercase letters, digits and hyphens.`);
 	const file = recipeFile(paths, shop);
 	if (!existsSync(file)) return undefined;
@@ -38,7 +39,7 @@ export function readRecipe(paths: DgPaths, shop: string): Recipe | undefined {
 	return parseRecipe(value);
 }
 
-export function listRecipes(paths: DgPaths): Recipe[] {
+export function listRecipes(paths: DgPaths): AnyRecipe[] {
 	const dir = recipesDir(paths);
 	if (!existsSync(dir)) return [];
 	return readdirSync(dir)
@@ -81,9 +82,19 @@ export async function updateState(paths: DgPaths, change: (state: SnipeState) =>
 
 export const orderKey = (shop: string, item: URL): string => `${shop}|${item.origin}${item.pathname}`;
 
-/** The newest order record of the item that blocks a new buy: `buy-sent`, `bought` or `unknown`. */
+/** The newest order record of the item that blocks a new buy: each state but `not-sent`. */
 export const standingOrder = (state: SnipeState, key: string): OrderRecord | undefined =>
 	state.orders.findLast((order) => order.key === key && order.state !== "not-sent");
+
+function productOf(key: string): string {
+	const address = key.slice(key.indexOf("|") + 1);
+	const handle = URL.canParse(address) ? productHandle(address) : undefined;
+	return handle === undefined ? address : `${new URL(address).host.replace(/^www\./, "")}/${plainHandle(handle)}`;
+}
+
+/** The newest order record that blocks a direct run: of the same product, for each recipe name and each address of the product, or of the same variant, since a product can have more than one name. */
+export const standingProduct = (state: SnipeState, key: string, variant: string): OrderRecord | undefined =>
+	state.orders.findLast((order) => (order.variant === variant || productOf(order.key) === productOf(key)) && order.state !== "not-sent");
 
 /** Adds the records in one write, or replaces the record of the same run and item, and keeps the last 200. */
 export function saveOrder(paths: DgPaths, ...records: OrderRecord[]): Promise<void> {
