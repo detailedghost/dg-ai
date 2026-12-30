@@ -4,6 +4,10 @@ import type { DaemonHandler } from "../../core/spec";
 
 const videoStop: DaemonHandler = async (ctx) => {
 	const video = ctx.state.video;
+	if (!video && ctx.state.videoDiscarded) {
+		ctx.state.videoDiscarded = undefined;
+		throw new Error(VIDEO_DISCARDED_ERROR);
+	}
 	if (!video)
 		throw new Error("No video recording in progress. Run: pw video-start");
 	if (video.discarded) throw new Error(VIDEO_DISCARDED_ERROR);

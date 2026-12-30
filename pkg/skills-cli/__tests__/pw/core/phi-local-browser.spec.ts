@@ -683,6 +683,16 @@ describe("the check before each verb", () => {
 		expect(session.ctx.state.video).toBeUndefined();
 	});
 
+	test("tells video-stop one time that the check discarded the video, and then that none records", async () => {
+		const session = { ...sessionWith(), launchSites: [] };
+		const page = { isClosed: () => false, screencast: { stop: async () => undefined } };
+		session.ctx.state.video = { page: page as never, file: path.join(scratch.dir, "video.webm"), recording: path.join(scratch.dir, ".pw-d", "video.webm") };
+		await prepareVerb(session, list);
+		expect(session.ctx.state.video).toBeUndefined();
+		await expect(videoStop(session.ctx, argsFor(videoStopSpec))).rejects.toThrow(VIDEO_DISCARDED_ERROR);
+		await expect(videoStop(session.ctx, argsFor(videoStopSpec))).rejects.toThrow("No video recording in progress");
+	});
+
 	test.each([
 		["another list", ["https://other.test"], undefined],
 		["a failed read", [], "bad toml"],

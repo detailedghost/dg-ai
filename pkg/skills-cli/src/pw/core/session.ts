@@ -60,7 +60,10 @@ async function discardVideo({ state }: Ctx): Promise<void> {
 	}));
 	const stopped = await ended(() => stopping);
 	discardStaged(video.recording);
-	if ((stopped || (video.page.isClosed() && !video.stopping)) && state.video === video) state.video = undefined;
+	if ((stopped || (video.page.isClosed() && !video.stopping)) && state.video === video) {
+		state.video = undefined;
+		state.videoDiscarded = true;
+	}
 }
 
 function markRecordings({ state }: Ctx): void {

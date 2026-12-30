@@ -21,6 +21,7 @@ export function parseSize(
 const videoStart: DaemonHandler = async (ctx, args) => {
 	if (ctx.state.video)
 		throw new Error("A video is already recording. Run: pw video-stop");
+	ctx.state.videoDiscarded = undefined;
 	const size = parseSize(stringFlag(args, "size"));
 	const file = resolveOutput(
 		ctx.outputDir,

@@ -68,6 +68,7 @@ export type DaemonState = {
 	routes: RouteEntry[];
 	tracing: boolean;
 	traceDiscarded?: true;
+	videoDiscarded?: true;
 	video?: { page: Page; file: string; recording: string; discarded?: true; stopping?: Promise<void> | undefined };
 };
 
