@@ -48,6 +48,7 @@ const handleRecordingMessage = createRecordingRouter({
 	handleNarrationProgress,
 	handleRecordingSaved,
 	keepRefusal: mock(async (_tabId: number) => undefined),
+	openTake: mock(async (_tabId: number) => undefined),
 	confirmDownload,
 	discardRecording,
 	warmNarration,

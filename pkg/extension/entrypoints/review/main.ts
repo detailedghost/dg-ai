@@ -35,13 +35,18 @@ function fail(message: string): void {
 	status.textContent = message;
 }
 
+async function askToOpen(tab: number): Promise<string | undefined> {
+	const reply = await chrome.runtime.sendMessage<object, { takeId?: string } | undefined>({ type: MSG.openTake, target: "background", tabId: tab });
+	return reply?.takeId;
+}
+
 async function load(): Promise<void> {
 	if (!Number.isInteger(tabId)) {
 		unavailable("This review page was opened without a recording to show.");
 		return;
 	}
 	try {
-		const entry = await openableRecording(tabId);
+		const entry = await openableRecording(tabId, askToOpen);
 		if (!entry) {
 			unavailable(
 				"That recording is no longer available — it was already saved, discarded, or aged out.",

@@ -19,6 +19,7 @@ export const MSG = {
 	recorderBusy: "dg-demo:recorder-busy",
 	// offscreen → background: asks if the finished take may be written to IDB
 	keepRecording: "dg-demo:keep-recording",
+	openTake: "dg-demo:open-take",
 	// offscreen → background: the recording is written to IDB (or could not be)
 	recordingSaved: "dg-demo:recording-saved",
 	// offscreen → background: capture is live; carries per-step hold durations (ms)

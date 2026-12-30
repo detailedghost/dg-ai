@@ -4,7 +4,7 @@ import { CONFIG_READABLE_KEY, CONFIG_SITES_PREFIX, createPhiAllowances, createPh
 import { createRecordingRouter, maybeStartRecording } from "@/lib/background/recording";
 import { MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
-import { handleRecordingSaved, watchRecordingForPhi } from "@/lib/features/demo-recorder";
+import { handleRecordingSaved, openTake, watchRecordingForPhi } from "@/lib/features/demo-recorder";
 import { openableRecording } from "@/lib/features/recording-slot";
 import { hasRecording, saveRecording } from "@/utils/recording-db";
 import { MSG as CHAT_MSG } from "@dg/pages/chat-messages";
@@ -102,11 +102,11 @@ describe("a stored video that waits for the last PHI check", () => {
 		const { gate } = harness();
 		storageData.demo_active_recording = { tabId: TAB, takeId: "take-1" };
 		await store();
-		expect(await openableRecording(TAB)).toBeUndefined();
+		expect(await openableRecording(TAB, openTake)).toBeUndefined();
 
 		await report(gate);
 
-		expect((await openableRecording(TAB))?.takeId).toBe("take-1");
+		expect((await openableRecording(TAB, openTake))?.takeId).toBe("take-1");
 	});
 
 	it("cannot be opened when the check refuses it and it cannot be deleted", async () => {
@@ -120,7 +120,7 @@ describe("a stored video that waits for the last PHI check", () => {
 		Object.assign(globalThis, { indexedDB: real });
 
 		expect(await hasRecording(TAB)).toBe(true);
-		expect(await openableRecording(TAB)).toBeUndefined();
+		expect(await openableRecording(TAB, openTake)).toBeUndefined();
 		expect(chrome.tabs.create).not.toHaveBeenCalled();
 	});
 });

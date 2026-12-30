@@ -25,7 +25,7 @@ import { type DownloadResult, MSG } from "@/lib/demo-messages";
 import type { TourScript } from "@/lib/demo-types";
 import { clampPercent } from "@/lib/narration-progress";
 import { toPlanMarkdown } from "@/utils/plan-format";
-import { ACTIVE_KEY, type ActiveRecording, forgetLetGo, getActive, letGo, openableRecording } from "./recording-slot";
+import { ACTIVE_KEY, type ActiveRecording, beginRelease, forgetLetGo, getActive, letGo, letGoTake, openableRecording } from "./recording-slot";
 import {
 	getRecording,
 	hasRecording,
@@ -438,6 +438,17 @@ export async function relayCaptureCleared(): Promise<void> {
 /** The reports of finished takes that are still being decided. The recorder is idle by then, but the slot is not free. */
 let ending = 0;
 
+/** The decisions about finished takes that still run. */
+const decisions = new Set<Promise<unknown>>();
+
+/** The take of this tab that a person may open. It waits for each decision that still runs, because a check can still take a release back. */
+export async function openTake(tabId: number): Promise<string | undefined> {
+	while (decisions.size > 0) await Promise.allSettled([...decisions]);
+	return letGoTake(tabId);
+}
+
+const notOpened = (err: unknown): string => `the recording could not be opened: ${errorText(err)}`;
+
 const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a refused recording could not be deleted; it cannot be opened", err);
 
 /**
@@ -448,19 +459,23 @@ const logNotDeleted = (err: unknown): void => console.error("[dg-ai-extension] a
  */
 export async function handleRecordingSaved(...report: Parameters<typeof endTake>): Promise<void> {
 	ending++;
+	const decision = endTake(...report);
+	decisions.add(decision);
 	try {
-		await endTake(...report);
+		const tabId = await decision.finally(() => decisions.delete(decision));
+		if (tabId !== undefined) await openReviewTab(tabId);
 	} finally {
 		ending--;
 	}
 }
 
+/** Decides a finished take, and returns the tab whose take may be reviewed. */
 async function endTake(
 	saved: boolean,
 	error?: string,
 	gate?: RecorderGate,
 	take?: { tabId?: number; takeId?: string },
-): Promise<void> {
+): Promise<number | undefined> {
 	const active = await getActive();
 	if (take?.takeId !== undefined && active?.takeId !== take.takeId) {
 		if (saved && take.tabId !== undefined) await removeTake(take.tabId, take.takeId).catch(logNotDeleted);
@@ -471,24 +486,26 @@ async function endTake(
 		const turn = (deciding = { tabId, stale: false });
 		const refusal = gate && (await finalRefusal(gate, active));
 		if (refusal) await removeTake(tabId, active.takeId).catch(logNotDeleted);
-		const stored = refusal === undefined && active.takeId !== undefined && (await getRecording(tabId).catch(() => undefined))?.takeId === active.takeId;
+		let problem = refusal ?? (await beginRelease(active).then(() => undefined, notOpened));
+		const stored = problem === undefined && active.takeId !== undefined && (await getRecording(tabId).catch(() => undefined))?.takeId === active.takeId;
 		if ((await getActive())?.takeId !== active.takeId) return;
-		const problem = refusal ?? (stored ? undefined : "the recording could not be opened: it is no longer stored");
+		if (!stored) problem ??= notOpened("it is no longer stored");
+		if (!problem && turn.stale) continue;
+		if (!problem) {
+			checkFailed = false;
+			problem = await letGo(active).then(() => undefined, notOpened);
+		}
 		if (problem) {
+			await forgetLetGo(tabId).catch(logNotDeleted);
 			notifyTab(tabId, { type: MSG.videoError, error: problem });
 			await releaseSlot(active);
 			return;
 		}
-		if (turn.stale) continue;
-		checkFailed = false;
-		try {
-			await letGo(active);
-		} catch (err) {
-			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
-			await releaseSlot(active);
-			return;
+		let late: string | undefined;
+		while (turn.stale && gate && !late) {
+			turn.stale = false;
+			late = await finalRefusal(gate, active);
 		}
-		const late = turn.stale && gate ? await finalRefusal(gate, active) : undefined;
 		if (late) {
 			await forgetLetGo(tabId).catch(logNotDeleted);
 			await removeTake(tabId, active.takeId).catch(logNotDeleted);
@@ -509,7 +526,7 @@ async function endTake(
 		return;
 	}
 	void pruneStaleRecordings();
-	if (tabId != null) await openReviewTab(tabId);
+	return tabId ?? undefined;
 }
 
 /**
@@ -601,7 +618,7 @@ async function revokeWhenSettled(
  * pressed again — dropping it would cost the user the whole recording.
  */
 export async function confirmDownload(tabId: number): Promise<DownloadResult> {
-	const entry = await openableRecording(tabId);
+	const entry = await openableRecording(tabId, openTake);
 	if (!entry) return { ok: false, error: "no recording found" };
 	const { slug, planMarkdown } = entry;
 	const folder = `dg-demo/${slug}`;

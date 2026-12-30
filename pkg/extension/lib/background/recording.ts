@@ -12,6 +12,7 @@ import {
 	handleRecordingReady,
 	handleRecordingSaved,
 	keepRefusal,
+	openTake,
 	relayCaptureCleared,
 	relayPlayStep,
 	type RecorderGate,
@@ -106,6 +107,7 @@ export type RecordingDeps = {
 	handleNarrationProgress: typeof handleNarrationProgress;
 	handleRecordingSaved: (saved: boolean, error?: string, gate?: RecorderGate, take?: { tabId?: number; takeId?: string }) => Promise<void>;
 	keepRefusal: typeof keepRefusal;
+	openTake: typeof openTake;
 	confirmDownload: typeof confirmDownload;
 	discardRecording: typeof discardRecording;
 	relayCaptureCleared: typeof relayCaptureCleared;
@@ -124,6 +126,7 @@ const defaultDeps: RecordingDeps = {
 	handleNarrationProgress,
 	handleRecordingSaved,
 	keepRefusal,
+	openTake,
 	confirmDownload,
 	discardRecording,
 	warmNarration,
@@ -217,6 +220,14 @@ export function createRecordingRouter(
 				.keepRefusal(msg.tabId, msg.takeId, deps.gate)
 				.then((error) => sendResponse(error ? { ok: false, error } : { ok: true }))
 				.catch(() => sendResponse({ ok: false }));
+			return true;
+		}
+		if (msg?.type === MSG.openTake && msg.target === "background" && typeof msg.tabId === "number") {
+			void deps
+				.openTake(msg.tabId)
+				.then((takeId) => (takeId === undefined ? {} : { takeId }))
+				.catch(() => ({}))
+				.then(sendResponse as (reply: { takeId?: string }) => void);
 			return true;
 		}
 		if (msg?.type === MSG.videoDiscard && typeof msg.tabId === "number") {

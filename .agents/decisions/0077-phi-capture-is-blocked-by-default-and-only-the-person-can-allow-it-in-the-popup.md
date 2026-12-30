@@ -8,6 +8,7 @@ covers: ["pkg/extension/lib/background/phi-allowance.ts","pkg/extension/lib/back
 - Keep it in `storage.session` only, for one exact origin. A failed read means no allowance. Never copy it to `storage.local`, a group key or a grant.
 - Decide a pw read, hide or lookup in `phiRefusal` (`pw-ext.ts`), and a capture path in `captureRefusal` (`phi-allowance.ts`). Add no second check.
 - A capture path must refuse before it starts, and drop its result when the allowance ends or the page moves to a PHI site.
+- Release a finished take in two steps: `beginRelease`, then `letGo` in the tick of a clean check. Open a stored take only through `openableRecording` with an answer of `openTake`. Never read the marker or the video for a person in another way.
 - Local mode has no allowance. Do not add one.
 - The config-listed PHI sites come from the `phi-sites` frame of the daemon only. Both daemons send it on connect and after a keepalive that sees a change. Write the list from `daemon-link.ts` and nowhere else. No list, or an unreadable one, refuses every capture and never says "PHI site".
 - Judge a `blob:`, `filesystem:` or `view-source:` address and a blank frame through `phiPageAddress`, in every PHI check.
