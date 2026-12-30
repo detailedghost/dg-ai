@@ -306,6 +306,31 @@ describe("a take that stops while the check of a short visit still runs", () => 
 		expect(storageData.demo_active_recording).toBeUndefined();
 	});
 
+	it("is deleted when the allowance ends while the decision to open it is written", async () => {
+		const { gate, allowances } = harness();
+		tabUrl = `${PHI}/chart`;
+		await allowances.set(PHI, "capture");
+		await storeActiveTake();
+		watchRecordingForPhi(gate);
+		const local = (globalThis as any).chrome.storage.local;
+		const set = local.set;
+		local.set = mock(async (items: Record<string, unknown>) => {
+			if (Object.keys(items).some((key) => key.startsWith("demo_let_go:"))) {
+				local.set = set;
+				void allowances.set(PHI, "off");
+			}
+			return set(items);
+		});
+
+		await handleRecordingSaved(true, undefined, gate, { tabId: TAB, takeId: "short" });
+		await flush();
+
+		expect(await openableRecording(TAB)).toBeUndefined();
+		expect(await hasRecording(TAB)).toBe(false);
+		expect((globalThis as any).chrome.tabs.create).not.toHaveBeenCalled();
+		expect(JSON.stringify(tabMessages)).toContain(PHI);
+	});
+
 	it("stays closed when the allowance ends at the last moment and the video cannot be deleted", async () => {
 		const { gate, allowances } = harness();
 		tabUrl = `${PHI}/chart`;

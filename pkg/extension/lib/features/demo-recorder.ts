@@ -483,12 +483,19 @@ async function endTake(
 		checkFailed = false;
 		try {
 			await letGo(active);
-			break;
 		} catch (err) {
 			notifyTab(tabId, { type: MSG.videoError, error: `the recording could not be opened: ${errorText(err)}` });
 			await releaseSlot(active);
 			return;
 		}
+		const late = turn.stale && gate ? await finalRefusal(gate, active) : undefined;
+		if (late) {
+			await forgetLetGo(tabId).catch(logNotDeleted);
+			await removeTake(tabId, active.takeId).catch(logNotDeleted);
+			notifyTab(tabId, { type: MSG.videoError, error: late });
+			return;
+		}
+		break;
 	}
 
 	if (!saved) {
