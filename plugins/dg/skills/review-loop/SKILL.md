@@ -79,10 +79,6 @@ existing local-review path, unchanged) → next round, up to `--rounds N` (defau
 nothing closes the loop immediately (dry-round close-out) instead of
 burning further rounds.
 
-No GitHub polling exists in this mode, so `--wait-timeout` is ignored
-and there's no separate "re-trigger" step — `--no-retrigger` behaves
-like `--single`.
-
 See [references/proxy-workflow.md](references/proxy-workflow.md) for
 the full phase breakdown.
 
@@ -129,6 +125,7 @@ proxy-mode steps never call `dg address`. `references/helper.md` lists every sub
 
 ## General Rules
 
+- **Notice.** When the person, not `/dg:land` or another skill, ran this skill and a round ran, the main loop runs `dg notify --title "dg review-loop" --body "Review loop ended." || true`.
 - **Never** modify tracked files directly. All edits happen inside `/dg:address`.
 - **Stateless.** Default mode: round number = current count of Copilot
   reviews on the PR. Proxy mode: round number = count of

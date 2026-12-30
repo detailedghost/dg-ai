@@ -315,12 +315,15 @@ internal static partial class DgTomlValidator
         var entry = Table(where, key, value);
         OnlyKeys(where, key, entry, ["enabled", "allow_remote", "fail_closed", "source", "settings"]);
         var source = OptionalString(where, $"{key}.source", Get(entry, "source"));
+        var settings = Table(where, $"{key}.settings", Get(entry, "settings"));
+        if (key == "plugins.notify")
+            OptionalBoolean(where, $"{key}.settings.enabled", Get(settings, "enabled"), true);
         return new PluginEntry(
             OptionalBoolean(where, $"{key}.enabled", Get(entry, "enabled"), true),
             OptionalBoolean(where, $"{key}.allow_remote", Get(entry, "allow_remote"), false),
             OptionalBoolean(where, $"{key}.fail_closed", Get(entry, "fail_closed"), false),
             source,
-            Table(where, $"{key}.settings", Get(entry, "settings"))
+            settings
         );
     }
 }
