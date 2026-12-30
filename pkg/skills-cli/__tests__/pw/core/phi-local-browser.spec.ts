@@ -468,7 +468,7 @@ describe("the list in a running browser", () => {
 		expect(list.failure()).toBeUndefined();
 	});
 
-	test("tells each change to its listeners at once, also one that a check of an address reads", () => {
+	test("tells each change to its listener at once, also one that a check of an address reads", () => {
 		let now = 0;
 		let current: string[] = [];
 		const list = configPhiList(() => current, () => now, () => true);

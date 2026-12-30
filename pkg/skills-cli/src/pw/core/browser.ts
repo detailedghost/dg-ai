@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { MIN_BUN } from "./bun-version";
 import { phiBlock } from "../../utils/phi-block";
-import { sharedLogin } from "../../utils/phi-cookie";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
@@ -13,7 +12,7 @@ import {
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
-import { parseStorageState, visibleState } from "./states";
+import { readSeed } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -197,16 +196,6 @@ export const NO_BLOCK_ENGINE_ERROR =
 
 export const blocksSites = (browser: BrowserName): boolean =>
 	browser === "chrome" || browser === "chromium" || browser === "msedge";
-
-/** The saved state without what belongs to a listed site, and if that took out a shared login. */
-function readSeed(file: string, sites: readonly string[]) {
-	const saved = parseStorageState(readFileSync(file, "utf8"), file);
-	const { cookies = [], origins = [] } = visibleState(saved, sites);
-	return {
-		state: { cookies, origins: origins.map((stored) => ({ ...stored, localStorage: stored.localStorage ?? [] })) },
-		loginWithheld: (saved.cookies ?? []).some((cookie) => cookie.domain !== undefined && sharedLogin(cookie, sites)),
-	};
-}
 
 export async function start(
 	spec: LaunchSpec,

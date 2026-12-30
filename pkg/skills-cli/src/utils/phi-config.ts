@@ -13,7 +13,7 @@ export type PhiList = {
 	failure(): string | undefined;
 	/** Counts each read that gave another list or another failure, so a change that is gone again still shows. */
 	changes(): number;
-	/** Calls the listener after each such read. */
+	/** Sets the one listener that is called after each such read. */
 	onChange(listener: () => void): void;
 };
 
@@ -41,7 +41,7 @@ export function configPhiList(
 	let failure: string | undefined;
 	let changes = 0;
 	let present = exists();
-	const listeners: (() => void)[] = [];
+	let listener = (): void => {};
 	const refresh = (): readonly string[] => {
 		const before = JSON.stringify([sites, failure]);
 		try {
@@ -58,10 +58,10 @@ export function configPhiList(
 		readAt = now();
 		if (JSON.stringify([sites, failure]) !== before) {
 			changes++;
-			for (const listener of listeners) listener();
+			listener();
 		}
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (listener) => void listeners.push(listener) };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (next) => void (listener = next) };
 }
 

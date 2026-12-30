@@ -33,7 +33,7 @@ export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = 
 	if (sites.length === 0 || !hasProxy(env)) return env;
 	const skipped = phiListedHosts(sites).flatMap((host) => {
 		const forms = phiSpellings(host);
-		return host.startsWith("[") || isAddress(host) ? forms : forms.flatMap((form) => [form, `.${form}`]);
+		return isAddress(host) ? forms : forms.flatMap((form) => [form, `.${form}`]);
 	});
 	const existing = [env["no_proxy"], env["NO_PROXY"]].filter(Boolean);
 	const merged = [...existing, ...skipped, canaryHost(sites)].join(",");
