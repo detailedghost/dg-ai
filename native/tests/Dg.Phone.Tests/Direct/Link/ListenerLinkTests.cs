@@ -1610,7 +1610,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         for (var i = 0; i < 60 && _a.StateOf(_b.Me) != "live"; i++)
         {
             _a.Rig.Time.Advance(LinkAttempt.DialGap);
-            await Task.Delay(20, Token);
+            for (var wait = 0; wait < 100 && _a.StateOf(_b.Me) != "live"; wait++)
+                await Task.Delay(5, Token);
         }
 
         await _a.UntilStateAsync(_b.Me, "live");

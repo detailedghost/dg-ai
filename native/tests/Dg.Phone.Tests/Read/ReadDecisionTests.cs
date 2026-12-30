@@ -731,32 +731,23 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
-    public async Task Watch_WriterReleasesTheLockWithinATick_CountsTheWaitTowardTheBound()
+    public async Task Watch_WriterHoldsTheLockForAWholeWait_CountsTheWaitTowardTheBound()
     {
         SeedRoom();
         AddIn("m1", PhoneDbHarness.Start - 10);
         using var other = _rig.OtherConnection();
-        Task? release = null;
-        var seams = LockedAfterOpen(
-            _rig.Seams(),
-            other,
-            () => release = Task.Factory.StartNew(
-                () =>
-                {
-                    Thread.Sleep(150);
-                    PhoneDbHarness.Seed(other, "ROLLBACK");
-                },
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default
-            )
-        );
+        var held = true;
+        var rig = _rig.Seams(_ =>
+        {
+            if (held)
+                PhoneDbHarness.Seed(other, "ROLLBACK");
+            held = false;
+        });
 
-        var result = await _rig.RunAsync(seams, ["watch", "--for", "3"]);
+        var result = await _rig.RunAsync(LockedAfterOpen(rig, other), ["watch", "--for", "3"]);
 
-        await release!;
         Assert.Equal(["m1"], Ids(result));
-        Assert.True(_rig.ClockMs < 2_950, $"watch --for 3 slept for {_rig.ClockMs} ms after a wait for the lock");
+        Assert.True(_rig.ClockMs < 2_900, $"watch --for 3 slept for {_rig.ClockMs} ms after a wait for the lock");
     }
 
     [Fact]
