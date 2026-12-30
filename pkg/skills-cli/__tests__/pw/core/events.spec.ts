@@ -245,6 +245,20 @@ describe("downloads", () => {
 		expect(events.drainNotices(asPage(existing))).toEqual([]);
 	});
 
+	test("keeps no second copy in the browser of a download that it saved", async () => {
+		const { existing, events } = setup(scratch.dir);
+		const steps: string[] = [];
+		existing.emit("download", {
+			suggestedFilename: () => "report.csv",
+			url: () => "http://ok.test/report.csv",
+			delete: async () => void steps.push("delete"),
+			saveAs: async (file: string) => (writeFileSync(file, "a,b"), void steps.push("save")),
+		});
+		await events.savesEnded();
+		expect(steps).toEqual(["save", "delete"]);
+		expect(events.kept()).toHaveLength(1);
+	});
+
 	test("never reports a download that began while events were hidden, and reports one from before", async () => {
 		const { existing, events, asPage } = setup(scratch.dir);
 		const finish: (() => void)[] = [];
@@ -264,16 +278,19 @@ describe("downloads", () => {
 	test("cancels a download from any address that began while events were hidden, and leaves no file and no notice", async () => {
 		const { existing, events, asPage } = setup(scratch.dir);
 		let cancels = 0;
+		let deletes = 0;
 		const show = events.hideEvents(asPage(existing));
 		existing.emit("download", {
 			suggestedFilename: () => "export.csv",
 			url: () => "http://ok.test/export.csv",
 			cancel: async () => void cancels++,
+			delete: async () => void deletes++,
 			saveAs: async (file: string) => writeFileSync(file, "PHI"),
 		});
 		show();
 		await events.savesEnded();
 		expect(cancels).toBe(1);
+		expect(deletes).toBe(1);
 		expect(leftFiles()).toEqual([]);
 		expect(events.kept()).toEqual([]);
 		expect(events.drainNotices(asPage(existing))).toEqual([]);

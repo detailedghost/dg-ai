@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { launchCdpBrowser } from "../../../src/utils/cdp-harness";
@@ -535,11 +535,12 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 
 	describe("a tab that starts downloads while the block is proved", () => {
 		const open = async (name: string, dropped = "about:blank") => {
+			let served = 0;
 			const server = Bun.serve({
 				hostname: "127.0.0.1",
 				port: 0,
 				fetch: (request) =>
-					new URL(request.url).pathname === "/file"
+					new URL(request.url).pathname === "/file" && ++served
 						? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
 						: new Response('<a id="d" href="/file">x</a><script>onload = () => { let left = 10; const timer = setInterval(() => (left-- ? document.getElementById("d").click() : clearInterval(timer)), 50); }</script>', { headers: { "content-type": "text/html" } }),
 			});
@@ -547,7 +548,7 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 			writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; case "$given" in about:blank|${dropped}) ;; *) set -- "$@" "$given" ;; esac; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
 			const id = counter;
 			const opening = rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, name) });
-			return { opening, out: path.join(root, `o${id}`), stop: () => server.stop(true) };
+			return { opening, out: path.join(root, `o${id}`), served: () => served, stop: () => server.stop(true) };
 		};
 
 		test("has each of them saved and tracked", async () => {
@@ -563,15 +564,42 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 		}, 60_000);
 
 		test("leaves no file when the block is not proved", async () => {
-			const { opening, out, stop } = await open("unproved", "--host-resolver-rules=*");
+			const { opening, out, served, stop } = await open("unproved", "--host-resolver-rules=*");
 			try {
 				await expect(opening).rejects.toThrow("could not prove");
+				expect(served()).toBe(10);
 				expect(readdirSync(out).filter((name) => /^(download-|\.pw-)/.test(name))).toEqual([]);
 			} finally {
 				stop();
 			}
 		}, 60_000);
 	});
+
+	test.skipIf(process.getuid?.() === 0)("a start that fails names a download that it could not delete", async () => {
+		const server = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: (request) =>
+				new URL(request.url).pathname === "/file"
+					? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
+					: new Response('<a id="d" href="/file">x</a><script>onload = () => setTimeout(() => document.getElementById("d").click(), 100)</script>', { headers: { "content-type": "text/html" } }),
+		});
+		const wrapper = path.join(root, "locked.sh");
+		writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; case "$given" in about:blank|--host-resolver-rules=*) ;; *) set -- "$@" "$given" ;; esac; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
+		const out = path.join(root, `o${counter}`);
+		const opening = rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, "locked") }).then(() => "opened", String);
+		const saved = () => readdirSync(out).find((name) => name.startsWith("download-"));
+		try {
+			while (!saved()) await Bun.sleep(20);
+			chmodSync(out, 0o500);
+			const error = await opening;
+			expect(error).toContain("could not prove");
+			expect(error).toContain(saved() as string);
+		} finally {
+			chmodSync(out, 0o700);
+			server.stop(true);
+		}
+	}, 60_000);
 
 	describe("the stale-list error and a download that the verb started", () => {
 		test("control: with the list empty the same click saves a download file", async () => {

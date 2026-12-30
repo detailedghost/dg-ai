@@ -77,7 +77,7 @@ async function discardRecordings(ctx: Ctx): Promise<void> {
 	await discardVideo(ctx);
 }
 
-const undeletedFiles = ({ events }: Session): string[] => [...events.undeleted(), ...deleteLeftovers()];
+const undeletedFiles = ({ events }: Pick<Session, "events">): string[] => [...events.undeleted(), ...deleteLeftovers()];
 
 function gateOf(session: Session, list: PhiList, phiSites: readonly string[], settled: boolean): VerbGate {
 	const readAt = list.changes();
@@ -192,7 +192,9 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 		events.purgeDownloads();
 		await handle.close().catch(() => undefined);
 		await within(events.savesEnded(), STOP_MS);
-		throw error;
+		events.purgeDownloads();
+		const left = undeletedNote(undeletedFiles({ events }));
+		throw left ? new Error(`${describeError(error)}${left}`) : error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
 	if (handle.loginWithheld) events.announce(SHARED_LOGIN_NOTICE);

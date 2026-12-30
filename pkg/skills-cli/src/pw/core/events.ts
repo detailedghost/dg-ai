@@ -218,11 +218,15 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		const name = shown(download.suggestedFilename());
 		const { hidden } = tabFor(page);
 		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
+		const dropCopy = (): void => void Promise.resolve()
+				.then(() => download.delete())
+				.catch(() => undefined);
 		const note = (text: string): void => {
 			if (!entry.quiet) push(tabFor(page).notices, text);
 		};
 		if (condemn(entry)) {
 			await download.cancel().catch(() => undefined);
+			dropCopy();
 			note(BLOCKED_DOWNLOAD_NOTICE);
 			return;
 		}
@@ -247,6 +251,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (!condemn(entry)) note(`- Download of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 		incoming.delete(entry);
+		dropCopy();
 		if (staging !== undefined) discardStaged(staging);
 		if (entry.condemned) note(BLOCKED_DOWNLOAD_NOTICE);
 	};
