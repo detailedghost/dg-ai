@@ -19,7 +19,7 @@ public sealed record StartChild(string Key, ProcessStart Start) : IDaemonEffect
     /// <summary>True when a start failure comes back as <see cref="ChildStartFailed"/> instead of an effect failure.</summary>
     public bool ReportsStartFailure { get; init; }
 
-    /// <summary>When set, the exit is posted once the child exits and its pipes drain or this many milliseconds pass, as Bun dispatch races the drain.</summary>
+    /// <summary>When set, the exit is posted once the child exits and its pipes drain or this many milliseconds pass, as Bun dispatch and credentials exec race the drain.</summary>
     public int? DrainGraceMs { get; init; }
 
     private bool PrintMembers(StringBuilder builder)
@@ -53,7 +53,7 @@ public sealed record ChildOutput(string Key, ChildStream Stream, ReadOnlyMemory<
     }
 }
 
-/// <summary>A dispatch child has exited; its pipes may still drain before ChildExited.</summary>
+/// <summary>A child started with a drain grace has exited; its pipes may still drain before ChildExited.</summary>
 public sealed record ChildWaited(string Key) : IDaemonMessage;
 
 public sealed record ChildExited(string Key, int ExitCode) : IDaemonMessage;

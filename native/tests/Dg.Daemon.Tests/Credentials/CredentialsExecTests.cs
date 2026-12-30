@@ -2,6 +2,7 @@ using Dg.Daemon.Tests.Rig;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Dg.Core.Process;
 using Dg.Daemon.Store;
 using Microsoft.Data.Sqlite;
 
@@ -339,6 +340,50 @@ public sealed class CredentialsExecTests : IDisposable
 
         Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
         Assert.Equal(total, Joined(requestId, "stdout").Length);
+    }
+
+    [Fact]
+    public async Task Exec_ChildWhoseDetachedGrandchildKeepsStdoutOpen_AnswersOnceTheChildExits()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "setsid");
+        _rig.Set("db/pg1", Value);
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", "setsid sleep 30 & echo $!"]));
+        var requestId = frame["requestId"]!.GetValue<string>();
+        _rig.Sockets.Frame(_rig.Socket, frame);
+        var grandchild = 0;
+        try
+        {
+            Assert.True(await _rig.PumpUntilAsync(() => Joined(requestId, "stdout").Contains('\n', StringComparison.Ordinal), TimeSpan.FromSeconds(5)));
+            grandchild = int.Parse(Joined(requestId, "stdout").Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+            var answer = await _rig.ResultWhenReadyAsync(_rig.Socket, requestId, TimeSpan.FromSeconds(6));
+
+            Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
+            Assert.Equal(0, answer.GetProperty("value").GetProperty("exitCode").GetInt32());
+            Assert.Empty(_rig.Rig.State.Credentials.Execs);
+            Assert.Equal(ChildInterpreter.DefaultGraceMs, _rig.Rig.Effects.OfType<StartChild>().Single().DrainGraceMs);
+        }
+        finally
+        {
+            if (grandchild > 0)
+                ProcessLauncher.KillTree(grandchild, TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
+    public async Task Exec_ChildThatWritesMuchOutputAndExits_LosesNoOutput()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
+        const int total = 8 * 1024 * 1024;
+        _rig.Set("db/pg1", Value);
+
+        var answer = await _rig.ExecAsync(ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"head -c {total} /dev/zero | tr '\\0' x; head -c {total} /dev/zero | tr '\\0' y >&2"]));
+
+        var requestId = answer.GetProperty("requestId").GetString()!;
+        Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
+        Assert.Equal(0, answer.GetProperty("value").GetProperty("exitCode").GetInt32());
+        Assert.Equal(new string('x', total), Joined(requestId, "stdout"));
+        Assert.Equal(new string('y', total), Joined(requestId, "stderr"));
     }
 
     [Fact]
