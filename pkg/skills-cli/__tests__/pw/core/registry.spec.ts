@@ -4,6 +4,7 @@ import path from "node:path";
 import { cwdHash } from "@dg/common/node";
 import {
 	defaultOutputDir,
+	GUARD_VERSION,
 	isAlive,
 	isDaemonOf,
 	isLive,
@@ -488,6 +489,17 @@ describe("stopSession force path", () => {
 		const warnings: string[] = [];
 		try {
 			await stopSession({ ...daemon.record, socketPath: path.join(scratch.dir, "missing.sock") }, { graceMs: 50, termMs: 500, warn: (text) => void warnings.push(text) });
+			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
+		} finally {
+			daemon.dispose();
+		}
+	});
+
+	test("says that a current daemon of another config checked its files only against its own list", async () => {
+		const daemon = await startFakeDaemon("gh", { config: "/other/config.toml", guard: GUARD_VERSION });
+		const warnings: string[] = [];
+		try {
+			expect(await stopSession(daemon.record, { warn: (text) => void warnings.push(text) })).toBe(true);
 			expect(warnings.join()).toContain("cannot tell if session 'gh' checked");
 		} finally {
 			daemon.dispose();
