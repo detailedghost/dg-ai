@@ -824,7 +824,7 @@ public sealed class ReadDecisionTests : IDisposable
     private void LiveListener(string? version, string? keys)
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the listener is a POSIX shell");
-        _other = Process.Start(new ProcessStartInfo("sh", ["-c", "sleep 30; true", "phone", "listen"]))!;
+        _other = Process.Start(new ProcessStartInfo("sh", ["-c", "sleep 300; true", "phone", "listen"]))!;
         File.WriteAllText(
             PidFile.PathIn(_rig.Paths),
             $$"""{"pid":{{_other.Id}}{{(version is null ? "" : $",\"version\":\"{version}\"")}}{{(keys is null ? "" : $",\"keys\":\"{keys}\"")}}}"""
