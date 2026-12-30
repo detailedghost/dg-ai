@@ -533,6 +533,27 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 		}
 	}, 60_000);
 
+	test("each download that a tab starts while the block is proved is saved and tracked", async () => {
+		const server = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: (request) =>
+				new URL(request.url).pathname === "/file"
+					? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
+					: new Response('<a id="d" href="/file">x</a><script>onload = () => { let left = 10; const timer = setInterval(() => (left-- ? document.getElementById("d").click() : clearInterval(timer)), 50); }</script>', { headers: { "content-type": "text/html" } }),
+		});
+		const wrapper = path.join(root, "restores-a-tab.sh");
+		writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; [ "$given" = about:blank ] || set -- "$@" "$given"; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
+		const r = await rig(Array.from({ length: 200 }, (_, n) => `https://h${n}.test`), { executable: wrapper, profile: path.join(root, "restored") });
+		try {
+			await settle(1_500);
+			expect(r.session.events.kept()).toHaveLength(10);
+		} finally {
+			await r.close();
+			server.stop(true);
+		}
+	}, 60_000);
+
 	describe("the stale-list error and a download that the verb started", () => {
 		test("control: with the list empty the same click saves a download file", async () => {
 			const r = await rig([]);

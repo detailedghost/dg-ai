@@ -180,15 +180,15 @@ export async function openSession(spec: LaunchSpec, list: PhiList): Promise<Sess
 	const handle = await start(spec, launchSites);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;
-	let events: ReturnType<typeof attach>;
+	const events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined, () => list.get().length === 0);
+	trackOpeners(handle.context);
+	list.onChange(events.purgeDownloads);
 	try {
 		if (guardable) await proveBlock(handle.context, launchSites);
-		events = attach(handle.context, spec.outputDir, (url) => phiOrigin(url, list.get()) !== undefined, () => list.get().length === 0);
-		trackOpeners(handle.context);
-		list.onChange(events.purgeDownloads);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined));
 	} catch (error) {
 		await handle.close().catch(() => undefined);
+		await within(events.savesEnded(), STOP_MS);
 		throw error;
 	}
 	let current: Page | undefined = await startupPage(spec, handle.context);
