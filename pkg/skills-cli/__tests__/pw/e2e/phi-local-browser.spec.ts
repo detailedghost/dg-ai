@@ -309,7 +309,7 @@ describe.skipIf(executablePath === undefined)("dg's own browser and the PHI site
 				return reached;
 			};
 			expect(await served("none")).toBe(true);
-			expect(await served("flag-only")).toBe(true);
+			expect(await served("flag-only")).toBe(false);
 			expect(await served("gate-only")).toBe(false);
 			expect(await served("block")).toBe(false);
 		}, 60_000);
