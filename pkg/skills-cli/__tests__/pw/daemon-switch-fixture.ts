@@ -8,7 +8,7 @@ import type { Session } from "../../src/pw/core/session";
 import { serveSession } from "../../src/pw/daemon";
 import { fakeCtx, FakePage } from "../../src/pw/test-support";
 
-export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; download?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: string }; openMs?: number };
+export type SwitchPlan = { chromium?: "missing" | "fails"; firstClose?: "fails"; eachClose?: "fails"; lateDialog?: true; download?: true; limitAtClose?: true; config?: { at: string; count?: number; text: string; undo?: string }; openMs?: number; closeWaitMs?: number };
 
 const spec = JSON.parse(process.argv.at(-1) as string) as LaunchSpec;
 const dir = process.env["SWITCH_DIR"] as string;
@@ -114,6 +114,7 @@ function session(browser: string, current: LaunchSpec, sites: readonly string[],
 
 await serveSession(spec, {
 	...(plan.openMs === undefined ? {} : { swapOpenMs: plan.openMs }),
+	...(plan.closeWaitMs === undefined ? {} : { closeWaitMs: plan.closeWaitMs }),
 	pickLaunch: () => {
 		log("pick");
 		if (plan.chromium === "missing") throw new BrowserMissingError([]);

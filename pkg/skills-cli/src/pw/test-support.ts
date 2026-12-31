@@ -264,6 +264,7 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		requests: () => [],
 		document: () => undefined,
 		rateLimited: () => false,
+		refusedOpenedTab: () => false,
 		clearRequests: () => undefined,
 		drainNotices: () => [],
 		note: () => undefined,

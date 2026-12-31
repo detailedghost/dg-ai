@@ -1,4 +1,4 @@
-import { existsSync, readlinkSync } from "node:fs";
+import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { DgCliError } from "@dg/common";
 import { PW_MODES } from "@dg/common/node";
@@ -69,12 +69,25 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 		);
 }
 
-function isBloodBrowser(file: string): boolean {
+type Env = Record<string, string | undefined>;
+
+function isConfiguredBlood(file: string, env: Env): boolean {
+	const configured = env["DG_BLOOD_BROWSER"];
+	if (!configured) return false;
+	try {
+		return realpathSync(file) === realpathSync(configured);
+	} catch {
+		return false;
+	}
+}
+
+function isBloodBrowser(file: string, env: Env = process.env): boolean {
 	if (!existsSync(file)) return false;
+	if (isConfiguredBlood(file, env)) return true;
 	if (path.basename(file).toLowerCase() === "blood-browser") return true;
 	try {
 		const link = readlinkSync(file);
-		return isBloodBrowser(path.isAbsolute(link) ? link : `${path.dirname(file)}/${link}`);
+		return isBloodBrowser(path.isAbsolute(link) ? link : `${path.dirname(file)}/${link}`, env);
 	} catch {
 		return false;
 	}
@@ -89,7 +102,7 @@ export function browserOverride(
 	const variable = env["DG_BROWSER"] ? "DG_BROWSER" : "DG_VERIFY_BROWSER";
 	const value = env[variable];
 	if (!value) return null;
-	if (!isBloodBrowser(Bun.which(value, { PATH: env["PATH"] ?? "" }) ?? value)) return value;
+	if (!isBloodBrowser(Bun.which(value, { PATH: env["PATH"] ?? "" }) ?? value, env)) return value;
 	throw new DgCliError(
 		`dg: ${variable} points at Blood Browser. dg starts Blood Browser by itself for a headless --scratch open, or with dg pw open --browser=blood. Next: unset ${variable}.`,
 	);
@@ -120,7 +133,7 @@ export function findInstalledChromium(
 	if (override) return override;
 	for (const name of PATH_CANDIDATES) {
 		const found = seams.which(name);
-		if (found && !isBloodBrowser(found)) return found;
+		if (found && !isBloodBrowser(found, seams.env)) return found;
 	}
-	return appPaths(seams).find((file) => seams.exists(file) && !isBloodBrowser(file)) ?? null;
+	return appPaths(seams).find((file) => seams.exists(file) && !isBloodBrowser(file, seams.env)) ?? null;
 }

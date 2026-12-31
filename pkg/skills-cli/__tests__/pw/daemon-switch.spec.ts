@@ -197,6 +197,21 @@ describe("the switch inside the session daemon", () => {
 		expect(read(KEY)).toBeNull();
 	});
 
+	test("close does not wait for the whole time limit of a slow Chromium start, and still closes that Chromium", async () => {
+		await open({ closeWaitMs: 50 });
+		hold("open-chromium");
+		const moving = pw("goto", REFUSED);
+		await until(() => log().includes("open chromium"));
+		const closing = stopSession(read(KEY) as NonNullable<ReturnType<typeof read>>);
+		await until(() => log().filter((line) => line === "blood close").length === 2);
+		release("open-chromium");
+		expect(await closing).toBe(true);
+		expect(await moving).toEqual({ code: 1, out: "", err: [GONE] });
+		expect(log()).toContain("chromium close");
+		expect(log().some((line) => line.startsWith("chromium goto"))).toBe(false);
+		expect(read(KEY)).toBeNull();
+	});
+
 	test("close while Blood Browser closes starts no Chromium", async () => {
 		await open();
 		hold("close-blood");

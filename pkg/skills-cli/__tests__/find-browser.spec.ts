@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -179,6 +179,17 @@ describe("a variable that points at Blood Browser", () => {
 		const blood = file("x", "blood-browser");
 		expect(() => browserOverride({ DG_BROWSER: blood })).toThrow(text("DG_BROWSER"));
 		expect(() => browserOverride({ DG_BROWSER: blood })).toThrow(expect.objectContaining({ exitCode: 1 }) as never);
+	});
+
+	test.each(["DG_BROWSER", "DG_VERIFY_BROWSER"])("refuses the program of DG_BLOOD_BROWSER under each name in %s, and starts nothing", (variable) => {
+		const program = path.join(root, `tool-${variable}`);
+		writeFileSync(program, `#!/bin/sh\ntouch "${root}/ran"\n`, { mode: 0o755 });
+		const link = path.join(root, `link-${variable}`);
+		symlinkSync(program, link);
+		for (const [value, configured] of [[program, program], [link, program], [program, link]] as const)
+			expect(() => browserOverride({ [variable]: value, DG_BLOOD_BROWSER: configured })).toThrow(text(variable));
+		expect(browserOverride({ [variable]: program, DG_BLOOD_BROWSER: path.join(root, "other") })).toBe(program);
+		expect(existsSync(path.join(root, "ran"))).toBe(false);
 	});
 
 	test.each(["Blood-Browser", "BLOOD-BROWSER"])("refuses the file name %s, also behind a link, because a file system can ignore the case", (name) => {

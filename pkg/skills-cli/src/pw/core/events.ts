@@ -35,6 +35,8 @@ export type Events = {
 	requests(page: Page): Request[];
 	/** The answer of the last main document, or nothing when it has none, did not answer yet, or another tab opened since. */
 	document(page: Page): Response | undefined;
+	/** True from a tab that opened while a page showed a 403 answer, until that page loads another document. */
+	refusedOpenedTab(): boolean;
 	/** True from the first main document of this browser that answered 429. */
 	rateLimited(): boolean;
 	clearRequests(page: Page): void;
@@ -163,6 +165,7 @@ function isMainDocument(request: Request): boolean {
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean, listEmpty: () => boolean = () => false): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let rateLimited = false;
+	let refusedOpener: Page | undefined;
 	let saved: SavedDownload[] = [];
 	let undeleted: SavedDownload[] = [];
 	const saving = new Set<Promise<void>>();
@@ -355,6 +358,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
 				tab.requests = [];
 				tab.document = undefined;
+				if (refusedOpener === page) refusedOpener = undefined;
 			}
 			if (hides(page) || names(request.url())) return;
 			push(tab.requests, request);
@@ -386,7 +390,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 
 	for (const page of context.pages()) track(page);
 	context.on("page", (page) => {
-		for (const open of context.pages()) tabFor(open).document = undefined;
+		for (const open of context.pages()) {
+			if (tabFor(open).document?.status() === 403) refusedOpener = open;
+			tabFor(open).document = undefined;
+		}
 		track(page);
 	});
 	context.on("response", (response) => {
@@ -417,6 +424,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		},
 		requests: (page) => tabFor(page).requests.filter((request) => !names(request.url())),
 		document: (page) => tabFor(page).document,
+		refusedOpenedTab: () => refusedOpener !== undefined,
 		rateLimited: () => rateLimited,
 		clearRequests(page) {
 			tabFor(page).requests = [];

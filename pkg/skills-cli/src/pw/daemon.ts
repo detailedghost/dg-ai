@@ -48,8 +48,10 @@ import { exitAfterDrain } from "@dg/common/exit";
 const SWAP_CLOSE_MS = 10_000;
 const SWAP_OPEN_MS = 20_000;
 const LEFT_CLOSE_MS = 3_000;
+const CLOSE_WAIT_MS = 5_000;
+const LAST_REPLIES_MS = 1_000;
 
-export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number };
+export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number; closeWaitMs?: number };
 
 function late(message: string): never {
 	throw new Error(message);
@@ -81,9 +83,16 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		for (const result of results) if (result.status === "rejected") throw result.reason;
 	};
 
+	let askClose: () => void = () => undefined;
+	const closeAsked = new Promise<void>((resolve) => (askClose = resolve));
+	/** Ends the wait for a slow Chromium start some time after a close, so the close ends inside the time that its caller waits. */
+	const closeWait = closeAsked.then(() => Bun.sleep(deps.closeWaitMs ?? CLOSE_WAIT_MS)).then(() => late("the session closed"));
+	closeWait.catch(() => undefined);
+
 	let cleanup: ReturnType<typeof closeSession> | undefined;
 	const close = (): ReturnType<typeof closeSession> => {
 		closing = true;
+		askClose();
 		return (cleanup ??= (async () => {
 			await swapping?.catch(() => undefined);
 			const ended = await closeSession(session, list, lost ? closeLeft : undefined);
@@ -93,6 +102,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	};
 	const shutdown = async (code: number): Promise<never> => {
 		const { closed } = await close();
+		await Promise.race([queue, Bun.sleep(LAST_REPLIES_MS)]);
 		await setImmediate();
 		return exitAfterDrain(closed ? code : code || 1);
 	};
@@ -108,7 +118,8 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
 			opening = deps.openSession(next, listDuringSwitch(list, session));
-			session = takeOver(await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`)), session, list);
+			const started = withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
+			session = takeOver(await Promise.race([started, closeWait]), session, list);
 			opening = undefined;
 			if (closing) return false;
 			leftFor = reason;
@@ -117,6 +128,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			return true;
 		} catch (error) {
 			lost = true;
+			if (closing) return false;
 			throw new Error(describeError(error));
 		}
 	};

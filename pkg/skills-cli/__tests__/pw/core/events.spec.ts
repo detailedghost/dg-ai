@@ -90,6 +90,22 @@ describe("document", () => {
 		expect(events.document(asPage(existing))).toBeUndefined();
 	});
 
+	test("refusedOpenedTab is on from a tab that a 403 page opens until that page loads again", () => {
+		const { context, existing, events } = setup();
+		existing.request(true, "a");
+		existing.answer(200);
+		context.emit("page", new FakeTab());
+		expect(events.refusedOpenedTab()).toBe(false);
+		existing.request(true, "b");
+		existing.answer(403);
+		expect(events.refusedOpenedTab()).toBe(false);
+		context.emit("page", new FakeTab());
+		context.emit("page", new FakeTab());
+		expect(events.refusedOpenedTab()).toBe(true);
+		existing.request(true, "c");
+		expect(events.refusedOpenedTab()).toBe(false);
+	});
+
 	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {
 		const response = (status: number, frame: () => unknown, navigation = true) => ({ status: () => status, request: () => ({ isNavigationRequest: () => navigation, frame }) });
 		const main = () => ({ parentFrame: () => null });
