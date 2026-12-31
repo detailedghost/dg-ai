@@ -71,10 +71,8 @@ type Tab = {
 	warnings: number;
 	document?: Response;
 	refusedOpenedTab?: boolean;
-	/** The request of a main document that answered and is not shown yet. */
-	arriving?: Request;
-	/** The address that the page showed last, with no fragment. */
-	shown?: string;
+	/** The request of a main document that answered, and if the page showed its address since. */
+	arriving?: { request: Request; shown: boolean };
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	hidden: boolean;
@@ -373,21 +371,24 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
 			tab.document = response;
-			tab.arriving = request;
+			tab.arriving = { request, shown: false };
 		});
 		page.on("requestfailed", (request) => {
-			if (request === tab.arriving) tab.arriving = undefined;
+			if (request === tab.arriving?.request) tab.arriving = undefined;
+		});
+		page.on("requestfinished", (request) => {
+			if (request === tab.arriving?.request && tab.arriving.shown) tab.refusedOpenedTab = false;
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			tab.errors = 0;
 			tab.warnings = 0;
 			tab.retained = [];
-			const served = /^https?:/.test(frame.url());
-			if (!served) tab.document = undefined;
-			const before = tab.shown;
-			tab.shown = withoutFragment(frame.url());
-			if (served && (tab.shown === before || tab.arriving === undefined || withoutFragment(tab.arriving.url()) !== tab.shown)) return;
+			if (/^https?:/.test(frame.url())) {
+				if (tab.arriving && withoutFragment(tab.arriving.request.url()) === withoutFragment(frame.url())) tab.arriving.shown = true;
+				return;
+			}
+			tab.document = undefined;
 			tab.arriving = undefined;
 			tab.refusedOpenedTab = false;
 		});

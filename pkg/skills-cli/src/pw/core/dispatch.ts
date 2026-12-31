@@ -338,7 +338,7 @@ async function dispatchVerb(
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	if (options.blood && spec.name === "state-load")
-		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined, false, undefined));
+		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined, false, options.state.page));
 	if (options.phiSites.length > 0) {
 		await Promise.all(ctx.context.pages().map(learnOpener));
 		const moved = staleReason(options);

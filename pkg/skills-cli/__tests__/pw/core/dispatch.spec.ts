@@ -771,6 +771,20 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect((await run(returning({}), stateLoad, argsFor(stateLoad, "x"), ctx, blood(state))).fallback).toBeUndefined();
 	});
 
+	test("state-load can switch after a goto loaded in the tab that a 403 page opened, and not after the goto of the 403 page", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const asked = ctx.page();
+		const tab = fakeCtx(scratch.dir).ctx.page();
+		const state = {};
+		ctx.events.refusedOpenedTab = (page) => page === undefined || page === asked;
+		const load = () => run(returning({}), stateLoad, argsFor(stateLoad, "x"), ctx, blood(state));
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/refused"), ctx, blood(state));
+		expect((await load()).fallback).toBeUndefined();
+		ctx.page = () => tab;
+		await run(returning({}), goto, argsFor(goto, "http://127.0.0.1:1/other"), ctx, blood(state));
+		expect((await load()).fallback?.address).toBe("http://127.0.0.1:1/other");
+	});
+
 	test("an output folder with a link that points at itself stops no verb, and the other files are still named", async () => {
 		symlinkSync("loop", path.join(scratch.dir, "loop"));
 		const { ctx } = fakeCtx(scratch.dir);

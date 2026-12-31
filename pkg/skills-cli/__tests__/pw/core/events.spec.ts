@@ -114,8 +114,9 @@ describe("document", () => {
 		popup.request(true, "p");
 		expect(on(existing)).toBe(true);
 		existing.request(true, "c");
-		existing.answer(200, existing.main, "c");
+		const next = existing.answer(200, existing.main, "c");
 		existing.commit("https://ok.test/c#part");
+		existing.emit("requestfinished", next);
 		expect([on(existing), on()]).toEqual([false, false]);
 	});
 
@@ -152,19 +153,31 @@ describe("document", () => {
 		test("goes off when the 403 document still loads and its request fails just before the new document shows", () => {
 			const { existing, first, on } = refused();
 			existing.request(true, "next");
-			existing.answer(200, existing.main, "next");
+			const next = existing.answer(200, existing.main, "next");
 			existing.emit("requestfailed", first);
 			existing.commit("https://ok.test/next");
+			existing.emit("requestfinished", next);
 			expect(on()).toBe(false);
 		});
 
-		test("stays on when the 403 document moves inside itself while the same address answers again", () => {
+		test("goes off when the same address loads another document", () => {
 			const { existing, on } = refused();
 			existing.request(true, "refused");
 			const again = existing.answer(200, existing.main, "refused");
-			existing.commit("https://ok.test/refused#part");
-			existing.emit("requestfailed", again);
-			expect(on()).toBe(true);
+			existing.commit("https://ok.test/refused");
+			existing.emit("requestfinished", again);
+			expect(on()).toBe(false);
+		});
+
+		test("stays on when the 403 document moves itself to the address that answers, and that answer brings no document", () => {
+			for (const id of ["refused", "other"]) {
+				const { existing, on } = refused();
+				existing.request(true, id);
+				const answered = existing.answer(200, existing.main, id);
+				existing.commit(`https://ok.test/${id}#part`);
+				existing.emit("requestfailed", answered);
+				expect(on()).toBe(true);
+			}
 		});
 
 		test("goes off when a page with no server, such as the error page of the browser, replaces it", () => {
@@ -177,9 +190,10 @@ describe("document", () => {
 		test("stays on when the tab opened between the 403 answer and its document", () => {
 			const { context, existing, events, asPage } = setup();
 			existing.request(true, "refused");
-			existing.answer(403, existing.main, "refused");
+			const request = existing.answer(403, existing.main, "refused");
 			context.emit("page", new FakeTab());
 			existing.commit("https://ok.test/refused");
+			existing.emit("requestfinished", request);
 			expect(events.refusedOpenedTab(asPage(existing))).toBe(true);
 		});
 	});
