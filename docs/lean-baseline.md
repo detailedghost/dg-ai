@@ -56,12 +56,12 @@ Per-case peak RSS, idle growth and latency budgets are in `scripts/ram-budgets.j
 
 ### Native daemon
 
-`native/budgets/native-daemon-ram-linux-x64.json` gates the native daemon on linux-x64 in the `native-daemon` job of `native.yml`. The peak is a hard 30 MB gate. Growth is a ceiling.
+`native/budgets/native-daemon-ram-linux-x64.json` gates the native daemon on linux-x64 in the `native-daemon` job of `native.yml`. The peak is a hard gate. Growth is a ceiling.
 
 | Case | Peak budget | Growth budget |
 | --- | ---: | ---: |
 | Native daemon idle (`daemon idle`) | 30 MB | 4.31 MB |
-| Native daemon with 15 jobs (`daemon with 15 jobs`) | 30 MB | 1 MB |
+| Native daemon with 15 jobs (`daemon with 15 jobs`) | 31 MB | 1 MB |
 
 ## Run each gate locally
 

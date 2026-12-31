@@ -63,7 +63,7 @@ The release smoke `scripts/native-daemon-smoke.ts` does the same check on all 6 
 - **Opt back in:** unset `DG_DAEMON_NATIVE`, set `daemon.native` to `true`, then `dg daemon restart`.
 - **Breaker:** each native start writes its start time to `native-starts.json` and clears it once the pid file is written. Three start times inside 600 s open the breaker, and dg then starts the Bun daemon. The breaker is a latch: it stays open after the 600 s pass. It closes on a new dg version, on a start with `DG_DAEMON_NATIVE=1`, or on a native start that writes its pid file. To close it by hand, run `DG_DAEMON_NATIVE=1 dg daemon restart`.
 - **Stamp:** `native-prestart.json` names the dg version and schema that the one-shot saw. To force the one-shot again, stop the daemon, remove `native-prestart.json`, then start the daemon. dg writes it again.
-- **RAM budget:** CI gates the native daemon at 30 MB peak RSS on linux-x64 (`native/budgets/native-daemon-ram-linux-x64.json`). The weekly `budget-lower` workflow lowers that peak to the measured value plus 5 percent, so after its first run the gate is lower than 30 MB. A pull request that goes over it needs a `Budget-Increase:` line.
+- **RAM budget:** CI gates the native daemon on linux-x64 at 30 MB peak RSS idle and 31 MB with 15 jobs (`native/budgets/native-daemon-ram-linux-x64.json`). The weekly `budget-lower` workflow lowers each peak to the measured value plus 5 percent, so after its first run the gates can be lower. A pull request that goes over it needs a `Budget-Increase:` line.
 
 ## What to do on errors
 

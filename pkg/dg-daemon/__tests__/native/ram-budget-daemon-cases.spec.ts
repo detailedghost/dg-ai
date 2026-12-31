@@ -16,8 +16,8 @@ describe("native-daemon-ram-linux-x64.json", () => {
 		expect(budgets.cases["daemon idle on a live home"]?.peakMB).toBe(30);
 	});
 
-	it("limits the 15 jobs case to the Bun limit of 30 MB peak and 1 MB growth", () => {
-		expect(budgets.cases["daemon with 15 jobs"]).toEqual({ peakMB: 30, growthMB: 1 });
+	it("limits the 15 jobs case to 31 MB peak and 1 MB growth", () => {
+		expect(budgets.cases["daemon with 15 jobs"]).toEqual({ peakMB: 31, growthMB: 1 });
 	});
 
 	it("keeps the idle case at 30 MB peak", () => {

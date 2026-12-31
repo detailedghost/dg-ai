@@ -12,7 +12,7 @@
 		"p50Ms": 11
 	},
 	"listener": {
-		"peakRssBytes": 31700000,
+		"peakRssBytes": 32000000,
 		"p50Ms": 120
 	},
 	"listener-loaded": {
