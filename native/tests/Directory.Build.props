@@ -14,5 +14,6 @@
     <Using Include="Xunit" />
     <Using Include="Dg.Tests.Shared" />
     <Compile Include="$(MSBuildThisFileDirectory)Shared/AllocationProbe.cs" Link="Shared/AllocationProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/TestPorts.cs" Link="Shared/TestPorts.cs" />
   </ItemGroup>
 </Project>
