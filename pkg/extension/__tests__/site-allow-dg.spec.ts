@@ -349,6 +349,24 @@ describe("a question about a shared login", () => {
 		expect(await bare.dgSharedLoginsAlways()).toBe(false);
 	});
 
+	it("Turn off wins over an Always answer that is still being saved", async () => {
+		const { allow, storage } = setup();
+		const pending = allow.requestDgBrowser(login());
+		await tick();
+		const { set } = storage.local;
+		let release = (): void => undefined;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		storage.local.set = async (items) => (await gate, set(items));
+		allow.answer("id1", { ...ALLOW, always: true });
+		await tick();
+		const off = allow.turnOffDgSharedLoginsAlways();
+		await tick();
+		release();
+		await Promise.all([pending, off]);
+		expect(await allow.dgSharedLoginsAlways()).toBe(false);
+		expect(storage.local.data[DG_ALWAYS_KEY]).toBeUndefined();
+	});
+
 	it("turns Always off and has no way to turn it on", async () => {
 		const { allow, storage } = setup();
 		storage.local.data[DG_ALWAYS_KEY] = true;

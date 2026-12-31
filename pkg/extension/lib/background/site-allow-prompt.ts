@@ -411,17 +411,25 @@ export function createSiteAllow({
 		}
 	}
 
-	async function turnOnAlways(): Promise<void> {
+	let alwaysChange: Promise<unknown> = Promise.resolve();
+	/** One change of Always at a time, so the last action of the person wins. */
+	function changeAlways(change: () => Promise<void>): Promise<void> {
+		const changed = alwaysChange.then(change);
+		alwaysChange = changed.catch(() => undefined);
+		return changed;
+	}
+
+	const turnOnAlways = () => changeAlways(async () => {
 		if (!always || !storage.local) return;
 		const nonce = newId();
 		await always.nonces.add(nonce, ALWAYS_BINDING);
 		await storage.local.set({ [DG_ALWAYS_KEY]: { nonce, mac: await always.signer.sign(alwaysBytes(nonce)) } });
-	}
+	});
 
-	async function turnOffAlways(): Promise<void> {
+	const turnOffAlways = () => changeAlways(async () => {
 		await always?.nonces.removeGrant(ALWAYS_BINDING).catch(() => undefined);
 		await storage.local?.remove(DG_ALWAYS_KEY);
-	}
+	});
 
 	async function askDg(request: DgSiteRequest, signal?: AbortSignal): Promise<DgSiteOutcome> {
 		const revokes = revokedAll;
