@@ -34,19 +34,23 @@ const defaultRun: ClipboardRun = async (command, args, input) => {
 
 type Invocation = { command: string; args: string[]; input?: Uint8Array };
 
-function invocation(notice: DesktopNotice, platform: NodeJS.Platform, wsl: boolean, which: (command: string) => string | null): Invocation | undefined {
-	if (platform === "darwin") {
-		return which("osascript") ? { command: "osascript", args: ["-e", OSASCRIPT_SCRIPT, notice.title, notice.body] } : undefined;
-	}
-	if (platform === "win32" || (platform === "linux" && wsl)) {
-		if (!which("powershell.exe")) return undefined;
-		const line = Buffer.from(JSON.stringify({ title: notice.title, body: notice.body }), "utf8").toString("base64");
-		return { command: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-Command", POWERSHELL_SCRIPT], input: Buffer.from(`${line}\n`, "utf8") };
-	}
-	if (platform === "linux") {
-		return which("notify-send") ? { command: "notify-send", args: ["--app-name=dg", "--", notice.title, notice.body] } : undefined;
-	}
+/** The notice tool that `sendDesktopNotice` runs on this platform. */
+export function noticeTool(platform: NodeJS.Platform = process.platform, wsl: boolean = isWSL()): string | undefined {
+	if (platform === "darwin") return "osascript";
+	if (platform === "win32" || (platform === "linux" && wsl)) return "powershell.exe";
+	if (platform === "linux") return "notify-send";
 	return undefined;
+}
+
+function invocation(notice: DesktopNotice, platform: NodeJS.Platform, wsl: boolean, which: (command: string) => string | null): Invocation | undefined {
+	const tool = noticeTool(platform, wsl);
+	if (!tool || !which(tool)) return undefined;
+	if (tool === "osascript") return { command: tool, args: ["-e", OSASCRIPT_SCRIPT, notice.title, notice.body] };
+	if (tool === "powershell.exe") {
+		const line = Buffer.from(JSON.stringify({ title: notice.title, body: notice.body }), "utf8").toString("base64");
+		return { command: tool, args: ["-NoProfile", "-NonInteractive", "-Command", POWERSHELL_SCRIPT], input: Buffer.from(`${line}\n`, "utf8") };
+	}
+	return { command: tool, args: ["--app-name=dg", "--", notice.title, notice.body] };
 }
 
 /** Shows a plain desktop notice with the tool of the platform. Never throws: `off` means no tool, `failed` means the tool did not exit 0. */

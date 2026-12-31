@@ -28,7 +28,7 @@ public sealed class HostPayloadCapTests
     }
 
     [Fact]
-    public async Task ReceiveTextAsync_FrameOfTheChatLimitPlusTheHeadroom_IsDelivered()
+    public async Task ReceiveAsync_FrameOfTheChatLimitPlusTheHeadroom_IsDelivered()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var (server, client) = await PairAsync(cts.Token);
@@ -39,12 +39,12 @@ public sealed class HostPayloadCapTests
 
         var send = client.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, cts.Token);
 
-        Assert.Equal(text.Length, (await adapter.ReceiveTextAsync(cts.Token))?.Length);
+        Assert.Equal(text.Length, (await adapter.ReceiveAsync(cts.Token))?.Length);
         await send;
     }
 
     [Fact]
-    public async Task ReceiveTextAsync_FrameOneByteAboveTheCap_AbortsWithNoCloseFrameAsTheBunDaemonRecorded()
+    public async Task ReceiveAsync_FrameOneByteAboveTheCap_AbortsWithNoCloseFrameAsTheBunDaemonRecorded()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var (server, client) = await PairAsync(cts.Token);
@@ -54,7 +54,7 @@ public sealed class HostPayloadCapTests
         var text = new string('x', ChatFormat.MaxPayloadBytes + SocketLimits.PayloadHeadroomBytes + 1);
         var send = client.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, cts.Token);
 
-        var frame = await adapter.ReceiveTextAsync(cts.Token);
+        var frame = await adapter.ReceiveAsync(cts.Token);
 
         Assert.Null(frame);
         Assert.Equal(1006, RecordedCloseCode());

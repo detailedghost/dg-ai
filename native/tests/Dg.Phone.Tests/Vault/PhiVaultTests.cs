@@ -82,4 +82,23 @@ public sealed class PhiVaultTests : IDisposable
 
         Assert.Equal("[PHI: storage full from +1555]", text);
     }
+
+    [Fact]
+    public async Task WriteLocked_HoldsTheVaultWriteLockAndLetsSealRunInside()
+    {
+        var vault = await LoadedAsync();
+        bool? lockFree = null;
+        string? text = null;
+
+        var inserted = vault.WriteLocked(() =>
+        {
+            using (var other = FileLock.TryAcquire(_harness.Dir, VaultItems.WriteLockFile))
+                lockFree = other is not null;
+            return vault.Seal(_db, Msg(), Row, "1555", t => { text = t; return true; });
+        });
+
+        Assert.True(inserted);
+        Assert.False(lockFree);
+        Assert.StartsWith("[PHI: vault item 1555-", text);
+    }
 }

@@ -31,6 +31,7 @@ const extension = (socket: string, session: string): Step[] => [
 	{ op: "open", socket, origin: EXTENSION, expect: { status: 0 } },
 	send(socket, { type: "connect", sessionId: idOf(session), token: tokenOf(session), protocolVersion: 1 }),
 	expectFrame(socket),
+	expectFrame(socket),
 ];
 const page = (socket: string, session: string): Step[] => [
 	{ op: "open", socket, origin: LOCAL, token: { session, via: "query" }, expect: { status: 0 } },

@@ -10,6 +10,8 @@ Code passed to `dg pw-code` runs in the daemon with full access to the page, the
 
 Do not add `dg pw-code` to an allow rule.
 
+While `pw.phi_sites` in `config.toml` lists a site, `dg pw-code` is refused: its page holds the cookies of a listed site. Use the `dg pw` verbs.
+
 ## Syntax
 
 ```bash

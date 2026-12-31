@@ -15,6 +15,7 @@ internal static partial class DgTomlValidator
             ? "run dg config edit."
             : $"{NextEdit} {target ?? key} <value>.";
     private const int PhiSitesMax = 256;
+    private const int PhiRulesMaxBytes = 130_944;
 
     private static readonly string[] Sections =
     [
@@ -51,7 +52,7 @@ internal static partial class DgTomlValidator
             CheckSecrets(where, name, value);
         }
         var pw = Table(where, "pw", Get(root, "pw"));
-        OnlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+        OnlyKeys(where, "pw", pw, ["mode", "phi_sites", "blood"]);
         var tray = Table(where, "tray", Get(root, "tray"));
         OnlyKeys(where, "tray", tray, ["style", "motion"]);
         var front = Table(where, "front", Get(root, "front"));
@@ -87,6 +88,7 @@ internal static partial class DgTomlValidator
         return new DgToml(
             ParsePwMode(where, "pw.mode", Get(pw, "mode")),
             SiteKeys(where, "pw.phi_sites", Get(pw, "phi_sites")),
+            OptionalBoolean(where, "pw.blood", Get(pw, "blood"), true),
             ParseTrayStyle(where, "tray.style", Get(tray, "style")),
             ParseTrayMotion(where, "tray.motion", Get(tray, "motion")),
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),
@@ -280,6 +282,9 @@ internal static partial class DgTomlValidator
             sites.Add(text);
             index++;
         }
+        var bytes = SiteKey.RuleBytes(sites);
+        if (bytes > PhiRulesMaxBytes)
+            throw Fail(where, key, $"{key} needs {bytes} bytes of browser rules; the limit is {PhiRulesMaxBytes}.", $"{NextEdit} {key} <value>.");
         return sites;
     }
 
@@ -315,12 +320,15 @@ internal static partial class DgTomlValidator
         var entry = Table(where, key, value);
         OnlyKeys(where, key, entry, ["enabled", "allow_remote", "fail_closed", "source", "settings"]);
         var source = OptionalString(where, $"{key}.source", Get(entry, "source"));
+        var settings = Table(where, $"{key}.settings", Get(entry, "settings"));
+        if (key == "plugins.notify")
+            OptionalBoolean(where, $"{key}.settings.enabled", Get(settings, "enabled"), true);
         return new PluginEntry(
             OptionalBoolean(where, $"{key}.enabled", Get(entry, "enabled"), true),
             OptionalBoolean(where, $"{key}.allow_remote", Get(entry, "allow_remote"), false),
             OptionalBoolean(where, $"{key}.fail_closed", Get(entry, "fail_closed"), false),
             source,
-            Table(where, $"{key}.settings", Get(entry, "settings"))
+            settings
         );
     }
 }

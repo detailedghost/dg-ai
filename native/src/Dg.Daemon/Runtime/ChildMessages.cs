@@ -22,6 +22,9 @@ public sealed record StartChild(string Key, ProcessStart Start) : IDaemonEffect
     /// <summary>When set, the exit is posted once the child exits and its pipes drain or this many milliseconds pass, as Bun dispatch races the drain.</summary>
     public int? DrainGraceMs { get; init; }
 
+    /// <summary>True when the grace counts only the pipes that a descendant holds open, so a slow reader loses no output.</summary>
+    public bool DrainsAllOutput { get; init; }
+
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append("Key = ").Append(Key).Append(", Program = ").Append(Start.Program);
@@ -53,7 +56,7 @@ public sealed record ChildOutput(string Key, ChildStream Stream, ReadOnlyMemory<
     }
 }
 
-/// <summary>A dispatch child has exited; its pipes may still drain before ChildExited.</summary>
+/// <summary>A child started with a drain grace has exited; its pipes may still drain before ChildExited.</summary>
 public sealed record ChildWaited(string Key) : IDaemonMessage;
 
 public sealed record ChildExited(string Key, int ExitCode) : IDaemonMessage;

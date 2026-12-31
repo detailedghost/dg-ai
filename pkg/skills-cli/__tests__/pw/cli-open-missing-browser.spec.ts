@@ -34,6 +34,7 @@ function commandsWithoutBrowser(started: string[]): readonly CommandEntry[] {
 		startWindowsBrowser: forbidden("startWindowsBrowser"),
 		closeWindowsBrowser: forbidden("closeWindowsBrowser"),
 		windowsProfileDir: forbidden("windowsProfileDir"),
+		phiSites: () => [],
 	};
 	const open: ClientHandler = (args, env) => runOpen(args, env, deps);
 	return COMMANDS.map((entry) =>

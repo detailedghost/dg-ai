@@ -420,8 +420,7 @@ aside::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,var(--mu
 .shot-note input{width:100%;box-sizing:border-box;min-height:40px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--fg);font:inherit}
 .shot-note input:focus{outline:2px solid var(--focus);outline-offset:1px}
 .shot-note blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--note);background:var(--note-soft);border-radius:6px;color:var(--fg)}
-.calm,.calm::before,.calm::after,.calm .num{animation:none!important}
-.orb.calm{box-shadow:none;opacity:.75}
+.orb.calm{animation:none;box-shadow:none;opacity:.75}
 .note-row textarea{display:block;width:100%;box-sizing:border-box;min-width:min(520px,80vw);min-height:42px;max-height:60vh;resize:vertical;font:inherit;font-size:13px;line-height:1.45;color:inherit;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:9px 11px}
 .picker:has(.pk-approve.with-note) .note-row textarea{border-color:var(--note);background:var(--note-soft)}
 #section[data-verdict="approvedNote"] #note{border-color:var(--note);background:var(--note-soft)}

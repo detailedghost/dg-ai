@@ -121,6 +121,19 @@ public sealed class JobShutdownAndNotifyTests
     }
 
     [Fact]
+    public void JobTick_ScheduleWithNoRun_WarnsOnceAcrossTicks()
+    {
+        const string never = """{"jobs":{"never":{"schedule":"0 0 30 2 *","argv":["run"],"cwd":"/srv"}}}""";
+        var rig = new ReducerHarness(TestStates.Start()) { Facts = FactsAt(TestStates.Epoch, never) };
+
+        rig.Send(new JobTick());
+        rig.Facts = FactsAt(TestStates.Epoch.AddMilliseconds(30_001), never);
+        rig.Send(new JobTick());
+
+        Assert.Single(rig.State.Jobs.Warned);
+    }
+
+    [Fact]
     public void JobRowsSynced_DueRow_LaunchesTheRunAndMovesNextRunAt()
     {
         var rig = Rig();

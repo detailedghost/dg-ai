@@ -1,13 +1,17 @@
 import { stripVTControlCharacters } from "node:util";
-import { isPhiSite } from "@dg/common";
-import type { Page } from "playwright-core";
+import type { Page, Response } from "playwright-core";
 import { UsageError } from "./args";
+import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
+import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type VerbResult } from "./blood-fallback";
+import { recordSaved } from "./files";
 import { installHint } from "./install-hint";
+import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, hideListed, isNewTab, learnOpener, listedNow, lookupRefusal, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, refusedAddress, watchTabs } from "./phi";
+import { phiHostsMissing } from "@dg/common";
+import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, undeletedNote, UNGUARDED_ERROR } from "./phi-guard";
+import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
-	type PageHeader,
 	type Parts,
-	pageHeader,
 	render,
 	snapshotLine,
 	writeSnapshot,
@@ -21,18 +25,70 @@ import type {
 } from "./spec";
 import { resolveTarget } from "./targets";
 
-export type DispatchState = { lastHeader?: string };
+export type DispatchState = { lastHeader?: string; dirty?: string; address?: string; page?: Page };
 
-export type DispatchOptions = {
+export type BloodFacts = { fallback: boolean };
+
+/** What a verb needs to know about the list. Each member but `blood` is required, so a caller that forgets one fails to compile instead of running with no block. */
+export type VerbGate = {
+	phiSites: readonly string[];
+	unguarded: boolean;
+	blood?: BloodFacts;
+	launchSites: readonly string[];
+	configError: string | undefined;
+	clearError: string | undefined;
+	blockError: string | undefined;
+	recheck(): readonly string[];
+	changed(): boolean;
+	undeleted(): readonly string[];
+};
+
+export type DispatchOptions = VerbGate & {
 	raw: boolean;
 	codegen: boolean;
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
-	phiSites?: readonly string[];
+	/** The verb failed in Blood Browser before, so it must not start while a dialog is open. */
+	secondRun?: boolean;
 };
 
-export type Dispatched = { text: string; exitCode: number };
+export type Dispatched = VerbResult;
+
+type Verdict = { line?: string; fallback?: Fallback };
+
+const isClean = (verb: string): boolean => (CLEAN_VERBS as readonly string[]).includes(verb);
+
+function bloodVerdict(
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+	outcome: HandlerResult,
+	snapshotError: string | undefined,
+	readsAnotherTab: boolean,
+	started: Page | undefined,
+): Verdict {
+	if (!options.blood?.fallback) return {};
+	const { state } = options;
+	const verb = spec.name;
+	const page = currentPage(ctx);
+	const status = page && ctx.events.document(page) === outcome.answered ? outcome.answered?.status() : undefined;
+	const handlerError = outcome.error;
+	const reason = failureOf(verb, handlerError, snapshotError, status, namesElement(spec, args));
+	if (verb === "goto" && handlerError === undefined) state.address = normalizeUrl(args.positionals[0] ?? "");
+	if (reason === undefined) return {};
+	const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
+	if (ctx.events.rateLimited()) return failed ? { line: limitedLine(reason, verb) } : {};
+	if (state.dirty !== undefined) return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
+	if (readsAnotherTab || ctx.events.refusedOpenedTab(started)) return {};
+	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
+}
+
+function settle(parts: Parts, options: DispatchOptions, { line, fallback }: Verdict): Dispatched {
+	const error = parts.error && line ? `${parts.error}\n${line}` : parts.error;
+	return { text: render({ ...parts, error }, options), exitCode: error ? 1 : 0, ...(fallback ? { fallback } : {}) };
+}
 
 const ERROR_LINES = 12;
 const ERROR_LINE_MAX = 300;
@@ -53,21 +109,12 @@ export function describeError(error: unknown): string {
 		.trim();
 }
 
-function currentPage(ctx: Ctx): Page | undefined {
+function attempt<T>(work: () => T): T | undefined {
 	try {
-		return ctx.page();
+		return work();
 	} catch {
 		return undefined;
 	}
-}
-
-async function headerOf(
-	ctx: Ctx,
-	page: Page,
-	phiOrigin: string | undefined,
-): Promise<PageHeader> {
-	const header = await pageHeader(page, ctx.events.totals(page));
-	return phiOrigin ? { ...header, url: phiOrigin, title: "" } : header;
 }
 
 async function attachSnapshot(
@@ -90,6 +137,7 @@ async function attachSnapshot(
 			DEFAULT_DEPTH,
 		filename: request.filename,
 		scope,
+		beforeWrite: () => assertUnlisted(ctx, page),
 	});
 	if (options.raw && outcome.snapshot !== true)
 		parts.result = snapshotLine(parts.snapshot);
@@ -97,11 +145,25 @@ async function attachSnapshot(
 
 const MODAL_OPENED = Symbol("modal-opened");
 
+/** True when the chain of redirects to this answer began at the address that the verb gave. */
+function answersVerb(answer: Response, args: ParsedArgs): boolean {
+	const plain = (url: string): string => new URL(url).href.split("#", 1)[0] ?? "";
+	return (
+		attempt(() => {
+			let request = answer.request();
+			for (let from = request.redirectedFrom(); from; from = request.redirectedFrom()) request = from;
+			return plain(request.url()) === plain(normalizeUrl(args.positionals[0] ?? ""));
+		}) ?? false
+	);
+}
+
 async function runHandler(
 	handler: DaemonHandler,
 	ctx: Ctx,
 	args: ParsedArgs,
 ): Promise<HandlerResult> {
+	const asked = currentPage(ctx);
+	const before = asked && ctx.events.document(asked);
 	const work = handler(ctx, args);
 	const page = currentPage(ctx);
 	if (!page) return work;
@@ -113,27 +175,51 @@ async function runHandler(
 		]);
 		if (typeof winner !== "symbol") return winner;
 		work.catch(() => undefined);
-		return {};
+		const answer = ctx.events.document(page);
+		return answer && answer !== before && answersVerb(answer, args) ? { answered: answer } : {};
 	} finally {
 		watch.dispose();
 	}
 }
 
-function onPhiSite(ctx: Ctx, options: DispatchOptions): string | undefined {
-	if (!options.phiSites?.length) return undefined;
-	const url = currentPage(ctx)?.url();
-	return url && isPhiSite(url, options.phiSites) ? new URL(url).origin : undefined;
+export function newTabOpen(ctx: Pick<Ctx, "context">): boolean {
+	try {
+		return ctx.context.pages().some((page) => isNewTab(page.url()));
+	} catch {
+		return false;
+	}
 }
 
-const ACROSS_TABS = new Set(["tab-list", "cookie-list"]);
+async function dismissDialog(ctx: Ctx, page: Page): Promise<boolean> {
+	const dialog = ctx.events.takeDialog(page);
+	await dialog?.dismiss().catch(() => undefined);
+	return dialog !== undefined;
+}
+
+/** Runs the handler and dismisses each dialog that it opens. */
+async function runDismissing(handler: DaemonHandler, ctx: Ctx, args: ParsedArgs): Promise<HandlerResult> {
+	const page = ctx.page();
+	const work = handler(ctx, args);
+	for (;;) {
+		const watch = ctx.events.watchDialog(page);
+		try {
+			const winner = await Promise.race([work, watch.opened.then(() => MODAL_OPENED)]);
+			if (typeof winner !== "symbol") return winner;
+		} finally {
+			watch.dispose();
+		}
+		if (!(await dismissDialog(ctx, page))) return work;
+	}
+}
+
+const ACROSS_TABS = new Set(["cookie-list"]);
 
 function listedOrigin(ctx: Ctx, spec: CommandSpec, options: DispatchOptions): string | undefined {
-	const sites = options.phiSites;
-	if (!sites?.length) return undefined;
-	if (!ACROSS_TABS.has(spec.name)) return onPhiSite(ctx, options);
+	const now = listedNow(ctx);
+	if (now !== undefined || !ACROSS_TABS.has(spec.name)) return now;
 	for (const page of ctx.context.pages()) {
-		const url = page.url();
-		if (isPhiSite(url, sites)) return new URL(url).origin;
+		const origin = pageOrigin(page, options.phiSites);
+		if (origin) return origin;
 	}
 	return undefined;
 }
@@ -145,7 +231,7 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	return {
 		text: render(
 			{
-				error: `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: remove the site from phi_sites if the page holds no patient data.`,
+				error: origin === BROWSER_PAGE_LABEL ? NEW_TAB_ERROR : `${origin} is listed in [pw] phi_sites in config.toml; pw ${spec.name} is refused there. Next: open a page that is not on the list, or use pw --ext.`,
 			},
 			options,
 		),
@@ -153,7 +239,159 @@ function refusal(origin: string, spec: CommandSpec, options: DispatchOptions): D
 	};
 }
 
-export async function dispatch(
+function undeletedNotices(gate: VerbGate): string[] {
+	const note = undeletedNote(gate.undeleted()).trim();
+	return note ? [`- [${note}]`] : [];
+}
+
+/** The refusal that holds for each verb and for the ping, or undefined. */
+function gateReason({ configError, clearError, blockError, phiSites, unguarded, blood, launchSites }: VerbGate): string | undefined {
+	if (configError !== undefined) return CONFIG_ERROR(configError);
+	if (clearError !== undefined) return CLEAR_ERROR(clearError);
+	if (phiSites.length === 0) return undefined;
+	if (unguarded) return blood ? BLOOD_RUNNING_ERROR : UNGUARDED_ERROR;
+	return phiHostsMissing(launchSites, phiSites) ? STALE_ERROR : blockError;
+}
+
+type Announcer = Pick<Ctx["events"], "drainAnnouncements">;
+
+const withNotices = (reply: Dispatched, notices: readonly string[]): Dispatched => ({
+	...reply,
+	text: notices.length === 0 ? reply.text : [reply.text, "### Notice", ...notices].filter(Boolean).join("\n"),
+});
+
+/** Runs the page read of the ping behind the same gate as a verb. */
+export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>, events: Announcer): Promise<Dispatched> {
+	const refused = gateReason(gate);
+	const text = refused === undefined ? await read(gate.phiSites) : "";
+	const error = refused ?? staleReason(gate);
+	const reply = error === undefined ? { text, exitCode: 0 } : { text: render({ error }, { raw: false, codegen: false }), exitCode: 1 };
+	return withNotices(reply, [...events.drainAnnouncements(), ...undeletedNotices(gate)]);
+}
+
+function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): string | undefined {
+	const refused = gateReason(options);
+	if (refused !== undefined) return refused;
+	const sites = options.phiSites;
+	if (sites.length === 0) return undefined;
+	if (spec.runsCode) return RUN_CODE_ERROR;
+	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
+	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
+	const address = spec.opensAddress ? args.positionals[0] : undefined;
+	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
+	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
+}
+
+function staleReason(options: VerbGate): string | undefined {
+	try {
+		const live = options.recheck();
+		if (options.unguarded && live.length > 0) return options.blood ? BLOOD_RUNNING_ERROR : UNGUARDED_ERROR;
+		if (phiHostsMissing(options.launchSites, live)) return STALE_ERROR;
+		return options.changed() ? LIST_GREW_ERROR : undefined;
+	} catch (error) {
+		return CONFIG_ERROR(error instanceof Error ? error.message : String(error));
+	}
+}
+
+/** Names each file that a verb saved, or nothing. */
+export const savedNote = (saved: readonly string[]): string =>
+	saved.length > 0 ? `This verb saved ${saved.join(", ")}. A saved file can hold a listed page, so delete it.` : "";
+
+const CODE_NOTE = "When this code wrote a file, that file can hold a listed page, so delete it.";
+
+/** Runs a verb and adds what waits for the person to know, also to a refusal. A raw reply cannot show an announcement, so it waits, and names an undeleted file only in an error. A verb that hides its outcome names the files from before it. */
+export async function dispatch(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions): Promise<Dispatched> {
+	const before = undeletedNotices(options);
+	const reply = await dispatchUnchanged(handler, spec, args, ctx, options);
+	const undeleted = spec.hidesOutcome ? before : undeletedNotices(options);
+	return withNotices(reply, [...(options.raw ? [] : ctx.events.drainAnnouncements()), ...(options.raw && reply.exitCode === 0 ? [] : undeleted)]);
+}
+
+/** When the list changed while the verb ran, the reply is dropped, because the verb may have read a listed host. */
+async function dispatchUnchanged(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
+	const recorder = recordSaved();
+	try {
+		const result = await dispatchVerb(handler, spec, args, ctx, options);
+		const stale = staleReason(options);
+		if (!stale) return result;
+		const error = [stale, savedNote(recorder.files()), spec.runsCode ? CODE_NOTE : ""].filter(Boolean).join(" ");
+		return { text: render({ error }, options), exitCode: 1 };
+	} finally {
+		recorder.stop();
+	}
+}
+
+async function dispatchVerb(
+	handler: DaemonHandler,
+	spec: CommandSpec,
+	args: ParsedArgs,
+	ctx: Ctx,
+	options: DispatchOptions,
+): Promise<Dispatched> {
+	ctx.phiSites = options.phiSites;
+	const early = earlyRefusal(spec, args, ctx, options);
+	if (early) return { text: render({ error: early }, options), exitCode: 1 };
+	if (options.blood && spec.name === "state-load")
+		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined, false, options.state.page));
+	if (options.phiSites.length > 0) {
+		await Promise.all(ctx.context.pages().map(learnOpener));
+		const moved = staleReason(options);
+		if (moved) return { text: render({ error: moved }, options), exitCode: 1 };
+	}
+	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
+	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleReason(options) !== undefined };
+	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
+	let running = false;
+	let replied = false;
+	const tracked: DaemonHandler = async (...input) => {
+		running = true;
+		try {
+			return await handler(...input);
+		} finally {
+			running = false;
+			if (replied) watch.stop();
+		}
+	};
+	try {
+		return await dispatchWatched(tracked, spec, args, own, options);
+	} finally {
+		replied = true;
+		if (!running) watch.stop();
+	}
+}
+
+/** Runs a command whose effects on a listed page would tell the state of the page. The reply holds only the text of the handler and what was there before the command, so it is the same with and without an effect. */
+async function dispatchHidden(handler: DaemonHandler, spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: DispatchOptions, page: Page): Promise<Dispatched> {
+	const { events } = ctx;
+	if (events.hasDialog(page))
+		return { text: render({ error: `A dialog is open, so pw ${spec.name} did not run. Use "dialog-accept" or "dialog-dismiss" first.`, modal: [WITHHELD_MODAL] }, options), exitCode: 1 };
+	const parts: Parts = {};
+	const askedBefore = new Set(ctx.context.pages().filter((tab) => events.hasDialog(tab)));
+	const showEvents = events.hideEvents(page);
+	try {
+		const { code, result } = await runDismissing(handler, ctx, args);
+		Object.assign(parts, { code, result });
+		await page.waitForLoadState("domcontentloaded", { timeout: 3_000 }).catch(() => undefined);
+	} catch (error) {
+		if (error instanceof UsageError) throw error;
+		parts.error = PHI_BROWSER_FAILED;
+	} finally {
+		for (const tab of new Set([page, currentPage(ctx) ?? page])) if (tab === page || (listedNow(ctx, tab) && !askedBefore.has(tab))) await dismissDialog(ctx, tab);
+		showEvents();
+	}
+	events.drain(page);
+	parts.notices = events.drainNotices(page).length ? [WITHHELD_NOTICE] : [];
+	if (events.hasChooser(page)) parts.modal = [WITHHELD_MODAL];
+	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+}
+
+async function dispatchWatched(
 	handler: DaemonHandler,
 	spec: CommandSpec,
 	args: ParsedArgs,
@@ -162,6 +400,14 @@ export async function dispatch(
 ): Promise<Dispatched> {
 	const refusedSite = spec.readsPage ? listedOrigin(ctx, spec, options) : undefined;
 	if (refusedSite) return refusal(refusedSite, spec, options);
+	const listedBefore = listedNow(ctx);
+	const refusedLookup = listedBefore ? lookupRefusal(spec, args) : undefined;
+	if (refusedLookup) return { text: render({ error: refusedLookup }, options), exitCode: 1 };
+	const started = currentPage(ctx);
+	if (listedBefore && spec.hidesOutcome && started) return dispatchHidden(handler, spec, args, ctx, options, started);
+	if (options.blood?.fallback && !isClean(spec.name)) options.state.dirty ??= spec.name;
+	if (options.secondRun && options.state.page && started !== options.state.page) return { text: "", exitCode: 1, otherTab: true };
+	if (options.secondRun && started && ctx.events.hasDialog(started)) return { text: "", exitCode: 1, dialog: true };
 	let outcome: HandlerResult;
 	try {
 		outcome = await runHandler(handler, ctx, args);
@@ -169,9 +415,17 @@ export async function dispatch(
 		if (error instanceof UsageError) throw error;
 		outcome = { error: describeError(error) };
 	}
+	if (spec.name === "goto" && (outcome.error === undefined || ctx.events.refusedOpenedTab(started))) options.state.page = started ?? currentPage(ctx);
+	const readsAnotherTab = spec.name !== "goto" && options.state.page !== undefined && (started !== options.state.page || currentPage(ctx) !== options.state.page);
 
+	const listedThen = listedNow(ctx);
+	const listed = listedBefore ?? listedThen;
+	if (listed && spec.readsPage) return refusal(listed, spec, options);
+	const lookedUp = !listedBefore && lookupRefusal(spec, args) !== undefined;
+	const movedLookup = (): Dispatched => ({ text: render({ error: PHI_MOVED_LOOKUP }, options), exitCode: 1 });
 	const parts: Parts = { code: outcome.code };
-	if (outcome.error) parts.error = outcome.error;
+	const shownError = (text: string): string => (hideListed(text, options.phiSites) === text ? text : PHI_BROWSER_FAILED);
+	if (outcome.error) parts.error = listed ? PHI_BROWSER_FAILED : shownError(outcome.error);
 	else if (outcome.result !== undefined) {
 		parts.result =
 			typeof outcome.result === "string"
@@ -179,6 +433,7 @@ export async function dispatch(
 				: JSON.stringify(outcome.result, null, 2);
 	}
 
+	let snapshotError: string | undefined;
 	const page = currentPage(ctx);
 	if (page) {
 		const modalOf = (listed: string | undefined) => {
@@ -186,34 +441,44 @@ export async function dispatch(
 			return listed && lines.length ? [WITHHELD_MODAL] : lines;
 		};
 		if (ctx.events.hasDialog(page)) {
-			parts.modal = modalOf(onPhiSite(ctx, options));
-			return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+			if (listed && lookedUp) return movedLookup();
+			parts.modal = modalOf(listed);
+			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined, readsAnotherTab, started));
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
 				.waitForLoadState("domcontentloaded", { timeout: 3_000 })
 				.catch(() => undefined);
 		}
-		const phiOrigin = onPhiSite(ctx, options);
-		if (phiOrigin && spec.readsPage) return refusal(phiOrigin, spec, options);
+		const listedAfter = listedNow(ctx, page);
+		if (listedAfter && spec.readsPage) return refusal(listedAfter, spec, options);
 		try {
-			if (!outcome.error && !ctx.restricted && !phiOrigin)
+			if (!outcome.error && !ctx.restricted && listedBefore !== BROWSER_PAGE_LABEL && !listedAfter)
 				await attachSnapshot(ctx, page, outcome, parts, options);
 		} catch (error) {
-			parts.error = describeError(error);
+			const movedTo = listedNow(ctx, page);
+			if (movedTo && spec.readsPage) return refusal(movedTo, spec, options);
+			if (!(error instanceof PageTurnedListedError)) {
+				snapshotError = describeError(error);
+				parts.error = (listed ?? movedTo) ? PHI_BROWSER_FAILED : shownError(snapshotError);
+			}
 			parts.snapshot = undefined;
 		}
-		const header = await headerOf(ctx, page, phiOrigin);
+		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;
 		options.state.lastHeader = key;
+		const listedSince = listed ?? listedAfter ?? listedNow(ctx, page);
+		if (listedSince && spec.readsPage) return refusal(listedSince, spec, options);
 		const events = ctx.events.drain(page);
-		parts.events = phiOrigin ? undefined : events;
-		const notices = ctx.events.drainNotices(page);
-		parts.notices = phiOrigin && notices.length ? [WITHHELD_NOTICE] : notices;
-		parts.modal = modalOf(phiOrigin);
+		parts.events = listedSince ? undefined : events;
+		const notices = options.raw && !listedSince ? [] : ctx.events.drainNotices(page);
+		parts.notices = listedSince && notices.length ? [WITHHELD_NOTICE] : notices;
+		parts.modal = modalOf(listedSince);
 	}
 
-	return { text: render(parts, options), exitCode: parts.error ? 1 : 0 };
+	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
+	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError, readsAnotherTab, started));
+	return snapshotError === undefined ? settled : { ...settled, snapshotFailed: true };
 }

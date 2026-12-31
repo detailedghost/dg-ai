@@ -345,6 +345,17 @@ public sealed class SessionRoutesTests
     }
 
     [Fact]
+    public void Exchange_AcceptedHead_AsksForTheBodyWithTheSmallCodeCap()
+    {
+        var rig = new SessionRig();
+        rig.Send(new HttpRequestReceived(7, Heads.Of("POST", "/chat/exchange", "", ("Host", rig.Loopback), ("Content-Type", "application/json"), ("Origin", LocalOrigin(rig)))));
+
+        var read = Assert.Single(rig.EffectsOf<ReadBody>());
+
+        Assert.Equal(1024, read.Cap);
+    }
+
+    [Fact]
     public void Exchange_NotALocalPageOrigin_Answers400Refused()
     {
         var rig = new SessionRig();

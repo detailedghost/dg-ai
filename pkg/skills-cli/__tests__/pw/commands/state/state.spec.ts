@@ -302,7 +302,7 @@ describe("state load", () => {
 		const seen: string[][] = [];
 		const daemon = await startFakeDaemon("default", {}, (request) => {
 			seen.push(argvOf(request));
-			return { text: "page text with secrets", exitCode: 0 };
+			return { text: "Loaded 1 cookies, 1 origins with localStorage. IndexedDB was not restored.\npage text with secrets", exitCode: 0 };
 		});
 		try {
 			const { code, env } = await run("load", "site");
@@ -318,7 +318,7 @@ describe("state load", () => {
 
 	test("omits the IndexedDB note when the file has none", async () => {
 		save("site", { cookies: [cookie], origins: [] });
-		const daemon = await startFakeDaemon("default");
+		const daemon = await startFakeDaemon("default", {}, () => ({ text: "Loaded 1 cookies, 0 origins with localStorage.", exitCode: 0 }));
 		try {
 			const { env } = await run("load", "site");
 			expect(env.stdout).toEqual([
@@ -329,9 +329,20 @@ describe("state load", () => {
 		}
 	});
 
+	test("prints the counts that the daemon loaded and not those of the file", async () => {
+		save("site", fullState);
+		const daemon = await startFakeDaemon("default", {}, () => ({ text: "Loaded 0 cookies, 0 origins with localStorage.", exitCode: 0 }));
+		try {
+			const { env } = await run("load", "site");
+			expect(env.stdout).toEqual(["Loaded 0 cookies, 0 origins into session 'default'."]);
+		} finally {
+			daemon.dispose();
+		}
+	});
+
 	test("points a scratch session to open --from for IndexedDB", async () => {
 		save("site", fullState);
-		const daemon = await startFakeDaemon(`default@${cwdHash()}`);
+		const daemon = await startFakeDaemon(`default@${cwdHash()}`, {}, () => ({ text: "Loaded 1 cookies, 1 origins with localStorage. IndexedDB was not restored.", exitCode: 0 }));
 		try {
 			const { env } = await run("load", "site");
 			expect(env.stdout[0]).toBe(

@@ -79,10 +79,10 @@ public sealed class HttpBridge(TimeProvider? time = null) : IDaemonHandler
         poster.Post(new SocketOpened(id, kind, origin, Origin.IsLocalPageOrigin(origin, _port)) { Capability = CapabilityOf(kind, request) });
         try
         {
-            while (await socket.ReceiveTextAsync(ct).ConfigureAwait(false) is { } text)
+            while (await socket.ReceiveAsync(ct).ConfigureAwait(false) is { } bytes)
             {
                 var wire = socket.LastMessageBytes;
-                poster.Post(new SocketFrameReceived(id, Encoding.UTF8.GetBytes(text), wire >= 0 ? wire : null));
+                poster.Post(new SocketFrameReceived(id, bytes, wire >= 0 ? wire : null));
             }
         }
         catch (OperationCanceledException) { }

@@ -1,5 +1,52 @@
 # Changelog
 
+## v10.10.0 (2026-12-31)
+
+### Features
+
+- feat(extension): let only the person allow a capture of a PHI site ([#369](https://github.com/detailedghost/dg-ai/pull/369))
+
+## v10.9.0 (2026-12-31)
+
+### Features
+
+- feat(pw): keep dg's own browser off the sites in the phi list ([#367](https://github.com/detailedghost/dg-ai/pull/367))
+
+## v10.8.0 (2026-12-30)
+
+### Features
+
+- feat(snipe): stop at the Shop Pay review page and print a notice before each run ([#363](https://github.com/detailedghost/dg-ai/pull/363))
+
+## v10.7.1 (2026-12-30)
+
+### Fixes
+
+- fix(daemon): stop native credentials exec waiting on a detached grandchild ([#361](https://github.com/detailedghost/dg-ai/pull/361))
+- fix(verify): keep every in-progress ring turning on the review board ([#360](https://github.com/detailedghost/dg-ai/pull/360))
+
+## v10.7.0 (2026-12-30)
+
+### Features
+
+- feat(skills-cli): add one off switch for dg notify ([#359](https://github.com/detailedghost/dg-ai/pull/359))
+
+## v10.6.0 (2026-12-29)
+
+### Features
+
+- feat(skills): send a desktop notice when a skill waits on a person ([#358](https://github.com/detailedghost/dg-ai/pull/358))
+
+## v10.5.0 (2026-12-29)
+
+### Features
+
+- feat(skills-cli): add dg notify to show one desktop notice ([#357](https://github.com/detailedghost/dg-ai/pull/357))
+
+### Fixes
+
+- fix(runtime): close leaks and harden the daemon, phone listener, extension and snipe ([#356](https://github.com/detailedghost/dg-ai/pull/356))
+
 ## v10.4.0 (2026-12-28)
 
 ### Features

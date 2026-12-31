@@ -15,7 +15,9 @@ import {
 	frameType,
 	ownerTokenHeader,
 	registerSession,
+	send,
 	sendConnectHandshake,
+	sessionCredentials,
 	spawnSession,
 	stopServe,
 	waitForOpen,
@@ -281,6 +283,24 @@ describe("zero-touch extension link", () => {
 			token: child.token,
 			agentIdentity: "child-agent",
 		});
+	});
+
+	it("refuses a /cli session-create frame at the session cap with an error frame", async () => {
+		const { port, dgHome } = await bootWith({ DG_MAX_SESSIONS: "1" });
+		const parent = await registerSession(port);
+		const credentials = await sessionCredentials(dgHome, parent.sessionId);
+		const cli = await connectCli(port, credentials);
+		sockets.push(cli);
+		const frames = collectFrames(cli);
+
+		send(cli, { type: "session-create", sessionId: credentials.sessionId, token: credentials.token, role: "agent" });
+		const reply = await waitForValue(
+			() => frames.find((frame) => ["session-pending", "error"].includes(frameType(frame) ?? "")),
+			5000,
+			"a reply to session-create",
+		);
+
+		expect(frameType(reply)).toBe("error");
 	});
 
 	it("does not replay active sessions when an extension socket opens", async () => {

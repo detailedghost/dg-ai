@@ -373,6 +373,16 @@ describe("a page that changes while the browser answers", () => {
 		expect(requestsOf("selection")).toHaveLength(plain + 2);
 	});
 
+	test("the log of a browser error drops control characters from the page text", async () => {
+		fake.failNext("count", "boom \u001b]0;owned\u0007 \u001b[2Kdone");
+		const { result: printed } = await run();
+
+		expect(printed).toMatchObject({ status: "stopped", reason: "browser-error" });
+		const logged = err.join("\n");
+		expect(logged).toContain("snipe: the browser answered: ");
+		expect(logged).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+	});
+
 	test("a page that never settles stops after 5 s and the log names the answer of the browser", async () => {
 		for (let index = 0; index < 100; index++) fake.failNext("count", LOST[0] as string);
 		const startedAt = clock.elapsed();
@@ -628,6 +638,11 @@ describe("stops", () => {
 		await stopped("phi-site");
 
 		expect(fake.verbs()).not.toContain("count");
+	});
+
+	test("a flag that arrives while a page is polled stops with phi-site", async () => {
+		fake.failNext("current", "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.");
+		await stopped("phi-site");
 	});
 
 	test("a connect that throws stops with no-session", async () => {

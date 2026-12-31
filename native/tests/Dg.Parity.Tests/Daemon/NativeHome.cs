@@ -65,12 +65,7 @@ internal sealed class NativeHome : IDisposable
 
     public string StampPath => Path.Combine(Paths.DaemonDir, "native-prestart.json");
 
-    public static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    public static int FreePort() => TestPorts.Free();
 
     public Dictionary<string, string?> Env(int port, string? dgHome = null, string keySource = "file")
     {

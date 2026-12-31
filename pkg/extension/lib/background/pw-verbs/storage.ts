@@ -11,6 +11,7 @@ import type { AgentTabs } from "../agent-tabs";
 import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { guardedInject } from "../inject-guard";
+import type { PhiGate } from "../phi-gate";
 import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
@@ -49,10 +50,11 @@ function outcomeOf(raw: unknown): PageOutcome {
 	return { ok: false, error: BAD_REPLY };
 }
 
-function describe(request: StorageRequest, outcome: { removed: number }, origin: string): string {
+function describe(request: StorageRequest, outcome: { removed: number }, origin: string, hide: boolean): string {
 	const store = `${storageAreaOf(request.verb)}Storage`;
 	const action = storageActionOf(request.verb);
 	if (action === "set") return `Set ${store} "${request.key}" on ${origin}`;
+	if (hide) return action === "delete" ? `Removed ${store} "${request.key}" on ${origin}, if it was there` : `Cleared ${store} on ${origin}`;
 	if (action === "delete")
 		return `${outcome.removed ? "Deleted" : "Found no"} ${store} "${request.key}" on ${origin}`;
 	return `Cleared ${outcome.removed} ${outcome.removed === 1 ? "key" : "keys"} from ${store} on ${origin}`;
@@ -69,34 +71,37 @@ export function createStorageVerbHandler({
 }) {
 	const refuse = (error: string): StorageResult => ({ ok: false, error });
 
-	return async function handle(input: unknown, { sessionId, signal }: { sessionId: string; signal?: AbortSignal }): Promise<StorageResult> {
+	return async function handle(input: unknown, { sessionId, signal, gate, pageUrl }: { sessionId: string; signal?: AbortSignal; gate: PhiGate; pageUrl?: string }): Promise<StorageResult> {
 		let request: StorageRequest;
 		try {
 			request = validate(input);
 		} catch (error) {
 			return refuse(error instanceof Error ? error.message : String(error));
 		}
-		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: browserApi.tabs, sessionId, requested: request.tabId }, pageUrl === undefined ? {} : { pageUrl });
 		if (!found.ok) return refuse(found.error);
 		const { tabId, tab } = found;
 		const site = siteOf(tab.url);
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`);
 		const { origin } = new URL(tab.url);
+		const hide = await gate.enter(tab.url, "hide");
 		const injected = await guardedInject(
 			{ tabs: browserApi.tabs, agentTabs },
 			{
 				tabId,
+				phi: { gate, address: tab.url },
 				sessionId,
 				url: tab.url,
 				...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
 				...(signal ? { signal } : {}),
+				page: { scripting: browserApi.scripting, target: { tabId } },
 				holds: () => control.allowed(sessionId, site.key),
 				heldError: `pw --ext: ${site.name} is not on this session's allowed sites; storage was not changed.`,
 			},
-			() =>
+			(target) =>
 				browserApi.scripting.executeScript({
-					target: { tabId },
+					target,
 					world: "ISOLATED",
 					func: writeStorage as never,
 					args: [storageAreaOf(request.verb), storageActionOf(request.verb), request.key ?? null, request.value ?? null, origin],
@@ -106,7 +111,7 @@ export function createStorageVerbHandler({
 		const [frame] = injected.value;
 		const outcome = outcomeOf(frame?.result);
 		return outcome.ok
-			? { ok: true, data: { text: `### Result\n${describe(request, outcome, origin)}` } }
+			? { ok: true, data: { text: `### Result\n${describe(request, outcome, origin, hide)}` } }
 			: refuse(outcome.error);
 	};
 }

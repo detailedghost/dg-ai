@@ -77,12 +77,10 @@ export function killProcessGroup(
 }
 
 async function drainCapped(
-	stream: ReadableStream<Uint8Array> | null,
+	reader: ReadableStreamDefaultReader<Uint8Array>,
 	sink: Buffer[],
 	noteBytes: (n: number) => boolean,
 ): Promise<void> {
-	if (!stream) return;
-	const reader = stream.getReader();
 	for (;;) {
 		const { done, value } = await reader.read();
 		if (done) return;
@@ -140,13 +138,16 @@ export async function executeCommand(
 
 	const stdoutChunks: Buffer[] = [];
 	const stderrChunks: Buffer[] = [];
+	const readers = [proc.stdout.getReader(), proc.stderr.getReader()];
 	const drained = Promise.all([
-		drainCapped(proc.stdout, stdoutChunks, noteBytes),
-		drainCapped(proc.stderr, stderrChunks, noteBytes),
+		drainCapped(readers[0], stdoutChunks, noteBytes),
+		drainCapped(readers[1], stderrChunks, noteBytes),
 	]);
 	const exitCode = await proc.exited;
 	clearTimeout(timeoutTimer);
 	await Promise.race([drained, wait(DISPATCH_KILL_GRACE_MS)]);
+	drained.catch(() => undefined);
+	await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)));
 
 	let stdout = Buffer.concat(stdoutChunks).toString("utf8");
 	const stderr = Buffer.concat(stderrChunks).toString("utf8");

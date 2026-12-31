@@ -479,7 +479,41 @@ describe("secret intake handlers", () => {
 		expect(stored).toHaveLength(1);
 	});
 
-	it("name lookup answers 429 once the shared limiter cap is spent", () => {
+	it("keeps the submit usable after name lookups spend their own cap", async () => {
+		const { codes, limiter, post, stored } = setup();
+		const code = codes.mint(intent);
+		const get = () =>
+			handleSecretName(
+				new Request(`${origin}${SECRET_INTAKE_PATH}`, {
+					headers: { [SECRET_CODE_HEADER]: "never-minted" },
+				}),
+				{ port },
+				codes,
+				limiter,
+			);
+		for (let attempt = 0; attempt < 31; attempt++) get();
+
+		expect((await post({ code, value: VALUE })).status).toBe(204);
+		expect(stored).toHaveLength(1);
+	});
+
+	it("name lookup refuses a cross-site request", () => {
+		const { codes, limiter } = setup();
+		const code = codes.mint(intent);
+
+		const response = handleSecretName(
+			new Request(`${origin}${SECRET_INTAKE_PATH}`, {
+				headers: { [SECRET_CODE_HEADER]: code, "Sec-Fetch-Site": "cross-site" },
+			}),
+			{ port },
+			codes,
+			limiter,
+		);
+
+		expect(response.status).toBe(400);
+	});
+
+	it("name lookup answers 429 once its limiter cap is spent", () => {
 		const { codes, limiter } = setup();
 		const code = codes.mint(intent);
 		const get = () =>

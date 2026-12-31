@@ -11,6 +11,7 @@ import {
 	SECRET_CODE_KEY,
 	SECRET_PAGE_PATH,
 	validateCredentialGrantPrefix,
+	wait,
 } from "@dg/common";
 import { createScrubber } from "@dg/common/node";
 import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -81,6 +82,7 @@ function resolveAccess(
 	if (requester.data.localPage) return undefined;
 	if (isExtensionPeer(requester))
 		return { scope: "prefix", prefix: EXTENSION_CREDENTIAL_PREFIX };
+	if (requester.data.kind !== "cli") return undefined;
 	return deps.registry.get(sessionId)?.state === "active"
 		? { scope: "session" }
 		: undefined;
@@ -304,32 +306,62 @@ async function runExec(requester: Socket, frame: CredentialsCliRequest, deps: Fr
 		setTimeout(() => group("SIGKILL"), KILL_GRACE_MS).unref?.();
 	};
 	requester.data.closeWaiters.add(kill);
-	const pump = async (stream: ReadableStream<Uint8Array>, name: "stdout" | "stderr") => {
+	let settled = false;
+	let sending = 0;
+	const tails: Array<() => Promise<void>> = [];
+	const pump = async (reader: ReadableStreamDefaultReader<Uint8Array>, name: "stdout" | "stderr") => {
 		const scrubber = createScrubber(values);
 		const decoder = new TextDecoder();
-		const emit = (data: string) =>
-			data
-				? sendViaQueue(
-						requester,
-						JSON.stringify({
-							type: "cli-credentials-exec-output",
-							sessionId: socketSessionId(requester) ?? TRANSPORT_ERROR_SESSION_ID,
-							requestId: frame.requestId,
-							stream: name,
-							data,
-						}),
-					)
-				: Promise.resolve();
-		for await (const chunk of stream) await emit(scrubber.push(decoder.decode(chunk, { stream: true })));
-		await emit(scrubber.push(decoder.decode()) + scrubber.flush());
+		const emit = async (data: string) => {
+			if (!data || settled) return;
+			sending++;
+			try {
+				await sendViaQueue(
+					requester,
+					JSON.stringify({
+						type: "cli-credentials-exec-output",
+						sessionId: socketSessionId(requester) ?? TRANSPORT_ERROR_SESSION_ID,
+						requestId: frame.requestId,
+						stream: name,
+						data,
+					}),
+				);
+			} finally {
+				sending--;
+			}
+		};
+		let open = true;
+		const tail = () => {
+			if (!open) return Promise.resolve();
+			open = false;
+			return emit(scrubber.push(decoder.decode()) + scrubber.flush());
+		};
+		tails.push(tail);
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			await emit(scrubber.push(decoder.decode(value, { stream: true })));
+		}
+		await tail();
 	};
+	const readers = [
+		(child.stdout as ReadableStream<Uint8Array>).getReader(),
+		(child.stderr as ReadableStream<Uint8Array>).getReader(),
+	];
 	try {
-		await Promise.all([
-			pump(child.stdout as ReadableStream<Uint8Array>, "stdout"),
-			pump(child.stderr as ReadableStream<Uint8Array>, "stderr"),
-		]);
-		return { ok: true, value: { exitCode: await child.exited } };
+		const pumped = Promise.all([pump(readers[0], "stdout"), pump(readers[1], "stderr")]);
+		pumped.catch(() => undefined);
+		const exitCode = await Promise.race([child.exited, pumped.then(() => child.exited)]);
+		await Promise.race([pumped, wait(KILL_GRACE_MS)]);
+		if (sending > 0) {
+			settled = true;
+			return { ok: false, error: `${spec.argv[0]} exited with code ${exitCode}, but its output was cut off because the client did not read it in time.` };
+		}
+		for (const tail of tails) tail().catch(() => undefined);
+		settled = true;
+		return { ok: true, value: { exitCode } };
 	} finally {
+		await Promise.all(readers.map((reader) => reader.cancel().catch(() => undefined)));
 		requester.data.closeWaiters.delete(kill);
 		kill();
 		cleanup();

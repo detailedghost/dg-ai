@@ -16,12 +16,39 @@ import {
 	MAX_UPLOAD_BYTES,
 	readInput,
 	restrictFile,
+	recordSaved,
 	publishPrivate,
 	writePrivate,
 } from "../../../src/pw/core/files";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
+
+describe("the saved files of a verb", () => {
+	test("are forgotten when the next verb starts, so the list does not grow", () => {
+		const file = path.join(scratch.dir, "page.yml");
+		const first = recordSaved();
+		writePrivate(file, "a");
+		first.stop();
+		writePrivate(path.join(scratch.dir, "later.yml"), "b");
+		expect(first.files()).toEqual([file]);
+		const next = recordSaved();
+		next.stop();
+		expect(next.files()).toEqual([]);
+	});
+
+	test("are collected by each recorder that runs, so a switch can name what its first run saved", () => {
+		const whole = recordSaved();
+		const one = recordSaved();
+		const file = path.join(scratch.dir, "page.yml");
+		writePrivate(file, "a");
+		one.stop();
+		const later = path.join(scratch.dir, "later.yml");
+		writePrivate(later, "b");
+		whole.stop();
+		expect([one.files(), whole.files()]).toEqual([[file], [file, later]]);
+	});
+});
 
 describe("buildFilePayloads", () => {
 	test("reads absolute and relative paths with name, mime type, and bytes", async () => {

@@ -460,6 +460,26 @@ public sealed class ChildInterpreterTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_KillChildWithADetachedDescendantHoldingTheOutput_StillPostsTheExit()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "setsid");
+        var pid = Path.Combine(_dir, "pid");
+        _interpreter.Run(new StartChild("d1", Sh($"setsid sleep 30 & echo $! > {pid}; wait")), _poster);
+        Assert.True(await WaitAsync(() => File.Exists(pid) && File.ReadAllText(pid).Trim().Length > 0, TimeSpan.FromSeconds(10)));
+        var detached = int.Parse(File.ReadAllText(pid).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            _interpreter.Run(new KillChild("d1", GraceMs: 100), _poster);
+
+            Assert.True(await WaitAsync(() => Exited("d1"), TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            ProcessLauncher.KillTree(detached, TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
     public async Task Run_StartChildWithoutDrainGrace_PostsNoChildWaited()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");

@@ -16,8 +16,8 @@ public sealed class WebSocketEchoTests : IAsyncLifetime
 
         public async ValueTask OnSocketAsync(DaemonRequest request, IDaemonSocket socket, CancellationToken ct)
         {
-            while (await socket.ReceiveTextAsync(ct) is { } frame)
-                await socket.SendTextAsync(frame, ct);
+            while (await socket.ReceiveAsync(ct) is { } frame)
+                await socket.SendBytesAsync(frame, ct);
         }
     }
 

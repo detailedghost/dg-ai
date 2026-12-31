@@ -26,12 +26,34 @@ import type { JobDecl } from "./config";
 import { assertJobPinned, assertJobPinnedSync } from "./pin-check";
 
 export type LauncherDeps = {
-	paths: Pick<DgPaths, "logDir" | "grantsDir" | "jobStateRoot" | "jobsDir" | "jobSourcesPath">;
+	paths: Pick<
+		DgPaths,
+		"logDir" | "grantsDir" | "jobStateRoot" | "jobsDir" | "jobSourcesPath"
+	>;
 	daemonUrl: () => string;
 	logger: Pick<Logger, "warn">;
 	maxLogBytes: number;
+	logCheckMs?: number;
 	readCredential: (name: string) => string | undefined;
 };
+
+export const LOG_CHECK_MS = 30_000;
+
+/** Rotates the log on an interval; the returned function stops it. */
+export function rotateWhileRunning(
+	label: string,
+	logFile: string,
+	deps: Pick<LauncherDeps, "logger" | "maxLogBytes" | "logCheckMs">,
+): () => void {
+	const timer = setInterval(() => {
+		try {
+			rotateLogIfLarge(logFile, deps.maxLogBytes);
+		} catch (err) {
+			deps.logger.warn(`${label}: log rotation failed: ${describeError(err)}`);
+		}
+	}, deps.logCheckMs ?? LOG_CHECK_MS);
+	return () => clearInterval(timer);
+}
 
 export const jobLogFile = (logDir: string, name: string): string =>
 	join(logDir, `service-${name}.log`);
@@ -170,7 +192,10 @@ export type JobRun = {
 const STDOUT_DRAIN_GRACE_MS = 500;
 
 /** A feed run keeps the 30 s and 256 KB limits of the dispatch path; a run with no feed has none unless `timeoutMs` is set. */
-export async function startJobRun(decl: JobDecl, deps: LauncherDeps): Promise<JobRun> {
+export async function startJobRun(
+	decl: JobDecl,
+	deps: LauncherDeps,
+): Promise<JobRun> {
 	await assertJobPinned(decl.name, deps.paths);
 	const env = buildJobEnv(decl, deps);
 	const logFile = jobLogFile(deps.paths.logDir, decl.name);
@@ -195,6 +220,7 @@ export async function startJobRun(decl: JobDecl, deps: LauncherDeps): Promise<Jo
 	}
 
 	const { pid } = proc;
+	const stopRotation = rotateWhileRunning(`job ${decl.name}`, logFile, deps);
 	let timedOut = false;
 	let outputCapped = false;
 	let received = 0;
@@ -233,7 +259,7 @@ export async function startJobRun(decl: JobDecl, deps: LauncherDeps): Promise<Jo
 	});
 
 	const done = (async (): Promise<JobRunResult> => {
-		const code = await proc.exited;
+		const code = await proc.exited.finally(stopRotation);
 		const exitCode = proc.signalCode ? 1 : code;
 		if (timer) clearTimeout(timer);
 		await Promise.race([drained, Bun.sleep(STDOUT_DRAIN_GRACE_MS)]);

@@ -228,17 +228,22 @@ and the runbooks [Snipe](runbooks/snipe.md) and [Snipe final check](runbooks/sni
 | Verb | What it does |
 | --- | --- |
 | `recipe save <file>` | Checks a recipe file and stores it for its shop. Prints `shop`, `hash`, `pages`, `steps` and `proven`. |
-| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof. |
+| `recipe show [shop]` | Prints the saved recipes, or one recipe with its proof and its notice. |
 | `run <shop> --item <url> --ext` | Runs a recipe. `--ext` is required. |
 
 `run` takes `--at <time>`, `--find <name>`, `--max-total <amount>`, `--allow-repeat`, `--dry-run` and `--stop-at-review`.
 A run with no test flag is a buy run. It buys only with `--max-total`, a proven recipe, a readable total at or under the
 limit and no order record. Only the flags set a limit or allow a repeat.
 
+A recipe with `direct` never buys. It opens the Shop Pay checkout of one variant, checks the order and stops, and the
+person clicks Pay. See [ADR 0081](adr/0081-dg-snipe-stops-at-the-shop-pay-review-page-and-prints-a-notice-before-each-run.md). `run.ts` runs the click recipes and
+`shop-pay.ts` the direct ones, with a driver that has no verb that acts on an element. `checks.ts` holds the checks, and
+`identity.ts` says if an address belongs to a run. `terms.ts` makes the notice that each run prints first.
+
 A recipe is one JSON file for each shop, in `<data>/snipe/recipes/<shop>.json`. It has the keys `version`, `shop`,
-`origins`, `signedIn`, `signIn`, `drop`, `pages`, `stopIf` and `review`, and four verbs: `open`, `click`, `fill` and
+`origins`, `terms`, `signedIn`, `signIn`, `drop`, `pages`, `stopIf` and `review`, and four verbs: `open`, `click`, `fill` and
 `check`. Targets are CSS selectors or `getBy` locators. A recipe holds no secret. The skill reference
-`plugins/dg/skills/snipe/references/recipe.md` has the format.
+`plugins/dg/skills/snipe/references/recipe.md` has the format, and `shop-pay.md` there has the format of a `direct` recipe.
 
 `dg snipe run` prints one JSON object. The status is `dry-run-passed`, `dry-run-failed`, `at-review`, `bought`, `unknown`
 or `stopped`, and the exit code is 0, 3, 0, 0, 4 and 3. The reasons are in `plugins/dg/skills/snipe/references/run.md`.
@@ -251,15 +256,6 @@ buy click. Only a `--stop-at-review` run, or a run with no `--max-total`, that r
 `bun scripts/snipe-fake-shop.ts` serves the fake shop on `127.0.0.1:4173`. It takes `--port`, `--release-in`, `--list`,
 `--no-payment`, `--qty`, `--no-confirmation` and `--recipe`, and `GET /__state` prints its counts. The specs call the same
 `shopFetch` in process.
-
-`sendDesktopNotice` in `pkg/common/src/node/notice.ts` shows a desktop notice with the tool of the platform and never
-throws. It returns `sent`, `failed` or `off`.
-
-| Platform | Tool |
-| --- | --- |
-| Linux | `notify-send` |
-| macOS | `osascript` |
-| WSL and Windows | `powershell.exe` |
 
 Scratch/state tool and bucket directories use mode `0700`; proxy transcripts
 use exclusive creation with mode `0600` before any backend starts. On POSIX,
@@ -274,6 +270,39 @@ the root may be group- or other-writable, and only with the sticky bit. A
 shell `umask` of `0002` or `0000` creates such directories, so create the root
 with mode `0700`, or run `chmod go-w` on it.
 Windows retains directory/symlink checks but cannot enforce POSIX ownership.
+
+#### Desktop notices
+
+For each desktop notice, use the one shared utility. Do not call `notify-send`, `osascript` or `powershell.exe` for a
+notice from other code.
+
+- In TypeScript, call `sendDesktopNotice` from `@dg/common/node`. Make it a dependency that a test can replace, so no
+  test shows a real notice.
+- From everything else (skill text, shell, a job), run `dg notify --title <text> --body <text>`.
+
+`sendDesktopNotice` is in `pkg/common/src/node/notice.ts`. It shows a notice with the tool of the platform and never
+throws. It returns `sent`, `failed` or `off`.
+
+| Platform | Tool |
+| --- | --- |
+| Linux | `notify-send` |
+| macOS | `osascript` |
+| WSL and Windows | `powershell.exe` |
+
+A skill sends a notice only when a person must act or a long run ends, and only from the main loop. The one exception is
+`/dg:proto`: the agent that blocks on the pick sends it, also a builder subagent. The skill adds
+`|| true`, so a missing tool never stops a step. It writes fixed text: a lock screen can show the notice, and text from
+a PR, a page or a file must not reach the command line. When no notice shows, run `dg doctor notify`.
+
+To turn off every `dg notify` notice, or turn them on again:
+
+```sh
+dg config set plugins.notify.settings.enabled false
+dg config set plugins.notify.settings.enabled true
+```
+
+While notices are off, `dg notify` shows nothing, prints `off` and exits 0. It also prints `off` when the platform has
+no notice tool, but then it exits 1. The switch does not change `sendDesktopNotice`, so `dg snipe` alerts still show.
 
 #### VCS provider
 
@@ -631,6 +660,7 @@ bun test       # install logic + skill manifests + CLI smoke
 | `native` | PR: native, scripts/native-*, completion | AOT build and tests on six runners |
 | `compiled-dg` | every PR | lean gates: size, RAM, latency, skill tokens; see [lean-baseline.md](lean-baseline.md) |
 | `release` | push master, no path filter; manual dispatch | one `vX.Y.Z` release: eight compiled `dg` programs and six `dg-front-<rid>` front doors, each with a `.zst` and `.gz` copy, six uncompressed `dg-sqlite-<rid>` SQLite libraries, the `dg-pw-<v>.tar.zst` and `dg-db-<v>.tar.zst` companions, `dg-lib-<v>.tar.gz` and `runtime.json` (for the 6.3 bridge), the demo narration zip, 2 extension zips, both bootstraps, `SHA256SUMS` |
+| `release-retry` | dispatch from `release` | reruns the failed jobs of a release that got no runner |
 
 The skills-cli tests inside `skills-blt` run as four shards, `skills-cli (1)` through `skills-cli (4)`.
 Each shard and the job that follows it has a 30 minute backstop.
@@ -688,6 +718,17 @@ Only `release` has `contents: write`. It does the steps below in this order:
 To recover from a failed run, run **Release** again from `master`. If the tag exists, the job publishes from the tag.
 If a draft exists, the job deletes the draft and uploads again. No step deletes a tag.
 
+GitHub sometimes cancels a job because no hosted runner took it. The `request-retry` job then starts
+`release-retry`, which reruns the failed jobs. `scripts/release-retry.ts` reruns only when all of these are true:
+
+- Each job that did not succeed or skip has no runner, no steps and the "not acquired by Runner" annotation.
+- The run failed. A run that a person canceled does not count.
+- The run is below attempt 3.
+- `master` is still at the run's commit, and no other `release` run is active.
+
+To see the decision without a rerun:
+`GITHUB_REPOSITORY=detailedghost/dg-ai GITHUB_TOKEN="$(gh auth token)" bun scripts/release-retry.ts --run <id> --attempt <n> --dry-run`.
+
 The release builds one compiled `dg` program for each of the eight platform keys, the bundle tarball and `runtime.json`
 for the 6.3 bridge, the extension zips and the narration assets.
 A smoke job runs each compiled program on its own platform and checks `dg --version`. It also checks that a compiled
@@ -740,6 +781,19 @@ from outside the checkout with the installed plugin tree.
 Wave 6 adds `pw`. The CLI commands are `dg pw` and `dg pw-code`.
 `doctor pw` reports the browser in one line and `doctor pw-code` warns when an
 allow rule covers `pw-code`. Smoke only with `PW_E2E=1`, never on a shared desktop.
+
+Blood Browser has two real-program specs, `pkg/skills-cli/__tests__/pw/e2e/blood-session.spec.ts` and
+`blood-fallback.spec.ts`. They run only when `BLOOD_E2E=1`, `DG_BLOOD_BROWSER` names the program, and its SHA-256
+is the pin in `blood-rig.ts` (version `0.1.1`,
+`6cd83be6e387386ed6bb9106ce8cf79604e10cb27baed76771a5b1b610de897b`). Otherwise they skip, and a skipped run is not a result.
+The test preload sets `DG_PW_BLOOD=0`, so the default run never starts Blood Browser. Run a spec
+only with this sandbox command, as one line. `WT` is the absolute path of the work tree (with `bun install`
+done), and `<spec file>` is the path of the spec below `pkg/skills-cli`. Use `127.0.0.1` fixture addresses only,
+never run an installer of Blood Browser, and never start the program outside the sandbox:
+
+```sh
+WT=<work tree>; B="$(dg stash --state --global adhoc blood-browser)"; CR="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64 | sort -V | tail -1)"; bwrap --die-with-parent --unshare-pid --unshare-ipc --unshare-uts --unshare-net --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 --symlink usr/bin /bin --symlink usr/bin /sbin --ro-bind /etc/ssl /etc/ssl --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/ld.so.cache /etc/ld.so.cache --proc /proc --dev /dev --tmpfs /tmp --tmpfs /run --tmpfs /opt --tmpfs "$HOME" --dir "$HOME/h" --setenv HOME "$HOME/h" --ro-bind "$B/download" "$HOME/dl" --ro-bind "$CR" /opt/cr --symlink /opt/cr/chrome /opt/chromium --ro-bind "$WT" "$WT" --ro-bind "$HOME/.bun/bin/bun" /opt/bun --setenv PATH /opt:/usr/bin --setenv BLOOD_E2E 1 --setenv DG_BLOOD_BROWSER "$HOME/dl/v0.1.1/blood-browser" --chdir "$WT/pkg/skills-cli" bun test <spec file>
+```
 
 The legacy `viz`, `review`, and `lineage` skills are retired, not ported.
 Delete their local copies at the manual cutover. The legacy `clockout` skill

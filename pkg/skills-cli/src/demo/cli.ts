@@ -41,7 +41,7 @@ const defaultVerify: VerifyFn = async (script, { ext }) => {
 
 const defaultDemoDeps = async (): Promise<DemoDeps> => ({
 	play: (script, opts) => playScript(script, opts),
-	local: (await import("./local")).defaultLocalDeps,
+	local: { ...(await import("./local")).defaultLocalDeps, phiSites: (await import("./local-phi-sites")).localPhiSites },
 	verify: defaultVerify,
 });
 
@@ -114,6 +114,10 @@ export async function runVerify(
 	const { verify } = await resolveDeps(deps);
 	let result: VerifyResult;
 	try {
+		const { readPhiSites } = await import("../utils/phi-config");
+		const { phiPlanRefusal } = await import("../utils/phi-block");
+		const refused = phiPlanRefusal(script, readPhiSites());
+		if (refused) throw new Error(refused);
 		result = await verify(script, { ext: opts.ext === true });
 	} catch (err) {
 		result = {

@@ -22,7 +22,7 @@ import {
 } from "../src/layout/record";
 import type { LayoutResult } from "../src/layout/fingerprint";
 import { acceptanceHook, recordAcceptance, refingerprint } from "../src/prototype/accepted";
-import type { Capturer, CaptureRequest } from "../src/verify/capture-model";
+import { type Capturer, type CaptureRequest, StaleListError } from "../src/verify/capture-model";
 import { verifyBrowserAvailable } from "../src/verify/playwright-capturer";
 import { makeTempDir } from "./git-repo-fixtures";
 import { collectRun, type SpecRun } from "./spec-fixtures";
@@ -546,6 +546,20 @@ describe("recordAcceptance", () => {
 		expect(repaired.skipped).toContain("capture failed");
 		expect(readdirSync(join(root, "sandbox", "accepted"))).toHaveLength(0);
 		expect(repaired.shots).toBeNull();
+	});
+
+	test("deletes the shots of the run when the PHI list changed", async () => {
+		const open = fake(found);
+		let shots = 0;
+		const stale = async (): Promise<Capturer> => {
+			const capturer = await open();
+			return { ...capturer, shot: async (request) => (++shots === 3 ? Promise.reject(new StaleListError()) : capturer.shot(request)) };
+		};
+		const record = await recordAcceptance(target(), claim, { open: stale, now });
+		expect(shots).toBe(3);
+		expect(record.skipped).toContain("phi_sites");
+		expect(record.shots).toBeNull();
+		expect(existsSync(join(root, "sandbox", "accepted"))).toBe(false);
 	});
 });
 

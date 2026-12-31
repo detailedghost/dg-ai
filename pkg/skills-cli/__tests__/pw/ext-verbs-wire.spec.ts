@@ -32,6 +32,7 @@ function relay(text = "### Result\ndone") {
 			return client;
 		},
 		cliOnly: () => false,
+		phiSites: () => [],
 		onInterrupt: () => () => undefined,
 	};
 	return { deps, connects, requests: () => sent.map((frame) => frame.request) };

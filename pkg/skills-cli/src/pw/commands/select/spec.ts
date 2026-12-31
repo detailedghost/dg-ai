@@ -11,4 +11,6 @@ export default defineCommand({
 	flags: [],
 	help: "Select an option in a dropdown",
 	changesPage: true,
+	targets: [0],
+	looksUpValue: true,
 });

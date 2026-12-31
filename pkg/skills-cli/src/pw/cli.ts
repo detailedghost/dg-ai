@@ -1,5 +1,5 @@
 import { DgCliError } from "@dg/common";
-import { readDgToml, readPidFile, resolveCliSession, resolveDgPaths } from "@dg/common/node";
+import { type PwMode, readDgToml, readPidFile, resolveCliSession, resolveDgPaths } from "@dg/common/node";
 import { connectedExtensionVersion } from "../doctor/probes";
 import { isCliOnly } from "../utils/cli-only";
 import {
@@ -16,6 +16,7 @@ import {
 	parse,
 	UsageError,
 } from "./core/args";
+import { BloodMissingError } from "./core/blood";
 import { BrowserMissingError } from "./core/browser";
 import type { ExtDeps } from "./ext";
 import { bunVersionError } from "./core/bun-version";
@@ -47,6 +48,15 @@ export async function extensionConnected(probe: ExtensionProbe = LIVE_PROBE): Pr
 	}
 }
 
+function configuredMode(verb: string | undefined): PwMode | undefined {
+	try {
+		return readDgToml(process.env).pw.mode;
+	} catch (error) {
+		if (verb === "close") return undefined;
+		throw error;
+	}
+}
+
 type Route = { argv: string[]; ext: boolean };
 
 async function chooseBrowser(
@@ -60,7 +70,7 @@ async function chooseBrowser(
 	const needsConfig =
 		!flags.local && !flags.ext && !["ext", "local"].includes(process.env["DG_PW_MODE"] ?? "");
 	try {
-		const config = needsConfig ? readDgToml(process.env).pw.mode : undefined;
+		const config = needsConfig ? configuredMode(verb) : undefined;
 		const input = { flags, env: process.env, config, extConnected: false, verb };
 		const forced = forcedBrowserMode(input) !== undefined;
 		const mapped = autoExtArgv(argv);
@@ -141,7 +151,7 @@ export async function main(
 
 		return await forward(parsed, "run", args, env);
 	} catch (error) {
-		if (error instanceof UsageError || error instanceof BrowserMissingError) {
+		if (error instanceof UsageError || error instanceof BrowserMissingError || error instanceof BloodMissingError) {
 			env.err(error.message);
 			return error.exitCode;
 		}

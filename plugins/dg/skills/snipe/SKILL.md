@@ -8,6 +8,8 @@ allowed-tools: Bash(dg snipe:*)
 
 Buy one item at a drop from a saved recipe. A human walks the shop once. The run then uses no AI. This skill always drives the real browser, so every `dg snipe run` call carries `--ext`. Nothing here names a real shop, item or price.
 
+A recipe with `direct` goes to Shop Pay and stops at the review page: the human clicks Pay. Read `references/shop-pay.md` for it.
+
 First run: the block installs the CLI when it is missing. It prints an upgrade hint when the CLI is too old. Each Bash call works alone:
 
 ```bash
@@ -33,20 +35,20 @@ If a step fails, run dg doctor snipe pw.
 
 | Flag | Short | Effect | Default |
 |---|---|---|---|
-| `--item` | none | The item page URL, on a site of the recipe. Required. | none |
+| `--item` | none | The item page URL, on a site of the recipe. With `direct` it names one `?variant=<id>`. Required. | none |
 | `--at` | none | Start time with an offset or `Z`, at most 23 hours ahead. | run now |
 | `--max-total` | none | Highest order total, tax and shipping included. | none: stop on the review page |
 | `--dry-run` | none | Count the targets of the first page. Changes nothing. | off |
 | `--stop-at-review` | none | Run the whole flow and stop before the buy click. | off |
 | `--allow-repeat` | none | Skip the order record check for one more order. | off |
-| `--find` | none | Treat `--item` as a list page and click the link with this name. An exact name wins; else the first link that contains it. | off |
+| `--find` | none | Treat `--item` as a list page and click the link with this name. An exact name wins; else the first link that contains it. Not with `direct`. | off |
 | `--ext` | none | Drive the real browser. Required on `run`. | off |
 
 The allow rule of this skill covers only `dg snipe`. `dg bg run`, `dg pw` and `dg credentials` are under their own allow rules, which this skill does not name. `dg pw-code` is never used.
 
 ## Record
 
-Read `references/recipe.md`. The human does each action in the page. The agent only reads with `dg pw --ext snapshot`, `count` and `current`. Save with `dg snipe recipe save <file>`. List with `dg snipe recipe show`.
+Read `references/recipe.md`, or `references/shop-pay.md` for Shop Pay. Read `robots.txt` and the terms page of each site and store what they say about bots in `terms`. The human does each action in the page. The agent only reads with `dg pw --ext snapshot`, `count` and `current`. Save with `dg snipe recipe save <file>`. List with `dg snipe recipe show`.
 
 ## Test drive
 
@@ -62,12 +64,15 @@ Read `references/run.md`.
 - An untimed run: start it in the foreground.
 - A timed run: start it with `dg bg run`, so the wait does not hold the agent turn.
 - Read the result JSON. Relay `status` and `reason` word for word.
+- Show the human the lines of `useNotice` before the first run of a recipe (`dg snipe recipe show <shop>` has them) and with each result. The notice blocks nothing. Never say that a site allows bots.
+- On `pay-by-hand`, say at once: the order is NOT placed, the total, and that the human must check the item and the total on the page and then click Pay. Never click it.
 
 ## Gates
 
 - Start no live purchase run after a test drive until the human has confirmed in this conversation that the cart is empty.
 - Pass `--max-total` only with an amount that the human gave in this conversation for this run. Never choose, round up or raise it.
 - Pass `--allow-repeat` only when the human asked in this conversation for one more order of that item.
+- After `pay-by-hand`, start no run for that item again before the human says that they did not pay.
 - After `bought` or `unknown`, never start a run for that item again. Tell the human to check the orders in the shop.
 - After a stop, relay the reason. Start one new run only when the human says so. Never retry in a loop.
 - Never answer a bot check, a queue or a rate limit page. Never use `--trusted`, `eval`, `fetch` or `dg pw-code` to get past a stop.

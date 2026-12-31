@@ -8,7 +8,7 @@ public interface IDaemonSocket
 
     ValueTask CloseAsync(int code, string reason, CancellationToken ct);
 
-    ValueTask<string?> ReceiveTextAsync(CancellationToken ct);
+    ValueTask<byte[]?> ReceiveAsync(CancellationToken ct);
 
     int LastMessageBytes => -1;
 }

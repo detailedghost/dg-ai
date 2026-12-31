@@ -20,9 +20,17 @@ export type FakeOptions = {
 	notPassword?: string[];
 	navigatesOnPrompt?: boolean;
 	gotoDelayMs?: number;
+	gotoError?: string;
 	untypable?: string[];
 	initialCloseMs?: number;
 	clickNavigates?: Record<string, string>;
+	/** Addresses that a frame of the page, or a page that it opened, loads for a moment after a click. */
+	clickPasses?: Record<string, string[]>;
+	clickOpens?: Record<string, string>;
+	/** Like clickOpens, but the browser reports the page after its first load. */
+	clickOpensLoaded?: Record<string, string>;
+	/** An address that a frame of the setup loads while its context closes. */
+	setupClosePasses?: string;
 	tabStorage?: { origin: string; items: [string, string][] };
 };
 
@@ -37,7 +45,9 @@ export function fakeBrowser(options: FakeOptions) {
 	const initScripts: OpenCall[] = [];
 	const snapshots: unknown[] = [];
 
-	const locatorFor = (selector: string, moveTo: (url: string) => void) => {
+	type FrameListener = (frame: { url(): string }) => void;
+
+	const locatorFor = (selector: string, moveTo: (url: string) => void, pass: (url: string) => void, open: (url: string, loaded: boolean) => void) => {
 		const state = locators.get(selector) ?? { filled: [], focused: 0, typed: [], clicked: 0 };
 		locators.set(selector, state);
 		const handle = {
@@ -53,6 +63,11 @@ export function fakeBrowser(options: FakeOptions) {
 			click: async () => {
 				state.clicked++;
 				const to = options.clickNavigates?.[selector];
+				for (const url of options.clickPasses?.[selector] ?? []) pass(url);
+				const opened = options.clickOpens?.[selector];
+				if (opened) open(opened, false);
+				const loaded = options.clickOpensLoaded?.[selector];
+				if (loaded) open(loaded, true);
 				if (to) moveTo(to);
 			},
 			pressSequentially: async (text: string) => {
@@ -63,18 +78,33 @@ export function fakeBrowser(options: FakeOptions) {
 		return { first: () => handle };
 	};
 
-	const newPage = (record: boolean) => {
+	const newPage = (record: boolean, opened: (page: unknown) => void, passes: Array<(url: string) => void>) => {
 		let current = "https://example.test/";
+		const listeners: FrameListener[] = [];
+		const pass = (url: string) => listeners.forEach((listener) => listener({ url: () => url }));
+		passes.push(pass);
+		const open = (url: string, loaded: boolean) => {
+			const waiting: FrameListener[] = [];
+			opened({ on: (_event: string, listener: FrameListener) => void waiting.push(listener), frames: () => [{ url: () => (loaded ? url : "about:blank") }] });
+			if (!loaded) waiting.forEach((listener) => listener({ url: () => url }));
+		};
+		const moveTo = (url: string) => {
+			current = url;
+			pass(url);
+		};
 		return {
+		frames: () => [{ url: () => current }],
+		on: (_event: string, listener: FrameListener) => void listeners.push(listener),
 		goto: async (url: string) => {
 			log.push(`goto ${url}`);
-			current = url;
+			moveTo(url);
+			if (options.gotoError) throw new Error(options.gotoError);
 			if (options.hang) await new Promise(() => undefined);
 			if (options.gotoDelayMs) await new Promise((r) => setTimeout(r, options.gotoDelayMs));
 		},
 		url: () => current,
 		viewportSize: () => null,
-		locator: (selector: string) => locatorFor(selector, (url) => (current = url)),
+		locator: (selector: string) => locatorFor(selector, moveTo, pass, open),
 		waitForLoadState: async (state: string) => void log.push(`load ${state}`),
 		waitForURL: async () => {
 			if (options.navigatesOnPrompt) current = "https://example.test/home";
@@ -101,12 +131,20 @@ export function fakeBrowser(options: FakeOptions) {
 	const newContext = (record: boolean, state: unknown) => {
 		opens.push({ record, state });
 		const handlers: Array<() => void> = [];
+		const passes: Array<(url: string) => void> = [];
+		const pageListeners: Array<(page: unknown) => void> = [];
+		const opened = (page: unknown) => pageListeners.forEach((listener) => listener(page));
 		const context = {
+			on: (_event: string, listener: (page: unknown) => void) => void pageListeners.push(listener),
 			pages: () =>
 				options.initialCloseMs
-					? [{ close: () => new Promise((r) => setTimeout(r, options.initialCloseMs)) }]
+					? [{ on: () => undefined, frames: () => [], close: () => new Promise((r) => setTimeout(r, options.initialCloseMs)) }]
 					: [],
-			newPage: async () => newPage(record),
+			newPage: async () => {
+				const page = newPage(record, opened, passes);
+				opened(page);
+				return page;
+			},
 			addInitScript: async (_fn: unknown, arg: unknown) => void initScripts.push({ record, state: arg }),
 			storageState: async (options?: unknown) => {
 				snapshots.push(options);
@@ -114,6 +152,8 @@ export function fakeBrowser(options: FakeOptions) {
 			},
 			once: (_event: string, handler: () => void) => void handlers.push(handler),
 			close: async () => {
+				const late = record ? undefined : options.setupClosePasses;
+				if (late) passes.forEach((pass) => pass(late));
 				log.push(`close ${record ? "recording" : "setup"}`);
 				for (const handler of handlers) handler();
 			},

@@ -205,6 +205,41 @@ describe("network hook", () => {
 		expect(JSON.stringify(slotEntries())).not.toContain(TOKEN);
 	});
 
+	it("keeps only the clipped text of large XHR responses alive in the ring", async () => {
+		pwExtNetwork({ kind: "install" });
+		const saved = FakeXhr.next;
+		Bun.gc(true);
+		const before = process.memoryUsage().heapUsed;
+		for (let i = 0; i < 30; i++) {
+			const body = `${i}${"y".repeat(512 * 1024)}`.split("").reverse().join("");
+			FakeXhr.next = { status: 200, headers: "Content-Type: text/plain\r\n", body };
+			const xhr = new (page().XMLHttpRequest)();
+			xhr.open("GET", `https://mail.example.test/big/${i}`);
+			xhr.send();
+			await settle();
+		}
+		FakeXhr.next = saved;
+		Bun.gc(true);
+		const grown = process.memoryUsage().heapUsed - before;
+
+		expect(slotEntries()).toHaveLength(30);
+		expect(grown).toBeLessThan(8 * 1024 * 1024);
+	});
+
+	it("reports an XHR response above the read bound as cut, with no size when none is declared", async () => {
+		pwExtNetwork({ kind: "install" });
+		const body = "z".repeat(1_048_577);
+		FakeXhr.next = { status: 200, headers: "Content-Type: text/plain\r\n", body };
+		const xhr = new (page().XMLHttpRequest)();
+		xhr.open("GET", "https://mail.example.test/huge");
+		xhr.send();
+		await settle();
+
+		const [entry] = read(true);
+		expect(entry?.response).toMatchObject({ type: "text/plain", size: -1, cut: true });
+		expect(entry?.response?.text?.length).toBe(8000);
+	});
+
 	it("records a failed fetch and a non-JSON body as type and size only", async () => {
 		pwExtNetwork({ kind: "install" });
 		reply = async () => new window.Response("<p>hi</p>", { headers: { "content-type": "text/html" } }) as unknown as Response;
@@ -319,6 +354,89 @@ describe("sealed sign-in headers, agent fetch and storage", () => {
 		await settle();
 		pwExtNetwork({ kind: "read", values: false }, undefined, 2);
 		expect(sealedGet("authorization")).toEqual({ missing: true });
+	});
+
+	it("keeps no sign-in header after an unseal, and shows none of the old ones after a new approval", async () => {
+		pwExtNetwork({ kind: "install", seal: true });
+		await signIn();
+		await page().fetch(`/echo?code=${MARKER}`);
+		await settle();
+
+		pwExtNetwork({ kind: "unseal" });
+		await signIn();
+		await settle();
+		pwExtNetwork({ kind: "seal" });
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+	});
+
+	it("lets a request with a header from before an unseal give no sign-in header after a new approval", async () => {
+		pwExtNetwork({ kind: "install", seal: true });
+		const xhr = new (page().XMLHttpRequest)();
+		xhr.open("GET", "https://mail.example.test/x");
+		xhr.setRequestHeader("Authorization", `Bearer ${MARKER}`);
+
+		pwExtNetwork({ kind: "unseal" });
+		pwExtNetwork({ kind: "seal" });
+		FakeXhr.next = { ...FakeXhr.next, body: JSON.stringify({ echo: MARKER }) };
+		xhr.send();
+		await settle();
+		FakeXhr.next = { ...FakeXhr.next, body: "{}" };
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(read(true)).toHaveLength(1);
+		expect(JSON.stringify(read(true))).not.toContain(MARKER);
+	});
+
+	it.each([
+		["a page with the approval", true],
+		["a page that never had it", false],
+	])("shows nothing from before a revoke that did not reach %s", async (_name, sealed) => {
+		pwExtNetwork({ kind: "install", ...(sealed ? { seal: true } : {}) }, undefined, 1, "before");
+		await signIn();
+		await page().fetch(`/echo?code=${MARKER}`);
+		await settle();
+
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "after");
+
+		expect(sealedGet("authorization")).toEqual({ missing: true });
+		expect(read(true)).toEqual([]);
+	});
+
+	it("keeps the capture while no revoke changes the epoch", async () => {
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "same");
+		await signIn();
+		await settle();
+
+		pwExtNetwork({ kind: "install", seal: true }, undefined, 1, "same");
+
+		expect(sealedGet("authorization")).toEqual({ value: `Bearer ${MARKER}` });
+		expect(slotEntries()).toHaveLength(1);
+	});
+
+	it.each(["install", "unseal", "sealed-get"] as const)("ends the capture of a slot from the build before unseal on %s", async (kind) => {
+		pwExtNetwork({ kind: "install", seal: true });
+		const slot = (window as unknown as Record<symbol, { unseal?: () => void }>)[Symbol.for("dg.pwExt.network")];
+		delete slot?.unseal;
+		await signIn();
+
+		const result = pwExtNetwork(kind === "sealed-get" ? { kind, name: "authorization" } : { kind });
+		await signIn();
+		await settle();
+
+		expect(result).toEqual({ error: "This page has network capture from an older extension build. Reload the page to use this one." });
+		expect(slotEntries()).toEqual([]);
+	});
+
+	it("keeps the captured requests on an unseal of a page that was never sealed", async () => {
+		pwExtNetwork({ kind: "install" });
+		await page().fetch("/x");
+		await settle();
+
+		pwExtNetwork({ kind: "unseal" });
+
+		expect(slotEntries()).toHaveLength(1);
 	});
 
 	it("attaches sealed headers to the agent's own fetch and returns no sign-in value", async () => {

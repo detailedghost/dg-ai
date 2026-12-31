@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using Dg.Core.Paths;
 using Dg.Core.Process;
@@ -15,7 +16,8 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
     /// <summary>The most ChildOutput messages of one child that may wait for an AckChildOutput.</summary>
     public const int OutputWindow = 8;
 
-    private const int ChunkBytes = 64 * 1024;
+    private const int ChunkBytes = 16 * 1024;
+    private const long DrainByteLimit = 4 * 1024 * 1024;
     private const string NotFound = "ENOENT";
 
     private static readonly UTF8Encoding Utf8 = new(false);
@@ -37,9 +39,13 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
             case KillChild kill:
                 if (_running.TryGetValue(kill.Key, out var killed))
                 {
-                    if (!kill.KeepsOutput)
-                        killed.Credits.Cancel();
                     Signal(killed.Process.Pid, TimeSpan.FromMilliseconds(kill.GraceMs));
+                    if (!kill.KeepsOutput)
+                    {
+                        killed.Credits.Cancel();
+                        killed.Process.Stdout.Dispose();
+                        killed.Process.Stderr.Dispose();
+                    }
                 }
                 return null;
             case AckChildOutput ack:
@@ -125,13 +131,15 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         if (!_running.TryAdd(start.Key, running))
         {
             ProcessLauncher.KillTree(child.Pid, TimeSpan.Zero);
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             throw new InvalidOperationException($"a child with the key {start.Key} is already running");
         }
         var values = new string[start.Values.Count];
         for (var i = 0; i < values.Length; i++)
             values[i] = start.Values[i].Reveal();
-        _ = Task.Run(() => WatchAsync(start.Key, running, values, start.DrainGraceMs, poster));
+        _ = Task.Run(() => WatchAsync(start.Key, running, values, start.DrainGraceMs, start.DrainsAllOutput, poster));
     }
 
     internal static string Resolve(ProcessStart start)
@@ -145,22 +153,39 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         return Path.GetFullPath(resolved ?? throw new ProcessLaunchException($"cannot find executable {program}"));
     }
 
-    private async Task WatchAsync(string key, Running running, string[] values, int? drainGraceMs, IMessagePoster poster)
+    private async Task WatchAsync(
+        string key,
+        Running running,
+        string[] values,
+        int? drainGraceMs,
+        bool drainsAllOutput,
+        IMessagePoster poster
+    )
     {
         var child = running.Process;
         var exitCode = -1;
         try
         {
+            var exit = drainGraceMs is null ? null : child.WaitForExitAsync(CancellationToken.None);
+            var drain = exit is null || !drainsAllOutput ? null : new Drain(exit, TimeSpan.FromMilliseconds(drainGraceMs!.Value));
             var output = Task.WhenAll(
-                PumpAsync(child.Stdout, key, ChildStream.Stdout, values, running.Credits, poster),
-                PumpAsync(child.Stderr, key, ChildStream.Stderr, values, running.Credits, poster)
+                PumpAsync(child.Stdout, key, ChildStream.Stdout, values, running.Credits, drain, poster),
+                PumpAsync(child.Stderr, key, ChildStream.Stderr, values, running.Credits, drain, poster)
             );
-            if (drainGraceMs is { } grace)
+            if (exit is not null)
             {
-                exitCode = await child.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                exitCode = await exit.ConfigureAwait(false);
                 poster.Post(new ChildWaited(key));
-                if (await Task.WhenAny(output, Task.Delay(grace)).ConfigureAwait(false) != output)
+                if (drain is null && await Task.WhenAny(output, Task.Delay(drainGraceMs!.Value)).ConfigureAwait(false) != output)
+                {
                     running.Credits.Cancel();
+                    child.Stdout.Dispose();
+                    child.Stderr.Dispose();
+                }
+                else
+                {
+                    await output.ConfigureAwait(false);
+                }
             }
             else
             {
@@ -173,6 +198,8 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
             _running.TryRemove(key, out _);
             if (!OperatingSystem.IsWindows())
                 Signal(child.Pid, TimeSpan.FromMilliseconds(DefaultGraceMs));
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             poster.Post(new ChildExited(key, exitCode));
         }
@@ -184,6 +211,7 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         ChildStream stream,
         string[] values,
         OutputCredits credits,
+        Drain? drain,
         IMessagePoster poster
     )
     {
@@ -192,16 +220,34 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         var bytes = new byte[ChunkBytes];
         var chars = new char[Utf8.GetMaxCharCount(ChunkBytes)];
         var rawPending = 0;
+        var readAfterExit = 0L;
+        var waited = TimeSpan.Zero;
         try
         {
             while (true)
             {
-                var read = await source.ReadAsync(bytes).ConfigureAwait(false);
+                var afterExit = drain?.Exit.IsCompleted is true;
+                var reading = source.ReadAsync(bytes).AsTask();
+                if (drain is not null)
+                {
+                    waited += await drain.WaitAsync(reading, waited).ConfigureAwait(false);
+                    if (!reading.IsCompleted)
+                    {
+                        source.Dispose();
+                        break;
+                    }
+                }
+                var read = await reading.ConfigureAwait(false);
                 if (read == 0)
                     break;
                 rawPending += read;
                 var count = decoder.GetChars(bytes, 0, read, chars, 0, flush: false);
                 await EmitAsync(scrubber.Push(new string(chars, 0, count))).ConfigureAwait(false);
+                if (afterExit && (readAfterExit += read) >= DrainByteLimit)
+                {
+                    source.Dispose();
+                    break;
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
@@ -228,6 +274,20 @@ public sealed class ChildInterpreter : IEffectInterpreter, IDisposable
         });
 
     private sealed record Running(ChildProcess Process, OutputCredits Credits);
+
+    private sealed record Drain(Task<int> Exit, TimeSpan Grace)
+    {
+        /// <summary>Returns the time that the read kept the pipe waiting after the exit.</summary>
+        public async ValueTask<TimeSpan> WaitAsync(Task read, TimeSpan waited)
+        {
+            if (await Task.WhenAny(read, Exit).ConfigureAwait(false) == read || read.IsCompleted)
+                return TimeSpan.Zero;
+            var started = Stopwatch.GetTimestamp();
+            var left = Grace - waited;
+            await Task.WhenAny(read, Task.Delay(left > TimeSpan.Zero ? left : TimeSpan.Zero)).ConfigureAwait(false);
+            return Stopwatch.GetElapsedTime(started);
+        }
+    }
 
     private sealed class OutputCredits
     {

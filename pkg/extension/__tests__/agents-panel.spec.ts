@@ -44,15 +44,17 @@ function mounted(world: World) {
 	const container = window.document.createElement("div") as unknown as HTMLElement;
 	window.document.body.append(container as never);
 	const sent: string[] = [];
+	const messages: Array<Record<string, unknown>> = [];
 	const handle = mountAgentsPanel(container, {
 		request: async (message) => {
 			sent.push(message.type);
+			messages.push(message as Record<string, unknown>);
 			if (message.type === MSG.agentTabsRequest) return world.agentTabsReply ?? { groups: world.groups };
 			if (message.type === MSG.connectionRequest) return { sessions: world.sessions };
 			return undefined;
 		},
 	});
-	return { container, handle, sent };
+	return { container, handle, sent, messages };
 }
 
 const groupsOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>(".at-group")];
@@ -73,6 +75,14 @@ describe("settings Agents tab", () => {
 		expect(rows.map((row) => row.querySelector(".t")?.getAttribute("title"))).toEqual(["First page", "Second page"]);
 		expect(rows.map((row) => row.classList.contains("act"))).toEqual([false, true]);
 		expect(rows[1]?.getAttribute("aria-current")).toBe("true");
+		handle.destroy();
+	});
+
+	it("asks the background for the groups only", async () => {
+		const { handle, messages } = mounted({ sessions: [], groups: [] });
+		await handle.ready;
+
+		expect(messages.find((message) => message.type === MSG.agentTabsRequest)).toEqual({ type: MSG.agentTabsRequest, groupsOnly: true });
 		handle.destroy();
 	});
 

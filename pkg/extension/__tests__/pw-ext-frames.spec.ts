@@ -18,6 +18,10 @@ const NESTED = 9;
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -33,7 +37,9 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 	grantScoped: async () => true,
 	readAllowed: async () => false,
 	revokeScoped: async () => undefined,
@@ -74,6 +80,7 @@ function harness(
 		phiMarked?: (url: string) => boolean;
 		pageEcho?: boolean;
 		frameList?: { frameId: number; parentFrameId: number; url?: string; documentId?: string }[];
+		onPhiCheck?: (url: string, pass: unknown) => void;
 	} = {},
 ) {
 	const asked: ApprovalRequest[] = [];
@@ -149,6 +156,11 @@ function harness(
 		runningThirdParty: async () => [],
 		lock,
 		control: { ...allowAllSites, allowed: async (_id: string, key: string) => options.allowed?.(key) ?? true },
+		siteAllow: {
+			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
+			assertCaptureAllowed: async (_session, url, pass) => options.onPhiCheck?.(url, pass),
+		},
 	});
 	const run = (request: PwExtRequest) =>
 		handler({
@@ -192,6 +204,21 @@ const textOf = (answer: Awaited<ReturnType<ReturnType<typeof harness>["run"]>>) 
 };
 
 describe("pw --ext iframes", () => {
+	it("does not read a frame whose address the browser does not give, nor a blank frame inside it", async () => {
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				{ frameId: PANEL, parentFrameId: TOP },
+				{ frameId: NESTED, parentFrameId: PANEL, url: "about:blank" },
+			],
+		});
+
+		const text = textOf(await h.run({ verb: "snapshot" }));
+
+		expect(text).toContain("[not read: frame address unknown]");
+		expect(h.calls.map((call) => call.frameId)).toEqual([undefined]);
+	});
+
 	it("lists nested iframe content under its frame with f<N>e<M> refs", async () => {
 		const h = harness();
 		const text = textOf(await h.run({ verb: "snapshot" }));
@@ -211,6 +238,22 @@ describe("pw --ext iframes", () => {
 			[PANEL, "f1"],
 			[NESTED, "f2"],
 		]);
+	});
+
+	it("checks all frames of a snapshot in one PHI pass", async () => {
+		const passes: unknown[] = [];
+		const h = harness({
+			frameList: [
+				{ frameId: TOP, parentFrameId: -1, url: "https://vault.example.test/vault" },
+				...[1, 2, 3, 4].map((frameId) => ({ frameId, parentFrameId: TOP, url: `https://f${frameId}.test/` })),
+			],
+			onPhiCheck: (url, pass) => void (url.startsWith("https://f") && passes.push(pass)),
+		});
+
+		await h.run({ verb: "snapshot" });
+
+		expect(passes[0]).toBeDefined();
+		expect(new Set(passes.slice(0, 4)).size).toBe(1);
 	});
 
 	it("fills an element in an iframe through its frame ref", async () => {
@@ -766,6 +809,29 @@ describe("pw --ext round 3", () => {
 		expect(answer.ok).toBe(false);
 		expect(answer.ok === false && answer.error).toContain("protected site");
 		expect(h.calls).toEqual([]);
+	});
+
+	it("refuses a click in a frame on a phiSites site of a page that is not PHI, and names nothing", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		h.calls.length = 0;
+
+		const answer = await h.run({ verb: "click", target: "f1e1", phiSites: ["https://panel.example.test"] } as PwExtRequest);
+
+		expect(answer.ok === false && answer.error).toBe("f1e1 is in a frame pw --ext may not use (protected site). Nothing ran.");
+		expect(h.calls).toEqual([]);
+	});
+
+	it("tells the page of a frame that is not PHI to hide names when the top page is PHI", async () => {
+		const h = harness();
+		await h.run({ verb: "snapshot" });
+		const executeScript = h.fake.raw.scripting.executeScript as unknown as { mock: { calls: [{ args: unknown[] }][] } };
+		executeScript.mock.calls.length = 0;
+
+		await h.run({ verb: "click", target: "f1e1", phiSites: ["https://vault.example.test"] } as PwExtRequest);
+
+		const sent = executeScript.mock.calls.map(([details]) => details.args).filter((args) => (args[0] as { kind?: string }).kind === "click");
+		expect(sent.map((args) => args[5])).toEqual(["hidden: PHI site"]);
 	});
 
 	it("does not fill after the grant ended while the credential was being read", async () => {
@@ -1409,7 +1475,7 @@ describe("pw --ext pick is canceled in the page when the request is", () => {
 		const original = h.fake.state.script;
 		let nonce: unknown;
 		h.fake.state.script = ((details: { func: { name: string }; args: unknown[]; target: { frameIds?: number[] } }) => {
-			if (details.func.name === "pwExtCancelPick") {
+			if (details.func.name === "pwExtCancel") {
 				flips.push({ nonce: details.args[0], frameId: details.target.frameIds?.[0] });
 				return undefined;
 			}

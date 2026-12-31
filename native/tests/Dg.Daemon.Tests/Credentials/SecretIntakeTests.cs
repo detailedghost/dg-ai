@@ -253,13 +253,33 @@ public sealed class SecretIntakeTests : IDisposable
     }
 
     [Fact]
-    public void Get_AfterThirtyRequestsOnTheSharedLimiter_Answers429()
+    public void Get_AfterThirtyRequestsOnItsLimiter_Answers429()
     {
         var code = Intake();
         for (var attempt = 0; attempt < 30; attempt++)
             Assert.Equal(200, ReadName(code).Status);
 
         Assert.Equal(429, ReadName(code).Status);
+    }
+
+    [Fact]
+    public void Post_AfterNameLookupsSpendTheirCap_StillStoresTheValue()
+    {
+        var code = Intake();
+        for (var attempt = 0; attempt < 31; attempt++)
+            ReadName("never-minted");
+
+        Assert.Equal(204, Submit(J(("code", code), ("value", "fixture-typed-password-9c41e7"))).Status);
+    }
+
+    [Fact]
+    public void Get_CrossSiteFetch_Answers400()
+    {
+        var code = Intake();
+
+        var answer = _rig.Rig.Request("GET", IntakePath, null, new Dictionary<string, string> { [CodeHeader] = code, ["Sec-Fetch-Site"] = "cross-site" });
+
+        Assert.Equal(400, answer.Status);
     }
 
     [Fact]

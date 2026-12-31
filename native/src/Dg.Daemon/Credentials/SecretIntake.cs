@@ -14,14 +14,18 @@ internal static class SecretIntake
     public const long BodyCap = 2L * CredentialsFormat.MaxValueBytes;
 
     private const string LimitKey = "secret-intake";
+    private const string NameLimitKey = "secret-name";
 
     public static ReduceResult Get(DaemonState state, long requestId, DaemonRequest head, MessageFacts facts)
     {
         var turn = new CredentialsTurn(state, facts);
         var origin = head.Header("Origin");
-        if (origin is not null && !Origin.IsLocalPageOrigin(origin, state.Identity.Port))
+        if (
+            (origin is not null && !Origin.IsLocalPageOrigin(origin, state.Identity.Port))
+            || head.Header("Sec-Fetch-Site") == "cross-site"
+        )
             turn.Respond(requestId, CredentialsReplies.Text(400, "refused"));
-        else if (!Allow(turn))
+        else if (!Allow(turn, NameLimitKey))
             turn.Respond(requestId, CredentialsReplies.Text(429, "too many requests"));
         else if (Peek(turn, head.Header(CredentialsFormat.SecretCodeHeader) ?? "") is not { } intent)
             turn.Respond(requestId, CredentialsReplies.Text(404, "no such code"));
@@ -35,7 +39,7 @@ internal static class SecretIntake
         var turn = new CredentialsTurn(state, facts);
         if (!Origin.IsLocalPageOrigin(head.Header("Origin"), state.Identity.Port))
             turn.Respond(requestId, CredentialsReplies.Text(400, "refused"));
-        else if (!Allow(turn))
+        else if (!Allow(turn, LimitKey))
             turn.Respond(requestId, CredentialsReplies.Text(429, "too many requests"));
         else
         {
@@ -90,10 +94,10 @@ internal static class SecretIntake
         turn.Respond(wait.RequestId, CredentialsReplies.Hardened(DaemonResponse.Empty(204)));
     }
 
-    private static bool Allow(CredentialsTurn turn)
+    private static bool Allow(CredentialsTurn turn, string key)
     {
         var credentials = turn.State.Credentials;
-        var (limiter, allowed) = credentials.IntakeLimiter.Allow(LimitKey, turn.Facts.NowMs);
+        var (limiter, allowed) = credentials.IntakeLimiter.Allow(key, turn.Facts.NowMs);
         turn.State = turn.State with { Credentials = credentials with { IntakeLimiter = limiter } };
         return allowed;
     }

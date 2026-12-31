@@ -251,4 +251,10 @@ describe("POST /chat/exchange", () => {
 
 		expect((await exchange(port, 7)).status).toBe(400);
 	});
+
+	it("refuses a body larger than a code needs with 413", async () => {
+		const { port } = await boot();
+
+		expect((await exchange(port, "x".repeat(4096))).status).toBe(413);
+	});
 });

@@ -1,9 +1,22 @@
-import { type PW_EXT_RELAY, pwExtStep } from "@dg/common";
+import { PHI_SITES_MAX, type PW_EXT_RELAY, pwExtStep } from "@dg/common";
+import { readPhiSitesFor } from "@dg/common/node";
 import { deleteStagedAsset } from "../assets/delete";
 import type { RelayHooks } from "./browser-relay";
 import type { FrameHandlerDeps } from "./frame-handlers";
 
+export const PW_EXT_PHI_CONFIG_UNREADABLE =
+	"The dg daemon could not read config.toml, so it cannot tell which sites are PHI. Fix config.toml, then run the command again.";
+
 export const PW_EXT_STOPPED = "The person clicked Stop in the browser; pw --ext is off for this dg session. Nothing ran. Next: start a new dg session.";
+
+/** The PHI list as the extension gets it: the sites, or an unreadable flag with none. */
+export function readPhiSitesFrame(deps: Pick<FrameHandlerDeps, "paths">): { sites: string[]; readable: boolean } {
+	try {
+		return { sites: readPhiSitesFor(deps.paths), readable: true };
+	} catch {
+		return { sites: [], readable: false };
+	}
+}
 
 const revokedByRegistry = new WeakMap<object, Set<string>>();
 
@@ -30,7 +43,16 @@ export function pwExtRelayHooks(
 	return {
 		prepare({ sessionId, cli }) {
 			if (revokedSessions(deps).has(sessionId)) return { error: PW_EXT_STOPPED };
-			return { ...cli, request: { ...cli.request, step: cli.request.step ?? pwExtStep(cli.request) } };
+			let configured: readonly string[];
+			try {
+				configured = readPhiSitesFor(deps.paths);
+			} catch {
+				return { error: PW_EXT_PHI_CONFIG_UNREADABLE };
+			}
+			const merged = [...new Set([...configured, ...(cli.request.phiSites ?? [])])];
+			if (merged.length > PHI_SITES_MAX) return { error: `pw --ext takes at most ${PHI_SITES_MAX} PHI sites; the configured and requested lists together are longer.` };
+			const phiSites = merged.length > 0 || cli.request.phiSites !== undefined ? { phiSites: merged } : {};
+			return { ...cli, request: { ...cli.request, ...phiSites, step: cli.request.step ?? pwExtStep(cli.request) } };
 		},
 		settled({ cli, sessionId }) {
 			if (cli.request.verb !== "upload" || !cli.request.assetId) return;

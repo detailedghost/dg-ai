@@ -101,6 +101,44 @@ describe("recording-db", () => {
 		expect(await bytesOf(blob as Blob)).toEqual(await bytesOf(entry.blob));
 	});
 
+	it("saveRecording rejects when the transaction aborts at commit with no request error", async () => {
+		const factory = (globalThis as { indexedDB: IDBFactory }).indexedDB;
+		const open = factory.open.bind(factory);
+		factory.open = ((...args: Parameters<IDBFactory["open"]>) => {
+			const req = open(...args);
+			req.addEventListener("success", () => {
+				const db = req.result;
+				const transaction = db.transaction.bind(db);
+				db.transaction = ((...txArgs: Parameters<IDBDatabase["transaction"]>) => {
+					const tx = transaction(...txArgs);
+					const objectStore = tx.objectStore.bind(tx);
+					tx.objectStore = ((name: string) => {
+						const store = objectStore(name);
+						const put = store.put.bind(store);
+						store.put = ((...putArgs: Parameters<IDBObjectStore["put"]>) => {
+							const putReq = put(...putArgs);
+							putReq.addEventListener("success", () => tx.abort());
+							return putReq;
+						}) as IDBObjectStore["put"];
+						return store;
+					}) as IDBTransaction["objectStore"];
+					return tx;
+				}) as IDBDatabase["transaction"];
+			});
+			return req;
+		}) as IDBFactory["open"];
+
+		const outcome = await Promise.race([
+			saveRecording(makeEntry({ tabId: 44 })).then(
+				() => "resolved",
+				() => "rejected",
+			),
+			new Promise((resolve) => setTimeout(() => resolve("pending"), 500)),
+		]);
+
+		expect(outcome).toBe("rejected");
+	});
+
 	it("getRecording on unknown tabId resolves undefined (does not reject)", async () => {
 		const result = await getRecording(9999);
 

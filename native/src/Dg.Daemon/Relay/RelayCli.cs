@@ -14,6 +14,9 @@ public sealed record RelayCliRequest(RelayFeatureId Feature, RelayCliFacts Facts
 
     public string? Step { get; init; }
 
+    /// <summary>The PHI list to send in place of the request's own <c>phiSites</c>; null leaves the request as received.</summary>
+    public IReadOnlyList<string>? PhiSites { get; init; }
+
     public string? Slug { get; init; }
 
     public InboxCliRequest? Inbox { get; init; }

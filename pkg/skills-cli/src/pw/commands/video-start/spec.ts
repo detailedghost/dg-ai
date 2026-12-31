@@ -14,4 +14,5 @@ export default defineCommand({
 	],
 	help: "Start video recording of the current tab (needs ffmpeg)",
 	changesPage: false,
+	recordsPages: true,
 });

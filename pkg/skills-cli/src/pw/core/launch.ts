@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, openSync, readFileSync } from "node:fs";
-import type { LaunchSpec } from "./browser";
+import { chromiumSpec, startNotice } from "./blood-fallback";
+import { BrowserMissingError, type LaunchPick, type LaunchSpec, pickLaunch } from "./browser";
 import { daemonCommand } from "./daemon-command";
 import {
 	closeFailure,
@@ -11,12 +12,15 @@ import {
 	remove,
 	type SessionRecord,
 	stopSession,
+	uncheckedNote,
 } from "./registry";
-import { call } from "./socket";
+import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv } from "./spec";
 
-const READY_TIMEOUT_MS = 20_000;
+/** Covers the start of the browser, the proof of the name block and the first check of its tabs. */
+export const READY_TIMEOUT_MS = 50_000;
 const LOG_TAIL_LINES = 12;
+const NOTICE_DETAIL_MAX = 120;
 
 export const refusal = (
 	record: Pick<SessionRecord, "name" | "cwd" | "pid">,
@@ -34,6 +38,14 @@ function logTail(file: string): string {
 	} catch {
 		return "";
 	}
+}
+
+class NotReady extends Error {}
+
+export function startDetail(key: string, error: unknown): string {
+	const message = error instanceof Error ? error.message : String(error);
+	const log = logTail(logPathFor(key));
+	return error instanceof NotReady ? [message, log].filter(Boolean).join("\n") : log || message;
 }
 
 export async function releaseKey(
@@ -55,7 +67,7 @@ export async function releaseKey(
 	return null;
 }
 
-function startDaemon(spec: LaunchSpec): Promise<number> {
+export function startDaemon(spec: LaunchSpec, readyMs = READY_TIMEOUT_MS): Promise<number> {
 	const logFile = logPathFor(spec.key);
 	const errFd = openSync(logFile, "w", 0o600);
 	chmodSync(logFile, 0o600);
@@ -75,8 +87,8 @@ function startDaemon(spec: LaunchSpec): Promise<number> {
 		let output = "";
 		const timer = setTimeout(
 			() =>
-				fail(`Daemon did not become ready within ${READY_TIMEOUT_MS / 1000} s`),
-			READY_TIMEOUT_MS,
+				fail(new NotReady([`Daemon did not become ready within ${readyMs / 1000} s`, uncheckedNote(spec)].filter(Boolean).join("\n"))),
+			readyMs,
 		);
 		const onError = (error: Error) => fail(error.message);
 		const onExit = (code: number | null) =>
@@ -100,10 +112,10 @@ function startDaemon(spec: LaunchSpec): Promise<number> {
 			child.off("exit", onExit);
 			child.stdout?.off("data", onData);
 		};
-		const fail = (message: string) => {
+		const fail = (failure: string | Error) => {
 			settle();
 			child.kill("SIGKILL");
-			reject(new Error(message));
+			reject(typeof failure === "string" ? new Error(failure) : failure);
 		};
 		child.on("error", onError);
 		child.on("exit", onExit);
@@ -117,39 +129,65 @@ export async function launch(
 	url: string | undefined,
 	env: ClientEnv,
 	onFailure: () => Promise<unknown> = async () => undefined,
+	seams: { startDaemon?: (spec: LaunchSpec) => Promise<number>; pickLaunch?: () => LaunchPick } = {},
 ): Promise<number> {
-	let pid: number;
-	try {
-		pid = await startDaemon(spec);
-	} catch (error) {
+	const start = seams.startDaemon ?? startDaemon;
+	const failed = async (error: unknown): Promise<number> => {
 		remove(spec.key);
 		await onFailure().catch(() => undefined);
-		const detail =
-			logTail(logPathFor(spec.key)) ||
-			(error instanceof Error ? error.message : String(error));
-		env.err(`### Error\n${detail}`);
+		env.err(`### Error\n${startDetail(spec.key, error)}`);
 		return 1;
+	};
+	let opened = spec;
+	let pid: number;
+	let notice: string | undefined;
+	try {
+		pid = await start(spec);
+	} catch (error) {
+		const chromium = spec.fallback === true ? chromiumFor(spec, seams.pickLaunch) : undefined;
+		if (!chromium) return failed(error);
+		const [detail = "", ...rest] = String(error instanceof Error ? error.message : error).split("\n");
+		if (error instanceof NotReady && rest.length > 0) env.err(rest.join("\n"));
+		notice = startNotice(detail.slice(0, NOTICE_DETAIL_MAX));
+		remove(spec.key);
+		try {
+			pid = await start(chromium);
+		} catch (retry) {
+			return failed(retry);
+		}
+		opened = chromium;
 	}
 
 	env.out(`### Browser \`${spec.name}\` opened with pid ${pid}.`);
-	return runRemote(spec, url ? ["goto", url] : undefined, env);
+	if (opened.browser === "blood") env.out("- Browser: blood");
+	if (notice) env.err(notice);
+	return runRemote(opened, url ? ["goto", url] : undefined, env);
+}
+
+function chromiumFor(spec: LaunchSpec, pick = () => pickLaunch()): LaunchSpec | undefined {
+	try {
+		return chromiumSpec(spec, pick());
+	} catch (error) {
+		if (error instanceof BrowserMissingError) return undefined;
+		throw error;
+	}
 }
 
 export async function runRemote(
-	record: Pick<SessionRecord, "socketPath">,
+	record: Pick<SessionRecord, "socketPath" | "fallback">,
 	argv: string[] | undefined,
 	env: ClientEnv,
 ): Promise<number> {
-	const response = await call(
-		record,
-		argv
-			? { id: "run", method: "run", params: { argv, cwd: env.cwd, raw: false } }
-			: { id: "ping", method: "ping" },
-	);
+	const request: DaemonRequest = argv
+		? { id: "run", method: "run", params: { argv, cwd: env.cwd, raw: false } }
+		: { id: "ping", method: "ping" };
+	const response = await call(record, request);
 	if ("error" in response) {
 		env.err(response.error);
 		return 1;
 	}
-	(response.result.exitCode === 0 ? env.out : env.err)(response.result.text);
-	return response.result.exitCode;
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
+	(result.exitCode === 0 ? env.out : env.err)(result.text);
+	return result.exitCode;
 }

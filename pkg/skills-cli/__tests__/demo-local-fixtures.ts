@@ -13,6 +13,7 @@ export type FakeLocalDeps = {
 	pickLaunch(): LaunchPick;
 	spawn(argv: string[], logPath: string): { pid: number };
 	inGitWorkTree(dir: string): boolean;
+	phiSites(): readonly string[];
 };
 
 export type DemoWorld = {
@@ -75,6 +76,7 @@ export function demoWorld(): DemoWorld {
 					return { pid: 4242 };
 				},
 				inGitWorkTree: () => false,
+				phiSites: () => [],
 				...over,
 			};
 		},

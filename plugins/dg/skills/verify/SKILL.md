@@ -36,7 +36,6 @@ Dante picks a verdict per round:
 
 `verify status` and `verify wait` read the verdicts.
 `verify rerun` captures the next round for each item that was sent back or approved with a note.
-The open tab finds the new round by itself.
 
 ## Commands
 
@@ -70,11 +69,14 @@ Capture runs a Playwright browser, so it stays local even when `pw.mode` is `aut
 ## Run the review
 
 ```bash
+set -e
 dg verify capture settings-nav --manifest=review.json
 dg verify serve settings-nav
+dg notify --title "dg verify" --body "Board ready." || true
 dg verify wait settings-nav
 ```
 
+Main loop only, first `serve` only.
 Each item becomes a section `<item>-r<round>`. Rounds of one item link through `follows`. `wait` returns when every round has a verdict. Read its lines: they name each item, its rounds, and the latest note.
 `ALL APPROVED` shows only when every item ends in a plain approve and no agent work is pending. Then run `verify stop <name>` to stop the board server.
 Board controls, tab alerts, notes, themes and highlights: [references/board.md](references/board.md).

@@ -4,6 +4,9 @@ namespace Dg.Phone.Receive;
 
 public interface IPhiVault
 {
+    T WriteLocked<T>(Func<T> work);
+
+    /// <summary>Seals the text; the caller already holds <see cref="WriteLocked"/>.</summary>
     bool Seal(PhoneDb db, Message message, StoredRow row, string handle, Func<string, bool> add);
 }
 
@@ -12,6 +15,12 @@ public sealed class UnavailablePhiVault : IPhiVault
     public static UnavailablePhiVault Instance { get; } = new();
 
     private UnavailablePhiVault() { }
+
+    public T WriteLocked<T>(Func<T> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        return work();
+    }
 
     public bool Seal(
         PhoneDb db,

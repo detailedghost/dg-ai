@@ -46,11 +46,11 @@ public sealed class InMemorySocket : IDaemonSocket
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask<string?> ReceiveTextAsync(CancellationToken ct)
+    public async ValueTask<byte[]?> ReceiveAsync(CancellationToken ct)
     {
         try
         {
-            return await _incoming.Reader.ReadAsync(ct).ConfigureAwait(false);
+            return Encoding.UTF8.GetBytes(await _incoming.Reader.ReadAsync(ct).ConfigureAwait(false));
         }
         catch (ChannelClosedException)
         {

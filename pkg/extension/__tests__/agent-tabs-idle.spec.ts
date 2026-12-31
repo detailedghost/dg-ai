@@ -53,13 +53,13 @@ describe("tabs the agent did not open", () => {
 });
 
 describe("closeIdle", () => {
-	it("closes a group idle for the full hour and returns its key", async () => {
+	it("closes a group idle for the full hour and returns its key with the session that held it", async () => {
 		const { fake, agentTabs, open, bind, advance } = setup();
 		await bind("s1");
 		const { tabId } = await open("s1");
 		advance(IDLE_MS);
 
-		expect(await agentTabs.closeIdle({ idleMs: IDLE_MS })).toEqual([KEY]);
+		expect(await agentTabs.closeIdle({ idleMs: IDLE_MS })).toEqual([{ groupKey: KEY, sessionId: "s1" }]);
 
 		expect(fake.tabs.has(tabId)).toBe(false);
 		expect(await agentTabs.list({ sessionId: "s1" })).toEqual([]);

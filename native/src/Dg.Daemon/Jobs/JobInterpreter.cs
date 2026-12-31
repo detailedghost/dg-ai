@@ -36,7 +36,7 @@ public sealed record JobInterpreterSeams
 /// <summary>Owns the process, the pipes and the log file of each job and service child; launcher.ts and the supervisor run loop.</summary>
 public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpreter, IDisposable
 {
-    private const int ChunkBytes = 64 * 1024;
+    private const int ChunkBytes = 16 * 1024;
     private const long MaxGrantTokenBytes = 64 * 1024;
     private static readonly UTF8Encoding Utf8 = new(false);
 
@@ -229,6 +229,8 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         {
             log?.Dispose();
             ProcessLauncher.KillTree(child.Pid, TimeSpan.Zero);
+            child.Stdout.Dispose();
+            child.Stderr.Dispose();
             child.Dispose();
             var reason = ErrorText.Describe(ex);
             return start.Service
@@ -447,7 +449,7 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         catch (Exception ex) when (running.Closed && ex is IOException or ObjectDisposedException) { }
     }
 
-    private static async Task PumpAsync(Running running, Stream source)
+    private async Task PumpAsync(Running running, Stream source)
     {
         var bytes = new byte[ChunkBytes];
         var chars = new char[Utf8.GetMaxCharCount(ChunkBytes)];
@@ -458,13 +460,30 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
             int read;
             while ((read = await source.ReadAsync(bytes).ConfigureAwait(false)) > 0)
             {
+                if (Volatile.Read(ref running.LogFailed) != 0)
+                    continue;
                 var count = decoder.GetChars(bytes, 0, read, chars, 0, flush: false);
-                running.Log.Write(scrubber.Push(new string(chars, 0, count)));
+                WriteLog(running, scrubber.Push(new string(chars, 0, count)));
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        if (Volatile.Read(ref running.LogFailed) != 0)
+            return;
         var tail = decoder.GetChars([], 0, 0, chars, 0, flush: true);
-        running.Log.Write(scrubber.Push(new string(chars, 0, tail)) + scrubber.Flush());
+        WriteLog(running, scrubber.Push(new string(chars, 0, tail)) + scrubber.Flush());
+    }
+
+    private void WriteLog(Running running, string text)
+    {
+        try
+        {
+            running.Log.Write(text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (Interlocked.Exchange(ref running.LogFailed, 1) == 0)
+                seams.Warn($"job {running.Start.Label} could not write its log, so its output is dropped: {ex.Message}");
+        }
     }
 
     private RefreshSourceResolved Resolve(ResolveRefreshSource resolve)
@@ -564,6 +583,8 @@ public sealed class JobInterpreter(JobInterpreterSeams seams) : IEffectInterpret
         public volatile bool Capped;
 
         public volatile bool Closed;
+
+        public int LogFailed;
 
         public Task Termination { get; set; } = Task.CompletedTask;
 

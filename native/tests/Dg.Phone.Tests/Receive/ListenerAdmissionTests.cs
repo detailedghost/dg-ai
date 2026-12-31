@@ -62,6 +62,23 @@ public sealed class ListenerAdmissionTests : IDisposable
     }
 
     [Fact]
+    public void Apply_ReplayedRingAfterTheContactWasRemoved_DoesNotAddTheContactAgain()
+    {
+        var caller = Person.New();
+        var ring = Ring(caller, "hello there", ReceiveRig.NumberSecret, "grok");
+        _rig.CatchUp(ring);
+        PhoneStore.RemoveContact(_rig.Db, "grok");
+        var notices = _rig.Notices().Count;
+
+        _rig.CatchUp(ring);
+        _rig.CatchUp(Wraps.Chat(caller, _rig.Me.Pub, "still here", Start + 5));
+
+        Assert.Null(ContactOf(caller));
+        Assert.Equal(notices, _rig.Notices().Count);
+        Assert.Equal(["hello there"], _rig.Texts());
+    }
+
+    [Fact]
     public void Apply_FollowUpFromTheSameCallerInOneBatch_DoesNotRenameTheNewContact()
     {
         var caller = Person.New();

@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Unicode;
 using Dg.Daemon.Sockets;
 using Dg.Daemon.Wire;
 
@@ -51,7 +52,7 @@ internal sealed class WebSocketAdapter(WebSocket socket) : IDaemonSocket
         }
     }
 
-    public async ValueTask<string?> ReceiveTextAsync(CancellationToken ct)
+    public async ValueTask<byte[]?> ReceiveAsync(CancellationToken ct)
     {
         _message.ResetWrittenCount();
         try
@@ -75,9 +76,11 @@ internal sealed class WebSocketAdapter(WebSocket socket) : IDaemonSocket
                 if (!result.EndOfMessage)
                     continue;
                 LastMessageBytes = _message.WrittenCount;
-                var text = Encoding.UTF8.GetString(_message.WrittenSpan);
+                var bytes = Utf8.IsValid(_message.WrittenSpan)
+                    ? _message.WrittenSpan.ToArray()
+                    : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(_message.WrittenSpan));
                 Release();
-                return text;
+                return bytes;
             }
         }
         catch (WebSocketException)

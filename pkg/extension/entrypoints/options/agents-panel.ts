@@ -8,7 +8,7 @@ const TICK_MS = 2000;
 const NO_AGENTS = "No agent is driving a tab.";
 const UNREACHABLE = "DeeGee is not responding. Reload this page.";
 
-type Request = (message: { type: string }) => Promise<unknown>;
+type Request = (message: { type: string; groupsOnly?: boolean }) => Promise<unknown>;
 
 export type MountAgentsPanelOptions = { request?: Request };
 
@@ -56,7 +56,7 @@ export function mountAgentsPanel(
 	async function read(): Promise<void> {
 		const current = ++version;
 		const [tabsReply, connection] = await Promise.all([
-			request({ type: MSG.agentTabsRequest }).catch(() => undefined),
+			request({ type: MSG.agentTabsRequest, groupsOnly: true }).catch(() => undefined),
 			request({ type: MSG.connectionRequest }).catch(() => undefined),
 		]);
 		if (destroyed || current !== version) return;

@@ -1,3 +1,4 @@
+import { DgCliError } from "@dg/common";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,8 +8,10 @@ import { DOCTOR_REGISTRY } from "../../src/doctor/registry";
 import type { DoctorCheck, DoctorContext } from "../../src/doctor/types";
 import type { SystemChannel } from "../../src/pw/core/browser";
 import { markerPath } from "../../src/pw/core/downloaded";
+import { BloodInvalidError, BloodMissingError } from "../../src/pw/core/blood";
 import {
 	browserPresent,
+	createBloodCheck,
 	createBrowserCheck,
 	pwChecks,
 	pwCodeChecks,
@@ -89,6 +92,15 @@ describe("pwChecks browser check", () => {
 		expect(result.detail).toBe("browser: /usr/bin/brave-browser-beta (installed)");
 	});
 
+	test("reports a refused DG_BROWSER as a warning with the refusal text", async () => {
+		const refusal = "dg: DG_BROWSER points at Blood Browser. Next: unset DG_BROWSER.";
+		const result = await createBrowserCheck(systemOnly(), () => {
+			throw new DgCliError(refusal);
+		}).run(context());
+		expect(result.status).toBe("warn");
+		expect(result.detail).toBe(refusal);
+	});
+
 	test("reports a downloaded chromium as ok with its version", async () => {
 		recordDownload("131.0.1");
 		const result = await createBrowserCheck(systemOnly()).run(context());
@@ -119,6 +131,7 @@ describe("pwChecks list", () => {
 		const ids = pwChecks.map((check) => check.id);
 		expect(ids).toContain("skill-files");
 		expect(ids).toContain("browser");
+		expect(ids.indexOf("blood")).toBe(ids.indexOf("browser") + 1);
 		expect(ids).toContain("allow-rule");
 		expect(ids.some((id) => /scratch/.test(id))).toBe(true);
 		expect(ids.some((id) => /state/.test(id))).toBe(true);
@@ -258,5 +271,88 @@ describe("doctor pw end to end", () => {
 		expect(checks.find((check) => check.id === "allow-rule")?.status).toBe(
 			"ok",
 		);
+	});
+});
+
+describe("pwChecks blood check", () => {
+	const PROGRAM = { path: "/opt/blood-browser", version: "0.1.1" };
+	const check = (overrides: Partial<Parameters<typeof createBloodCheck>[0]> = {}) =>
+		createBloodCheck({ resolveBlood: () => PROGRAM, bloodEnabled: () => true, phiSites: () => [], ...overrides });
+
+	test("says that the program is first for a headless scratch open", async () => {
+		const result = await check().run(context());
+		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), first for a headless --scratch open" });
+	});
+
+	test("says that pw.blood is off", async () => {
+		const result = await check({ bloodEnabled: () => false }).run(context());
+		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: pw.blood is off" });
+	});
+
+	test.each(["DG_BROWSER", "DG_VERIFY_BROWSER"])("says that %s is set", async (name) => {
+		const result = await check().run({ ...context(), env: { [name]: "/usr/bin/chromium" } });
+		expect(result).toEqual({ status: "ok", detail: `blood browser: /opt/blood-browser (0.1.1), not in use: ${name} is set` });
+	});
+
+	test("says that phi_sites is not empty", async () => {
+		const result = await check({ phiSites: () => ["https://ehr.test"] }).run(context());
+		expect(result).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: [pw] phi_sites is not empty" });
+	});
+
+	test("says that phi_sites cannot be read", async () => {
+		const unreadable = check({
+			phiSites: () => {
+				throw new Error("bad toml");
+			},
+		});
+		expect(await unreadable.run(context())).toEqual({ status: "ok", detail: "blood browser: /opt/blood-browser (0.1.1), not in use: [pw] phi_sites cannot be read" });
+	});
+
+	test("says that it is not installed for each BloodMissingError", async () => {
+		for (const message of ["Blood Browser not found.", "Blood Browser has no Windows build."]) {
+			const result = await check({
+				resolveBlood: () => {
+					throw new BloodMissingError(message);
+				},
+			}).run(context());
+			expect(result).toEqual({ status: "ok", detail: "blood browser: not installed (optional; dg does not download it)" });
+		}
+	});
+
+	test("warns with the reason when the program that it found or was given is not usable", async () => {
+		const reason = "/opt/b is not Blood Browser: y. Next: set DG_BLOOD_BROWSER.";
+		const result = await check({
+			resolveBlood: () => {
+				throw new BloodInvalidError(reason);
+			},
+		}).run(context());
+		expect(result).toEqual({ status: "warn", detail: `blood browser: not in use: ${reason}` });
+	});
+
+	test("does not hide an error that is not a BloodMissingError", async () => {
+		const failing = check({
+			resolveBlood: () => {
+				throw new Error("disk error");
+			},
+		});
+		await expect(Promise.resolve().then(() => failing.run(context()))).rejects.toThrow("disk error");
+	});
+
+	test("starts no browser and offers no installer", async () => {
+		const launches: string[] = [];
+		const result = await check({ resolveBlood: () => (launches.push("resolve"), PROGRAM) }).run(context());
+		expect(launches).toEqual(["resolve"]);
+		expect(result.fix).toBeUndefined();
+		const missing = await check({
+			resolveBlood: () => {
+				throw new BloodMissingError("nope");
+			},
+		}).run(context());
+		expect(missing.fix).toBeUndefined();
+	});
+
+	test("is not part of the demo or rerun checks", async () => {
+		const { DOCTOR_REGISTRY } = await import("../../src/doctor/registry");
+		for (const item of ["demo", "rerun"]) expect((DOCTOR_REGISTRY[item] ?? []).map((entry) => entry.id)).not.toContain("blood");
 	});
 });

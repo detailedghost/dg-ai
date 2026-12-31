@@ -14,6 +14,7 @@ import type { PageCodes } from "./page-codes";
 export type SecretIntent = { name: string; meta: CredentialMeta };
 
 const LIMIT_KEY = "secret-intake";
+const NAME_LIMIT_KEY = "secret-name";
 const MAX_BODY_BYTES = CREDENTIAL_MAX_VALUE_BYTES * 2;
 const HEADERS = {
 	"X-Content-Type-Options": "nosniff",
@@ -32,10 +33,13 @@ export function handleSecretName(
 	limiter: AttachLimiter,
 ): Response {
 	const origin = req.headers.get("origin");
-	if (origin !== null && !isLocalPageOrigin(origin, deps.port)) {
+	if (
+		(origin !== null && !isLocalPageOrigin(origin, deps.port)) ||
+		req.headers.get("sec-fetch-site") === "cross-site"
+	) {
 		return refuse("refused", 400);
 	}
-	if (!limiter.allow(LIMIT_KEY)) return refuse("too many requests", 429);
+	if (!limiter.allow(NAME_LIMIT_KEY)) return refuse("too many requests", 429);
 	const intent = codes.peek(req.headers.get(SECRET_CODE_HEADER) ?? "");
 	if (intent === undefined) return refuse("no such code", 404);
 	return new Response(JSON.stringify({ name: intent.name }), {

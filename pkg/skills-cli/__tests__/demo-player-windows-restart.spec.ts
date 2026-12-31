@@ -34,9 +34,9 @@ mock.module("playwright-core", () => ({
     }),
   },
 }));
-const { openSession } = await import(${JSON.stringify(src("demo/player-process.ts"))});
+const { openSession, DEFAULT_LAUNCHERS } = await import(${JSON.stringify(src("demo/player-process.ts"))});
 const needsPerson = { includeInTour: false, steps: [{ title: "Sign in", body: "b", selector: "#p", action: { do: "fill", value: "$DG_DEMO_RESTART_UNSET" } }] };
-const job = { slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [], setup: needsPerson }, plan: { mode: "windows" } };
+const job = { slug: "s", planPath: "/tmp/none", dir: "/tmp/none", startUrl: "https://example.test/", script: { title: "t", startUrl: "https://example.test/", steps: [], setup: needsPerson }, plan: { mode: "windows" }, phiSites: [] };
 const report = (extra = {}) => console.log(JSON.stringify({ events, ...extra }));
 `;
 
@@ -125,6 +125,22 @@ report({ error });
 `);
 		expect(error).toBe(SETUP_NEEDS_PERSON);
 		expect(events).toEqual(["start:headless"]);
+	});
+
+	test("starts no Windows browser while the list holds a site, because its profile can hold a stored page of it", async () => {
+		const { events, error, used } = await run(`
+job.phiSites = ["https://ehr.example.test"];
+job.script.setup = undefined;
+const used = [];
+await openSession(job, { pick: () => ({ executablePath: "/x" }), windows: DEFAULT_LAUNCHERS.windows, local: async (_job, plan) => { used.push(plan); return { open: async () => {}, close: async () => {} }; } });
+job.script.setup = needsPerson;
+let error = "";
+try { await openSession(job); } catch (e) { error = e.message; }
+report({ used, error });
+`);
+		expect(events).toEqual([]);
+		expect(used).toEqual([{ mode: "local", headless: true, pick: { executablePath: "/x" }, label: "chromium" }]);
+		expect(error).toBe(SETUP_NEEDS_PERSON);
 	});
 
 	test("keeps ownership and retries the close when the browser survives it", async () => {

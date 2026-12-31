@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { PHI_HIDDEN } from "@dg/common";
 import type { AlertResult } from "./alert";
 import { sleepUntil } from "./clock";
-import { type Driver, type DriverReply, type DriverVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
+import { type Driver, type DriverReply, type RecipeVerb, type ReplyClass, type SendOptions, type Sleep, parseCount, parseCurrent } from "./driver";
 import { sendBuyClick } from "./buy";
 import { type Recipe, type Step, recipeHash } from "./recipe";
 import { type OrderRecord, type Proof, orderKey } from "./store";
@@ -16,18 +17,18 @@ export const RELOAD_JITTER_MS = 1_000;
 export const MAX_RELOADS = 25;
 export const WATCH_WINDOW_MS = 120_000;
 
-const POLL_MS = 100;
-const PAGE_CHANGE_MS = 5_000;
+export const POLL_MS = 100;
+export const PAGE_CHANGE_MS = 5_000;
 const REVIEW_TRIES = 3;
-const TARGET_WAIT_MS = 15_000;
+export const TARGET_WAIT_MS = 15_000;
 const UNMASK_MINUTES = 5;
-const MAX_ALERT_CHARS = 300;
+export const MAX_ALERT_CHARS = 300;
 const CONFIRM_WAIT_MS = 30_000;
 const CONFIRM_POLL_MS = 500;
 
-const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
-const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
-const CHALLENGE_SELECTORS =
+export const CHALLENGE_TITLE = /captcha|are you human|verify you are human|just a moment|attention required|access denied|too many requests|\b429\b|waiting room|queue/i;
+export const CHALLENGE_PATH = /\/(checkpoint|challenge|captcha)(\/|$)/i;
+export const CHALLENGE_SELECTORS =
 	'iframe[src*="recaptcha"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], iframe[src*="arkoselabs.com"], iframe[src*="captcha-delivery.com"], iframe[src*="geo.captcha"], #challenge-form, [id^="px-captcha"], [data-sitekey], .h-captcha, .g-recaptcha, .cf-turnstile';
 
 export type RunMode = "dry-run" | "stop-at-review" | "buy";
@@ -72,20 +73,21 @@ export type RunResult = {
 	notice: AlertResult["notice"] | null;
 };
 
-type Outcome = { status: RunStatus; reason: string | null };
-type Where = { page: string | null; step: string | null };
+export type Outcome = { status: RunStatus; reason: string | null };
+export type Where = { page: string | null; step: string | null };
 
-class Stop extends Error {
+export class Stop extends Error {
 	constructor(readonly reason: string) {
 		super(reason);
 	}
 }
 
-const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
+export const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	"stopped-by-human": "stopped-by-human",
 	"phi-site": "phi-site",
 	"site-not-allowed": "site-not-allowed",
 	"no-session": "no-session",
+	"no-tab": "browser-error",
 	timeout: "browser-timeout",
 	"browser-error": "browser-error",
 	"not-found": "browser-error",
@@ -95,16 +97,16 @@ const STOP_REASON: Record<Exclude<ReplyClass, "ok">, string> = {
 	"reply-lost": "browser-error",
 };
 
-const GRANT_REASON: Partial<Record<ReplyClass, string>> = { "browser-error": "sign-in-needed", timeout: "sign-in-needed" };
+const GRANT_REASON: Partial<Record<ReplyClass, string>> = { "browser-error": "sign-in-needed", "no-tab": "sign-in-needed", timeout: "sign-in-needed" };
 const WAITS: ReadonlySet<ReplyClass> = new Set(["not-found", "disabled", "ambiguous", "page-changed"]);
-const READS: ReadonlySet<DriverVerb> = new Set(["current", "count", "selection"]);
+const READS: ReadonlySet<RecipeVerb> = new Set(["current", "count", "selection"]);
 const SESSION_ENDED: ReadonlySet<string> = new Set(["stopped-by-human", "no-session"]);
 const ACTS_ON_PAGE: ReadonlySet<Step["verb"]> = new Set(["click", "open"]);
 
 const hasTarget = (step: Step): step is Exclude<Step, { verb: "open" }> => step.verb !== "open";
 const isCredential = (step: Step): boolean => step.verb === "fill" && "credential" in step;
 
-function sendArgs(step: Step): [DriverVerb, string[], SendOptions?] {
+function sendArgs(step: Step): [RecipeVerb, string[], SendOptions?] {
 	if (step.verb === "open") return ["open", [step.url]];
 	if (step.verb === "fill") return "credential" in step ? ["fill", [step.target], { credential: step.credential }] : ["fill", [step.target, step.value]];
 	return [step.verb, [step.target]];
@@ -125,7 +127,7 @@ function alertText(shop: string, outcome: Outcome, total: string | null, step: s
 		.slice(0, MAX_ALERT_CHARS);
 }
 
-const originOf = (url: string): string => {
+export const originOf = (url: string): string => {
 	try {
 		return new URL(url).origin;
 	} catch {
@@ -136,7 +138,7 @@ const originOf = (url: string): string => {
 const LINKS = "a, [role=link]";
 const linkTarget = (name: string, exact = false): string => `getByRole('link', { name: '${name.replaceAll("'", "\\'")}'${exact ? ", exact: true" : ""} })`;
 
-const pathOf = (url: string): string => {
+export const pathOf = (url: string): string => {
 	try {
 		return new URL(url).pathname;
 	} catch {
@@ -199,11 +201,11 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let pageChanges = 0;
 	const stopFor = (reply: DriverReply): Stop => {
 		const reason = STOP_REASON[reply.class as Exclude<ReplyClass, "ok">];
-		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/\s+/g, " ").slice(0, 200)}`);
+		if (reason === "browser-error") deps.log(`snipe: the browser answered: ${reply.text.replace(/[\s\p{Cc}]+/gu, " ").slice(0, 200)}`);
 		return new Stop(reason);
 	};
 	/** Sends a verb and repeats it for up to 5 s while the page changes: a request that ran nothing, or a read that lost its answer. */
-	const send = async (verb: DriverVerb, args: string[]): Promise<DriverReply> => {
+	const send = async (verb: RecipeVerb, args: string[]): Promise<DriverReply> => {
 		const deadline = deps.now().getTime() + PAGE_CHANGE_MS;
 		for (;;) {
 			const reply = await deps.driver.send(verb, args);
@@ -224,6 +226,7 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 	let lastUrl: string | undefined;
 	const current = async (): Promise<{ url: string; title: string }> => {
 		const here = read(parseCurrent, await send("current", []));
+		if (here.title === `(${PHI_HIDDEN})`) throw new Stop("phi-site");
 		lastUrl = here.url;
 		return here;
 	};
@@ -299,8 +302,9 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 			if (deps.now().getTime() >= deadline) return stuck();
 		}
 	};
+	let watching = false;
 	const guardOnce = async (): Promise<void> => {
-		deps.log("snipe: checking the page for a bot check");
+		if (!watching) deps.log("snipe: checking the page for a bot check");
 		const here = await current();
 		if (CHALLENGE_TITLE.test(here.title) || CHALLENGE_PATH.test(pathOf(here.url))) throw new Stop("challenge");
 		if (!recipe.origins.includes(originOf(here.url))) throw new Stop("off-site");
@@ -732,7 +736,10 @@ export async function runRecipe(recipe: Recipe, options: RunOptions, deps: RunDe
 		}
 		await sleepUntil(at, clockDeps);
 		if (deps.now().getTime() - at.getTime() > WATCH_WINDOW_MS) throw new Stop("not-released");
-		const skip = await watch(at);
+		watching = true;
+		const skip = await watch(at).finally(() => {
+			watching = false;
+		});
 		await pages(skip);
 		return review();
 	};

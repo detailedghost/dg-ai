@@ -447,6 +447,17 @@ function buildPwExtStopFrame(overrides: Record<string, unknown> = {}) {
 	};
 }
 
+function buildPhiSitesFrame(overrides: Record<string, unknown> = {}) {
+	return {
+		type: "phi-sites" as const,
+		sessionId: "session-a",
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		sites: ["https://ehr.example.org"],
+		readable: true,
+		...overrides,
+	};
+}
+
 function buildOverwatchOpenResultFrame(
 	overrides: Record<string, unknown> = {},
 ) {
@@ -505,6 +516,7 @@ const FRAME_FIXTURES: ReadonlyArray<[string, () => Record<string, unknown>]> = [
 	["pw-ext-credential-read", buildPwExtCredentialReadFrame],
 	["pw-ext-credential-value", buildPwExtCredentialValueFrame],
 	["pw-ext-stop", buildPwExtStopFrame],
+	["phi-sites", buildPhiSitesFrame],
 ];
 
 function ratifiedDiscriminants(): string[] {
@@ -914,6 +926,7 @@ const MASTER_CHAT_FRAME_TYPES = [
 	"pw-ext-credential-read",
 	"pw-ext-credential-value",
 	"pw-ext-stop",
+	"phi-sites",
 ];
 
 const MASTER_INBOUND_FRAME_TYPES = [
@@ -1314,5 +1327,27 @@ describe("validateChatFrame - pw-ext-stop", () => {
 
 	it("accepts a frame with a token", () => {
 		expect(() => validateChatFrame(buildPwExtStopFrame())).not.toThrow();
+	});
+});
+
+describe("validateChatFrame - phi-sites", () => {
+	it("is outbound only, so a token is refused", () => {
+		expect(() => validateChatFrame(buildPhiSitesFrame({ token: "token-a" }))).toThrow(/token/);
+	});
+
+	it("accepts an empty readable list and an unreadable one with no sites", () => {
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: [] }))).not.toThrow();
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: [], readable: false }))).not.toThrow();
+	});
+
+	it("says unreadable only with no sites, so a half-read list cannot pass for a full one", () => {
+		expect(() => validateChatFrame(buildPhiSitesFrame({ readable: false }))).toThrow(/empty when unreadable/);
+	});
+
+	it("needs a boolean readable flag and a list of site keys", () => {
+		expect(() => validateChatFrame(buildPhiSitesFrame({ readable: undefined }))).toThrow(/readable/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: undefined }))).toThrow(/sites/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: ["https://ehr.example.org/chart"] }))).toThrow(/list of site keys/);
+		expect(() => validateChatFrame(buildPhiSitesFrame({ sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) }))).toThrow(/list of site keys/);
 	});
 });

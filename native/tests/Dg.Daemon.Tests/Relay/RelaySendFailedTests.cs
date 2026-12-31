@@ -18,7 +18,7 @@ public sealed class RelaySendFailedTests
 
         public ValueTask CloseAsync(int code, string reason, CancellationToken ct) => ValueTask.CompletedTask;
 
-        public ValueTask<string?> ReceiveTextAsync(CancellationToken ct) => ValueTask.FromResult<string?>(null);
+        public ValueTask<byte[]?> ReceiveAsync(CancellationToken ct) => ValueTask.FromResult<byte[]?>(null);
     }
 
     private sealed class Inbox : IMessagePoster

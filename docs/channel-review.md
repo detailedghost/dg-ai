@@ -26,6 +26,15 @@ no downgrade after it, except a restore of a `pre-migration` snapshot (see
 below) with the older release. The stored credentials under `channel-review/` and the
 grant file `<state>/grants/channel-review.token` stay, so the job can read them.
 
+## When the AWS SSO session is signed out
+
+A review bot that runs Claude through Amazon Bedrock fails a review with CR-208 when the AWS SSO session has
+expired. Set `runner.claude.bedrock.loginFallback` to `true` in the bot config to rerun that review once on your own
+Claude login. The rerun passes no Bedrock settings and no model, so Claude uses its default model, and it is billed
+to your Claude plan. The bot still starts `aws sso login`, and the next review tries Bedrock first. Each fallback shows
+a desktop notice through [`dg notify`](jobs-and-services.md#desktop-notices-from-a-job). The bot repository
+documents the key and the rules of the fallback.
+
 ## If you upgraded before the export step
 
 The major cannot export, but it keeps your state. Before it drops the tables,

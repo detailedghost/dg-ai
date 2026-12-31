@@ -290,7 +290,10 @@ public sealed class WormholeClient(string phoneRoot, WormholeOptions? options = 
     private static bool MatchesPin(string path, string pin)
     {
         var info = new FileInfo(path);
-        return info.Exists && RegularFiles.Is(info) && Hash(File.ReadAllBytes(path)) == pin;
+        if (!info.Exists || !RegularFiles.Is(info))
+            return false;
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream)) == pin;
     }
 
     private async ValueTask<HttpResponseMessage> FollowAsync(

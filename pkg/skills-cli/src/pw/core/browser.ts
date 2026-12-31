@@ -1,16 +1,19 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
+import { BLOOD_START_ERROR } from "./blood";
 import { MIN_BUN } from "./bun-version";
+import { phiBlock } from "../../utils/phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
 	findInstalledChromium,
+	isChromiumFile,
 	searchedLocations,
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
+import { readSeed } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -81,7 +84,7 @@ function triedLocations(): string[] {
 
 export function systemBrowserPresent(
 	channel: SystemChannel,
-	exists: (file: string) => boolean = existsSync,
+	exists: (file: string) => boolean = isChromiumFile,
 ): boolean {
 	return channelExecutables(channel).some((file) => exists(file));
 }
@@ -100,6 +103,10 @@ export function chromiumExecutable(
 	return seams.override?.() ?? seams.installed?.() ?? seams.downloaded();
 }
 
+export function launchTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
+	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
+}
+
 export function pickLaunch(seams: LaunchSeams = DEFAULT_SEAMS): LaunchPick {
 	const override = seams.override?.();
 	if (override) return { executablePath: override };
@@ -114,6 +121,8 @@ export type BrowserHandle = {
 	context: BrowserContext;
 	closed: Promise<void>;
 	close(): Promise<void>;
+	/** True when the start took a shared login of a listed site out of the profile or the saved state. */
+	loginWithheld?: boolean;
 };
 
 const ACTION_TIMEOUT_MS = 5_000;
@@ -129,6 +138,7 @@ async function engine(
 		case "msedge":
 			return { type: chromium, channel: browser };
 		case "chromium":
+		case "blood":
 			return { type: chromium };
 		case "firefox":
 			return { type: firefox };
@@ -187,32 +197,66 @@ async function connectCdp(spec: LaunchSpec): Promise<BrowserHandle> {
 	return finish(context, closed, close);
 }
 
-export async function start(spec: LaunchSpec): Promise<BrowserHandle> {
+export const NO_BLOCK_ENGINE_ERROR =
+	"dg's own Firefox and WebKit browsers cannot block the sites in [pw] phi_sites. Use Chromium, Chrome or Edge.";
+
+export const blocksSites = (browser: BrowserName): boolean =>
+	browser === "chrome" || browser === "chromium" || browser === "msedge";
+
+export async function start(
+	spec: LaunchSpec,
+	sites: readonly string[],
+): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
+	if (sites.length > 0 && !blocksSites(spec.browser))
+		throw new Error(spec.browser === "blood" ? BLOOD_START_ERROR : NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
-	const chromiumBased = ["chrome", "chromium", "msedge"].includes(spec.browser);
+	const chromiumBased = blocksSites(spec.browser);
+	const block = phiBlock(sites);
 	const launchOptions = {
 		headless: spec.headless,
 		...(channel ? { channel } : {}),
 		...(spec.executablePath ? { executablePath: spec.executablePath } : {}),
-		...(chromiumBased ? { args: wslChromiumArgs() } : {}),
+		...(chromiumBased
+			? { args: [...wslChromiumArgs(), ...block.args], env: block.env }
+			: {}),
 	};
 	const viewport = spec.headless ? {} : { viewport: null };
 
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
+	let loginWithheld = false;
 	if (spec.profileDir) {
-		context = await type.launchPersistentContext(spec.profileDir, {
-			...launchOptions,
-			...viewport,
-		});
-		closeBrowser = () => context.close();
+		const { forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
+		const { forgetSharedLogins } = await import("../../utils/stored-logins");
+		const { holdProfile } = await import("../../utils/profile-lock");
+		const releaseProfile = await holdProfile(spec.profileDir);
+		const cache = freshCache(chromiumBased ? sites : []);
+		const letGo = async (): Promise<void> => {
+			cache.remove();
+			await releaseProfile();
+		};
+		try {
+			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, sites);
+			if (sites.length > 0) forgetStoredWorkers(spec.profileDir);
+			context = await type.launchPersistentContext(spec.profileDir, {
+				...launchOptions,
+				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
+				...viewport,
+			});
+		} catch (error) {
+			await letGo();
+			throw error;
+		}
+		closeBrowser = () => context.close().then(letGo);
 	} else {
+		const seed = spec.storageState ? readSeed(spec.storageState, sites) : undefined;
+		loginWithheld = seed?.loginWithheld ?? false;
 		const browser = await type.launch(launchOptions);
 		try {
 			context = await browser.newContext({
 				...viewport,
-				...(spec.storageState ? { storageState: spec.storageState } : {}),
+				...(seed ? { storageState: seed.state } : {}),
 			});
 			await context.newPage();
 		} catch (error) {
@@ -225,5 +269,5 @@ export async function start(spec: LaunchSpec): Promise<BrowserHandle> {
 	const closed = new Promise<void>((resolve) =>
 		context.once("close", () => resolve()),
 	);
-	return finish(context, closed, closeBrowser);
+	return { ...finish(context, closed, closeBrowser), loginWithheld };
 }

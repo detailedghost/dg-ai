@@ -47,6 +47,29 @@ public sealed class WormholeClientTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureAsync_LargePinnedBinary_HashesItWithoutBufferingTheWholeFile()
+    {
+        var binary = RandomNumberGenerator.GetBytes(8 * 1024 * 1024);
+        Directory.CreateDirectory(Path.GetDirectoryName(BinaryPath)!);
+        await File.WriteAllBytesAsync(BinaryPath, binary, TestContext.Current.CancellationToken);
+        var client = new WormholeClient(
+            _root,
+            _fake.Options() with
+            {
+                Pins = new Dictionary<string, string> { ["wormhole-william-linux-amd64"] = Convert.ToHexStringLower(SHA256.HashData(binary)) },
+            }
+        );
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ensure = client.EnsureAsync(TestContext.Current.CancellationToken);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        await ensure;
+
+        Assert.True(allocated < 1024 * 1024, $"allocated {allocated} bytes");
+        Assert.Equal(0, _fake.Downloads);
+    }
+
+    [Fact]
     public async Task EnsureAsync_TamperedBinary_IsReplacedByAFreshDownload()
     {
         await Client().EnsureAsync(TestContext.Current.CancellationToken);

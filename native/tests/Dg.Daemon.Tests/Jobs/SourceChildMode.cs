@@ -43,10 +43,10 @@ internal static class SourceChildMode
                     info.ArgumentList.Add(word);
                 using (var grandchild = System.Diagnostics.Process.Start(info)!)
                 {
-                    File.WriteAllText(args[2] + ".tmp", grandchild.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    File.Move(args[2] + ".tmp", args[2], overwrite: true);
                     Console.Out.Write(Line + "\n");
                     Console.Out.Flush();
+                    File.WriteAllText(args[2] + ".tmp", grandchild.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    File.Move(args[2] + ".tmp", args[2], overwrite: true);
                     Thread.Sleep(Lifetime);
                 }
                 return 0;

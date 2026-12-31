@@ -56,6 +56,34 @@
 		"file": "[daemon]\nnative = false\n"
 	},
 	{
+		"name": "get-pw-blood-default",
+		"stdout": "true\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-pw-blood-false",
+		"stdout": "false\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nblood = false\n"
+	},
+	{
+		"name": "get-pw-blood-bad-type",
+		"stdout": "",
+		"stderr": "dg: dg config: <home>/config/config.toml:2: pw.blood must be a boolean, got \"yes\". Next: run dg config edit, or dg config set pw.blood <value>.\n",
+		"exit": 1,
+		"file": "[pw]\nblood = \"yes\"\n"
+	},
+	{
+		"name": "set-pw-blood-false",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nblood = false\n"
+	},
+	{
 		"name": "get-db-migrate-default",
 		"stdout": "true\n",
 		"stderr": "",
@@ -446,6 +474,55 @@
 		"stderr": "dg: dg config: <home>/config/config.toml:2: pw.phi_sites must be a list of site keys such as \"https://example.org\", got \"https://a.org\". Next: run dg config edit, or dg config set pw.phi_sites <value>.\n",
 		"exit": 1,
 		"file": null
+	},
+	{
+		"name": "set-pw-phi-sites-empty-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\", \"https://b.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-drop-one-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://b.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\", \"https://b.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-narrow-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-port-refused",
+		"stdout": "",
+		"stderr": "dg: dg config: this change removes or narrows the PHI site https://a.test, and dg does not do that for an agent. Next: the person edits config.toml.\n",
+		"exit": 1,
+		"file": "[pw]\nphi_sites = [\"https://a.test\"]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-add-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\", \"https://b.test\" ]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-widen-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\" ]\n"
+	},
+	{
+		"name": "set-pw-phi-sites-same-ok",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nphi_sites = [ \"https://a.test\" ]\n"
 	},
 	{
 		"name": "set-plugin-fail-closed",

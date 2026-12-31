@@ -36,6 +36,43 @@ public sealed class FactSources(DgPaths paths)
         }
     }
 
+    public PhiSitesRead PwPhiSites()
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(paths.ConfigTomlPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new PhiSitesRead([], !FolderCanHold(paths.ConfigTomlPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new PhiSitesRead([], true);
+        }
+        var loaded = Dg.Core.Config.DgConfig.Parse(text, paths.ConfigTomlPath);
+        return loaded.IsOk ? new PhiSitesRead(loaded.Value!.PwPhiSites, false) : new PhiSitesRead([], true);
+    }
+
+    /// <summary>True when the nearest existing part of the path is a folder, so a missing file means that there is none.</summary>
+    private static bool FolderCanHold(string file)
+    {
+        try
+        {
+            for (var probe = file; probe is not null; probe = Path.GetDirectoryName(probe))
+            {
+                if (new FileInfo(probe).LinkTarget is not null || Path.Exists(probe))
+                    return Directory.Exists(probe);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public RandomBlock NewRandomBlock()
     {
         var draws = new double[NameDraws];

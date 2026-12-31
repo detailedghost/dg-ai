@@ -4,7 +4,7 @@ import type { LayoutHooks } from "@dg/common/node/layout";
 
 export const VERSION = process.env.DG_BUILD_VERSION ?? "dev";
 
-const SKIP = new Set(["hooks run", "completion"]);
+const SKIP = new Set(["hooks run", "completion", "notify"]);
 
 type HookSeams = { platform?: NodeJS.Platform };
 

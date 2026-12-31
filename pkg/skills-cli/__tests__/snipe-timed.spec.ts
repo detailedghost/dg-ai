@@ -283,6 +283,20 @@ describe("release", () => {
 		expect(clicks.at(-1)?.at).toBeLessThanOrEqual(TEN_MINUTES + 2500);
 	});
 
+	test("a button that stays disabled during the watch logs the bot check line at most once there", async () => {
+		arm({ disabledUntil: abs(TEN_MINUTES) + 10_000, selfUpdating: true });
+		recipeWith(addToCartFirst);
+		err = [];
+		await run();
+
+		const watching = err.indexOf("snipe: watching");
+		const paged = err.indexOf("snipe: page item", watching);
+		const checks = err.slice(watching, paged).filter((line) => line === "snipe: checking the page for a bot check");
+		expect(watching).toBeGreaterThanOrEqual(0);
+		expect(paged).toBeGreaterThan(watching);
+		expect(checks.length).toBeLessThanOrEqual(1);
+	});
+
 	test("with drop.reload false the run sends zero reload requests", async () => {
 		arm({ releaseAt: abs(TEN_MINUTES) + 1200, selfUpdating: true });
 		recipeWith((recipe) => {

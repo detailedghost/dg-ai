@@ -48,6 +48,27 @@ public sealed class ThreadReceiveTests : IDisposable
     }
 
     [Fact]
+    public void Classify_ThreadRumorWithAForgedId_UsesTheIdComputedFromTheRumor()
+    {
+        var alice = Person.New();
+        var cara = Person.New();
+        IReadOnlyList<IReadOnlyList<string>> tags = [["p", _rig.Me.Pub], ["p", cara.Pub], ["subject", "t"]];
+        var rumor = new NostrEvent
+        {
+            Id = new string('a', 64),
+            Pubkey = alice.Pub,
+            CreatedAt = Start,
+            Kind = NostrKinds.Chat,
+            Tags = tags,
+            Content = "hi",
+        };
+
+        var view = ThreadRules.Classify(rumor, [_rig.Me.Pub], new Dictionary<string, GateContact>(), Start, "default", _rig.Me.Pub);
+
+        Assert.Equal(EventId.Compute(alice.Pub, Start, NostrKinds.Chat, tags, "hi"), view!.RumorId);
+    }
+
+    [Fact]
     public void AdmitLive_ThreadMessage_CreatesOneThreadRowWithItsMembersAndHandle()
     {
         var alice = _rig.Befriend("a");

@@ -18,4 +18,5 @@ namespace Dg.Daemon.Wire;
 [JsonSerializable(typeof(OverwatchOpenFrame))]
 [JsonSerializable(typeof(PwExtCredentialStoredFrame))]
 [JsonSerializable(typeof(PwExtCredentialValueFrame))]
+[JsonSerializable(typeof(PhiSitesFrame))]
 internal sealed partial class WireJsonContext;

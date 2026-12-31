@@ -30,6 +30,6 @@ A call fits the extension when its verb has an ext verb, it has no options and n
 | `pdf` | It uses `page.pdf()` of Playwright |
 | `install-browser` | It downloads Playwright's Chromium |
 | `kill-all` | It stops local pw daemons and sessions |
-| `attach` | It connects to a browser over CDP, a local engine |
+| `attach` | It connects to a browser over CDP, a local engine. It is refused while `pw.phi_sites` lists a site |
 
 Firefox, WebKit, headless runs and CI need local mode too. CI and recorded fixtures use `--local`.

@@ -290,6 +290,23 @@ public sealed class ChatFrameRowsTests
     }
 
     [Fact]
+    public void SessionCreate_AtTheSessionCap_AnswersTheCapErrorAndMintsNothing()
+    {
+        using var rig = new SocketRig(configure: state => state with { Sessions = state.Sessions with { Config = state.Sessions.Config with { MaxSessions = 1 } } });
+        var session = rig.Rig.StartSession();
+        var cli = rig.Open(SocketKind.Cli, null);
+        rig.Connect(cli, session);
+
+        rig.Frame(cli, SocketRig.Chat("session-create", session, new JsonObject { ["role"] = "agent" }));
+
+        Assert.Equal(
+            "session-create: refused: daemon already holds the maximum of 1 active sessions",
+            rig.Sent(cli).Last().GetProperty("message").GetString()
+        );
+        Assert.Equal(1, rig.State.Sessions.ActiveCount);
+    }
+
+    [Fact]
     public void SessionCreate_WhenTheFolderNoLongerResolves_AnswersTheCwdError()
     {
         using var rig = new SocketRig();

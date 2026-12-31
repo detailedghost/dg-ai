@@ -21,10 +21,12 @@ import {
 	startJobRun,
 } from "./launcher";
 import { parseFeedLines } from "./parse";
+import { sanitize } from "./sanitize";
 
 export const JOB_TICK_INTERVAL_MS = 30_000;
 
 const NOTIFY_PREVIEW_ITEMS = 5;
+const NOTIFY_MAX_TITLE_CHARS = 200;
 
 export type JobRunOutcome = {
 	jobId: string;
@@ -104,10 +106,20 @@ function scheduleChanged(decl: JobDecl, row: ScheduledJob): boolean {
 		: row.cronExpr !== decl.schedule;
 }
 
+function clipTitle(title: string): string {
+	if (title.length <= NOTIFY_MAX_TITLE_CHARS) return title;
+	const last = title.charCodeAt(NOTIFY_MAX_TITLE_CHARS - 1);
+	const highSurrogate = last >= 0xd800 && last <= 0xdbff;
+	return title.slice(
+		0,
+		highSurrogate ? NOTIFY_MAX_TITLE_CHARS - 1 : NOTIFY_MAX_TITLE_CHARS,
+	);
+}
+
 function notifyBody(name: string, titles: string[]): string {
 	const shown = titles.slice(0, NOTIFY_PREVIEW_ITEMS);
 	const rest = titles.length - shown.length;
-	const lines = shown.map((title) => `- ${title}`);
+	const lines = shown.map((title) => `- ${sanitize(clipTitle(title))}`);
 	if (rest > 0) lines.push(`- ...and ${rest} more`);
 	return [
 		`scheduled job "${name}" reported ${titles.length} new item(s):`,
@@ -302,7 +314,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 	}
 
 	function warnOnce(parsed: ParsedJob & { ok: false }): void {
-		const key = `${parsed.name}:${parsed.error}`;
+		const key = `${parsed.name}:${parsed.error.replace(/ has no run after \S+$/, "")}`;
 		if (warned.has(key)) return;
 		warned.add(key);
 		logger.warn(

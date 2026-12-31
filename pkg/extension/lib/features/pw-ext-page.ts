@@ -13,7 +13,7 @@ export type PwExtPageAction =
 	  }
 	| { kind: "pick"; target: string; option: string; cancel?: string; handOff?: boolean }
 	| { kind: "selection" }
-	| { kind: "console" };
+	| { kind: "console"; epoch?: string };
 
 export type PwExtPageResult =
 	| { tree: string; text: string }
@@ -23,10 +23,10 @@ export type PwExtPageResult =
 	| { started: boolean; entries: string[] }
 	| { error: string };
 
-/** Self-contained; marks one waiting pick as canceled, so it stops before it changes the page again. */
-export function pwExtCancelPick(nonce: string): void {
+/** Self-contained; marks one action that waits in the page as canceled, so it stops before it changes the page again. */
+export function pwExtCancel(nonce: string): void {
 	const flag = Symbol.for("dg.pwExt.canceled");
-	const scope = window as unknown as Record<symbol, Set<string> | undefined>;
+	const scope = globalThis as unknown as Record<symbol, Set<string> | undefined>;
 	(scope[flag] ??= new Set()).add(nonce);
 }
 
@@ -37,6 +37,7 @@ export function pwExtPageAction(
 	unmask?: boolean,
 	secrets?: string[],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult;
 export function pwExtPageAction(
 	action: PwExtPageAction,
@@ -44,6 +45,7 @@ export function pwExtPageAction(
 	unmask?: boolean,
 	secrets?: string[],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult | Promise<PwExtPageResult>;
 export function pwExtPageAction(
 	action: PwExtPageAction,
@@ -51,6 +53,7 @@ export function pwExtPageAction(
 	unmask = false,
 	secrets: string[] = [],
 	until?: number,
+	hide?: string,
 ): PwExtPageResult | Promise<PwExtPageResult> {
 	const TREE_MAX = 60_000;
 	const TYPE_BUDGET_MS = 1_000;
@@ -221,8 +224,13 @@ export function pwExtPageAction(
 		return squash(safeText(el));
 	};
 
+	const ARIA_ROLES = new Set(
+		"alert alertdialog application article banner blockquote button caption cell checkbox code columnheader combobox complementary contentinfo definition deletion dialog directory document emphasis feed figure form generic grid gridcell group heading img insertion link list listbox listitem log main marquee math menu menubar menuitem menuitemcheckbox menuitemradio meter navigation none note option paragraph presentation progressbar radio radiogroup region row rowgroup rowheader scrollbar search searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem".split(" "),
+	);
+
 	const describe = (el: Element): string => {
 		const r = role(el) ?? el.tagName.toLowerCase();
+		if (hide !== undefined) return `${ARIA_ROLES.has(r) ? r : el.tagName.toLowerCase()} (name ${hide})`;
 		const n = name(el, r);
 		return n ? `${r} "${n}"` : r;
 	};
@@ -501,6 +509,8 @@ export function pwExtPageAction(
 		return narrowed;
 	};
 
+	const lost = (text: string): string => (hide === undefined ? text : `The target did not match exactly one element (details ${hide}).`);
+
 	const candidates = (target: string): Element[] | string => {
 		if (target.startsWith("getBy")) {
 			const found = byLocator(target);
@@ -509,7 +519,7 @@ export function pwExtPageAction(
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
 			if (!found || !found.isConnected)
-				return `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+				return lost(`Ref ${target} not found. Run dg pw --ext snapshot again.`);
 			return [found];
 		}
 		try {
@@ -524,9 +534,9 @@ export function pwExtPageAction(
 	const resolve = (target: string): Element | string => {
 		const matches = candidates(target);
 		if (typeof matches === "string") return matches;
-		if (matches.length === 0) return `No element matches ${target}.`;
+		if (matches.length === 0) return lost(`No element matches ${target}.`);
 		if (matches.length > 1)
-			return `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`;
+			return lost(`${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`);
 		return matches[0] as Element;
 	};
 
@@ -618,6 +628,7 @@ export function pwExtPageAction(
 	};
 
 	const pick = (select: HTMLSelectElement, value: string): PwExtPageResult => {
+		if (hide !== undefined) return { error: `A select on a PHI page (${hide}) is not filled by option text. Nothing was changed.` };
 		if (select.multiple) return { error: `${describe(select)} allows multiple choices; pw --ext picks one option only.` };
 		const options = [...select.options];
 		const label = (option: HTMLOptionElement) => (option.getAttribute("label") || option.text).replace(/\s+/g, " ").trim();
@@ -704,6 +715,7 @@ export function pwExtPageAction(
 		const stopped = (): boolean =>
 			cancel !== undefined && ((win as unknown as Record<symbol, Set<string> | undefined>)[Symbol.for("dg.pwExt.canceled")]?.has(cancel) ?? false);
 		const CANCELED = { error: "The request was canceled; nothing more was changed." };
+		if (hide !== undefined) return { error: `A combobox on a PHI page (${hide}) is not filled by option text. Nothing was changed.` };
 		const el = resolve(target);
 		if (typeof el === "string") return { error: el };
 		if (el.tagName === "SELECT") {
@@ -790,7 +802,8 @@ export function pwExtPageAction(
 			const all = (unfiltered.length ? unfiltered : options).map(optionName);
 			put(before);
 			const shown = all.slice(0, 20).map((name) => squash(name, 40));
-			return { error: `no option ${squash(wanted, 60)}; options: ${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}` };
+			const listed = `${shown.length ? shown.join(", ") : "(none)"}${all.length > 20 ? `, and ${all.length - 20} more` : ""}`;
+			return { error: `no option ${squash(wanted, 60)}; options: ${listed}` };
 		}
 		if (stopped()) return CANCELED;
 		const option = options[index] as Element;
@@ -986,7 +999,7 @@ export function pwExtPageAction(
 		const scope = win as unknown as typeof globalThis;
 		const active = doc.activeElement;
 		const target = active && active !== doc.body ? active : (doc.body ?? doc.documentElement);
-		const label = target === doc.body || target === doc.documentElement ? "the page" : describe(target);
+		const label = hide !== undefined ? "the focused element" : target === doc.body || target === doc.documentElement ? "the page" : describe(target);
 		const mac = /Mac|iPhone|iPad/.test(scope.navigator?.platform ?? "");
 		const held = new Set(modifiers.map((m) => (m === "ControlOrMeta" ? (mac ? "Meta" : "Control") : m)));
 		const command = held.has("Control") || held.has("Alt") || held.has("Meta");
@@ -1005,7 +1018,7 @@ export function pwExtPageAction(
 			}
 		};
 		if (typing && textField && caretless())
-			return { error: `pw --ext press cannot edit ${describe(target)}: the browser hides its caret. Use pw --ext fill to set its value.` };
+			return { error: `pw --ext press cannot edit ${label}: the browser hides its caret. Use pw --ext fill to set its value.` };
 		if (typing && (isSecret(target) || insideSecret(target)))
 			return { error: "pw --ext press does not type into a password or secret field. Use pw --ext fill <target> --value-env NAME." };
 		const send = (type: string, to: Element = target): boolean =>
@@ -1069,7 +1082,7 @@ export function pwExtPageAction(
 			(target as HTMLElement).click();
 			effect = `; clicked ${label}`;
 		}
-		return { detail: `pressed ${chord} on ${label}${effect}` };
+		return { detail: `pressed ${chord} on ${label}${hide === undefined ? effect : ""}` };
 	};
 
 	const selection = (): PwExtPageResult => {
@@ -1094,10 +1107,15 @@ export function pwExtPageAction(
 		return { text: cap(redactTokens(selected?.toString() ?? ""), SELECTION_MAX) };
 	};
 
-	const consoleCapture = (): PwExtPageResult => {
-		const existing = win[CONSOLE] as string[] | undefined;
+	const consoleCapture = (epoch?: string): PwExtPageResult => {
+		const existing = win[CONSOLE] as (string[] & { epoch?: string }) | undefined;
+		if (existing && epoch !== undefined && existing.epoch !== epoch) {
+			existing.length = 0;
+			existing.epoch = epoch;
+		}
 		if (existing) return { started: false, entries: existing.map((entry) => squash(entry, 500)) };
-		const entries: string[] = [];
+		const entries: string[] & { epoch?: string } = [];
+		entries.epoch = epoch;
 		win[CONSOLE] = entries;
 		const push = (line: string) => {
 			entries.push(line.slice(0, 20_000));
@@ -1153,12 +1171,15 @@ export function pwExtPageAction(
 					action.fileType,
 				);
 			case "console":
-				return consoleCapture();
+				return consoleCapture(action.epoch);
 		}
 	};
 	const failure = (error: unknown): PwExtPageResult =>
 		sanitize({
-			error: `The page script threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}. Nothing more ran.`,
+			error:
+				hide !== undefined
+					? `The page script threw ${error instanceof Error && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "an error"}. Nothing more ran.`
+					: `The page script threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}. Nothing more ran.`,
 		});
 	try {
 		const outcome = run();

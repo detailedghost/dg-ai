@@ -146,6 +146,20 @@ function makeBrowserApi(local: LocalArea = makeLocalArea()) {
 	};
 }
 
+function memorySession() {
+	const held = new Map<string, unknown>();
+	return {
+		get: async (keys?: string | string[] | null) =>
+			Object.fromEntries(keys == null ? held : (Array.isArray(keys) ? keys : [keys]).flatMap((key) => (held.has(key) ? [[key, held.get(key)]] : []))),
+		set: async (items: Record<string, unknown>) => void Object.entries(items).forEach(([key, value]) => held.set(key, value)),
+		remove: async (keys: string | string[]) => void (Array.isArray(keys) ? keys : [keys]).forEach((key) => held.delete(key)),
+	};
+}
+
+function knownPhiList(sessionId: string, sites: string[] = []) {
+	return { type: "phi-sites", sessionId, protocolVersion: CHAT_PROTOCOL_VERSION, sites, readable: true };
+}
+
 function extensionPageSender(api: ReturnType<typeof makeBrowserApi>["api"]) {
 	return { url: api.runtime.getURL("options.html") };
 }
@@ -1010,7 +1024,7 @@ test("regression: registerRecording still wires its message router, unaffected b
 		value: { runtime: { onMessage: { addListener: onMessageAddListener } } },
 	});
 	try {
-		expect(() => registerRecording()).not.toThrow();
+		expect(() => registerRecording({ captureRefusal: async () => undefined, tabRefusal: async () => undefined, onChange: () => undefined })).not.toThrow();
 		expect(onMessageAddListener).toHaveBeenCalledTimes(1);
 	} finally {
 		restoreChrome();
@@ -1189,6 +1203,7 @@ test("registerDaemonLink rejects inbox requests for an uncaptured session", asyn
 
 test("registerDaemonLink turns a proto-browser-request onFrame into a proto-browser-result", async () => {
 	const { api, getOnMessage, sendMessage, tabsCreate } = makeBrowserApi();
+	Object.assign(api.storage.session, memorySession());
 	const socket = makeFakeSocket();
 	const bootstrap = makeBootstrap();
 	registerDaemonLink({ browserApi: api, openSocket: () => socket });
@@ -1196,6 +1211,7 @@ test("registerDaemonLink turns a proto-browser-request onFrame into a proto-brow
 	socket.dispatch("open");
 	await settle();
 	socket.dispatch("message", message(buildSessionListFrame(bootstrap.sessionId)));
+	socket.dispatch("message", message(knownPhiList(bootstrap.sessionId)));
 	await settle();
 
 	const request = {
@@ -1999,7 +2015,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual([]);
+	expect(Object.keys(sessionData)).toEqual(["pwExtCaptureEpochs"]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {
@@ -2008,6 +2024,9 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	await sites.add({ scope: "group", groupKey: "g1", site: "https://example.com" });
 	const stores = webMcpStores();
 	stores.sessionData[`pwExtSites:${FIRST.sessionId}`] = ["https://example.com", "https://example.test"];
+	const unmaskOf = (origin: string) => ({ origin, groupId: 1, until: Date.now() + 60_000 });
+	const other = unmaskOf("https://example.test");
+	stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`] = [unmaskOf("https://app.example.com"), other];
 	const { api, getOnMessage } = bootWithStored([], { rememberedSiteGrants: sites, rememberedWebMcpGrants: stores.remembered });
 	Object.assign(api.storage.session, stores.session);
 	await settle();
@@ -2031,8 +2050,38 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "all", site: "https://example.com" } })).toEqual({ ok: true });
 	expect(await sites.list()).toEqual([expect.objectContaining({ scope: "group", groupKey: "g1" })]);
 	expect(stores.sessionData[`pwExtSites:${FIRST.sessionId}`]).toEqual(["https://example.test"]);
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toEqual([other]);
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toBeUndefined();
 	expect(await sites.list()).toEqual([]);
+});
+
+test("Revoke removes a grant though the allowances cannot be cleared, and reports the failure", async () => {
+	const { remembered, session, sessionData } = webMcpStores();
+	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
+	Object.assign(api.storage.session, session);
+	await settle();
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
+	session.remove.mockImplementation(async (key: string | string[]) => {
+		if (key === "phiAllowances") throw new Error("storage is unavailable");
+		for (const name of [key].flat()) delete sessionData[name];
+	});
+	const { set } = session;
+	Object.assign(api.storage.session, {
+		set: async (items: Record<string, unknown>) => {
+			if ("phiAllowances" in items) throw new Error("storage is unavailable");
+			await set(items);
+		},
+	});
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+
+	const reply = await new Promise<unknown>((resolve) => {
+		getOnMessage()?.({ type: MSG.webmcpRevoke, grant: { kind: "remembered", site: "https://live.com", tool: "dg_outlook_move" } }, popup, resolve);
+	});
+
+	expect(await remembered.list()).toEqual([]);
+	expect(reply).toMatchObject({ ok: false });
 });
 
 test("the popup lists shared grants and revokes them; revoking the session tool grant removes the shared one", async () => {
@@ -2111,6 +2160,19 @@ test("a session end drops its Web MCP session grants and keeps remembered grants
 	expect(await remembered.list()).toHaveLength(1);
 });
 
+test("a session disconnect from the popup ends every PHI allowance", async () => {
+	const { sessionData, session } = webMcpStores();
+	sessionData.phiAllowances = { "https://chart.phi.test": "all" };
+	const local = makeLocalArea(storedPairings(FIRST));
+	const { ask, api } = bootWithStored([], { local });
+	Object.assign(api.storage.session, session);
+	await settle();
+	await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+	await settle();
+
+	expect(sessionData.phiAllowances).toBeUndefined();
+});
+
 test("adopt writes no key until a session-list confirms the session", async () => {
 	const { api, local, getOnMessage } = makeBrowserApi();
 	const socket = makeFakeSocket();
@@ -2129,6 +2191,77 @@ test("adopt writes no key until a session-list confirms the session", async () =
 	expect(local.data[pairingKey(FIRST.sessionId)]).toEqual({
 		...FIRST,
 		daemonId: TEST_DAEMON_ID,
+	});
+});
+
+describe("the PHI site list from the daemon", () => {
+	const PHI = "https://chart.phi.test";
+	const phiFrame = (sessionId: string, overrides: Record<string, unknown> = {}) => ({
+		type: "phi-sites",
+		sessionId,
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		sites: [PHI],
+		readable: true,
+		...overrides,
+	});
+
+	async function connected() {
+		const { api } = makeBrowserApi();
+		Object.assign(api.storage.session, memorySession());
+		const socket = makeFakeSocket();
+		registerDaemonLink({ browserApi: api, openSocket: () => socket });
+		await adoptBootstrap(FIRST);
+		socket.dispatch("open");
+		await settle();
+		socket.dispatch("message", message(buildSessionListFrame(FIRST.sessionId)));
+		await settle();
+		return { socket, gate: lastLink!.phiGate };
+	}
+
+	test("refuses capture until the daemon has sent the list, then knows the listed site", async () => {
+		const { socket, gate } = await connected();
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("has not sent its PHI site list");
+
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("is a PHI site");
+		expect(await gate.captureRefusal("https://other.example/")).toBeUndefined();
+	});
+
+	test("refuses every page when the daemon says it could not read config.toml", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [], readable: false })));
+		await settle();
+
+		expect(await gate.captureRefusal("https://other.example/")).toContain("could not read config.toml");
+	});
+
+	test("ignores a list for a session this extension does not hold", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame("sess-unknown")));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("has not sent its PHI site list");
+	});
+
+	test("keeps a site that a later list drops, until the browser restarts", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [] })));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("PHI site");
+	});
+
+	test("keeps a site when frames of the same list and an empty list arrive back to back", async () => {
+		const { socket, gate } = await connected();
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId, { sites: [] })));
+		socket.dispatch("message", message(phiFrame(FIRST.sessionId)));
+		await settle();
+
+		expect(await gate.captureRefusal(`${PHI}/chart`)).toContain("PHI site");
 	});
 });
 
@@ -2912,6 +3045,81 @@ test("a popup Close group drops the kept group and its kept sites, only from thi
 		if (original) Object.defineProperty(navigator, "locks", original);
 		else Reflect.deleteProperty(navigator, "locks");
 	}
+});
+
+describe("the PHI allowance ends when control ends", () => {
+	const SITE = "https://chart.phi.test/a";
+
+	async function withAllowance(bootstraps: SessionBootstrap[] = []) {
+		const boot = bootWithStored(bootstraps);
+		const stored: Record<string, unknown> = { [`agentTabs:${FIRST.sessionId}`]: { sessionId: FIRST.sessionId, groupId: 5 } };
+		const held = new Map<string, unknown>();
+		Object.assign(boot.api.storage.session, {
+			get: mock(async (key: unknown) => (key === null ? { ...stored, ...Object.fromEntries(held) } : typeof key === "string" && held.has(key) ? { [key]: held.get(key) } : stored)),
+			set: mock(async (items: Record<string, unknown>) => void Object.entries(items).forEach(([key, value]) => held.set(key, value))),
+			remove: mock(async (keys: string | string[]) => void (Array.isArray(keys) ? keys : [keys]).forEach((key) => held.delete(key))),
+		});
+		await settle();
+		await boot.link.allowances.set(SITE, "all");
+		expect(await boot.link.allowances.levelOf(SITE)).toBe("all");
+		return boot;
+	}
+	const sendFrom = (boot: Awaited<ReturnType<typeof withAllowance>>, message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			const sender = { id: boot.api.runtime.id, url: boot.api.runtime.getURL("popup.html") };
+			if (!boot.getOnMessage()?.(message, sender, resolve)) resolve(undefined);
+		});
+
+	test("Revoke all ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.webmcpRevokeAll });
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("Revoke of one grant ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.webmcpRevoke, grant: { kind: "remembered", site: "https://live.com", tool: "t" } });
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("Stop of a session ends it", async () => {
+		const boot = await withAllowance();
+
+		await sendFrom(boot, { type: MSG.pwExtStop, sessionId: FIRST.sessionId });
+		await settle();
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("the end of a session ends it", async () => {
+		const boot = await withAllowance([FIRST]);
+
+		await sendFrom(boot, { type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+		await settle();
+		await settle();
+
+		expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+	});
+
+	test("the end of a session ends it while the close of its tab group still waits", async () => {
+		const original = Object.getOwnPropertyDescriptor(navigator, "locks");
+		Object.defineProperty(navigator, "locks", { value: { request: () => new Promise(() => undefined) }, configurable: true });
+		try {
+			const boot = await withAllowance([FIRST]);
+
+			await sendFrom(boot, { type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+			await settle();
+
+			expect(await boot.link.allowances.levelOf(SITE)).toBeUndefined();
+		} finally {
+			if (original) Object.defineProperty(navigator, "locks", original);
+			else Reflect.deleteProperty(navigator, "locks");
+		}
+	});
 });
 
 test("the popup lists read-only site grants of live sessions and revokes one, a Revoke all removes them", async () => {

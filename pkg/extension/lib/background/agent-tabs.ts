@@ -9,7 +9,7 @@ import {
 import { browser } from "wxt/browser";
 import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
-import { createSessionControl, ENDED_MESSAGE, stopExpired } from "./session-control";
+import { createSessionControl, ENDED_MESSAGE, readLocalByPrefix, stopExpired } from "./session-control";
 import { isOwnPageSender } from "./popup-sender";
 import { allowedPage, mailbox } from "./tab-guards";
 
@@ -88,9 +88,10 @@ export type AgentTabsStorage = {
 		remove(keys: string | string[]): Promise<void>;
 	};
 	local?: {
-		get(keys: string | null): Promise<Record<string, unknown>>;
+		get(keys: string | string[] | null): Promise<Record<string, unknown>>;
 		set(items: Record<string, unknown>): Promise<void>;
 		remove(keys: string): Promise<void>;
+		getKeys?(): Promise<string[]>;
 	};
 };
 
@@ -316,10 +317,7 @@ export function createAgentTabs({
 	}
 
 	async function persisted(): Promise<SavedRecord[]> {
-		const stored = (await storage.local?.get(null)) ?? {};
-		return Object.entries(stored)
-			.filter(([key]) => key.startsWith(PERSIST_PREFIX))
-			.map(([, record]) => record as SavedRecord);
+		return (await readLocalByPrefix(storage.local, PERSIST_PREFIX)).map(([, record]) => record as SavedRecord);
 	}
 
 	async function drop(sessionId: string): Promise<void> {
@@ -386,10 +384,7 @@ export function createAgentTabs({
 	}
 
 	async function parkedGroups(): Promise<ParkedGroup[]> {
-		const stored = (await storage.local?.get(null)) ?? {};
-		return Object.entries(stored)
-			.filter(([key]) => key.startsWith(PARKED_PREFIX))
-			.map(([, parked]) => parked as ParkedGroup);
+		return (await readLocalByPrefix(storage.local, PARKED_PREFIX)).map(([, parked]) => parked as ParkedGroup);
 	}
 
 	async function park(
@@ -453,10 +448,13 @@ export function createAgentTabs({
 		await storage.session.set({ [recordKey(record.sessionId)]: { ...record, lastActiveAt: now() } });
 	}
 
-	async function freeParkedGroupId(parked: ParkedGroup): Promise<number | "taken" | undefined> {
+	async function freeParkedGroupId(
+		parked: ParkedGroup,
+		taken?: Promise<Set<number>>,
+	): Promise<number | "taken" | undefined> {
 		const group = await api.tabGroups.get(parked.groupId).catch(() => undefined);
 		if (group?.title !== parked.title) return undefined;
-		return (await agentGroupIds({ storage })).has(parked.groupId) ? "taken" : parked.groupId;
+		return (await (taken ?? agentGroupIds({ storage }))).has(parked.groupId) ? "taken" : parked.groupId;
 	}
 
 	async function closeParkedGroup(parked: ParkedGroup): Promise<{ closed: number; removed: boolean }> {
@@ -618,7 +616,7 @@ export function createAgentTabs({
 			sessionId: string;
 			agentIdentity: string;
 			url: string;
-			/** Checked inside the lock; a true answer opens nothing. */
+			/** Checked inside the lock; a true answer opens nothing, or closes the tab that was just made. */
 			canceled?: () => boolean;
 		}): Promise<{ tabId: number; recoveredTabIds: number[] }> {
 			return locked(async () => {
@@ -643,6 +641,7 @@ export function createAgentTabs({
 				try {
 					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					await api.tabs.update(tabId, { autoDiscardable: false });
+					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					const joined = await joinGroup({
 						record,
 						groupWindow,
@@ -651,6 +650,7 @@ export function createAgentTabs({
 						tabId,
 						windowId: tab.windowId,
 					});
+					if (canceled?.()) throw new AgentTabOpenCanceledError();
 					await write({
 						...joined,
 						lastActiveAt: now(),
@@ -786,6 +786,7 @@ export function createAgentTabs({
 				const record = await read(sessionId);
 				if (!record) throw new Error("This session has no agent tab group.");
 				await requireInGroup(record, tabId);
+				if (canceled?.()) throw new AgentTabOpenCanceledError();
 				await write({ ...record, selectedTabId: tabId });
 			});
 		},
@@ -915,10 +916,10 @@ export function createAgentTabs({
 			return locked(() => closeSessionGroup(sessionId));
 		},
 
-		/** Closes every group idle for idleMs or more, skipping busy sessions; returns the keys whose sites may go. */
-		closeIdle({ idleMs }: { idleMs: number }): Promise<string[]> {
+		/** Closes every group idle for idleMs or more, skipping busy sessions; returns the keys whose sites may go, each with the session that held it. */
+		closeIdle({ idleMs }: { idleMs: number }): Promise<{ groupKey: string; sessionId: string }[]> {
 			return locked(async () => {
-				const keys: string[] = [];
+				const keys: { groupKey: string; sessionId: string }[] = [];
 				for (const record of await readRecords(storage)) {
 					if (busy({ sessionId: record.sessionId })) continue;
 					if (record.lastActiveAt === undefined || !Number.isFinite(record.lastActiveAt)) {
@@ -927,7 +928,7 @@ export function createAgentTabs({
 					}
 					if (now() - record.lastActiveAt < idleMs) continue;
 					const { groupKey } = await closeSessionGroup(record.sessionId);
-					if (groupKey !== undefined) keys.push(groupKey);
+					if (groupKey !== undefined) keys.push({ groupKey, sessionId: record.sessionId });
 				}
 				return keys;
 			});
@@ -966,9 +967,14 @@ export function createAgentTabs({
 		},
 
 		async listParked(): Promise<ParkedGroupView[]> {
+			let taken: Promise<Set<number>> | undefined;
 			return Promise.all(
 				(await parkedGroups()).map(async (parked) => {
-					const groupId = await freeParkedGroupId(parked);
+					if (!taken) {
+						taken = agentGroupIds({ storage });
+						taken.catch(() => undefined);
+					}
+					const groupId = await freeParkedGroupId(parked, taken);
 					return {
 						groupKey: parked.groupKey,
 						title: parked.title,
@@ -1171,6 +1177,7 @@ export function registerAgentTabs({
 			if (sender.id !== browser.runtime.id || (sender.tab !== undefined && !(listing && settingsPage)))
 				return { ok: false, error: "not allowed" };
 			if (listing) {
+				if ((message as { groupsOnly?: unknown }).groupsOnly === true) return { groups: await agentTabs.groups() };
 				const paired = await pairings.list();
 				const ended = (await Promise.all(paired.map(async ({ sessionId }) => ((await control.stopped(sessionId)) ? [sessionId] : [])))).flat();
 				return { groups: await agentTabs.groups(), parked: await agentTabs.listParked(), ended };

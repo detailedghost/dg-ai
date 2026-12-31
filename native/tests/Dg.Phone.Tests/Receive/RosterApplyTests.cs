@@ -78,6 +78,33 @@ public sealed class RosterApplyTests : IDisposable
     }
 
     [Fact]
+    public void Apply_ContactStoredUnderAnUppercaseNpub_IsKeptWhenTheRosterStillListsIt()
+    {
+        var sender = Person.New().Npub;
+        Pair(sender, "box");
+        var kit = Agent("kit", "claude");
+        PhoneStore.AddContact(
+            Db,
+            new ContactRecord(
+                kit.Npub.ToUpperInvariant(),
+                "kit",
+                ["wss://a.example"],
+                "default",
+                Now,
+                "roster",
+                null,
+                sender,
+                "claude"
+            )
+        );
+
+        var result = Assert.IsType<Applied>(RosterApply.Apply(Db, sender, [kit], Now, NoOwn));
+
+        Assert.Empty(result.Removed);
+        Assert.NotNull(Handle("kit"));
+    }
+
+    [Fact]
     public void Apply_RepeatedThenSmallerRoster_IsIdempotentAndDropsOnlyThatMachinesContacts()
     {
         var sender = Person.New().Npub;

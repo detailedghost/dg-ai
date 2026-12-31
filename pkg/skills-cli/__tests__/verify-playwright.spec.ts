@@ -2,12 +2,13 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { type CaptureRequest, type CaptureShot, pngSize } from "../src/verify/capture-model";
 import { type Difference, diffReadings } from "../src/layout/diff";
 import type { ControlRow } from "../src/layout/fingerprint";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { type StorageState, StateNotFoundError, save as saveState } from "../src/pw/core/states";
 import { useTempEnv } from "../src/pw/test-support";
+import { callInSubprocess } from "./module-call";
 import { readVerdicts, verifyPaths, writeBoard } from "../src/verify/board";
 import { captureSession, sectionFromCapture } from "../src/verify/capture";
 import { parseManifest } from "../src/verify/manifest";
@@ -19,6 +20,38 @@ import { startVerifyServer } from "../src/verify/serve";
 setDefaultTimeout(60_000);
 
 const browser = process.env.PW_E2E === "1" && verifyBrowserAvailable();
+
+describe("resolveVerifyBrowser with a DG_BROWSER that is not a path", () => {
+	test("stops with the mode-word error", () => {
+		const saved = process.env["DG_BROWSER"];
+		process.env["DG_BROWSER"] = "local";
+		try {
+			expect(() => resolveVerifyBrowser()).toThrow("DG_BROWSER is the browser executable path, not a pw mode. Next: set DG_PW_MODE=local.");
+			expect(verifyBrowserAvailable()).toBe(false);
+		} finally {
+			if (saved === undefined) delete process.env["DG_BROWSER"];
+			else process.env["DG_BROWSER"] = saved;
+		}
+	});
+});
+
+describe("resolveVerifyBrowser with a google-chrome that is a link to Blood Browser", () => {
+	test("does not return the link", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "verify-blood-"));
+		try {
+			writeFileSync(join(dir, "blood-browser"), "#!/bin/sh\n", { mode: 0o755 });
+			symlinkSync(join(dir, "blood-browser"), join(dir, "google-chrome"));
+			const found = await callInSubprocess(join(import.meta.dir, "../src/verify/playwright-capturer.ts"), "resolveVerifyBrowser", {
+				PATH: dir,
+				DG_BROWSER: undefined,
+				DG_VERIFY_BROWSER: undefined,
+			});
+			expect(found).not.toEqual({ ok: true, value: join(dir, "google-chrome") });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
 
 describe("playwright capture", () => {
 	test.skipIf(!browser)("screenshots the fixture at mobile width when a CDP Chromium is present", async () => {
@@ -651,7 +684,7 @@ describe("review board in a browser", () => {
 		}
 	});
 
-	test.skipIf(!browser)("a screenshot note saves with the verdict and only the first waiting item animates", async () => {
+	test.skipIf(!browser)("a screenshot note saves with the verdict and every working item animates", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "dg-verify-board-shotnote-"));
 		const paths = verifyPaths(dir);
 		const round = (id: string) => ({ id, title: id, images: [{ label: "desktop · light · a", before: "missing", after: "missing" }] });
@@ -675,7 +708,7 @@ describe("review board in a browser", () => {
 			const animated = (selector: string) =>
 				page.evaluate((sel) => [...document.querySelectorAll(sel)].map((node) => node.classList.contains("calm")), selector);
 			expect(await animated("#toc .orb:not(.orb-count)")).toEqual([false, true, true]);
-			expect(await animated("#toc .dot.working")).toEqual([false, true]);
+			expect(await animated("#toc .dot.working")).toEqual([false, false]);
 			await page.click(".shot-note-btn");
 			await page.fill(".shot-note input", "Header clips");
 			expect(await page.getAttribute("#approve", "class")).toContain("with-note");
@@ -891,9 +924,16 @@ describe("verify with a saved sign-in", () => {
 				origin("http://notlocalhost:4321"),
 				origin("not a url"),
 			],
-		});
+		}, []);
 		expect(state.cookies.map((entry) => entry.domain)).toEqual(["localhost", ".localhost", "127.0.0.1", "::1"]);
 		expect(state.origins.map((entry) => entry.origin)).toEqual(["http://localhost:4321", "http://[::1]:4321"]);
+	});
+
+	test("the saved login of a listed local site does not reach the capture browser", () => {
+		const cookie = (domain: string) => ({ name: "sid", value: "x", domain, path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" as const });
+		const state = loopbackStorageState({ cookies: [cookie("localhost"), cookie("127.0.0.1")], origins: [{ origin: "http://localhost:4321" }, { origin: "http://127.0.0.1:4321" }] }, ["http://localhost"]);
+		expect(state.cookies.map(({ domain }) => domain)).toEqual(["127.0.0.1"]);
+		expect(state.origins.map(({ origin }) => origin)).toEqual(["http://127.0.0.1:4321"]);
 	});
 
 	useTempEnv("AI_STATE_DIR");

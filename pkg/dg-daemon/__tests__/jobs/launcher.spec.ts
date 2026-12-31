@@ -277,6 +277,21 @@ describe("startJobRun", () => {
 		expect(log).toContain("err");
 	});
 
+	it("rotates the log of a long run while it runs", async () => {
+		const { root, deps } = kit();
+
+		await finished(
+			scheduled(
+				root,
+				'const t = setInterval(() => console.log("x".repeat(100)), 5); setTimeout(() => clearInterval(t), 600)',
+			),
+			{ ...deps, maxLogBytes: 2_000, logCheckMs: 50 },
+		);
+
+		const log = jobLogFile(deps.paths.logDir, "bot");
+		expect(existsSync(`${log}.1`)).toBe(true);
+	});
+
 	it("gives stdout of a feed run through the pipe and stderr to the log file", async () => {
 		const { root, deps } = kit();
 

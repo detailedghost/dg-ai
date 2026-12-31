@@ -94,6 +94,7 @@ dg demo /tmp/ai/demo/tour.md
 
 Add `-n` only when the human asks for voice. The command starts the recorder and returns.
 Run `dg demo status <slug>` until it prints the result. The result holds the MP4 path. Report that path to the human.
+Main loop only: then run `dg notify --title "dg demo" --body "Run ended." || true`.
 
 ## Flags
 

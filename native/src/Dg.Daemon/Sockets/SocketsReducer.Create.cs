@@ -26,6 +26,18 @@ public static partial class SocketsReducer
             work.Send(id, SocketFrames.Error(frame.SessionId, "session-create: requester unknown"));
             return;
         }
+        var config = work.State.Sessions.Config;
+        if (work.State.Sessions.ActiveCount >= config.MaxSessions)
+        {
+            work.Send(
+                id,
+                SocketFrames.Error(
+                    frame.SessionId,
+                    $"session-create: refused: daemon already holds the maximum of {JsNumberText.Of(config.MaxSessions)} active sessions"
+                )
+            );
+            return;
+        }
         var identity = frame.Member("agentIdentity") is { Kind: JsKind.String } named
             ? JsWhiteSpace.Trim(named.AsString())
             : requester.AgentIdentity;

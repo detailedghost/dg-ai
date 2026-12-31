@@ -17,4 +17,5 @@ export default defineCommand({
 	],
 	help: "Perform a click on a web page",
 	changesPage: true,
+	targets: [0],
 });
