@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text;
 using Dg.Core.Plugins.Contract;
 using Dg.Core.Transport.Framing;
@@ -400,7 +401,7 @@ public sealed class LocalHardeningTests
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => asking);
             else
                 Assert.False(await asking.WaitAsync(TimeSpan.FromSeconds(5), Ct));
-            Assert.Null(await served.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            Assert.True(await IsClosedAsync(served));
             Assert.False(await AskAsync(client, LocalProtocol.PublishOp));
         }
         finally
@@ -441,6 +442,18 @@ public sealed class LocalHardeningTests
         var reply = new LocalReply { Op = LocalProtocol.HelloOp, Ok = true, Protocol = LocalProtocol.Version };
         await served.WriteAsync(FrameFlags.Response, hello.Header.RequestId, LocalJson.Write(reply), Ct);
         return served;
+    }
+
+    private static async Task<bool> IsClosedAsync(LocalConnection served)
+    {
+        try
+        {
+            return await served.ReadAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct) is null;
+        }
+        catch (IOException e) when (e.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+        {
+            return true;
+        }
     }
 
     private static Task<bool> AskAsync(LocalClient client, string op) => AskUntilAsync(client, op, Ct);
