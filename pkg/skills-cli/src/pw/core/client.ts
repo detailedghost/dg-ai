@@ -65,18 +65,19 @@ export async function forward(
 		env.err(old);
 		return 1;
 	}
+	const request: Extract<DaemonRequest, { params: unknown }> = {
+		id: String(process.pid),
+		method,
+		params: {
+			argv,
+			cwd: env.cwd,
+			raw: parsed.raw,
+			snapshotDepth: envSnapshotDepth(),
+		},
+	};
 	let response: Awaited<ReturnType<typeof call>>;
 	try {
-		response = await call(record, {
-			id: String(process.pid),
-			method,
-			params: {
-				argv,
-				cwd: env.cwd,
-				raw: parsed.raw,
-				snapshotDepth: envSnapshotDepth(),
-			},
-		});
+		response = await call(record, request);
 	} catch (error) {
 		if (!isConnectionFailure(error)) throw error;
 		remove(record.key);
@@ -87,6 +88,8 @@ export async function forward(
 		env.err(response.error);
 		return 1;
 	}
-	(response.result.exitCode === 0 ? env.out : env.err)(response.result.text);
-	return response.result.exitCode;
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
+	(result.exitCode === 0 ? env.out : env.err)(result.text);
+	return result.exitCode;
 }

@@ -3,6 +3,7 @@ import {
 	handleRecordingTabClosed,
 	handleReviewTabClosed,
 } from "@/lib/features/demo-recorder";
+import { letGoKey } from "@/lib/features/recording-slot";
 import { removeRecording } from "@/utils/recording-db";
 
 /** Answer "which tab am I?" and drop a tab's tour state when it closes. */
@@ -22,6 +23,7 @@ export function registerTourState(): void {
 			`demo_recording:${tabId}`,
 			`demo_edit:${tabId}`,
 			`demo_pending:${tabId}`,
+			letGoKey(tabId),
 		]);
 		void removeRecording(tabId).catch(() => {});
 		void handleRecordingTabClosed(tabId).catch(() => {});

@@ -36,6 +36,7 @@ function harness(answers: SiteAllowAnswer[]) {
 				asked++;
 				return answers.shift() ?? { answer: "deny" };
 			},
+			siteMarked: async () => false,
 			assertCaptureAllowed: async () => undefined,
 		},
 	});

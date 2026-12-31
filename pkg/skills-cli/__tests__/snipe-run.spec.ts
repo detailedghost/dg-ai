@@ -641,7 +641,7 @@ describe("stops", () => {
 	});
 
 	test("a flag that arrives while a page is polled stops with phi-site", async () => {
-		fake.failNext("current", "The person flagged this site as PHI while the request ran, so the reply was dropped.");
+		fake.failNext("current", "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.");
 		await stopped("phi-site");
 	});
 

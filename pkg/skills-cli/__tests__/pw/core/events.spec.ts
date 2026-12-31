@@ -11,12 +11,13 @@ import {
 	meetsLevel,
 	safeExtension,
 } from "../../../src/pw/core/events";
-import { deleteLeftovers } from "../../../src/pw/core/files";
+import { deleteLeftovers, recordSaved } from "../../../src/pw/core/files";
 import { learnOpener, phiOrigin } from "../../../src/pw/core/phi";
 import { useTempScratch } from "../../../src/pw/test-support";
 
 class FakeTab extends EventEmitter {
-	readonly main = {};
+	address = "https://a.test/";
+	readonly main = { url: () => this.address };
 	shown: string[] = [];
 
 	mainFrame() {
@@ -40,6 +41,17 @@ class FakeTab extends EventEmitter {
 			frame: () => this.main,
 		});
 
+	answer(status: number, frame: unknown = this.main, id = "") {
+		const request = { url: () => `https://ok.test/${id}`, isNavigationRequest: () => true, frame: () => frame };
+		this.emit("response", { status: () => status, request: () => request });
+		return request;
+	}
+
+	commit(address: string): void {
+		this.address = address;
+		this.emit("framenavigated", this.main);
+	}
+
 	log(type: string, text: string, source = ""): void {
 		this.emit("console", { type: () => type, text: () => text, location: () => ({ url: source, lineNumber: 0, columnNumber: 0 }) });
 	}
@@ -59,6 +71,159 @@ function setup(outputDir = "/tmp", listed: (url: string) => boolean = () => fals
 		asPage: (tab: FakeTab) => tab as unknown as Page,
 	};
 }
+
+describe("document", () => {
+	test("is the answer of the last main document, and nothing while a new one did not answer", () => {
+		const { existing, events, asPage } = setup();
+		const status = () => events.document(asPage(existing))?.status();
+		expect(status()).toBeUndefined();
+		existing.request(true, "a");
+		existing.answer(429);
+		existing.answer(200, {});
+		existing.request(false, "image");
+		existing.emit("framenavigated", existing.main);
+		expect(status()).toBe(429);
+		existing.request(true, "b");
+		expect(status()).toBeUndefined();
+		existing.answer(200);
+		expect(status()).toBe(200);
+	});
+
+	test("is nothing after another tab opened, also when that tab closed again", () => {
+		const { context, existing, events, asPage } = setup();
+		existing.request(true, "a");
+		existing.answer(403);
+		context.emit("page", new FakeTab());
+		expect(events.document(asPage(existing))).toBeUndefined();
+	});
+
+	test("refusedOpenedTab is on for a page whose 403 document opened a tab, until that page loads again, and off for the tab", () => {
+		const { context, existing, events, asPage } = setup();
+		const popup = new FakeTab();
+		const on = (page?: FakeTab) => events.refusedOpenedTab(page && asPage(page));
+		existing.request(true, "a");
+		existing.answer(200);
+		context.emit("page", new FakeTab());
+		expect(on(existing)).toBe(false);
+		existing.request(true, "b");
+		existing.answer(403);
+		expect(on(existing)).toBe(false);
+		context.emit("page", popup);
+		context.emit("page", new FakeTab());
+		expect([on(existing), on(popup), on()]).toEqual([true, false, true]);
+		popup.request(true, "p");
+		expect(on(existing)).toBe(true);
+		existing.request(true, "c");
+		const next = existing.answer(200, existing.main, "c");
+		existing.commit("https://ok.test/c#part");
+		existing.emit("requestfinished", next);
+		expect([on(existing), on()]).toEqual([false, false]);
+	});
+
+	describe("refusedOpenedTab after a 403 document opened a tab", () => {
+		const refused = () => {
+			const { context, existing, events, asPage } = setup();
+			existing.request(true, "refused");
+			const first = existing.answer(403, existing.main, "refused");
+			existing.commit("https://ok.test/refused");
+			context.emit("page", new FakeTab());
+			return { existing, first, on: () => events.refusedOpenedTab(asPage(existing)) };
+		};
+
+		test("stays on while a new document has no answer, and after a move inside the 403 document", () => {
+			const { existing, on } = refused();
+			existing.request(true, "slow");
+			expect(on()).toBe(true);
+			existing.commit("https://ok.test/refused#part");
+			expect(on()).toBe(true);
+		});
+
+		test("stays on after an answer that brings no document, such as a 204 or a download", () => {
+			for (const id of ["empty", "refused"]) {
+				const { existing, on } = refused();
+				existing.request(true, id);
+				const request = existing.answer(204, existing.main, id);
+				expect(on()).toBe(true);
+				existing.emit("requestfailed", request);
+				existing.commit("https://ok.test/refused#part");
+				expect(on()).toBe(true);
+			}
+		});
+
+		test("goes off when the 403 document still loads and its request fails just before the new document shows", () => {
+			const { existing, first, on } = refused();
+			existing.request(true, "next");
+			const next = existing.answer(200, existing.main, "next");
+			existing.emit("requestfailed", first);
+			existing.commit("https://ok.test/next");
+			existing.emit("requestfinished", next);
+			expect(on()).toBe(false);
+		});
+
+		test("goes off when the same address loads another document", () => {
+			const { existing, on } = refused();
+			existing.request(true, "refused");
+			const again = existing.answer(200, existing.main, "refused");
+			existing.commit("https://ok.test/refused");
+			existing.emit("requestfinished", again);
+			expect(on()).toBe(false);
+		});
+
+		test("stays on when the 403 document moves itself to the address that answers, and that answer brings no document", () => {
+			for (const id of ["refused", "other"]) {
+				const { existing, on } = refused();
+				existing.request(true, id);
+				const answered = existing.answer(200, existing.main, id);
+				existing.commit(`https://ok.test/${id}#part`);
+				existing.emit("requestfailed", answered);
+				expect(on()).toBe(true);
+			}
+		});
+
+		test("goes off when a page with no server, such as the error page of the browser, replaces it", () => {
+			const { existing, on } = refused();
+			existing.request(true, "down");
+			existing.commit("chrome-error://chromewebdata/");
+			expect(on()).toBe(false);
+		});
+
+		test("stays on when the tab opened between the 403 answer and its document", () => {
+			const { context, existing, events, asPage } = setup();
+			existing.request(true, "refused");
+			const request = existing.answer(403, existing.main, "refused");
+			context.emit("page", new FakeTab());
+			existing.commit("https://ok.test/refused");
+			existing.emit("requestfinished", request);
+			expect(events.refusedOpenedTab(asPage(existing))).toBe(true);
+		});
+	});
+
+	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {
+		const response = (status: number, frame: () => unknown, navigation = true) => ({ status: () => status, request: () => ({ isNavigationRequest: () => navigation, frame }) });
+		const main = () => ({ parentFrame: () => null });
+		const opening = () => {
+			throw new Error("Frame for this navigation request is not available");
+		};
+		for (const frame of [main, opening]) {
+			const { context, events } = setup();
+			context.emit("response", response(200, main));
+			context.emit("response", response(429, () => ({ parentFrame: main })));
+			context.emit("response", response(429, main, false));
+			expect(events.rateLimited()).toBe(false);
+			context.emit("response", response(429, frame));
+			context.emit("response", response(200, main));
+			expect(events.rateLimited()).toBe(true);
+		}
+	});
+
+	test("is nothing on a page that no server answered", () => {
+		const { existing, events, asPage } = setup();
+		existing.answer(429);
+		existing.address = "about:blank";
+		existing.emit("framenavigated", existing.main);
+		expect(events.document(asPage(existing))).toBeUndefined();
+	});
+});
 
 describe("attach", () => {
 	test("buffers console entries per tab and clears them on drain", () => {
@@ -227,6 +392,7 @@ describe("modal state", () => {
 describe("downloads", () => {
 	test("saves a download to the output directory and reports it once", async () => {
 		const { existing, events, asPage } = setup(scratch.dir);
+		const recorder = recordSaved();
 		const saved: string[] = [];
 		existing.emit("download", {
 			suggestedFilename: () => "report.csv",
@@ -238,6 +404,8 @@ describe("downloads", () => {
 		});
 		await new Promise((resolve) => setTimeout(resolve, 5));
 		expect(saved[0]).toStartWith(`${scratch.dir}/download-`);
+		recorder.stop();
+		expect(recorder.files()).toEqual(saved);
 		expect(statSync(saved[0] as string).mode & 0o777).toBe(0o600);
 		expect(events.drainNotices(asPage(existing))).toEqual([
 			`- Downloaded report.csv to ${saved[0]}`,

@@ -109,6 +109,7 @@ public sealed class ConnectHandshakeTests
         using var rig = new SocketRig();
         var session = rig.Rig.StartSession();
         var other = rig.Rig.StartSession();
+        rig.Rig.PwPhi = null;
         var id = rig.Open();
 
         rig.Frame(id, Connect(session, "1.2.3", new JsonArray("snapshot", "click")));
@@ -130,6 +131,7 @@ public sealed class ConnectHandshakeTests
     {
         using var rig = new SocketRig();
         var session = rig.Rig.StartSession();
+        rig.Rig.PwPhi = null;
         var id = rig.Open();
 
         rig.Frame(id, Connect(session, ""));

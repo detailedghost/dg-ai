@@ -2,11 +2,20 @@ import path from "node:path";
 import { isWSL } from "@dg/common/node";
 import { stringFlag, UsageError } from "../../core/args";
 import {
+	BLOOD_NO_WINDOW_NOTICE,
+	BLOOD_START_ERROR,
+	type BloodProgram,
+	bloodEnabled,
+	pickBlood,
+	resolveBlood,
+} from "../../core/blood";
+import {
 	blocksSites,
 	BrowserMissingError,
 	chromiumExecutable,
 	type LaunchPick,
 	type LaunchSpec,
+	launchTarget,
 	NO_BLOCK_ENGINE_ERROR,
 	pickLaunch,
 	type SystemChannel,
@@ -96,6 +105,8 @@ export type OpenDeps = {
 	closeWindowsBrowser: typeof closeWindowsBrowser;
 	windowsProfileDir: typeof windowsProfileDir;
 	phiSites(): readonly string[];
+	resolveBlood?(): BloodProgram;
+	bloodEnabled?(): boolean;
 };
 
 const DEFAULT_DEPS: OpenDeps = {
@@ -253,12 +264,49 @@ async function openWindows(
 	);
 }
 
-function pickTarget(
-	pick: LaunchPick,
-): Pick<LaunchSpec, "browser" | "executablePath"> {
-	return "channel" in pick
-		? { browser: pick.channel }
-		: { browser: "chromium", executablePath: pick.executablePath };
+function refuseBloodFlags(args: ParsedArgs): void {
+	if (stringFlag(args, "profile") !== undefined)
+		throw new UsageError("--browser=blood does not take --profile: dg puts no profile into Blood Browser.");
+	if (stringFlag(args, "from") !== undefined)
+		throw new UsageError("--browser=blood does not take --from: dg puts no saved login into Blood Browser.");
+	if (args.flags["wsl-headed"] === true)
+		throw new UsageError("--browser=blood does not take --wsl-headed: Blood Browser has no window.");
+}
+
+function listedSites(deps: OpenDeps): number {
+	try {
+		return deps.phiSites().length;
+	} catch {
+		return Number.POSITIVE_INFINITY;
+	}
+}
+
+async function openBlood(
+	args: ParsedArgs,
+	env: ClientEnv,
+	deps: OpenDeps,
+	picked: boolean,
+): Promise<number> {
+	if (!picked) {
+		if (listedSites(deps) !== 0) {
+			env.err(BLOOD_START_ERROR);
+			return 1;
+		}
+		(deps.resolveBlood ?? resolveBlood)();
+		if (args.flags["headless"] !== true) env.err(BLOOD_NO_WINDOW_NOTICE);
+	}
+	const key = sessionKey({ name: args.session, scratch: true });
+	const refused = await releaseKey({ key, scratch: true }, env, deps.closeWindowsBrowser);
+	if (refused !== null) return refused;
+	const spec: LaunchSpec = {
+		...baseSpec(args, env, key, true),
+		headless: true,
+		mode: "local",
+		browser: "blood",
+		profileDir: null,
+		...(picked ? { fallback: true as const } : {}),
+	};
+	return deps.startDaemon(spec, args.positionals[0], env);
 }
 
 function localTarget(
@@ -267,11 +315,11 @@ function localTarget(
 	deps: OpenDeps,
 ): Pick<LaunchSpec, "browser" | "executablePath"> {
 	if (stringFlag(args, "browser") === undefined)
-		return pickTarget(deps.pickLaunch());
+		return launchTarget(deps.pickLaunch());
 	const browser = parseBrowser(args);
 	if (browser === "chrome" || browser === "msedge") {
 		if (deps.channelPresent(browser)) return { browser };
-		const target = pickTarget(deps.pickLaunch());
+		const target = launchTarget(deps.pickLaunch());
 		env.err(
 			`${browser} not found, using ${target.executablePath ?? target.browser}`,
 		);
@@ -291,6 +339,10 @@ export async function runOpen(
 	let headless = args.flags["headless"] === true;
 	if (args.flags["windows"] === true)
 		return openWindows(args, env, parseBrowser(args), deps);
+	if (stringFlag(args, "browser") === "blood") {
+		refuseBloodFlags(args);
+		return openBlood(args, env, deps, false);
+	}
 	if (deps.isWSL()) {
 		const plan = wslPlan(
 			args.flags,
@@ -301,6 +353,13 @@ export async function runOpen(
 		if (plan.warning) env.err(plan.warning);
 		headless = plan.headless;
 	}
+	const blood = pickBlood(args, headless, {
+		env: process.env,
+		bloodEnabled: deps.bloodEnabled ?? (() => bloodEnabled()),
+		phiSites: deps.phiSites,
+		resolveBlood: deps.resolveBlood ?? (() => resolveBlood()),
+	});
+	if (blood) return openBlood(args, env, deps, true);
 	const sites = deps.phiSites();
 	const target = localTarget(args, env, deps);
 	if (sites.length > 0 && !blocksSites(target.browser)) {

@@ -3,6 +3,8 @@ import { assertSafeGetBy } from "./get-by";
 
 const REF = /^(?:f\d+)?e\d+$/;
 const GET_BY = /^getBy\w+\(/;
+const REF_ENGINE = /(?:^|>>|["'`*]|\\.)\s*aria-ref\s*=/;
+const ESCAPED_CHARACTER = /\\u[\da-f]{4}/i;
 
 export class RefNotFoundError extends Error {
 	constructor(ref: string) {
@@ -11,6 +13,12 @@ export class RefNotFoundError extends Error {
 }
 
 export const isRef = (target: string): boolean => REF.test(target);
+
+/** True when the target names an element by ref in any part, or when an escape in it can hide one. */
+export function mayHoldRef(target: string): boolean {
+	if (GET_BY.test(target)) return /\blocator\b/.test(target) && (target.includes("\\") || REF_ENGINE.test(target));
+	return isRef(target) || REF_ENGINE.test(target) || ESCAPED_CHARACTER.test(target);
+}
 
 export const toSelector = (target: string): string =>
 	isRef(target) ? `aria-ref=${target}` : target;

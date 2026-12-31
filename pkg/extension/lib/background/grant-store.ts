@@ -29,8 +29,8 @@ export type GrantSubject = {
 export type GrantRecord = GrantSubject & { approvedAt: number; expiresAt: number };
 type StoredGrant = GrantRecord & { nonce: string; mac: string };
 export type GrantQuery = { site: string; tool?: string; groupKey?: string };
-/** find gives verified grants only; mayBePhi also counts a PHI grant that could not be verified or that is being replaced, because PHI only restricts. */
-export type GrantLookup = { find(query: GrantQuery): GrantRecord | undefined; mayBePhi(query: GrantQuery): boolean };
+/** find gives verified grants only; mayBePhi also counts a PHI grant that could not be verified or that is being replaced, because PHI only restricts. phiSites names the sites of those PHI grants for every group. */
+export type GrantLookup = { find(query: GrantQuery): GrantRecord | undefined; mayBePhi(query: GrantQuery): boolean; phiSites: readonly string[] };
 
 export type GrantStorage = {
 	local: {
@@ -205,6 +205,7 @@ export function createGrantStore({
 				return view(grants.some((entry) => entry.phi === true) ? { ...match, phi: true } : match);
 			},
 			mayBePhi: (query) => covering(query).some(({ entry }) => entry.phi === true),
+			phiSites: all.flatMap(({ entry }) => (entry.phi === true ? [entry.site] : [])),
 		};
 	}
 

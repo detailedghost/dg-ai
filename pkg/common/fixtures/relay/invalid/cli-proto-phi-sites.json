@@ -1,0 +1,13 @@
+{
+	"validator": "cli-request:proto",
+	"frame": {
+		"type": "cli-proto-request",
+		"requestId": "req-1",
+		"phase": "scrape",
+		"slug": "demo",
+		"markedUrl": "https://example.com/app#_proto=demo",
+		"phiSites": [],
+		"protocolVersion": 1
+	},
+	"error": "proto cli request has unknown field \"phiSites\""
+}

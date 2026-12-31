@@ -50,6 +50,7 @@ const extension = (socket: string, version: string | undefined = PW_EXT_VERSION,
 		...extra,
 	}),
 	expectFrame(socket),
+	expectFrame(socket),
 ];
 
 const pw = (requestId: string, request: Record<string, unknown> = { verb: "current" }, timeoutMs = 60_000) => ({

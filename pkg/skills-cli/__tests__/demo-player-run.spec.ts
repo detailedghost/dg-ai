@@ -7,10 +7,12 @@ import { join } from "node:path";
 import type { TourScript } from "@dg/common";
 import { SETUP_NEEDS_PERSON, SetupRefusedError } from "../src/demo/player-job";
 import type { PlayerJob } from "../src/demo/player-job";
-import { runPlayer } from "../src/demo/player-process";
+import { runPlayer as runPlayerWith } from "../src/demo/player-process";
 import type { DemoResult } from "../src/demo/result";
 import { fakeBrowser, fakeEncode } from "./demo-run-fakes";
 import { isolatedHome, releaseFetch } from "./demo-run-fixtures";
+
+const runPlayer: typeof runPlayerWith = (job, hooks) => runPlayerWith(job, { list: fakePhiList(() => job.phiSites), ...hooks });
 
 const START = "https://example.test/";
 
@@ -542,6 +544,13 @@ describe("servePlayer", () => {
 		writeFileSync(plan, JSON.stringify({ startUrl: START, steps: [{ body: "Hi" }] }));
 		expect(await servePlayer(argv(plan), () => fakePhiList(() => [], () => "config.toml cannot be read: bad toml"))).toBe(1);
 		expect(recorded()).toMatchObject({ outcome: "error", steps: 0, error: "config.toml cannot be read: bad toml" });
+	});
+
+	test("gives the run a reader of the list, so a plan that touches no listed site gets past the list check", async () => {
+		const plan = join(dir, "plan.json");
+		writeFileSync(plan, JSON.stringify({ startUrl: START, steps: [{ body: "Hi", selector: "#q", action: { do: "fill", value: "$DG_DEMO_PW" } }] }));
+		expect(await servePlayer(argv(plan), () => fakePhiList(() => []))).not.toBe(0);
+		expect(recorded().error).toContain("DG_DEMO_PW");
 	});
 
 	test("records a plan that cannot be read as the result of the run", async () => {

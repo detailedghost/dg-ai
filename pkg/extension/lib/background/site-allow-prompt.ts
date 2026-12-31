@@ -4,18 +4,23 @@ import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, 
 import { createOpenQuestions } from "./open-questions";
 import { isOwnPageSender } from "./popup-sender";
 import type { SessionControl } from "./session-control";
-import { phiKeysOf, siteOf } from "./site-key";
+import { phiKeysOf, phiSiteKey, siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
+import type { PhiAllowances } from "./phi-allowance";
 
-/** named is how the agent's refusal calls the site; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
-export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; need?: "full" };
+/** named is how the agent's refusal calls the site; marked is set on the request the page reads when the person already flagged the site as PHI; readable names the addresses of the site with an Everything allowance; groupAvailable is set on the request the page reads: false means this session for 30 days cannot be kept. */
+export type SiteAllowRequest = { sessionId: string; siteKey: string; named?: string; groupAvailable?: boolean; marked?: boolean; readable?: string[]; need?: "full" };
 /** deny is a Deny click; closed, timeout and unopened say why no click came. */
 export type SiteAllowOutcome = "allow" | "deny" | "closed" | "timeout" | "unopened";
 /** reason is the person's typed note on a Deny; access is set only on an allow that grants read-only. */
 export type SiteAllowAnswer = { answer: SiteAllowOutcome; reason?: string; access?: "read" };
 
-/** One pass over several addresses; it holds the grants, so they are read and verified once. A later pass needs a new one. */
-export type CapturePass = { remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
+/** One pass over several addresses; it holds the PHI flags and the grants, so they are read and verified once. A later pass needs a new one. */
+/** The PHI list that the storage holds. readable is undefined while it holds no complete list. */
+export type StoredPhiList = { readable: boolean | undefined; sites: string[]; keys: string[] };
+
+/** The storage reads that one check shares. */
+export type CapturePass = { list?: Promise<StoredPhiList>; flags?: Promise<string[]>; remembered?: Promise<GrantLookup>; shared?: ReturnType<SharedGrants["read"]> };
 
 export type SiteGrantLookup = {
 	shared: SharedGrants;
@@ -31,14 +36,18 @@ export const SITE_ALLOW_MSG = {
 } as const;
 
 const PHI_PREFIX = "agentWindowPhi:";
+const CAPTURE_MARK_PREFIX = "phiCaptureMark:";
+const captureMarkKey = (siteKey: string) => `${CAPTURE_MARK_PREFIX}${phiSiteKey(siteKey)}`;
 const PHI_VERBS = "page data verbs (snapshot, screenshot, selection, console, count, network, storage, fetch, call, tools, eval, dialog)";
 
 export class PhiCaptureRefusedError extends Error {
-	constructor(site: string, source: "session" | "config" = "session") {
+	constructor(site: string, source: "session" | "config" | "marked" = "session") {
 		super(
 			source === "config"
 				? `${site} is listed in [pw] phi_sites in config.toml; ${PHI_VERBS} are refused there.`
-				: `${site} is flagged as PHI for this session; ${PHI_VERBS} are refused there.`,
+				: source === "marked"
+					? `${site} was flagged as PHI by the person; ${PHI_VERBS} are refused there in every session until the browser restarts.`
+					: `${site} is flagged as PHI for this session; ${PHI_VERBS} are refused there.`,
 		);
 	}
 }
@@ -65,11 +74,13 @@ type Pending = {
 };
 
 const phiPrefix = (sessionId: string) => `${PHI_PREFIX}${sessionId}:`;
-const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}${siteKey}`;
+const phiKey = (sessionId: string, siteKey: string) => `${phiPrefix(sessionId)}${phiSiteKey(siteKey)}`;
 const GROUP_PHI_PREFIX = "agentGroupPhi:";
 const groupPhiPrefix = (groupKey: string) => `${GROUP_PHI_PREFIX}${groupKey}:`;
-const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${siteKey}`;
-const groupKeyOf = (flag: string) => flag.slice(GROUP_PHI_PREFIX.length).replace(/:https?:\/\/[^/]*$/, "");
+const groupPhiKey = (groupKey: string, siteKey: string) => `${groupPhiPrefix(groupKey)}${phiSiteKey(siteKey)}`;
+const FLAGGED_SITE = /:(https?:\/\/[^/]*)$/;
+const flaggedSite = (flag: string) => FLAGGED_SITE.exec(flag)?.[1] ?? "";
+const groupKeyOf = (flag: string) => flag.slice(GROUP_PHI_PREFIX.length).replace(FLAGGED_SITE, "");
 const stampedAt = (held: unknown): number | undefined => {
 	const at = (held as { at?: unknown } | null | undefined)?.at;
 	return typeof at === "number" && Number.isFinite(at) ? at : undefined;
@@ -82,6 +93,7 @@ export function createSiteAllow({
 	windows,
 	pageUrl,
 	grants,
+	allowances,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
@@ -91,6 +103,7 @@ export function createSiteAllow({
 	windows: SiteAllowWindows;
 	pageUrl(path: string): string;
 	grants?: SiteGrantLookup;
+	allowances?: Pick<PhiAllowances, "all">;
 	timeoutMs?: number;
 	newId?: () => string;
 	now?: () => number;
@@ -148,19 +161,61 @@ export function createSiteAllow({
 		});
 	}
 
-	async function isFlagged(sessionId: string, siteKey: string): Promise<boolean> {
-		const flag = phiKey(sessionId, siteKey);
-		if ((await storage.session.get(flag))[flag] === true) return true;
-		if (!storage.local) return false;
-		if ((await storage.local.get(flag))[flag] !== undefined) return true;
-		const groupKey = await control.phiGroupKey(sessionId);
-		if (groupKey === undefined) return false;
-		const shared = groupPhiKey(groupKey, siteKey);
-		return (await storage.local.get(shared))[shared] !== undefined;
+	async function flagKeys(): Promise<string[]> {
+		const held = [
+			...Object.entries(await storage.session.get(null)),
+			...Object.entries((await storage.local?.get(null)) ?? {}),
+		];
+		return held.flatMap(([key, value]) =>
+			value !== undefined && value !== false && (key.startsWith(PHI_PREFIX) || key.startsWith(GROUP_PHI_PREFIX)) ? [key] : [],
+		);
+	}
+
+	/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
+	async function phiSites(sessionId: string, pass: CapturePass = {}): Promise<string[]> {
+		const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
+		const prefixes = [phiPrefix(sessionId), ...(groupKey === undefined ? [] : [groupPhiPrefix(groupKey)])];
+		pass.flags ??= flagKeys();
+		const sites = (await pass.flags).flatMap((key) => prefixes.filter((prefix) => key.startsWith(prefix)).map((prefix) => phiSiteKey(key.slice(prefix.length))));
+		return [...new Set(sites)];
+	}
+
+	async function isFlagged(sessionId: string, siteKey: string, pass?: CapturePass): Promise<boolean> {
+		return (await phiSites(sessionId, pass)).includes(phiSiteKey(siteKey));
+	}
+
+	const markListeners = new Set<() => void>();
+
+	/** The marks of this worker. They count at once, whatever the storage does. */
+	const markedHere = new Set<string>();
+
+	async function captureMarked(siteKey: string): Promise<boolean> {
+		if (markedHere.has(phiSiteKey(siteKey))) return true;
+		const key = captureMarkKey(siteKey);
+		if ((await storage.session.get(key))[key] === true) return true;
+		if ((await storage.local?.get(key))?.[key] !== true) return false;
+		await storage.session.set({ [key]: true }).then(() => storage.local?.remove(key)).catch(() => undefined);
+		return true;
+	}
+
+	/** Marks the site for every session. When storage.session takes no change, storage.local keeps the mark for the next worker, which moves it back. */
+	async function markCapture(siteKey: string): Promise<void> {
+		const key = captureMarkKey(siteKey);
+		if (!markedHere.has(phiSiteKey(siteKey))) {
+			markedHere.add(phiSiteKey(siteKey));
+			for (const listener of markListeners) listener();
+		}
+		try {
+			await storage.session.set({ [key]: true });
+		} catch (error) {
+			await storage.local?.set({ [key]: true });
+			throw error;
+		}
 	}
 
 	async function mark(sessionId: string, siteKey: string): Promise<void> {
 		const flag = phiKey(sessionId, siteKey);
+		await markCapture(siteKey);
 		await storage.session.set({ [flag]: true });
 		if (!storage.local) return;
 		await storage.local.set({ [flag]: { at: now() } });
@@ -225,7 +280,29 @@ export function createSiteAllow({
 			await grants.remembered.add({ scope: "group", groupKey, site: siteKey, ...phi }, stale).catch(() => undefined);
 	}
 
-	async function ask({ sessionId, siteKey, named, need }: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+	/** True when the person marked this site as PHI in any session, group or grant, also a grant that cannot be verified. */
+	async function siteMarked(siteKey: string, pass: CapturePass = {}): Promise<boolean> {
+		if (await captureMarked(siteKey)) return true;
+		const marked = phiSiteKey(siteKey);
+		pass.flags ??= flagKeys();
+		if ((await pass.flags).some((key) => phiSiteKey(flaggedSite(key)) === marked)) return true;
+		if (!grants) return false;
+		pass.remembered ??= grants.remembered.read((grant) => grant.phi === true);
+		pass.shared ??= grants.shared.read();
+		const [shared, remembered] = await Promise.all([pass.shared, pass.remembered]);
+		return shared({ kind: "site", site: siteKey })?.phi === true || remembered.phiSites.some((site) => phiSiteKey(site) === marked);
+	}
+
+	async function readableOrigins(siteKey: string): Promise<string[]> {
+		return Object.entries((await allowances?.all()) ?? {}).flatMap(([origin, level]) => (level === "all" && siteOf(origin).key === phiSiteKey(siteKey) ? [origin] : []));
+	}
+
+	/** Asks again when an Everything allowance came on behind an open question, because its PHI answer promises no page reads. */
+	async function ask(request: SiteAllowRequest, groupKey: string | undefined, stale: () => boolean): Promise<SiteAllowAnswer> {
+		const { sessionId, siteKey, named, need } = request;
+		if (stale()) return { answer: "closed" };
+		const marked = await siteMarked(siteKey).catch(() => true);
+		const readable = await readableOrigins(siteKey);
 		if (stale()) return { answer: "closed" };
 		const decision = await prompt({
 			sessionId,
@@ -233,10 +310,14 @@ export function createSiteAllow({
 			...(named === undefined ? {} : { named }),
 			...(need === undefined ? {} : { need }),
 			groupAvailable: groupKey !== undefined,
+			...(marked ? { marked } : {}),
+			...(readable.length > 0 ? { readable } : {}),
 		});
+		if (decision.phi) await markCapture(siteKey);
 		if (decision.answer !== "allow") return { answer: decision.answer, ...(decision.reason === undefined ? {} : { reason: decision.reason }) };
 		if (stale()) return { answer: "closed" };
 		if (decision.access === "read") return admitRead(sessionId, siteKey, stale);
+		if (decision.phi && (await readableOrigins(siteKey)).some((origin) => !readable.includes(origin))) return ask(request, groupKey, stale);
 		const answer = await admit(sessionId, siteKey, decision.phi, stale);
 		if (answer === "allow") await keep(sessionId, siteKey, decision, groupKey, stale);
 		return { answer };
@@ -273,25 +354,17 @@ export function createSiteAllow({
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
 			for (const key of phiKeysOf(url))
-				if ((await isFlagged(sessionId, key)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
+				if ((await isFlagged(sessionId, key, pass)) || (await mayBePhi(key, await control.phiGroupKey(sessionId), pass)))
 					throw new PhiCaptureRefusedError(siteOf(url).key);
 		},
 
-		/** Site keys the person flagged as PHI in this session, or in the tab group it belongs to. */
-		async phiSites(sessionId: string): Promise<string[]> {
-			const prefix = phiPrefix(sessionId);
-			const groupKey = storage.local ? await control.phiGroupKey(sessionId) : undefined;
-			const held = [
-				...Object.entries(await storage.session.get(null)),
-				...Object.entries((await storage.local?.get(null)) ?? {}),
-			];
-			const sites = held.flatMap(([key, flagged]) => {
-				if (flagged === undefined || flagged === false) return [];
-				if (key.startsWith(prefix)) return [key.slice(prefix.length)];
-				return groupKey !== undefined && key.startsWith(groupPhiPrefix(groupKey)) ? [key.slice(groupPhiPrefix(groupKey).length)] : [];
-			});
-			return [...new Set(sites)];
+		siteMarked,
+
+		onMark(listener: () => void): void {
+			markListeners.add(listener);
 		},
+
+		phiSites: (sessionId: string) => phiSites(sessionId),
 
 		/** Removes the flags of sessions the daemon no longer lists, and the flags of group keys that cannot come back; a flag with no readable time gets one now. groupKeys is every key held by a parked group or a live session, or undefined when that cannot be told. */
 		async releaseGone(listed: ReadonlySet<string>, groupKeys?: ReadonlySet<string>): Promise<void> {

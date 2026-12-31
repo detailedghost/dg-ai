@@ -62,7 +62,7 @@ const FORBIDDEN_FLAG = /^--(trusted|value-env|value-stdin|values|session|tab)(?:
 
 const ERROR_CLASSES: readonly [RegExp, ReplyClass][] = [
 	[/^(?:pw --ext failed in the browser: )?(?:The person clicked Stop in the browser|The last tab of this agent's group was closed in the browser)/, "stopped-by-human"],
-	[/is flagged as PHI for this session|is listed in \[pw\] phi_sites|flagged this site as PHI while|hidden: PHI site/, "phi-site"],
+	[/is flagged as PHI for this session|is listed in \[pw\] phi_sites|was flagged as PHI by the person|flagged this site as PHI while|The page turned PHI while|hidden: PHI site/, "phi-site"],
 	[/\bthe agent may not use .* Nothing ran\./s, "site-not-allowed"],
 	[/^pw --ext needs (a dg daemon session|a paired session)/, "no-session"],
 	[/^This agent(?: has no tab yet|'s selected tab was closed or moved out of its group)\.|^pw --ext: tab \d+ is not in this agent's tab group;/, "no-tab"],

@@ -173,7 +173,9 @@ describe("snipe driver reply classes", () => {
 
 	test.each([
 		"The person flagged this site as PHI while the request ran, so the reply was dropped.",
+		"The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.",
 		"pw --ext failed in the browser (details hidden: PHI site).",
+		"https://shop.test was flagged as PHI by the person; page data verbs are refused there in every session until the browser restarts.",
 	])("a site that turns PHI while a request runs is phi-site: %s", async (text) => {
 		const d = driver();
 		await d.send("open", [ITEM], 75_000);

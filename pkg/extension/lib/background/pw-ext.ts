@@ -28,6 +28,8 @@ import {
 	type PwExtResponse,
 	type PwExtTool,
 	type PwExtVerb,
+	describeError,
+	emitRedacted,
 	maskJsonStrings,
 	redactLiterals,
 	redactSecrets,
@@ -137,10 +139,12 @@ import { createPointerHandler } from "./pw-verbs/pointer";
 import { createStorageVerbHandler } from "./pw-verbs/storage";
 import { denyReasonSuffix, siteDenyText } from "./deny-reason";
 import { createSharedGrants, type SharedGrants } from "./grant-store";
-import { siteOf } from "./site-key";
+import { phiSiteOf, siteOf } from "./site-key";
 import { createOpenQuestions } from "./open-questions";
+import { allowanceMoment, LIST_WAS_UNKNOWN, PHI_ASK_PERSON, type PhiAllowances } from "./phi-allowance";
+import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { createPhiGate, hiddenAround, type PhiGate, type PhiQuestion } from "./phi-gate";
-import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
 import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
@@ -324,6 +328,8 @@ const PAGE_DATA_VERBS: ReadonlySet<PwExtVerb> = new Set([
 	"tools",
 	"eval",
 ]);
+
+const readsPageData = (request: PwExtRequest): boolean => PAGE_DATA_VERBS.has(request.verb) || (request.verb === "dialog" && request.answer === undefined);
 
 const BUILT_INS_KEY = "webmcpScripts";
 
@@ -703,7 +709,7 @@ const noWebMcpTab = (tool: string) =>
 	`No open browser tab exposes ${tool}. Open the site in a normal browser tab with its Web MCP script turned on, then retry.`;
 
 const phiToolRefusal = (tool: string) =>
-	`The tab that offers ${tool} is a PHI site for this session; the agent may not use it.`;
+	`The tab that offers ${tool} is a PHI site; the agent may not use it.`;
 
 function approvalTabTitle(tab: Pick<BrowserTab, "url" | "title">): string {
 	if (mailbox(tab.url)) return "(protected mailbox)";
@@ -827,6 +833,9 @@ export function createPwExtHandler({
 	control = createSessionControl({ storage: api.storage }),
 	onStop,
 	siteAllow,
+	allowances,
+	configSites,
+	listLostSince,
 	closeGroupOnStop = readCloseGroupOnStop,
 }: {
 	browserApi: PwExtBrowserApi;
@@ -846,7 +855,10 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
+	allowances?: Pick<PhiAllowances, "levelOf" | "endedSince"> & Partial<Pick<PhiAllowances, "clearAll">>;
+	configSites?: (pass?: CapturePass) => Promise<readonly string[]>;
+	listLostSince?: (since: number) => boolean;
 	closeGroupOnStop?: () => Promise<boolean>;
 }) {
 	const frameRegistry = createFrameRegistry();
@@ -1036,6 +1048,9 @@ export function createPwExtHandler({
 			halted.set(sessionId, { at: Date.now(), by: await control.endedBy(sessionId) });
 			return;
 		}
+		await allowances?.clearAll?.().catch((error: unknown) =>
+			emitRedacted((line) => console.warn(line), `[dg-chat] could not clear the PHI allowance: ${describeError(error)}`),
+		);
 		if (by === "stop")
 			try {
 				onStop?.(sessionId);
@@ -1376,28 +1391,40 @@ export function createPwExtHandler({
 	}
 
 	/** Why a screenshot must not be taken because a frame of the tab is on a PHI site, or undefined when none is. */
-	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>, passed: readonly (string | undefined)[] = []): Promise<string | undefined> {
+	async function phiFrameRefusal(tab: LiveTab, context: PhiScoped<PwExtContext>, passed: () => readonly (string | undefined)[] = () => []): Promise<string | undefined> {
 		const listed = await listEveryFrame(api, tab.id);
 		if (!listed) return FRAMES_UNKNOWN;
 		const byId = new Map(listed.map((entry) => [entry.frameId, entry]));
-		const addresses = [...passed, ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
+		const checked = new Set<string | undefined>();
+		let addresses = [...passed(), ...listed.map((frame) => (frameAddressUnknown(frame, byId) ? undefined : effectiveFrameUrl(frame, byId, tab.url)))];
 		const shown = new Map<string, string>();
 		const pass: CapturePass = {};
-		for (const url of addresses) {
-			if (url === undefined) return FRAMES_UNKNOWN;
-			let site: string;
-			try {
-				site = siteOf(url).key;
-			} catch {
-				return FRAMES_UNKNOWN;
+		while (addresses.length > 0) {
+			for (const url of addresses) {
+				checked.add(url);
+				if (url === undefined) return FRAMES_UNKNOWN;
+				let site: string;
+				try {
+					site = siteOf(url).key;
+				} catch {
+					return FRAMES_UNKNOWN;
+				}
+				const origin = phiAddress(phiPageAddress(url));
+				if (shown.has(origin)) continue;
+				context.gate.watch(url);
+				const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
+				if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
+				shown.set(origin, url);
 			}
-			const origin = phiAddress(phiPageAddress(url));
-			if (shown.has(origin)) continue;
-			context.gate.watch(url);
-			const refusal = await phiRefusal(context.sessionId, url, context.phiSites, pass);
-			if (refusal) return `${refusal} A frame of this page is on ${site}, and a screenshot would show it. Nothing was captured.`;
-			shown.set(origin, url);
+			addresses = passed().filter((url) => !checked.has(url));
 		}
+		const lost = async (): Promise<string | undefined> => {
+			for (const url of shown.values()) if (listLostSince?.(context.gate.since) && (await allowances?.levelOf(url)) !== "all") return LIST_WAS_UNKNOWN;
+			return undefined;
+		};
+		const listLost = await lost();
+		if (listLost) return listLost;
+		context.gate.require(lost);
 		for (const url of shown.values()) context.gate.use(url);
 		return undefined;
 	}
@@ -2190,9 +2217,9 @@ export function createPwExtHandler({
 		signal: AbortSignal | undefined,
 	): Promise<PwExtResult> {
 		const grant = await grants.active(context.sessionId, tab);
-		const readsPage = PAGE_DATA_VERBS.has(request.verb);
+		const readsPage = readsPageData(request);
 		const hiddenBefore = await context.gate.enter(tab.url, readsPage ? "read" : "hide");
-		if (hiddenBefore && readsPage) throw new Refusal(PHI_FLAGGED_DURING);
+		if (hiddenBefore && readsPage) throw new Refusal(PHI_CHANGED_DURING);
 		if (hiddenBefore) refuseLookup(request);
 		const filling = request.verb === "fill" && request.secret ? (request.value as string) : undefined;
 		const hold = filling === undefined ? undefined : holdFill(context.sessionId, filling);
@@ -2245,9 +2272,13 @@ export function createPwExtHandler({
 			return context.gate.revoked() ? { ok: false, error: REVOKED_DURING } : undefined;
 		};
 		const closedMeanwhile = async (): Promise<PwExtResult | undefined> =>
-			(await context.gate.open()) ? ended() : { ok: false, error: PHI_FLAGGED_DURING };
+			(await context.gate.open()) ? ended() : { ok: false, error: PHI_CHANGED_DURING };
 		const approveValues = async () => (await allowValues(request.verb, tab, context, signal)) ?? (await closedMeanwhile());
-		const page = () => pageLines(tab, unmasked, secrets, phi);
+		const allowance = allowedPage(tab.url) ? await allowances?.levelOf(phiPageAddress(tab.url as string)) : undefined;
+		const page = (bare = unmasked) => [
+			...pageLines(tab, bare, secrets, phi),
+			...(allowance ? [`- PHI allowance: ${PHI_ALLOWANCE_LABELS[allowance].toLowerCase()} (set by the person)`] : []),
+		];
 		const pageError = (error: string): PwExtResult =>
 			mailbox(tab.url)
 				? { ok: false, error: MAILBOX_TOOL_FAILED }
@@ -2680,7 +2711,7 @@ export function createPwExtHandler({
 					);
 					const watch = watchTab(tab);
 					try {
-						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						const phiNow = await phiFrameRefusal(tab, context, frameWatch.loaded);
 						if (phiNow) return { ok: false, error: phiNow };
 						if (watch.changed()) return { ok: false, error: SHOT_CHANGED };
 						const over = ended();
@@ -2702,7 +2733,7 @@ export function createPwExtHandler({
 							current?.id !== tab.id
 						)
 							return { ok: false, error: SHOT_CHANGED };
-						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded());
+						const phiAfter = await phiFrameRefusal(tab, context, frameWatch.loaded);
 						if (phiAfter) return { ok: false, error: phiAfter };
 					} finally {
 						watch.stop();
@@ -2713,7 +2744,7 @@ export function createPwExtHandler({
 				const fitted = await fitPreviewDataUrl(captured);
 				if (!fitted.dataUrl)
 					return { ok: false, error: `Screenshot failed: ${fitted.reason}.` };
-				return ok([...pageLines(tab, false, secrets, phi), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
+				return ok([...page(false), ...(await screenshotScale(tab.id, fitted.dataUrl))].join("\n"), fitted.dataUrl);
 			}
 			default: {
 				if (request.verb === "fill" && request.credential !== undefined) {
@@ -3013,7 +3044,7 @@ export function createPwExtHandler({
 			return { ok: false, error: `The tab left the agent's group; ${tool} did not run.` };
 		if (live.url !== tab.url)
 			return { ok: false, error: `The page changed while the approval was open; ${tool} did not run. Retry.` };
-		return (await context.gate.open()) ? undefined : { ok: false, error: PHI_FLAGGED_DURING };
+		return (await context.gate.open()) ? undefined : { ok: false, error: PHI_CHANGED_DURING };
 	}
 
 	/** The person's normal tabs that an enabled built-in or approved third-party script covers, the focused one first, then the most recently used. */
@@ -3100,7 +3131,7 @@ export function createPwExtHandler({
 		}
 		context.acted.tab = tab;
 		await guard("call", tab, tool);
-		if (await context.gate.enter(tab.url, "read")) throw new Refusal(PHI_FLAGGED_DURING);
+		if (await context.gate.enter(tab.url, "read")) throw new Refusal(PHI_CHANGED_DURING);
 		const denied = await askDgTool(tool, request.args ?? {}, tab, context, approvalTabTitle(tab));
 		if (signal.aborted) return CANCELED;
 		if (denied) return denied;
@@ -3127,24 +3158,38 @@ export function createPwExtHandler({
 	}
 
 	/** The one PHI decision for an address and a session: the refusal text, or undefined. Any other failure of the check is thrown. */
-	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass): Promise<string | undefined> {
+	async function phiRefusal(sessionId: string, url: string, phiSites: readonly string[], pass?: CapturePass, since = allowanceMoment()): Promise<string | undefined> {
 		const address = phiPageAddress(url);
-		if (isPhiSite(address, phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
+		const refusal = await phiMark(sessionId, address, phiSites, pass);
+		if (!refusal) return undefined;
+		const level = await allowances?.levelOf(address);
+		if (level === "all" && !allowances?.endedSince(address, "all", since)) return undefined;
+		return level === "capture"
+			? `${refusal} The person allowed recording and prototypes only on ${siteOf(address).key}; reads, titles and lookups stay refused.`
+			: `${refusal} ${PHI_ASK_PERSON}`;
+	}
+
+	async function phiMark(sessionId: string, address: string, phiSites: readonly string[], pass: CapturePass = {}): Promise<string | undefined> {
+		if (isPhiSite(address, configSites ? [...phiSites, ...(await configSites(pass))] : phiSites)) return new PhiCaptureRefusedError(siteOf(address).key, "config").message;
 		try {
 			await siteAllow?.assertCaptureAllowed(sessionId, address, pass);
 		} catch (error) {
 			if (error instanceof PhiCaptureRefusedError) return error.message;
 			throw error;
 		}
+		const { key } = phiSiteOf(address);
+		if (await siteAllow?.siteMarked(key, pass)) return new PhiCaptureRefusedError(key, "marked").message;
 		return undefined;
 	}
 
-	async function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
-		return (await phiRefusal(sessionId, url as string, phiSites, pass)) !== undefined;
+	async function isPhi(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass, since?: number): Promise<boolean> {
+		return (await phiRefusal(sessionId, url as string, phiSites, pass, since)) !== undefined;
 	}
 
-	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate =>
-		createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass), revoked);
+	const gateFor = (sessionId: string, phiSites: readonly string[], revoked?: (url: string) => boolean): PhiGate => {
+		const since = allowanceMoment();
+		return createPhiGate((url, question, pass) => (question === "read" ? isPhi : hidesPage)(url, sessionId, phiSites, pass, since), revoked, allowanceMoment);
+	};
 
 	const siteKeyOf = (url: string): string | undefined => {
 		try {
@@ -3160,10 +3205,10 @@ export function createPwExtHandler({
 	}
 
 	/** True when titles, addresses and element names of this page must not reach the agent. A check that cannot be made hides the page. */
-	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass): Promise<boolean> {
+	async function hidesPage(url: string | undefined, sessionId: string, phiSites: readonly string[], pass?: CapturePass, since?: number): Promise<boolean> {
 		if (!allowedPage(url) || mailbox(url)) return false;
 		try {
-			return (await phiRefusal(sessionId, url, phiSites, pass)) !== undefined;
+			return (await phiRefusal(sessionId, url, phiSites, pass, since)) !== undefined;
 		} catch {
 			return true;
 		}
@@ -3324,7 +3369,7 @@ export function createPwExtHandler({
 			if (live.url !== tab.url)
 				throw new Refusal("The page changed while the site question was open; nothing ran. Retry.");
 		}
-		if (PAGE_DATA_VERBS.has(request.verb)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
+		if (readsPageData(request)) await assertPageDataAllowed(context.sessionId, tab.url as string, context.phiSites);
 		tab.signal = signal;
 		tab.sessionId = context.sessionId;
 		if (signal.aborted) return CANCELED;
@@ -3392,7 +3437,7 @@ export function createPwExtHandler({
 				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate, revokes }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				const reply = scrub(result, await held());
-				return (await gate.open()) ? reply : { ok: false, error: PHI_FLAGGED_DURING };
+				return (await gate.open()) ? reply : { ok: false, error: gate.refusal ?? PHI_CHANGED_DURING };
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };

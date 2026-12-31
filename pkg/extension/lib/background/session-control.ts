@@ -1,6 +1,7 @@
 import { createSerialQueue } from "@dg/common";
 import type { AgentTabsStorage } from "./agent-tabs";
 import { createRevokeMarks } from "./revoke-marks";
+import { phiSiteKey } from "./site-key";
 import { createUnmaskGrants } from "./unmask-grants";
 import { toHex } from "./webmcp-signing";
 
@@ -393,7 +394,7 @@ export function createSessionControl({ storage }: { storage: AgentTabsStorage })
 		parkSites(sessionId: string, groupKey: string, phiSites: readonly string[] = []): Promise<void> {
 			return enqueue(async () => {
 				const kept: KeptSites = {
-					sites: (await sites(sessionId)).filter((site) => !phiSites.includes(site)),
+					sites: (await sites(sessionId)).filter((site) => !phiSites.includes(site) && !phiSites.includes(phiSiteKey(site))),
 					at: Date.now(),
 				};
 				await storage.local?.set({ [groupSitesKey(groupKey)]: kept });

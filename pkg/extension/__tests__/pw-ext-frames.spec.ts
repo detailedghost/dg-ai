@@ -158,6 +158,7 @@ function harness(
 		control: { ...allowAllSites, allowed: async (_id: string, key: string) => options.allowed?.(key) ?? true },
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url, pass) => options.onPhiCheck?.(url, pass),
 		},
 	});

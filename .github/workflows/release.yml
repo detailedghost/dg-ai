@@ -781,7 +781,8 @@ jobs:
       - dispatch-patches
     if: >-
       always() && !inputs.dry_run && github.ref == 'refs/heads/master' &&
-      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+      (needs.detect.outputs.mode != 'skip' && needs.release.result != 'success'))
     permissions:
       actions: write
     runs-on: ubuntu-latest
