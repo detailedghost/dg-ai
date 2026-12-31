@@ -1197,10 +1197,19 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         return answered;
     }
 
-    private static async Task<bool> IsRefusedAsync(Stream stream)
+    /// <summary>Proves that the listener ends the last socket while it still holds each earlier one.</summary>
+    private static async Task OnlyTheLastIsRefusedAsync(IReadOnlyList<Stream> held, Func<Task<Stream>> dialLast)
     {
-        var read = ReadToEndAsync(stream);
-        return await Task.WhenAny(read, Task.Delay(300, Token)) == read && await read == 0;
+        Task<int>[] heldReads = [.. held.Select(ReadToEndAsync)];
+        await Task.Delay(300, Token);
+        Assert.DoesNotContain(heldReads, static read => read.IsCompleted);
+
+        await using var last = await dialLast();
+        var lastRead = ReadToEndAsync(last);
+        await LinkHost.UntilAsync(() => lastRead.IsCompleted, "the end of the last socket");
+
+        Assert.Equal(0, await lastRead);
+        Assert.DoesNotContain(heldReads, static read => read.IsCompleted);
     }
 
     [Fact]
@@ -1209,12 +1218,8 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         var (_, offer, _) = await AnsweredAsync();
         await using var first = await DialAsync(offer);
         await using var second = await DialAsync(offer);
-        Assert.False(await IsRefusedAsync(first));
-        Assert.False(await IsRefusedAsync(second));
 
-        await using var third = await DialAsync(offer);
-
-        Assert.True(await IsRefusedAsync(third));
+        await OnlyTheLastIsRefusedAsync([first, second], () => DialAsync(offer));
     }
 
     [Fact]
@@ -1229,13 +1234,9 @@ public sealed class ListenerLinkTests : IAsyncLifetime
                 held.Add(await DialAsync(offer));
                 held.Add(await DialAsync(offer));
             }
-            foreach (var stream in held)
-                Assert.False(await IsRefusedAsync(stream));
-
-            await using var ninth = await DialAsync(answered[4].Offer);
 
             Assert.Equal(8, held.Count);
-            Assert.True(await IsRefusedAsync(ninth));
+            await OnlyTheLastIsRefusedAsync(held, () => DialAsync(answered[4].Offer));
         }
         finally
         {
@@ -1286,7 +1287,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     {
         try
         {
-            return await stream.ReadAsync(new byte[1], Token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), Token);
+            return await stream.ReadAsync(new byte[1], Token);
         }
         catch (IOException)
         {
