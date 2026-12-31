@@ -68,7 +68,7 @@ public sealed class SocketHostFaultTests : IDisposable
         var logger = NewLogger();
         var host = new SocketHost(logger);
         using var stop = new CancellationTokenSource();
-        host.Bind(ServeHarness.FreePort());
+        host.Bind(0);
         var serving = host.ServeAsync(new ThrowingHandler(), stop.Token);
         await Task.Delay(100, TestContext.Current.CancellationToken);
 

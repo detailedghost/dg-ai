@@ -14,6 +14,7 @@ public sealed class HttpTransportTests(Xunit.ITestOutputHelper output)
 {
     private const string Secret = "tok-SECRET-123";
     private const string DecideBody = """{"route":"/v1/hook/decide","body":{"event":"pre"}}""";
+    private const string JobRunBody = """{"route":"/v1/job/run","body":{"job":"sync"}}""";
     private const string AllowReply = """{"decision":"allow"}""";
 
     private sealed class FakeTokens(string? token = Secret, Exception? failure = null) : IPluginTokenProvider
@@ -238,7 +239,7 @@ public sealed class HttpTransportTests(Xunit.ITestOutputHelper output)
             port = closed.Port;
         await using var transport = Create($"http://127.0.0.1:{port}");
 
-        var error = await FailureOf(transport);
+        var error = await FailureOf(transport, JobRunBody);
 
         Assert.Equal(PluginTransportCodes.Unreachable, error.Code);
         Assert.DoesNotContain(Secret, error.Message);
