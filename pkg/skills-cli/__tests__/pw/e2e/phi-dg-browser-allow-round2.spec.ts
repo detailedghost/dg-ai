@@ -109,6 +109,18 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(replies.join()).not.toContain("ehr.clinic.localhost");
 		expect(await r.exited()).toBe(1);
 		expect(existsSync(r.record)).toBe(true);
+		await Bun.sleep(1_000);
+		expect(r.running()).toBe("");
+	}, 120_000);
+
+	test.each(["a profile", "a saved state"])("a new browser with %s that fails its start and does not close keeps the record", async (kind) => {
+		const r = kind === "a profile" ? await start() : await seeded();
+		r.answer({ ask: "yes", alive: "yes", start: "fails" });
+		expect(await r.pw("goto", `${r.listed}/chart`).catch(String)).not.toContain(SECRET);
+		expect(await r.exited()).toBe(1);
+		expect(existsSync(r.record)).toBe(true);
+		await Bun.sleep(1_000);
+		expect(r.running()).toBe("");
 	}, 120_000);
 
 	test("a ping right after a Stop shows nothing of the page that was allowed", async () => {

@@ -9,7 +9,7 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
+import { type BrowserHandle, chromiumExecutable, type LaunchSpec, StillOpenError } from "./core/browser";
 import { createSharedLogins, sharedParent } from "./core/cookies";
 import { ALIVE_MS, createAllowFlow, ENDED_ERROR, type Plan, withAllowances } from "./core/phi-allow";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
@@ -57,6 +57,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	let relaunching = false;
 	let broken = false;
 	let lost = false;
+	let closeStray = async (): Promise<void> => undefined;
 	const watchList = setInterval(() => {
 		void prepareVerb(session, view).catch(() => undefined);
 		if (flow.settle()) void relaunch().catch(() => undefined);
@@ -74,7 +75,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		await relaunches;
 		logins.endAll();
 		if (!lost) await endLogins();
-		const ended = lost ? { closed: true, left: checkFiles(session, view) } : await closeSession(session, view);
+		const ended = lost ? { closed: await closeStray().then(() => true, () => false), left: checkFiles(session, view) } : await closeSession(session, view);
 		if (ended.closed) remove(spec.key);
 		return ended;
 	};
@@ -105,6 +106,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			watchClosed(session.handle);
 		} catch (error) {
 			broken = true;
+			if (error instanceof StillOpenError) closeStray = error.close;
 			void setImmediate().then(() => shutdown(1));
 			throw error;
 		} finally {
@@ -197,7 +199,10 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			await ready();
 			if (plan?.kind === "go") {
 				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
-				if (failed !== undefined) return refused(request, failed);
+				if (failed !== undefined) {
+					await ready();
+					return refused(request, failed);
+				}
 				if (plan.allow.length + plan.yes.length > 0) {
 					await sweep(true);
 					await ready();

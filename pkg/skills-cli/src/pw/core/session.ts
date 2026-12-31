@@ -1,6 +1,6 @@
 import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
-import { type BrowserHandle, blocksSites, type LaunchSpec, start } from "./browser";
+import { type BrowserHandle, blocksSites, type LaunchSpec, start, StillOpenError } from "./browser";
 import { describeError, type Dispatched, type DispatchState, newTabOpen, pingReply, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { sisterOrigin } from "../../utils/phi-block";
@@ -219,6 +219,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;
 	let refused = false;
+	let current: Page | undefined;
 	const closedSister = (address: string): boolean => sisterOrigin(address, list.sisters?.()) !== undefined;
 	const events = attach(handle.context, spec.outputDir, (url) => refused || phiOrigin(url, list.get()) !== undefined || closedSister(url), () => wholeList(list).length === 0);
 	trackOpeners(handle.context);
@@ -227,16 +228,20 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 		if (spec.mode === "local" && spec.profileDir && whole.length > 0) await purgeSessionCookies(handle.context);
 		if (guardable) await proveBlock(handle.context, launchSites, sisters);
 		if (guardable) guard = await installPhiGuard(handle.context, events, list, () => void (ctx && discardRecordings(ctx).catch(ignore)), () => (ctx ? discardTrace(ctx) : undefined), logins);
+		current = await startupPage(spec, handle.context);
 	} catch (error) {
 		refused = true;
 		events.purgeDownloads();
-		await handle.close().catch(() => undefined);
+		const closed = await handle.close().then(
+			() => true,
+			() => false,
+		);
 		await within(events.savesEnded(), STOP_MS);
 		events.purgeDownloads();
 		const left = undeletedNote(undeletedFiles({ events }));
-		throw left ? new Error(`${describeError(error)}\n${left.trim()}`) : error;
+		const failure = left ? new Error(`${describeError(error)}\n${left.trim()}`) : error;
+		throw closed ? failure : new StillOpenError(failure, handle.close);
 	}
-	let current: Page | undefined = await startupPage(spec, handle.context);
 	if (handle.loginWithheld) events.announce(SHARED_LOGIN_NOTICE);
 	handle.context.on("page", (page) => {
 		current = page;

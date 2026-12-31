@@ -193,6 +193,10 @@ export function createAllowFlow(deps: FlowDeps) {
 
 	const aliveFor = async (session: string): Promise<boolean> => (await deps.ask({ mode: "alive", agentSession: session, browserSession })).yes;
 
+	const endSession = (owner: string): void => {
+		for (const record of [...records.values()]) if (record.owner === owner) drop(record);
+	};
+
 	return {
 		allowed,
 		active: (): boolean => (everything(), records.size > 0 || relaunchDue),
@@ -267,7 +271,10 @@ export function createAllowFlow(deps: FlowDeps) {
 			if (plan.allow.length === 0 && plan.yes.length === 0) return undefined;
 			if (plan.instance !== deps.instance()) return CHANGED_ERROR;
 			if (plan.owner === undefined) return CHANGED_ERROR;
-			if (!(await aliveFor(plan.owner))) return STOPPED_ERROR;
+			if (!(await aliveFor(plan.owner))) {
+				endSession(plan.owner);
+				return STOPPED_ERROR;
+			}
 			if (plan.instance !== deps.instance()) return CHANGED_ERROR;
 			const live = list.refresh();
 			const whole = list.all?.() ?? live;
@@ -350,7 +357,7 @@ export function createAllowFlow(deps: FlowDeps) {
 			everything();
 			const sessions = [...new Set([...records.values()].map(({ owner }) => owner))];
 			const alive = await Promise.all(sessions.map(aliveFor));
-			for (const record of [...records.values()]) if (alive[sessions.indexOf(record.owner)] === false) drop(record);
+			sessions.filter((_, at) => alive[at] === false).forEach(endSession);
 			return this.settle();
 		},
 	};

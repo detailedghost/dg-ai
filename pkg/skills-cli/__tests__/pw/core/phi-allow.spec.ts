@@ -909,6 +909,30 @@ describe("sister hosts of an allowed entry stay closed", () => {
 		expect(r.asked.at(-1)).toMatchObject({ mode: "login", entry: EHR, site: `https://${PORTAL_HOST}` });
 	});
 
+	test("an alive check that fails before a second answer ends the access that the agent already has", async () => {
+		let down = false;
+		const r = rig({ answers: (input) => (down && input.mode === "alive" ? { yes: false, reason: "the dg daemon did not answer" } : { yes: true }) });
+		await allow(r, EHR);
+		const plan = await r.flow.plan(PORTAL, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		down = true;
+		expect(await r.flow.apply(plan, r.launch)).toBe(STOPPED_ERROR);
+		down = false;
+		expect([...r.flow.allowed]).toEqual([]);
+		expect(r.flow.ended("agent-1")).toBeGreaterThan(0);
+		expect(r.flow.settle()).toBe(true);
+	});
+
+	test("a failed alive check of one agent leaves the access of another", async () => {
+		const r = rig({ entries: [EHR, "https://other.example"], answers: (input) => (input.agentSession === "agent-2" && input.mode === "alive" ? { yes: false, reason: "stopped" } : { yes: true }) });
+		await allow(r, EHR);
+		const plan = await r.flow.plan("https://other.example", "agent-2", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		expect(await r.flow.apply(plan, r.launch)).toBe(STOPPED_ERROR);
+		expect([...r.flow.allowed]).toEqual([EHR]);
+		expect(r.flow.settle()).toBe(false);
+	});
+
 	test("a hold after a No for another host refuses now and asks again later", async () => {
 		let reason = "The person was asked a short time ago and did not allow it. The question does not show again for 10 minutes.";
 		const r = rig({ answers: (input) => (input.mode === "login" && reason !== "" ? { yes: false, reason } : { yes: true }) });

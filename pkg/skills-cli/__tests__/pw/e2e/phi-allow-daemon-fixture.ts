@@ -7,12 +7,21 @@ import type { LaunchSpec } from "../../../src/pw/core/browser";
 const [specFile, answersFile, callsFile] = process.argv.slice(2) as [string, string, string];
 const spec = JSON.parse(readFileSync(specFile, "utf8")) as LaunchSpec;
 
+const answerOf = (key: string): string | undefined => (JSON.parse(readFileSync(answersFile, "utf8")) as Record<string, string>)[key];
+const refuse = (text: string) => () => Promise.reject(new Error(text));
+const start = chromium.launch.bind(chromium);
+chromium.launch = async (...input) => {
+	const browser = await start(...input);
+	if (answerOf("start") === "fails") Object.assign(browser, { newContext: refuse("no context"), close: refuse("the browser did not close") });
+	return browser;
+};
 const launch = chromium.launchPersistentContext.bind(chromium);
 chromium.launchPersistentContext = async (...input) => {
 	const context = await launch(...input);
+	if (answerOf("start") === "fails") return Object.assign(context, { newPage: refuse("no page"), close: refuse("the browser did not close") });
 	const close = context.close.bind(context);
 	context.close = async (...options) => {
-		if ((JSON.parse(readFileSync(answersFile, "utf8")) as Record<string, string>)["close"] === "fails") throw new Error("the browser did not close");
+		if (answerOf("close") === "fails") throw new Error("the browser did not close");
 		return close(...options);
 	};
 	return context;

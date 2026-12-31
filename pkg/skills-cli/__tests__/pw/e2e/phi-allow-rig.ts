@@ -89,6 +89,8 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		profile: path.join(root, "profile"),
 		record: path.join(root, "scratch", "pw", "sessions", "rig.json"),
 		exited: (): Promise<number> => child.exited,
+		/** The programs that still run with a path of this rig in their arguments. */
+		running: (): string => Bun.spawnSync(["pgrep", "-af", "--", `${root}/`]).stdout.toString(),
 		port,
 		get daemonPid(): number {
 			return child.pid;

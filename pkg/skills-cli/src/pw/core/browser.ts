@@ -122,6 +122,16 @@ export type BrowserHandle = {
 	withheld?: readonly Cookie[];
 };
 
+/** A browser that failed its start and did not close. */
+export class StillOpenError extends Error {
+	constructor(
+		error: unknown,
+		readonly close: () => Promise<void>,
+	) {
+		super(error instanceof Error ? error.message : String(error), { cause: error });
+	}
+}
+
 const ACTION_TIMEOUT_MS = 5_000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
 const CDP_CONNECT_TIMEOUT_MS = 15_000;
@@ -262,7 +272,7 @@ export async function start(
 			});
 			await context.newPage();
 		} catch (error) {
-			await browser.close().catch(() => undefined);
+			await browser.close().catch(() => Promise.reject(new StillOpenError(error, () => browser.close())));
 			throw error;
 		}
 		closeBrowser = () => browser.close();
