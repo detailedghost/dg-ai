@@ -59,14 +59,21 @@ public sealed class TrackCommandTests
                 : Rss("urn:1", "One");
 
         Assert.Equal(0, await harness.Run("check", "--json"));
-        Assert.Contains("\"count\":1", harness.Out, StringComparison.Ordinal);
+        Assert.Contains("\"id\":\"t1\"", harness.Out, StringComparison.Ordinal);
+        Assert.Contains("\"id\":\"t2\"", harness.Out, StringComparison.Ordinal);
+        Assert.Equal(2, harness.Out.Split("\"count\":1", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("\"new\":[{", harness.Out, StringComparison.Ordinal);
 
         harness.Http.Body = (url, _, _) =>
             url.AbsolutePath.EndsWith("/atom", StringComparison.Ordinal)
-                ? Atom("urn:a", "Alpha")
+                ? Atom("urn:a", "Alpha", "urn:b", "Beta")
                 : Rss("urn:1", "One", "urn:2", "Two");
         harness.Now = Start.AddMinutes(6);
+        Assert.Equal(0, await harness.Run("check", "t2", "--items"));
+        var atom = FeedParse.ParseFeedLines(harness.Out);
+        Assert.True(atom.IsOk, atom.Error);
+        var atomItem = Assert.Single(atom.Value);
+        Assert.Equal("urn:b", atomItem.Fingerprint);
         Assert.Equal(0, await harness.Run("check", "t1", "--items"));
         var parsed = FeedParse.ParseFeedLines(harness.Out);
         Assert.True(parsed.IsOk, parsed.Error);
@@ -619,13 +626,27 @@ public sealed class TrackCommandTests
         );
     }
 
-    private static FeedResponse Atom(string id, string title)
+    private static FeedResponse Atom(
+        string id,
+        string title,
+        string? extraId = null,
+        string? extraTitle = null
+    )
     {
+        var extra =
+            extraId is null
+                ? ""
+                : $"""
+            <entry><title>{extraTitle}</title><id>{extraId}</id>
+            <link rel="alternate" href="https://example.com/beta"/>
+            <updated>2026-12-21T00:00:00Z</updated></entry>
+            """;
         var xml = $"""
             <feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title>
             <entry><title>{title}</title><id>{id}</id>
             <link rel="alternate" href="https://example.com/alpha"/>
             <updated>2026-12-21T00:00:00Z</updated></entry>
+            {extra}
             </feed>
             """;
         return new FeedResponse(
