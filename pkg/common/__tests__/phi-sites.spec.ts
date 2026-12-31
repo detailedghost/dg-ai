@@ -19,6 +19,15 @@ describe("isPhiSite", () => {
 		expect(isPhiSite("https://app.ehr.example.org/", sites)).toBe(true);
 	});
 
+	it.each(["https://ehr.example.org./chart", "https://app.ehr.example.org./", "https://ehr.example.org../chart"])("matches %s, which has final dots", (url) => {
+		expect(isPhiSite(url, sites)).toBe(true);
+	});
+
+	it("matches a listed site on its port when the host has a final dot", () => {
+		expect(isPhiSite("http://localhost.:8080/", sites)).toBe(true);
+		expect(isPhiSite("http://localhost.:9090/", sites)).toBe(false);
+	});
+
 	it("keeps other sites, schemes and look-alike hosts out", () => {
 		expect(isPhiSite("https://example.org/", sites)).toBe(false);
 		expect(isPhiSite("http://ehr.example.org/", sites)).toBe(false);

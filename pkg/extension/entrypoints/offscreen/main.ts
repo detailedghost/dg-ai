@@ -16,10 +16,11 @@ import {
 	tabCaptureConstraints,
 } from "@/lib/capture-quality";
 import { MSG } from "@/lib/demo-messages";
+import { openableRecording } from "@/lib/features/recording-slot";
 import { NarrationProgressTracker } from "@/lib/narration-progress";
 import { holdFor } from "@/lib/video-timing";
 import { loadKokoro, narrationLoaded } from "@/utils/kokoro";
-import { getRecording, saveRecording } from "@/utils/recording-db";
+import { removeRecording, saveRecording } from "@/utils/recording-db";
 
 type Step = { body?: string; advance?: unknown };
 
@@ -35,6 +36,11 @@ let chunks: Blob[] = [];
 let starting = false;
 // A stop that arrives before the recorder exists — honored once setup finishes.
 let stopRequested = false;
+let writing = 0;
+let discarding: string | undefined;
+let currentTake: string | undefined;
+const abortedTakes = new Map<string, string>();
+const ABORTED_TAKES_KEPT = 32;
 let audioCtx: AudioContext | null = null;
 let narrationDest: MediaStreamAudioDestinationNode | null = null;
 let stepBuffers: (AudioBuffer | null)[] = [];
@@ -58,11 +64,13 @@ chrome.runtime.onMessage.addListener(
 			voice?: string;
 			narrate?: boolean;
 			index?: number;
+			reason?: string;
 			tabId?: number;
 			slug?: string;
 			planMarkdown?: string;
 			url?: string;
 			quality?: string;
+			takeId?: string;
 		},
 		_sender,
 		sendResponse,
@@ -81,17 +89,31 @@ chrome.runtime.onMessage.addListener(
 					planMarkdown: msg.planMarkdown ?? "",
 				},
 				msg.quality,
+				typeof msg.takeId === "string" ? msg.takeId : undefined,
 			);
 		} else if (msg.type === MSG.mintBlobUrl && typeof msg.tabId === "number") {
 			// The one handler whose answer *is* the payload, so it cannot ack up front
 			// like the rest; returning true holds the channel open until it resolves.
-			void mintBlobUrl(msg.tabId).then((url) => sendResponse({ url }));
+			void mintBlobUrl(msg.tabId, msg.takeId).then((url) => sendResponse({ url }));
 			return true;
 		} else if (msg.type === MSG.revokeBlobUrl && msg.url) {
 			sendResponse({ ok: true });
 			URL.revokeObjectURL(msg.url);
+		} else if (msg.type === MSG.recorderBusy) {
+			sendResponse({ busy: starting || recorder !== null || writing > 0 });
 		} else if (msg.type === MSG.stopRecording) {
 			sendResponse({ ok: true });
+			stop();
+		} else if (msg.type === MSG.abortRecording) {
+			sendResponse({ ok: true });
+			const reason = typeof msg.reason === "string" ? msg.reason : "The recording was stopped.";
+			if (typeof msg.takeId === "string") {
+				abortedTakes.set(msg.takeId, reason);
+				if (abortedTakes.size > ABORTED_TAKES_KEPT) abortedTakes.delete(abortedTakes.keys().next().value as string);
+				if (currentTake === undefined) return;
+			}
+			discarding = reason;
+			chunks = [];
 			stop();
 		} else if (msg.type === MSG.playStep && typeof msg.index === "number") {
 			sendResponse({ ok: true });
@@ -111,12 +133,21 @@ async function start(
 	narrate: boolean,
 	target: RecordingTarget,
 	quality: QualityName,
+	takeId?: string,
 ): Promise<void> {
 	// Double-start guard: ignore a second start while one is in flight or active.
 	if (starting || recorder) return;
+	if (takeId !== undefined && abortedTakes.has(takeId)) {
+		discarding = abortedTakes.get(takeId);
+		currentTake = takeId;
+		abort();
+		return;
+	}
+	currentTake = takeId;
 	starting = true;
 	const preset = presetFor(quality);
 	stopRequested = false;
+	discarding = undefined;
 	let videoStream: MediaStream | null = null;
 	try {
 		// Acquire the tab stream BEFORE synthesizing narration. The streamId from
@@ -157,6 +188,11 @@ async function start(
 		// TTS is done — clear the tab's overlay and wait for a clean painted frame
 		// before capturing, so the "preparing narration" modal never lands in the video.
 		await waitForClearFrame();
+		const refusal = await keepRefusal({ tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) });
+		if (refusal) {
+			discarding ??= refusal;
+			stopRequested = true;
+		}
 		if (stopRequested) {
 			teardown(videoStream);
 			starting = false;
@@ -182,9 +218,16 @@ async function start(
 		};
 		recorder.onstop = () => {
 			teardown(capture);
-			const parts = chunks;
+			if (discarding !== undefined) {
+				chunks = [];
+				abort();
+				return;
+			}
+			const take = currentTake;
+			currentTake = undefined;
+			const video = new Blob(chunks, { type: "video/webm" });
 			chunks = [];
-			void persist(new Blob(parts, { type: "video/webm" }), target);
+			void persist(video, target, take);
 		};
 		recorder.start();
 		starting = false;
@@ -216,10 +259,18 @@ async function start(
  * reported rather than swallowed: the review tab would otherwise open on a recording
  * that does not exist.
  */
-async function persist(blob: Blob, target: RecordingTarget): Promise<void> {
-	let error: string | undefined;
+async function persist(blob: Blob, target: RecordingTarget, takeId?: string): Promise<void> {
+	writing++;
+	const take = { tabId: target.tabId, ...(takeId === undefined ? {} : { takeId }) };
+	const abortReason = () => (takeId === undefined ? undefined : abortedTakes.get(takeId));
+	let error = (await keepRefusal(take)) ?? abortReason();
 	try {
-		await saveRecording({ ...target, blob, createdAt: Date.now() });
+		if (!error) {
+			await saveRecording({ ...target, ...(takeId === undefined ? {} : { takeId }), blob, createdAt: Date.now() });
+			error = abortReason();
+			if (error) await removeRecording(target.tabId);
+		}
+		if (error && takeId !== undefined) abortedTakes.delete(takeId);
 	} catch (e) {
 		console.error("[dg-ai-extension] could not store the recording", e);
 		error = "the recording could not be stored";
@@ -228,15 +279,30 @@ async function persist(blob: Blob, target: RecordingTarget): Promise<void> {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: !error,
+		...take,
 		...(error ? { error } : {}),
 	});
+	writing--;
 }
 
-/** An object URL for a stored recording, for the service worker to download from. */
-async function mintBlobUrl(tabId: number): Promise<string | null> {
+/** Why the background does not let the take go to disk, or undefined when it does. No answer is a refusal. */
+async function keepRefusal(take: { tabId: number; takeId?: string }): Promise<string | undefined> {
+	const answer = await chrome.runtime
+		.sendMessage<object, { ok?: boolean; error?: string } | undefined>({ type: MSG.keepRecording, target: "background", ...take })
+		.catch(() => undefined);
+	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
+}
+
+async function askToOpen(tabId: number): Promise<string | undefined> {
+	const reply = await chrome.runtime.sendMessage<object, { takeId?: string } | undefined>({ type: MSG.openTake, target: "background", tabId });
+	return reply?.takeId;
+}
+
+/** An object URL for the stored recording of this take, for the service worker to download from, only when the background released it. */
+async function mintBlobUrl(tabId: number, takeId?: string): Promise<string | null> {
 	try {
-		const entry = await getRecording(tabId);
-		return entry ? URL.createObjectURL(entry.blob) : null;
+		const entry = await openableRecording(tabId, askToOpen);
+		return entry && entry.takeId === takeId ? URL.createObjectURL(entry.blob) : null;
 	} catch (e) {
 		console.error("[dg-ai-extension] could not read the stored recording", e);
 		return null;
@@ -245,8 +311,7 @@ async function mintBlobUrl(tabId: number): Promise<string | null> {
 
 function stop(): void {
 	if (recorder) {
-		recorder.stop();
-		recorder = null;
+		if (recorder.state !== "inactive") recorder.stop();
 	} else {
 		// start() hasn't finished creating the recorder yet — flag for it to honor.
 		stopRequested = true;
@@ -396,6 +461,11 @@ function reportNarrationProgress(progress: number, label: string): void {
 
 /** Tell background the recording aborted (no data) so it can clean up + notify. */
 function abort(): void {
+	const reason = discarding ?? "recording did not start";
+	const takeId = currentTake;
+	discarding = undefined;
+	currentTake = undefined;
+	chunks = [];
 	void audioCtx?.close();
 	audioCtx = null;
 	narrationDest = null;
@@ -404,7 +474,8 @@ function abort(): void {
 		type: MSG.recordingSaved,
 		target: "background",
 		saved: false,
-		error: "recording did not start",
+		...(takeId === undefined ? {} : { takeId }),
+		error: reason,
 	});
 }
 

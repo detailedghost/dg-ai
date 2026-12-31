@@ -22,6 +22,7 @@ export type SocketState = {
 	originHeader?: string;
 	extensionVersion?: string;
 	pwExtVerbs?: readonly string[];
+	phiSitesSent?: string;
 	localPage: boolean;
 	stillPinned?: () => boolean;
 };

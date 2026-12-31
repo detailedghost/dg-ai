@@ -1,8 +1,10 @@
 using System.Text;
+using Dg.Core.Credentials;
 using Dg.Daemon.Sessions;
 using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
+using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Tests.Runtime;
 
@@ -142,6 +144,26 @@ public sealed class PwPhiSitesFactsTests : IDisposable
         Read("[pw]\nphi_sites = [\"https://a.phi.test\"]\n");
 
         Assert.Null(For(frame).PwPhiSites);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"keepalive","sessionId":"s-1"}""")]
+    [InlineData("""{"type":"keepaliv\u0065","sessionId":"s-1"}""")]
+    public void For_AKeepalive_ReadsTheList(string frame)
+    {
+        Read("[pw]\nphi_sites = [\"https://a.phi.test\"]\n");
+
+        Assert.Equal(["https://a.phi.test"], For(frame).PwPhiSites?.Sites);
+    }
+
+    [Fact]
+    public void For_AHandshake_ReadsTheList()
+    {
+        Read("[pw]\nphi_sites = [\"https://a.phi.test\"]\n");
+
+        var facts = MessageFactsTable.For(new HandshakeReceived(1, new ConnectHandshake("s-1", new Secret("t"), 1, null, null)), Now, _probe.Logger, new FactSources(_home.Paths));
+
+        Assert.Equal(["https://a.phi.test"], facts.PwPhiSites?.Sites);
     }
 
     [Fact]

@@ -47,8 +47,8 @@ If a step fails, run dg doctor pw pw-code batch-open launch install stash creden
 
 ## Browser
 
-`pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it. Search order and fallbacks: `references/browser-finder.md`.
-For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login. dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser. The human installs it. Never sign in when the open line says - Browser: blood. Details: `references/blood-browser.md`.
+`pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it.
+For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login. dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser. The human installs it. Never sign in when the open line says - Browser: blood.
 
 ## WSL
 
@@ -83,8 +83,8 @@ Some verbs run local in every mode, for example `route`, `state-load`, `cookie-s
 
 Use ext only when the human asks you to look at or act on a page in their real browser. In `auto` mode a paired extension receives a plain `dg pw` call, so pass `--local` on every call unless the human asked for the real browser.
 Each session gets its own tab group in the human's window; it closes when the session ends or after an hour idle. You act only on tabs in that group, until the human hands you one from the extension popup.
-The browser asks once per site in a session. A PHI site (the popup choice, or `pw.phi_sites` in `config.toml`) makes page data verbs refuse it and hides titles, addresses and element names. Read `references/real-browser.md` before you act on one. `eval` and the storage write verbs never ask: they refuse a site that is not allowed yet, so navigate or read first. A Stop click, or closing your group's last tab, ends your control, so act only on what the human asked for.
-`tools` and `call` are the Web MCP bridge. Use a WebMCP tool before `snapshot` or `eval` when one fits (`pw --ext tools` lists them); else use refs from one snapshot. Approvals, verbs, tabs, refs, uploads and blocked pages: `references/real-browser.md`.
+The browser asks once per site in a session. A PHI site (the popup choice, or `pw.phi_sites` in `config.toml`) makes page data verbs, `tools` and `call` refuse it, hides titles, addresses and element names, and refuses a target that searches by text or value. Only the person can allow PHI use, in the popup. Read `references/real-browser.md` before you act on one. `eval` and the storage write verbs never ask: they refuse a site that is not allowed yet, so navigate or read first. A Stop click, or closing your group's last tab, ends your control, so act only on what the human asked for.
+`tools` and `call` are the Web MCP bridge. Use a WebMCP tool before `snapshot` or `eval` when one fits (`pw --ext tools` lists them); else use refs from one snapshot. Approvals, tabs, refs and uploads: `references/real-browser.md`.
 
 ## Tab batches
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { TAB_CHANGED } from "@/lib/background/inject-guard";
-import { PHI_FLAGGED_DURING } from "@/lib/background/phi-hidden";
+import { PHI_CHANGED_DURING } from "@/lib/background/phi-hidden";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
 import { createSessionControl } from "@/lib/background/session-control";
 import { PhiCaptureRefusedError } from "@/lib/background/site-allow-prompt";
@@ -63,6 +63,7 @@ function harness({ onSelected, flagged = [] as string[], failFrom, afterCheck, o
 		control,
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				checks += 1;
 				if (failFrom !== undefined && checks >= failFrom) throw new Error("storage is unavailable");
@@ -135,7 +136,7 @@ describe("eval checks the tab it runs in", () => {
 
 		const result = await h.run({ verb: "eval", expression: "1" }, [PHI]);
 
-		expect(errorOf(result)).toBe(PHI_FLAGGED_DURING);
+		expect(errorOf(result)).toBe(PHI_CHANGED_DURING);
 		expect(evaluated(h.ran)).toEqual([]);
 	});
 

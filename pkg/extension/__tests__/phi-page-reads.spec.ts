@@ -41,6 +41,7 @@ function harness({ flagged = [] as string[], frames }: { flagged?: string[]; fra
 		control,
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url, pass) => {
 				checked++;
 				passes.push(pass);
@@ -163,6 +164,28 @@ describe("screenshot with a PHI frame", () => {
 		expect(h.fake.frameListeners()).toBe(0);
 	});
 
+	it("discards the image when a PHI frame came and went while the last frame list was read", async () => {
+		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
+		await h.control.allow(SESSION, SITE);
+		let armed = false;
+		h.fake.state.duringCapture = () => {
+			armed = true;
+		};
+		const getAllFrames = h.fake.raw.webNavigation.getAllFrames.getMockImplementation()!;
+		h.fake.raw.webNavigation.getAllFrames.mockImplementation(async (details) => {
+			const listed = await getAllFrames(details);
+			if (armed) {
+				armed = false;
+				h.fake.commitFrame({ tabId: TAB, frameId: 4, url: `${PHI}/chart` });
+			}
+			return listed;
+		});
+
+		const result = await h.run({ verb: "screenshot" }, [PHI]);
+
+		expect(errorOf(result)).toContain("phi_sites");
+	});
+
 	it("keeps the image when frames that are not PHI come and go", async () => {
 		const h = harness({ frames: [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }] });
 		await h.control.allow(SESSION, SITE);
@@ -192,7 +215,7 @@ describe("screenshot with a PHI frame", () => {
 		const result = await h.run({ verb: "screenshot" });
 
 		expect(captured).toBe(true);
-		expect(errorOf(result)).toContain("The person flagged this site as PHI while the request ran");
+		expect(errorOf(result)).toContain("The page turned PHI while the request ran");
 	});
 
 	it("drops the image when a frame is flagged during the capture and then goes away", async () => {
@@ -204,7 +227,7 @@ describe("screenshot with a PHI frame", () => {
 			h.fake.state.frames = [{ frameId: 0, parentFrameId: -1, url: `${SITE}/home` }];
 		};
 
-		expect(errorOf(await h.run({ verb: "screenshot" }))).toContain("The person flagged this site as PHI while the request ran");
+		expect(errorOf(await h.run({ verb: "screenshot" }))).toContain("The page turned PHI while the request ran");
 	});
 
 	it("is refused when the browser cannot report frame changes", async () => {
@@ -236,7 +259,7 @@ describe("screenshot with a PHI frame", () => {
 		await h.run({ verb: "screenshot" });
 
 		const shared = h.passes.filter((pass) => pass !== undefined);
-		const perPass = [...new Set(shared)].map((pass) => shared.filter((other) => other === pass).length);
+		const perPass = [...new Set(shared)].map((pass) => shared.filter((other) => other === pass).length).filter((count) => count > 1);
 		expect(perPass).toEqual([4, 4, 4, 4]);
 	});
 

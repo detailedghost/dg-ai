@@ -27,6 +27,8 @@ public sealed record ConnectionRecord
 
     public IReadOnlyList<string>? PwExtVerbs { get; init; }
 
+    public string? PhiSitesSent { get; init; }
+
     public int InvalidFrames { get; init; }
 
     public bool HasCapability(string sessionId) => Find(sessionId) is not null;

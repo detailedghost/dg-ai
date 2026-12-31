@@ -14,7 +14,7 @@ const SITE = "https://example.test";
 const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
-const FLAGGED = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
+const FLAGGED = "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.";
 const REVOKED = "The person revoked this site or tool while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
 
 type Call = { func: string; args: unknown[] };
@@ -56,6 +56,7 @@ function harness({ flagged = [] as string[], onScript, afterCheck, frames, onAsk
 				await onSiteAsk?.();
 				return { answer: "allow" };
 			},
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				if (flagged.some((site) => url.startsWith(site))) throw new PhiCaptureRefusedError(new URL(url).origin);
 				afterCheck?.(++checks, url);

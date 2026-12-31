@@ -4,6 +4,8 @@ export const MSG = {
 	// background → offscreen
 	startRecording: "dg-demo:start-recording",
 	stopRecording: "dg-demo:stop-recording",
+	// background → offscreen: drop the take and keep none of it, with the reason to show
+	abortRecording: "dg-demo:abort-recording",
 	// background → offscreen: play step N's pre-synthesized narration clip
 	playStep: "dg-demo:play-step",
 	// background → offscreen: load the narration model now, before the record gesture
@@ -13,6 +15,11 @@ export const MSG = {
 	mintBlobUrl: "dg-demo:mint-blob-url",
 	// background → offscreen: release an object URL once its download has settled
 	revokeBlobUrl: "dg-demo:revoke-blob-url",
+	// background → offscreen: asks if a take is being prepared, recorded or written
+	recorderBusy: "dg-demo:recorder-busy",
+	// offscreen → background: asks if the finished take may be written to IDB
+	keepRecording: "dg-demo:keep-recording",
+	openTake: "dg-demo:open-take",
 	// offscreen → background: the recording is written to IDB (or could not be)
 	recordingSaved: "dg-demo:recording-saved",
 	// offscreen → background: capture is live; carries per-step hold durations (ms)

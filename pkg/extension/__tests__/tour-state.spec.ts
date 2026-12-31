@@ -99,6 +99,7 @@ describe("registerTourState", () => {
 			"demo_recording:7",
 			"demo_edit:7",
 			"demo_pending:7",
+			"demo_let_go:7",
 		]);
 	});
 

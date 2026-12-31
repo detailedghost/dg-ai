@@ -277,3 +277,16 @@ public sealed record PwExtCredentialValueFrame
 
     public string? Error { get; init; }
 }
+
+public sealed record PhiSitesFrame
+{
+    public string Type { get; init; } = "phi-sites";
+
+    public required string SessionId { get; init; }
+
+    public int ProtocolVersion { get; init; } = ChatFormat.ProtocolVersion;
+
+    public required IReadOnlyList<string> Sites { get; init; }
+
+    public required bool Readable { get; init; }
+}

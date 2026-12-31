@@ -64,9 +64,12 @@ public static class MessageFactsTable
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin, Random = sources?.NewRandomBlock() };
                 break;
             case SocketFrameReceived frame:
-                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = IsPwExtRequest(frame.Payload.Span) ? sources?.PwPhiSites() : null };
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = NeedsPhiSites(frame.Payload.Span) ? sources?.PwPhiSites() : null };
                 break;
-            case SessionCreated or HandshakeReceived:
+            case HandshakeReceived:
+                facts = facts with { PinnedOrigin = sources?.PinnedOrigin, PwPhiSites = sources?.PwPhiSites() };
+                break;
+            case SessionCreated:
                 facts = facts with { PinnedOrigin = sources?.PinnedOrigin };
                 break;
             case SessionClosed:
@@ -79,8 +82,9 @@ public static class MessageFactsTable
         return facts;
     }
 
-    private static bool IsPwExtRequest(ReadOnlySpan<byte> payload) =>
-        (payload.IndexOf("cli-pw-ext-request"u8) >= 0 || payload.IndexOf("\\u"u8) >= 0) && RelayRaw.Scan(payload).Type == PwExtFormat.CliRequestType;
+    private static bool NeedsPhiSites(ReadOnlySpan<byte> payload) =>
+        (payload.IndexOf("cli-pw-ext-request"u8) >= 0 || payload.IndexOf("keepalive"u8) >= 0 || payload.IndexOf("\\u"u8) >= 0)
+        && RelayRaw.Scan(payload).Type is PwExtFormat.CliRequestType or "keepalive";
 
     private static string? TryPinnedOrigin(FactSources? sources, DaemonLogger logger)
     {

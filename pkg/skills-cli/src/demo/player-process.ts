@@ -16,8 +16,9 @@ import {
 	wslChromiumArgs,
 	writeFileAtomic,
 } from "@dg/common/node";
-import type { Browser, BrowserContext } from "playwright-core";
+import type { Browser, BrowserContext, Frame, Page } from "playwright-core";
 import pkg from "../../package.json" with { type: "json" };
+import { DEMO_PHI_UNREADABLE, DemoPhiRefusedError, listedUrl } from "./phi";
 import { ensureNarrationAssets, isNetworkFailure } from "./narration-assets";
 import { assembleNarrationWav } from "./narration";
 import { profileDir } from "./paths";
@@ -447,6 +448,23 @@ function finishVideo(
 	return { video: kept, encoded: false, audio };
 }
 
+/** Tells once when a frame of any page of the context loads a listed address and keeps that, so a visit between two checks still drops the run. */
+function watchForListed(context: BrowserContext, sites: readonly string[], onListed: () => void): () => boolean {
+	let reached = false;
+	const note = (frame: Frame) => {
+		if (reached || !listedUrl(frame.url(), sites)) return;
+		reached = true;
+		onListed();
+	};
+	const watch = (page: Page) => {
+		page.on("framenavigated", note);
+		page.frames().forEach(note);
+	};
+	context.on("page", watch);
+	context.pages().forEach(watch);
+	return () => reached;
+}
+
 export async function runPlayer(
 	job: PlayerJob,
 	hooks: PlayerHooks = {},
@@ -460,13 +478,13 @@ export async function runPlayer(
 	const closing = new Set<BrowserContext>();
 	let cancelled = false;
 	const pending = new Set<ReturnType<typeof setTimeout>>();
-	let stop: () => void = () => undefined;
-	const stopped = new Promise<"stopped">((resolve) => {
-		stop = () => {
+	let stop: (why?: DemoPhiRefusedError) => void = () => undefined;
+	const stopped = new Promise<"stopped" | DemoPhiRefusedError>((resolve) => {
+		stop = (why) => {
 			cancelled = true;
 			for (const wait of pending) clearTimeout(wait);
 			pending.clear();
-			resolve("stopped");
+			resolve(why ?? "stopped");
 		};
 	});
 	const pause = (ms: number): Promise<void> =>
@@ -478,7 +496,7 @@ export async function runPlayer(
 			}, ms);
 			pending.add(wait);
 		});
-	const timer = setTimeout(stop, timeoutMs);
+	const timer = setTimeout(() => stop(), timeoutMs);
 	let listError: string | undefined;
 	const checkList = (): void => {
 		const list = hooks.list as NonNullable<PlayerHooks["list"]>;
@@ -516,6 +534,8 @@ export async function runPlayer(
 		});
 		return context;
 	};
+	const refuse = (): void => stop(new DemoPhiRefusedError());
+	const watch = (context: BrowserContext) => watchForListed(context, job.phiSites, refuse);
 	const closes = async (work: Promise<void>): Promise<boolean> => {
 		const closed = await withTimeout(
 			work.then(() => true, () => false),
@@ -541,6 +561,7 @@ export async function runPlayer(
 	};
 
 	const run = async (): Promise<void> => {
+		if (!hooks.list) throw new Error(DEMO_PHI_UNREADABLE);
 		const steps = playbackSteps(job.script);
 		const missing = unsetFillVariables(steps.map(({ step }) => step), process.env)[0];
 		if (missing) throw new EnvRefusedError(missing);
@@ -558,6 +579,7 @@ export async function runPlayer(
 		let tab: TabStorage | undefined;
 		if (setup && !setup.includeInTour && setup.steps.length > 0) {
 			const context = await open(false);
+			const reached = watch(context);
 			const { page } = await freshPage(context);
 			await recordTour(
 				page,
@@ -572,28 +594,43 @@ export async function runPlayer(
 						console.log(`demo ${job.slug}: skipped setup step ${index + 1} after the sign-in`),
 				},
 			);
+			const refuseListed = (): void => {
+				if (reached()) throw new DemoPhiRefusedError();
+			};
+			refuseListed();
 			state = await context.storageState({ indexedDB: true });
 			tab = await page.evaluate(readTabStorage).catch(() => undefined);
 			await closeOrFail(context);
+			refuseListed();
 		}
 
 		const context = await open(true, state);
+		const reached = watch(context);
 		if (tab && tab.items.length > 0) await context.addInitScript(seedTabStorage, tab);
 		const texts = steps.map(({ step }) => step.body);
 		const clips = job.narration ? await narrate(job, context, texts, hooks) : undefined;
 		const recorded = steps.map(({ step }) => step);
 		const holds = clips ? narrationHolds(recorded, clips) : recorded.map((step) => holdFor(step, null));
 		const { page: live, openedAt: recordingStart } = await freshPage(context);
+		const watchPage = (): void => {
+			if (reached() || listedUrl(live.url(), job.phiSites)) throw new DemoPhiRefusedError();
+		};
 		const result = await recordTour(live, job.script, {
 			env: process.env,
 			overlays: true,
 			hold: (_, i) => holds[i] ?? 0,
-			pause,
+			pause: async (ms) => {
+				watchPage();
+				await pause(ms);
+				watchPage();
+			},
 			now: () => Date.now() - recordingStart,
 		});
+		watchPage();
 		startOffsetMs = result.startMs;
 		const video = live.video();
 		await closeOrFail(context);
+		watchPage();
 		if (cancelled) return;
 		const webm = video ? await video.path().catch(() => undefined) : undefined;
 		if (!webm) throw new Error("no video was written: the browser could not record this run");
