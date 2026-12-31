@@ -16,6 +16,7 @@ import {
 	parse,
 	UsageError,
 } from "./core/args";
+import { BloodMissingError } from "./core/blood";
 import { BrowserMissingError } from "./core/browser";
 import type { ExtDeps } from "./ext";
 import { bunVersionError } from "./core/bun-version";
@@ -150,7 +151,7 @@ export async function main(
 
 		return await forward(parsed, "run", args, env);
 	} catch (error) {
-		if (error instanceof UsageError || error instanceof BrowserMissingError) {
+		if (error instanceof UsageError || error instanceof BrowserMissingError || error instanceof BloodMissingError) {
 			env.err(error.message);
 			return error.exitCode;
 		}

@@ -11,6 +11,12 @@ export type RunParams = {
 	agentSession?: string;
 };
 
+export type DaemonResult = {
+	text: string;
+	exitCode: number;
+	notice?: string;
+};
+
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
@@ -18,7 +24,7 @@ export type DaemonRequest =
 	| { id: string; method: "ping" };
 
 export type DaemonResponse =
-	| { id: string; result: { text: string; exitCode: number } }
+	| { id: string; result: DaemonResult }
 	| { id: string; error: string };
 
 /** The program that waits for a reply. */
@@ -29,11 +35,12 @@ export type Caller = {
 };
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+const SWITCH_TIMEOUT_MS = 240_000;
 
 export function call(
-	record: Pick<SessionRecord, "socketPath">,
+	record: Pick<SessionRecord, "socketPath" | "fallback">,
 	request: DaemonRequest,
-	timeoutMs = DEFAULT_TIMEOUT_MS,
+	timeoutMs = record.fallback ? SWITCH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
 ): Promise<DaemonResponse> {
 	return new Promise((resolve, reject) => {
 		const socket = net.connect({ path: record.socketPath });

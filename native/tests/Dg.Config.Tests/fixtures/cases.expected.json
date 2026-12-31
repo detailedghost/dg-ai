@@ -56,6 +56,34 @@
 		"file": "[daemon]\nnative = false\n"
 	},
 	{
+		"name": "get-pw-blood-default",
+		"stdout": "true\n",
+		"stderr": "",
+		"exit": 0,
+		"file": null
+	},
+	{
+		"name": "get-pw-blood-false",
+		"stdout": "false\n",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nblood = false\n"
+	},
+	{
+		"name": "get-pw-blood-bad-type",
+		"stdout": "",
+		"stderr": "dg: dg config: <home>/config/config.toml:2: pw.blood must be a boolean, got \"yes\". Next: run dg config edit, or dg config set pw.blood <value>.\n",
+		"exit": 1,
+		"file": "[pw]\nblood = \"yes\"\n"
+	},
+	{
+		"name": "set-pw-blood-false",
+		"stdout": "",
+		"stderr": "",
+		"exit": 0,
+		"file": "[pw]\nblood = false\n"
+	},
+	{
 		"name": "get-db-migrate-default",
 		"stdout": "true\n",
 		"stderr": "",

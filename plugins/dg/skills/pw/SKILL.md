@@ -47,12 +47,12 @@ If a step fails, run dg doctor pw pw-code batch-open launch install stash creden
 
 ## Browser
 
-`pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it. Search order and fallbacks: `references/browser-finder.md`.
+`pw open` finds a browser: `DG_BROWSER` (a binary path), then Chrome, Edge, other Chromium-family browsers, then a downloaded Chromium. Ask the human before you run `dg pw install-browser`: it downloads about 150 MB, and `install-browser --remove` deletes it.
+For a page that needs no sign-in, open with dg pw open --scratch --headless: the session keeps no login. dg picks Blood Browser by itself only for a headless --scratch open. Pass --browser=blood only when the human asks for Blood Browser. The human installs it. Never sign in when the open line says - Browser: blood.
 
 ## WSL
 
-On WSL, `pw open` drives Windows Chrome or Edge over CDP when one exists, and headless Chromium inside WSL otherwise. `pw open --windows` forces the Windows browser.
-Agents never pass `--wsl-headed` unless the human asks. Without that request, never launch a headed browser on WSL: the window needs WSLg and is experimental. Details in `references/windows.md`.
+On WSL, `pw open` drives Windows Chrome or Edge over CDP when one exists, and headless Chromium inside WSL otherwise. `pw open --windows` forces the Windows browser. Agents never pass `--wsl-headed` unless the human asks. Without that request, never launch a headed browser on WSL: the window needs WSLg and is experimental. Details in `references/windows.md`.
 
 ## Quick start
 
@@ -64,7 +64,7 @@ dg pw close
 
 ## Open flags
 
-`-s=<name>` names a session, `--scratch` uses an in-memory profile, `--headless` hides the window, `--browser=<b>` picks `chrome`, `chromium`, `msedge`, `firefox` or `webkit`, `--from=<state>` seeds from a saved state, `--out=<dir>` sets the output directory, `--depth=<n>` sets snapshot depth. Use `--profile=<dir>` only when asked. Every flag, with its detail: `references/commands.md`.
+`-s=<name>` names a session, `--scratch` uses an in-memory profile, `--headless` hides the window, `--browser=<b>` picks `chrome`, `chromium`, `msedge`, `firefox`, `webkit` or `blood`, `--from=<state>` seeds from a saved state, `--out=<dir>` sets the output directory, `--depth=<n>` sets snapshot depth. Use `--profile=<dir>` only when asked. Every flag, with its detail: `references/commands.md`.
 
 Opening a persistent session that another directory holds is refused. Close it there, or pick another name.
 
@@ -76,15 +76,15 @@ Snapshots, screenshots, downloads, traces, and videos land in `dg stash pw`. Not
 ## Browser mode
 
 The default is `auto`. A call goes to the human's real browser through the extension only when the extension is paired and connected, the verb has an ext verb, and the call has no options and no session. Every other call runs in a local Playwright browser. `--ext` and `--local` force one. `DG_PW_MODE=ext|local` and `pw.mode` in `config.toml` (`ext`, `local`, `auto`) force it for a shell or for good. `DG_BROWSER` is the browser executable path only.
-Some verbs run local in every mode: `route`, `unroute`, `route-list`, `network-state-set`, `state-save`, `state-load`, `delete-data`, `cookie-set`, `cookie-delete`, `cookie-clear`, `video-*`, `tracing-*`, `pdf`, `install-browser`, `kill-all`, `attach`. `--ext` with one of them exits 2. The reason for each verb, and the auto routing rules: `references/browser-mode.md`.
+Some verbs run local in every mode, for example `route`, `state-load`, `cookie-set`, `pdf`, `video-*`, `tracing-*` and `attach`. `--ext` with one of them exits 2. The full list, the reason for each verb, and the auto routing rules: `references/browser-mode.md`.
 `pw select`, `close`, `tab-select`, `upload` and `tab-close <index>` also stay local in auto mode. Their ext verbs take different arguments.
 
 ## Real browser (`--ext`)
 
 Use ext only when the human asks you to look at or act on a page in their real browser. In `auto` mode a paired extension receives a plain `dg pw` call, so pass `--local` on every call unless the human asked for the real browser.
 Each session gets its own tab group in the human's window; it closes when the session ends or after an hour idle. You act only on tabs in that group, until the human hands you one from the extension popup.
-The browser asks once per site in a session. The PHI choice on that popup, or a site in `pw.phi_sites` in `config.toml`, makes the page data verbs refuse the site, hides titles, addresses and element names, and refuses a target that searches by text or value. Only the person can allow PHI use, in the popup. Read `references/real-browser.md` before you act on a PHI site. `eval` and the storage write verbs never ask: they refuse a site that is not allowed yet, so navigate or read first. A Stop click, or closing your group's last tab, ends your control, so act only on what the human asked for.
-`tools` and `call` are the Web MCP bridge and use Web MCP approvals, not the site question. The PHI flag still makes `tools` and `call` refuse a flagged site. To save tokens, use a WebMCP tool before `snapshot` or `eval` when one fits (`pw --ext tools` lists them; a snapshot names them); else use refs from one snapshot. Verbs, tabs, refs, uploads and blocked pages: `references/real-browser.md`.
+The browser asks once per site in a session. A PHI site (the popup choice, or `pw.phi_sites` in `config.toml`) makes page data verbs, `tools` and `call` refuse it, hides titles, addresses and element names, and refuses a target that searches by text or value. Only the person can allow PHI use, in the popup. Read `references/real-browser.md` before you act on one. `eval` and the storage write verbs never ask: they refuse a site that is not allowed yet, so navigate or read first. A Stop click, or closing your group's last tab, ends your control, so act only on what the human asked for.
+`tools` and `call` are the Web MCP bridge. Use a WebMCP tool before `snapshot` or `eval` when one fits (`pw --ext tools` lists them); else use refs from one snapshot. Approvals, tabs, refs and uploads: `references/real-browser.md`.
 
 ## Tab batches
 
@@ -92,8 +92,7 @@ The browser asks once per site in a session. The PHI choice on that popup, or a 
 
 ## Security
 
-A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings pass a guard that allows only locator calls. `pw eval` runs JavaScript in the page, so run only code you wrote or checked.
-`dg pw-code` runs any Node code with full access to the page. It is a separate command so the pw allow rule does not cover it: Claude Code asks the human to approve every call. Never add pw-code to an allow rule or to `allowed-tools`.
+A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings pass a guard that allows only locator calls. `pw eval` runs JavaScript in the page, so run only code you wrote or checked. `dg pw-code` runs any Node code with full access to the page. It is a separate command so the pw allow rule does not cover it: Claude Code asks the human to approve every call. Never add pw-code to an allow rule or to `allowed-tools`.
 
 ## References
 
@@ -102,6 +101,7 @@ A target is a ref, a CSS selector, or a `getBy...(...)` string. `getBy` strings 
 | Commands, raw output, snapshots, targeting | `references/commands.md` |
 | Windows mode, CDP, risks | `references/windows.md` |
 | Browser search order, `--browser` fallbacks | `references/browser-finder.md` |
+| Blood Browser | `references/blood-browser.md` |
 | Sessions, profiles, named states | `references/session-management.md` |
 | Tests and request mocking | `references/test-generation.md`, `references/request-mocking.md` |
 | `pw-code` recipes and approval | `references/running-code.md` |

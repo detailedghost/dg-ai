@@ -8,6 +8,7 @@ import type {
 	FileChooser,
 	Page,
 	Request,
+	Response,
 } from "playwright-core";
 import { discardStaged, publishStaged, stagingPathFor } from "./files";
 import { isHiddenBrowserPage, namesListed, openerAddresses, redactListed, shownAddresses, showsHidden } from "./phi";
@@ -32,6 +33,12 @@ export type Events = {
 	console(page: Page): ConsoleEntry[];
 	clearConsole(page: Page): void;
 	requests(page: Page): Request[];
+	/** The answer of the last main document, or nothing when it has none, did not answer yet, or another tab opened since. */
+	document(page: Page): Response | undefined;
+	/** True when a 403 document of this page opened a tab, until another document replaces it. With no page, true when any open page did. */
+	refusedOpenedTab(page?: Page): boolean;
+	/** True from the first main document of this browser that answered 429. */
+	rateLimited(): boolean;
 	clearRequests(page: Page): void;
 	drainNotices(page: Page): string[];
 	note(page: Page, text: string): void;
@@ -66,6 +73,10 @@ type Tab = {
 	notices: string[];
 	errors: number;
 	warnings: number;
+	document?: Response;
+	refusedOpenedTab?: boolean;
+	/** The request of a main document that answered, and if the page showed its address since. */
+	arriving?: { request: Request; shown: boolean };
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	hidden: boolean;
@@ -118,6 +129,8 @@ const namesHost = (url: string): boolean => {
 	}
 };
 
+const withoutFragment = (url: string): string => url.split("#")[0] ?? "";
+
 /** A navigation that can become a download: its last address, the tab that asked, and what the tab showed then with each redirect since. */
 type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[]; ended: boolean };
 
@@ -147,9 +160,20 @@ const readableNotice = (file: string): string =>
 
 export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [pw] phi_sites was canceled]";
 
+/** Playwright has no frame yet for the first document of a new tab, and throws. */
+function isMainDocument(request: Request): boolean {
+	if (!request.isNavigationRequest()) return false;
+	try {
+		return request.frame().parentFrame() === null;
+	} catch {
+		return true;
+	}
+}
+
 /** Records what each page reports and saves its downloads, but no request to and no download from an address that `listed` names. While `listEmpty` is true it searches no text. */
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean, listEmpty: () => boolean = () => false): Events {
 	const tabs = new WeakMap<Page, Tab>();
+	let rateLimited = false;
 	let saved: SavedDownload[] = [];
 	let begun = 0;
 	let undeleted: SavedDownload[] = [];
@@ -347,16 +371,38 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		);
 		page.on("request", (request) => {
 			if (request.serviceWorker()) return;
-			if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
 				tab.requests = [];
+				tab.document = undefined;
+				tab.arriving = undefined;
+			}
 			if (hides(page) || names(request.url())) return;
 			push(tab.requests, request);
+		});
+		page.on("response", (response) => {
+			const request = response.request();
+			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+			tab.document = response;
+			tab.arriving = { request, shown: false };
+		});
+		page.on("requestfailed", (request) => {
+			if (request === tab.arriving?.request) tab.arriving = undefined;
+		});
+		page.on("requestfinished", (request) => {
+			if (request === tab.arriving?.request && tab.arriving.shown) tab.refusedOpenedTab = false;
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			tab.errors = 0;
 			tab.warnings = 0;
 			tab.retained = [];
+			if (/^https?:/.test(frame.url())) {
+				if (tab.arriving && withoutFragment(tab.arriving.request.url()) === withoutFragment(frame.url())) tab.arriving.shown = true;
+				return;
+			}
+			tab.document = undefined;
+			tab.arriving = undefined;
+			tab.refusedOpenedTab = false;
 		});
 		page.on("dialog", (dialog) => {
 			tab.dialog = dialog;
@@ -372,7 +418,20 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	};
 
 	for (const page of context.pages()) track(page);
-	context.on("page", track);
+	context.on("page", (page) => {
+		for (const open of context.pages()) {
+			const tab = tabFor(open);
+			if (tab.document?.status() === 403) {
+				tab.refusedOpenedTab = true;
+				tab.arriving = undefined;
+			}
+			tab.document = undefined;
+		}
+		track(page);
+	});
+	context.on("response", (response) => {
+		if (response.status() === 429 && isMainDocument(response.request())) rateLimited = true;
+	});
 	context.on("request", noteStart);
 	context.on("requestfinished", endStart);
 	context.on("requestfailed", endStart);
@@ -397,6 +456,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.warnings = 0;
 		},
 		requests: (page) => tabFor(page).requests.filter((request) => !names(request.url())),
+		document: (page) => tabFor(page).document,
+		refusedOpenedTab: (page) => (page ? [page] : context.pages()).some((open) => tabFor(open).refusedOpenedTab === true),
+		rateLimited: () => rateLimited,
 		clearRequests(page) {
 			tabFor(page).requests = [];
 		},

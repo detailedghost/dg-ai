@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { BLOOD_CONFIG_ERROR, BLOOD_START_ERROR } from "../../src/pw/core/blood";
 import type { LaunchSpec } from "../../src/pw/core/browser";
 import { browsersDir, markerPath } from "../../src/pw/core/downloaded";
 import { socketPathFor, write } from "../../src/pw/core/registry";
@@ -458,5 +460,105 @@ describe("validateSpec for the protected Proton browser", () => {
 				cdpUrl: "http://127.0.0.1:20444",
 			}),
 		).toThrow(/protected inbox-proton browser/);
+	});
+});
+
+describe("validateSpec for Blood Browser", () => {
+	let blood: string;
+	let dir: string;
+	let previous: string | undefined;
+	beforeEach(() => {
+		dir = mkdtempSync(path.join(tmpdir(), "blood-validate-"));
+		blood = path.join(dir, "blood-browser");
+		writeFileSync(blood, `#!/bin/sh\necho run >> "${blood}.runs"\necho 'blood-browser 0.1.1'\n`);
+		chmodSync(blood, 0o755);
+		previous = process.env["DG_BLOOD_BROWSER"];
+		process.env["DG_BLOOD_BROWSER"] = blood;
+	});
+	afterEach(() => {
+		rmSync(dir, { recursive: true, force: true });
+		if (previous === undefined) delete process.env["DG_BLOOD_BROWSER"];
+		else process.env["DG_BLOOD_BROWSER"] = previous;
+	});
+
+	const bloodSpec = (): LaunchSpec => ({ ...scratch, browser: "blood", executablePath: undefined });
+
+	test("keeps the scratch spec, takes the path of resolveBlood and passes fallback: true on", () => {
+		const checked = validateSpec({ ...bloodSpec(), fallback: true });
+		expect(checked).toMatchObject({ browser: "blood", scratch: true, profileDir: null, executablePath: blood, fallback: true });
+		expect(checked).not.toHaveProperty("storageState");
+		expect(validateSpec(bloodSpec())).not.toHaveProperty("fallback");
+	});
+
+	test("ignores an executablePath of the wire", () => {
+		expect(validateSpec({ ...bloodSpec(), executablePath: "/bin/sh" }).executablePath).toBe(blood);
+	});
+
+	test("refuses a spec that is not scratch", () => {
+		expect(() => validateSpec({ ...base, browser: "blood", executablePath: undefined })).toThrow("Invalid launch spec: scratch must be true for browser blood");
+	});
+
+	test("refuses a profile directory", () => {
+		expect(() => validateSpec({ ...bloodSpec(), profileDir: "/tmp/profiles/gh" })).toThrow("Invalid launch spec: profileDir must be null for a scratch session");
+	});
+
+	test("refuses a saved state", () => {
+		expect(() => validateSpec({ ...bloodSpec(), storageState: statePathFor("x") })).toThrow("Invalid launch spec: storageState is not allowed for browser blood");
+	});
+
+	test("refuses a CDP session of Blood Browser", () => {
+		expect(() => validateSpec({ ...attached, browser: "blood" })).toThrow("must be one of");
+	});
+
+	test("refuses fallback for a chromium spec, and fallback that is not true", () => {
+		expect(() => validateSpec({ ...scratch, browser: "chromium", fallback: true })).toThrow("Invalid launch spec: fallback is only for browser blood");
+		expect(() => validateSpec({ ...bloodSpec(), fallback: false })).toThrow("Invalid launch spec: fallback must be true");
+	});
+
+	test("refuses a headed Blood spec", () => {
+		expect(() => validateSpec({ ...bloodSpec(), headless: false })).toThrow("Invalid launch spec: headless must be true for browser blood");
+	});
+
+	test("throws the not-found text when the program is gone", () => {
+		process.env["DG_BLOOD_BROWSER"] = path.join(path.dirname(blood), "gone");
+		expect(() => validateSpec(bloodSpec())).toThrow("but no file is there");
+	});
+
+	const setConfig = (text: string): void => {
+		const file = resolveDgPaths({ env: process.env }).configTomlPath;
+		mkdirSync(path.dirname(file), { recursive: true });
+		writeFileSync(file, text);
+	};
+	const ran = (): boolean => existsSync(`${blood}.runs`);
+
+	describe.each([
+		["a listed site", '[pw]\nphi_sites = ["https://ehr.localhost"]\n', BLOOD_START_ERROR],
+		["a list that cannot be read", "[pw\n", BLOOD_CONFIG_ERROR("").slice(2)],
+	])("with %s", (_name, config, message) => {
+		beforeEach(() => setConfig(config));
+
+		test("refuses the spec and does not run the program", () => {
+			expect(() => validateSpec(bloodSpec())).toThrow(message);
+			expect(ran()).toBe(false);
+		});
+
+		test("gives the same refusal when the program is missing", () => {
+			process.env["DG_BLOOD_BROWSER"] = path.join(dir, "gone");
+			expect(() => validateSpec(bloodSpec())).toThrow(message);
+		});
+
+		test("a real daemon process ends and does not run the program", async () => {
+			const { code, out } = await runDaemonProcess(JSON.stringify(bloodSpec()));
+			expect(code).toBe(2);
+			expect(out).toStartWith("ERROR ");
+			expect(out).toContain(message);
+			expect(ran()).toBe(false);
+		});
+	});
+
+	test("runs the program for its version with an empty list", () => {
+		setConfig("");
+		validateSpec(bloodSpec());
+		expect(ran()).toBe(true);
 	});
 });

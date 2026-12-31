@@ -53,6 +53,7 @@ public sealed record PluginEntry(
 public sealed record DgToml(
     PwMode PwMode,
     IReadOnlyList<string> PwPhiSites,
+    bool PwBlood,
     TrayStyle TrayStyle,
     TrayMotion TrayMotion,
     bool FrontEnabled,

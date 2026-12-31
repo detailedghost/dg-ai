@@ -103,6 +103,7 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		r.configSites([r.listed]);
 		await r.pw("eval", "() => fetch('/after').then(() => 1)");
 		expect(hits("portal.clinic.localhost").filter((hit) => hit.path === "/after" && hit.cookie.includes("SHARED-TOKEN"))).toEqual([]);
+		expect(await r.pw("eval", "() => location.href")).toContain("about:blank");
 		r.answer({ login: "yes", alive: "yes", delete: end });
 		await r.pw("goto", `${portal()}/b`);
 		await wait(5_000);

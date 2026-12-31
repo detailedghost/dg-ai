@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	chmodSync,
 	copyFileSync,
+	existsSync,
 	linkSync,
 	lstatSync,
 	mkdirSync,
@@ -90,6 +91,19 @@ export function trackWrites(valid: () => boolean = () => true): WriteJournal {
 	};
 }
 
+const savedRecorders = new Set<Set<string>>();
+
+export function noteSaved(file: string): void {
+	for (const saved of savedRecorders) saved.add(file);
+}
+
+/** Collects the path of each file that pw saves until `stop`. */
+export function recordSaved(): { files(): string[]; stop(): void } {
+	const saved = new Set<string>();
+	savedRecorders.add(saved);
+	return { files: () => [...saved].filter((file) => existsSync(file)), stop: () => void savedRecorders.delete(saved) };
+}
+
 export function restrictFile(file: string): void {
 	chmodSync(file, 0o600);
 }
@@ -97,6 +111,7 @@ export function restrictFile(file: string): void {
 export function writePrivate(file: string, data: string): void {
 	claim(file);
 	writeFileAtomic(file, data, 0o600);
+	noteSaved(file);
 	restrictFile(file);
 }
 
@@ -114,6 +129,7 @@ export function publishStaged(staging: string, file: string): void {
 		claim(file);
 		restrictFile(staging);
 		renameSync(staging, file);
+		noteSaved(file);
 	} finally {
 		rmSync(path.dirname(staging), { recursive: true, force: true });
 	}

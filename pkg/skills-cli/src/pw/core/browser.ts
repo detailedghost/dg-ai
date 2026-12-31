@@ -1,13 +1,14 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
 import type { Browser, BrowserContext, BrowserType, Cookie } from "playwright-core";
+import { BLOOD_START_ERROR } from "./blood";
 import { MIN_BUN } from "./bun-version";
 import type { SisterBlock } from "../../utils/phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
 	findInstalledChromium,
+	isChromiumFile,
 	searchedLocations,
 	windowsPrefixes,
 } from "../../utils/find-browser";
@@ -83,7 +84,7 @@ function triedLocations(): string[] {
 
 export function systemBrowserPresent(
 	channel: SystemChannel,
-	exists: (file: string) => boolean = existsSync,
+	exists: (file: string) => boolean = isChromiumFile,
 ): boolean {
 	return channelExecutables(channel).some((file) => exists(file));
 }
@@ -100,6 +101,10 @@ export function chromiumExecutable(
 	seams: Omit<LaunchSeams, "system"> = DEFAULT_SEAMS,
 ): string | null {
 	return seams.override?.() ?? seams.installed?.() ?? seams.downloaded();
+}
+
+export function launchTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
+	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
 }
 
 export function pickLaunch(seams: LaunchSeams = DEFAULT_SEAMS): LaunchPick {
@@ -145,6 +150,7 @@ async function engine(
 		case "msedge":
 			return { type: chromium, channel: browser };
 		case "chromium":
+		case "blood":
 			return { type: chromium };
 		case "firefox":
 			return { type: firefox };
@@ -218,7 +224,7 @@ export async function start(
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
 	if (listedSites.length > 0 && !blocksSites(spec.browser))
-		throw new Error(NO_BLOCK_ENGINE_ERROR);
+		throw new Error(spec.browser === "blood" ? BLOOD_START_ERROR : NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
 	const { phiBlock } = await import("../../utils/phi-block");

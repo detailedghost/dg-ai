@@ -6,10 +6,9 @@ import {
 	readFileSync,
 	rmSync,
 	utimesSync,
-	writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { cwdHash, scratchDir } from "@dg/common/node";
+import { cwdHash, scratchDir, writeFileAtomic } from "@dg/common/node";
 import { configFile, readPhiSites } from "../../utils/phi-config";
 import { ensurePrivateDir } from "./files";
 import { call, type DaemonResponse } from "./socket";
@@ -21,6 +20,7 @@ export const BROWSERS = [
 	"msedge",
 	"firefox",
 	"webkit",
+	"blood",
 ] as const;
 
 export type BrowserName = (typeof BROWSERS)[number];
@@ -42,6 +42,7 @@ export type SessionRecord = {
 	cdpUrl?: string;
 	winPid?: number;
 	launchSites?: readonly string[];
+	fallback?: true;
 	guard?: number;
 	/** The config.toml whose PHI list the daemon enforces. */
 	config?: string;
@@ -165,10 +166,10 @@ export function read(key: string): SessionRecord | null {
 }
 
 export function write(record: SessionRecord): void {
-	writeFileSync(
+	writeFileAtomic(
 		recordPath(record.key),
 		`${JSON.stringify(record, null, 2)}\n`,
-		{ mode: 0o600 },
+		0o600,
 	);
 }
 
