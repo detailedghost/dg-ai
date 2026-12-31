@@ -115,6 +115,21 @@ describe("state files and cookie reads follow the whole list when an entry is al
 });
 
 describe("a reply is dropped when an allowance ended while the verb ran", () => {
+	test.each([
+		["still stands", true, [], "RAN"],
+		["ended", false, [], ENDED_ERROR],
+		["still stands and the list changed meanwhile", true, ["https://new.example"], "new since this browser started"],
+	] as const)("a verb waits for a check that is open right before it starts: the access %s", async (_what, stands, added, shown) => {
+		const { ctx } = fakeCtx(dir);
+		let answered = false;
+		let startedBefore: boolean | undefined;
+		const settled = async (): Promise<boolean> => (await Bun.sleep(5), (answered = true));
+		const handler = async () => ((startedBefore = !answered), { result: "RAN" });
+		const out = await dispatch(handler, cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), settled, stillAllowed: () => !answered || stands, recheck: () => (answered ? added : []) });
+		expect(startedBefore).toBe(shown === "RAN" ? false : undefined);
+		expect(out.text).toContain(shown);
+	});
+
 	test("a verb does not start when an access ended after the last look at it", async () => {
 		const { ctx } = fakeCtx(dir);
 		let started = false;

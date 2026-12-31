@@ -263,7 +263,7 @@ export function createAllowFlow(deps: FlowDeps) {
 			return { kind: "go", instance, allow: covering, yes, host, owner: agentSession, stamp };
 		},
 
-		/** Runs inside the verb queue. A plan from another launch of the browser is dropped, and so is a plan whose asking session ended while the goto waited. A login Yes never outlives the launch that it was given for. */
+		/** Runs inside the verb queue. A plan from another launch of the browser is dropped, and so is a plan whose asking session ended while the goto waited. A login Yes never outlives the launch that it was given for, and no Yes stays when the command that asked is gone. */
 		async apply(plan: Extract<Plan, { kind: "go" }>, ops: FlowOps): Promise<string | undefined> {
 			const borrowed = ({ host, owner = "", yes }: typeof plan): boolean =>
 				host !== undefined && wholeList().some((entry) => !yes.includes(entry) && !phiHostListed(host, [entry]) && logins.approved(entry, host) && !records.has(keyOf({ kind: "login", entry, host, owner })));
@@ -284,6 +284,12 @@ export function createAllowFlow(deps: FlowDeps) {
 			if (ops.gone?.()) return GONE_ERROR;
 			if (allowed.size === 0 && records.size === 0) armed = plan.stamp;
 			const { owner, host } = plan;
+			const keep = (): string | undefined => {
+				if (!ops.gone?.()) return undefined;
+				for (const entry of plan.allow) drop({ kind: "allow", entry, host: "", owner });
+				for (const entry of plan.yes) drop({ kind: "login", entry, host: host ?? "", owner });
+				return GONE_ERROR;
+			};
 			const ownHosts = async (): Promise<void> => {
 				for (const entry of allowed) await logins.approve(ops.context(), entry, entryHost(entry), whole);
 			};
@@ -309,7 +315,7 @@ export function createAllowFlow(deps: FlowDeps) {
 				}
 				if (listMoved()) return LIST_CHANGED_ERROR;
 				await ownHosts();
-				return undefined;
+				return keep();
 			}
 			if (host === undefined) return CHANGED_ERROR;
 			const opened = plan.yes.filter((entry) => allowed.has(entry));
@@ -331,10 +337,10 @@ export function createAllowFlow(deps: FlowDeps) {
 					relaunchDue = true;
 					throw error;
 				}
-				return undefined;
+				return keep();
 			}
 			for (const entry of plan.yes) await grant({ kind: "login", entry, host, owner }, ops.context(), whole);
-			return undefined;
+			return keep();
 		},
 
 		/** Applies the list and file checks now, without asking the dg daemon; true when an allowance ended and the browser needs a relaunch with the full block. */
@@ -361,6 +367,39 @@ export function createAllowFlow(deps: FlowDeps) {
 			const alive = await Promise.all(sessions.map(aliveFor));
 			sessions.filter((_, at) => alive[at] === false).forEach(endSession);
 			return this.settle();
+		},
+	};
+}
+
+/** The checks of the asking sessions, one at a time. While one is open nobody knows if the access still stands, so a verb waits for its end. */
+export function createAliveChecks(active: () => boolean, check: () => Promise<void>, now: () => number = Date.now) {
+	let open: Promise<void> | undefined;
+	let answeredFor = Number.NEGATIVE_INFINITY;
+	const start = (): Promise<void> =>
+		(open ??= (async () => {
+			const at = now();
+			await check();
+			answeredFor = at;
+		})().finally(() => (open = undefined)));
+	/** True when it had to wait. */
+	const settled = async (): Promise<boolean> => {
+		if (!open) return false;
+		while (open) await open.catch(() => undefined);
+		return true;
+	};
+	return {
+		settled,
+		/** Joins the open check or starts one. */
+		join: async (): Promise<void> => (active() ? start() : undefined),
+		/** Ends with an answer that is not older than `ALIVE_MS`. */
+		async recent(): Promise<void> {
+			await settled();
+			if (active() && now() - answeredFor >= ALIVE_MS) await start();
+		},
+		/** Ends with an answer to a question of now. */
+		async fresh(): Promise<void> {
+			await settled();
+			if (active()) await start();
 		},
 	};
 }

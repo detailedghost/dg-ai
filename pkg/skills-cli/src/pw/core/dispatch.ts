@@ -55,6 +55,8 @@ export type DispatchOptions = VerbGate & {
 	afterVerb?: () => Promise<boolean>;
 	/** False once an allowance ended since the verb started; a file write that comes later is then refused. */
 	stillAllowed?: () => boolean;
+	/** Waits for an open check of the access; true when it had to wait. The verb starts after it. */
+	settled?: () => Promise<boolean>;
 	/** The verb failed in Blood Browser before, so it must not start while a dialog is open. */
 	secondRun?: boolean;
 };
@@ -369,7 +371,10 @@ async function dispatchVerb(
 	let running = false;
 	let replied = false;
 	const tracked: DaemonHandler = async (...input) => {
+		const waited = await options.settled?.();
 		if (options.stillAllowed?.() === false) return { error: ENDED_ERROR };
+		const moved = waited ? staleReason(options) : undefined;
+		if (moved) return { error: moved };
 		running = true;
 		try {
 			return await handler(...input);

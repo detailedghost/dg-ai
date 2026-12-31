@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
@@ -486,6 +487,49 @@ await exitAfterDrain(1);
 			expect((await pw("goto", LATER)).code).toBe(0);
 			expect((await pw("click", "e1")).err.join("\n")).not.toContain("Blood Browser");
 			expect(started().filter((line) => line === "open blood")).toHaveLength(1);
+		}, 30_000);
+
+		const openAllowed = async (): Promise<void> => {
+			config(LISTED);
+			await open({}, { browser: "chromium" });
+			expect((await pw("goto", `${SITE}/chart`)).code).toBe(0);
+		};
+		const checks = (): number => log().filter((line) => line === "alive").length;
+		const NEXT = `chromium goto ${SITE}/next`;
+
+		test.each([
+			["late with yes", true],
+			["late with no", false],
+			["never", false],
+		] as const)("a command that arrives while the check of the agent session is open waits for it: the check ends %s", async (end, runs) => {
+			await openAllowed();
+			hold(end === "never" ? "never" : "alive");
+			const before = checks();
+			await until(() => checks() > before);
+			const going = pw("goto", `${SITE}/next`);
+			await Bun.sleep(1_000);
+			expect(log()).not.toContain(NEXT);
+			if (end === "late with no") hold("stopped");
+			if (end !== "never") release("alive");
+			expect((await going).code).toBe(runs ? 0 : 1);
+			expect(log().includes(NEXT)).toBe(runs);
+			expect(started().at(-1)).toBe(runs ? "open chromium" : `open chromium with ${SITE}`);
+		}, 40_000);
+
+		test("a caller that leaves while the browser opens again for its Yes leaves no access, and the next command asks again", async () => {
+			config(LISTED);
+			await open({}, { browser: "chromium" });
+			hold("open-chromium");
+			const caller = connect(socketPathFor(KEY));
+			caller.write(`${JSON.stringify({ id: "1", method: "run", params: { argv: ["goto", `${SITE}/chart`], cwd: dir, raw: false, agentSession: "agent-1" } })}\n`);
+			await until(() => started().at(-1) === "open chromium");
+			caller.destroy();
+			await settled();
+			release("open-chromium");
+			await until(() => started().at(-1) === `open chromium with ${SITE}`);
+			expect(log()).not.toContain(`chromium goto ${SITE}/chart`);
+			expect((await pw("goto", `${SITE}/chart`)).code).toBe(0);
+			expect(started().filter((line) => line === `ask ${SITE}`)).toHaveLength(2);
 		}, 30_000);
 
 		test("the timers open no other browser while Chromium starts in place of Blood Browser", async () => {

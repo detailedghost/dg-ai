@@ -14,7 +14,7 @@ import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLin
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch, StillOpenError } from "./core/browser";
 import { notOpenMessage } from "./core/client";
 import { createSharedLogins, sharedParent } from "./core/cookies";
-import { ALIVE_MS, createAllowFlow, ENDED_ERROR, type Plan, withAllowances } from "./core/phi-allow";
+import { ALIVE_MS, createAliveChecks, createAllowFlow, ENDED_ERROR, type Plan, withAllowances } from "./core/phi-allow";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
@@ -231,21 +231,11 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 		return result;
 	};
 
-	let aliveAt = 0;
-	const sweep = async (force = false): Promise<void> => {
-		if (!flow.active() || (!force && Date.now() - aliveAt < ALIVE_MS)) return;
-		aliveAt = Date.now();
+	const checks = createAliveChecks(flow.active, async () => {
 		if (await flow.sweep()) await relaunch();
 		else await flushLogins();
-	};
-	let checking: Promise<void> | undefined;
-	const watchAlive = setInterval(() => {
-		checking ??= sweep(true)
-			.catch(() => undefined)
-			.finally(() => {
-				checking = undefined;
-			});
-	}, ALIVE_MS);
+	});
+	const watchAlive = setInterval(() => void checks.join().catch(() => undefined), ALIVE_MS);
 	watchAlive.unref();
 
 	const refused = (request: RunRequest, text: string): DaemonResponse => ({
@@ -298,7 +288,7 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 				const ref = staleRef(entry.spec, args);
 				if (ref !== undefined) return { id: request.id, result: { text: staleRefLine(leftFor, entry.spec.name, ref), exitCode: 1, staleRef: true } };
 			}
-			await sweep();
+			await checks.recent();
 			await ready();
 			if (plan?.kind === "go") {
 				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
@@ -306,7 +296,7 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 					await ready();
 					return refused(request, failed);
 				}
-				if (plan.allow.length + plan.yes.length > 0) await sweep(true);
+				if (plan.allow.length + plan.yes.length > 0) await checks.fresh();
 			}
 			const { agentSession } = request.params;
 			const handler = (await entry.load()).default as DaemonHandler;
@@ -322,9 +312,10 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
 				afterVerb: async () => {
-					await sweep(true).catch(() => undefined);
+					await checks.fresh().catch(() => undefined);
 					return flow.ended(agentSession) !== endedBefore;
 				},
+				settled: checks.settled,
 				stillAllowed: () => (flow.due(), flow.ended(agentSession) === endedBefore),
 				secondRun: secondRun === true,
 				...gate,
@@ -378,10 +369,10 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 		if (request.method === "ping") {
 			return enqueue(async () => {
 				if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
-				await sweep(true);
+				await checks.fresh();
 				const endedBefore = await ready();
 				const reply = await ping(session, view);
-				await sweep(true).catch(() => undefined);
+				await checks.fresh().catch(() => undefined);
 				return { id: request.id, result: flow.ended() === endedBefore ? reply : { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 } };
 			});
 		}

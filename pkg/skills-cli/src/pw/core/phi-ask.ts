@@ -1,4 +1,5 @@
 import { DG_SITE_BUSY, dgSiteAnswer, isPwExtCliResult, type PwExtCliRequest, type PwExtDgSiteMode, validatePwExtRequest } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import { CliClient, resolveCliSession } from "@dg/common/node";
 
 export const ASK_TIMEOUT_MS = 70_000;
@@ -41,10 +42,14 @@ const KNOWN = ["The person did not allow", HELD, UNOPENED, "The person clicked S
 const reasonOf = (text: string | undefined): string => (text !== undefined && KNOWN.some((start) => text.startsWith(start)) ? text.slice(0, REASON_MAX) : NO_EXTENSION);
 /** True when a refusal is not an answer of the person to this question, so a later one can get an answer. */
 export const undecided = (reason: string): boolean => [HELD, UNOPENED, NO_EXTENSION, DG_SITE_BUSY].some((start) => reason.startsWith(start));
+const timeoutOf = ({ mode }: AskInput): number => (mode === "alive" ? ALIVE_TIMEOUT_MS : ASK_TIMEOUT_MS);
 const failure = (_error: unknown): string => NO_EXTENSION;
 
-/** One question to the person; an error, a timeout or an answer for another question is a no. */
-export async function askExtension(deps: AskDeps, input: AskInput): Promise<Asked> {
+/** One question to the person; an error, a timeout or an answer for another question is a no. The limit also holds for the connection. */
+export const askExtension = (deps: AskDeps, input: AskInput, limitMs = timeoutOf(input) + REPLY_GRACE_MS): Promise<Asked> =>
+	withTimeout(exchange(deps, input), limitMs, (): Asked => ({ yes: false, reason: NO_EXTENSION }));
+
+async function exchange(deps: AskDeps, input: AskInput): Promise<Asked> {
 	const requestId = crypto.randomUUID();
 	let link: AskLink | undefined;
 	try {
@@ -55,7 +60,7 @@ export async function askExtension(deps: AskDeps, input: AskInput): Promise<Aske
 			...(input.mode === "alive" ? {} : { url: input.entry, id: input.id, instance: input.instance }),
 			...(input.mode === "login" ? { site: input.site } : {}),
 		});
-		const timeoutMs = input.mode === "alive" ? ALIVE_TIMEOUT_MS : ASK_TIMEOUT_MS;
+		const timeoutMs = timeoutOf(input);
 		link = await deps.connect(input.agentSession);
 		const result = await link.request({ type: "cli-pw-ext-request", requestId, request, timeoutMs }, isPwExtCliResult(requestId), timeoutMs + REPLY_GRACE_MS);
 		if (result.ok && result.data?.text === dgSiteAnswer({ mode: input.mode, id: input.id, url: input.entry, session: input.browserSession, site: input.site })) return { yes: true };

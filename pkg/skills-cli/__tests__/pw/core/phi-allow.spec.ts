@@ -936,6 +936,52 @@ describe("each approval belongs to one asking session, entry and host", () => {
 		expect([relaunched, flow.allowed.size, flow.sisters().parents.length]).toEqual([0, 0, 0]);
 	});
 
+	test("an Allow does not stay when the command goes away during the relaunch, and the next command asks again", async () => {
+		const r = rig();
+		let gone = false;
+		const plan = await r.flow.plan(EHR, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		expect(await r.flow.apply(plan, { relaunch: async () => void (gone = true), context: () => fakeContext([]).context, gone: () => gone })).toBe(GONE_ERROR);
+		expect([r.flow.allowed.size, r.flow.due(), r.flow.sisters().parents.length]).toEqual([0, true, 0]);
+		await r.flow.plan(EHR, "agent-1", true);
+		expect(r.asked.filter(({ mode }) => mode === "ask")).toHaveLength(2);
+	});
+
+	test.each([
+		["for a sister host of an allowed site, during the relaunch", true],
+		["for a shared login, during the write", false],
+	])("a login Yes does not stay when the command goes away %s", async (_when, sister) => {
+		const r = rig();
+		const jar = fakeContext([]);
+		r.logins.hold([shared()]);
+		let gone = false;
+		const go = async (address: string, ops: { relaunch(): Promise<void>; context(): BrowserContext }): Promise<string | undefined> => {
+			const plan = await r.flow.plan(address, "agent-1", true);
+			if (plan.kind !== "go") throw new Error("plan");
+			return r.flow.apply(plan, { ...ops, gone: () => gone });
+		};
+		const stay = { relaunch: async () => undefined, context: () => jar.context };
+		if (sister) await go(EHR, stay);
+		const leaving = { relaunch: async () => void (gone = true), context: () => ((gone ||= !sister), jar.context) };
+		expect(await go(PORTAL, leaving)).toBe(GONE_ERROR);
+		await r.logins.flush(jar.context);
+		expect([r.logins.approved(EHR, PORTAL_HOST), names(jar).includes(`sso@${PORTAL_HOST}`), r.flow.due()]).toEqual([false, false, sister]);
+		gone = false;
+		const before = r.asked.filter(({ mode }) => mode === "login").length;
+		await r.flow.plan(PORTAL, "agent-1", true);
+		expect(r.asked.filter(({ mode }) => mode === "login")).toHaveLength(before + 1);
+	});
+
+	test("a check of the agent session that cannot connect in time is a no, and a late link is closed", async () => {
+		let connected: (link: AskLink) => void = () => undefined;
+		let closed = 0;
+		const answer = await askExtension({ connect: () => new Promise((resolve) => (connected = resolve)) }, { mode: "alive", agentSession: "a", browserSession: "default" }, 20);
+		expect(answer).toEqual({ yes: false, reason: NO_EXTENSION });
+		connected({ request: async () => ({ ok: false }), close: () => void closed++ });
+		await Bun.sleep(5);
+		expect(closed).toBe(1);
+	});
+
 	test("tells the caller about each question when it opens and when it is answered", async () => {
 		const { flow } = rig({ entries: [EHR, "https://clinic.example"] });
 		let told = 0;

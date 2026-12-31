@@ -126,7 +126,9 @@ await serveSession(spec, {
 		connect: async () => ({
 			async request({ request }: PwExtCliRequest) {
 				const mode = request.mode as "ask" | "login" | "alive";
-				if (mode !== "alive") log(`ask ${request.url}`);
+				log(mode === "alive" ? "alive" : `ask ${request.url}`);
+				if (mode === "alive" && existsSync(path.join(dir, "never"))) await new Promise(() => undefined);
+				if (mode === "alive") await gate("alive");
 				if (existsSync(path.join(dir, "stopped"))) return { ok: false, error: "stopped" };
 				return { ok: true, data: { text: dgSiteAnswer({ mode, id: request.id, url: request.url, session: request.session, site: request.site }) } };
 			},
