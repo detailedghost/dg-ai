@@ -113,6 +113,11 @@ export async function startRig(options: RigOptions, executablePath: string) {
 		pw(...argv: string[]): Promise<string> {
 			return this.as("agent-1", ...argv);
 		},
+		async ping(): Promise<string> {
+			const response = await call({ socketPath: files.socket }, { id: "ping", method: "ping" });
+			if ("error" in response) throw new Error(response.error);
+			return response.result.text;
+		},
 		async as(agentSession: string, ...argv: string[]): Promise<string> {
 			const response = await call({ socketPath: files.socket }, { id: "1", method: "run", params: { argv, cwd: root, raw: false, agentSession } }, 90_000);
 			if ("error" in response) throw new Error(response.error);

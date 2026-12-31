@@ -88,6 +88,15 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(cookies).not.toContain("OPEN-TOKEN");
 	}, 120_000);
 
+	test("a ping right after a Stop shows nothing of the page that was allowed", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/chart`);
+		expect(await r.ping()).toContain("ehr.clinic.localhost");
+		r.answer({ alive: "stopped" });
+		expect(await r.ping()).not.toContain("ehr.clinic.localhost");
+	}, 120_000);
+
 	test("S1: a Stop of one session ends its login and leaves the login of the other session", async () => {
 		const r = await start();
 		await r.pw("goto", `${portal()}/sso`);

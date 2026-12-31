@@ -11,7 +11,7 @@ import {
 } from "./core/args";
 import { type BrowserHandle, chromiumExecutable, type LaunchSpec } from "./core/browser";
 import { createSharedLogins, sharedParent } from "./core/cookies";
-import { ALIVE_MS, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
+import { ALIVE_MS, createAllowFlow, ENDED_ERROR, type Plan, withAllowances } from "./core/phi-allow";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
@@ -226,7 +226,15 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		}
 		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, view), exitCode: 0 } };
 		if (request.method === "ping") {
-			const result = await enqueue(() => ping(session, view));
+			const result = await enqueue(async () => {
+				await sweep(true);
+				if (flow.settle()) await relaunch();
+				else await relaunches;
+				const endedBefore = flow.ended();
+				const reply = await ping(session, view);
+				await sweep(true).catch(() => undefined);
+				return flow.ended() === endedBefore ? reply : { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 };
+			});
 			return { id: request.id, result };
 		}
 		if (request.method === "run") {

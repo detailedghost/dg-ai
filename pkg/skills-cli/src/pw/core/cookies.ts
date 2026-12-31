@@ -65,12 +65,18 @@ export function createSharedLogins() {
 			doomed.push(tracked);
 			restored.delete(key);
 		}
-		const gone = doomed;
-		doomed = [];
-		const failed: Tracked[] = [];
-		await Promise.all(gone.map((tracked) => context.clearCookies({ name: tracked.name, domain: tracked.domain, path: tracked.path }).catch(() => void failed.push(tracked))));
-		doomed.push(...failed);
-		if (failed.length > 0) throw new Error("a restored login could not be removed");
+		const cleared = await Promise.all(
+			[...doomed].map((tracked) =>
+				context.clearCookies({ name: tracked.name, domain: tracked.domain, path: tracked.path }).then(
+					() => {
+						doomed = doomed.filter((other) => other !== tracked);
+						return true;
+					},
+					() => false,
+				),
+			),
+		);
+		if (cleared.includes(false)) throw new Error("a restored login could not be removed");
 	}
 
 	const end = (matches: (entry: string, host: string) => boolean): void => {

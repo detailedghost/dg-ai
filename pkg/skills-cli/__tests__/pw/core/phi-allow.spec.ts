@@ -544,6 +544,24 @@ describe("shared logins", () => {
 			expect(names(jar)).toEqual(["own@ehr.clinic.example", "sso@third.clinic.example"]);
 		});
 
+		test("hides the copy while the browser still deletes it", async () => {
+			const { jar, logins, work, land } = await writing();
+			land();
+			await work;
+			const clear = jar.context.clearCookies;
+			let finish = (): void => undefined;
+			Object.assign(jar.context, { clearCookies: async (options: never) => (await new Promise<void>((resolve) => (finish = resolve)), clear(options)) });
+			logins.revokePair(EHR, PORTAL_HOST);
+			const flushing = logins.flush(jar.context);
+			await Bun.sleep(1);
+			expect(names(jar)).toContain(`sso@${PORTAL_HOST}`);
+			expect(logins.isRestored(COPY)).toBe(true);
+			finish();
+			await flushing;
+			expect(logins.isRestored(COPY)).toBe(false);
+			expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+		});
+
 		test("reports a delete that fails, hides the copy, and deletes it on the next flush", async () => {
 			const { jar, logins, work, land } = await writing();
 			const clear = jar.context.clearCookies;
