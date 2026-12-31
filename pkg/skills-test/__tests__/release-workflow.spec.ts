@@ -116,6 +116,12 @@ describe("a job that never got a runner is retried", () => {
 		expect(request.if).toContain("contains(needs.*.result, 'cancelled')");
 	});
 
+	test("it also asks when a needed release did not succeed, whatever result its needs report", () => {
+		expect(request.if).toContain(
+			"(needs.detect.outputs.mode != 'skip' && needs.release.result != 'success')",
+		);
+	});
+
 	test("it only starts the retry workflow", () => {
 		const commands = (request.steps ?? []).map((s) => s.run ?? "");
 
