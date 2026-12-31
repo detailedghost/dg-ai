@@ -196,7 +196,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 				},
 			});
 			known = session;
-			if (!lost && !listChanged()) return { id: request.id, result };
+			if (!lost && !listChanged()) return closing ? { id: request.id, error: notOpenMessage(spec.name) } : { id: request.id, result };
 			lost = true;
 			const { left } = await close();
 			void shutdown(1);

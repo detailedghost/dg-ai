@@ -183,6 +183,20 @@ describe("the switch inside the session daemon", () => {
 		expect(await child?.exited).toBe(0);
 	});
 
+	test.each(["goto", "snapshot"])("a verb that a close interrupts in Chromium gets the not-open text: %s", async (verb) => {
+		await open();
+		if (verb === "snapshot") await pw("goto", LATER);
+		hold("goto-chromium");
+		const moving = pw(...(verb === "goto" ? ["goto", REFUSED] : ["snapshot"]));
+		await until(() => log().some((line) => line.startsWith("chromium goto")));
+		const closing = stopSession(read(KEY) as NonNullable<ReturnType<typeof read>>);
+		await until(() => log().includes("chromium close"));
+		release("goto-chromium");
+		expect(await moving).toEqual({ code: 1, out: "", err: [GONE] });
+		expect(await closing).toBe(true);
+		expect(read(KEY)).toBeNull();
+	});
+
 	test("close while Blood Browser closes starts no Chromium", async () => {
 		await open();
 		hold("close-blood");
