@@ -383,7 +383,9 @@ export function createSiteAllow({
 	}
 
 	const holds = new Map<string, number>();
-	const dgAsking = new Map<string, { id: string; sessionId: string; outcome: Promise<DgSiteOutcome> }>();
+	const dgAsking = new Map<string, { request: DgSiteRequest; outcome: Promise<DgSiteOutcome> }>();
+	const sameQuestion = (a: DgSiteRequest, b: DgSiteRequest): boolean =>
+		(["id", "kind", "sessionId", "agent", "siteKey", "browserSession", "site"] as const).every((field) => a[field] === b[field]);
 	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
 
 	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
@@ -453,15 +455,17 @@ export function createSiteAllow({
 		const key = `${request.kind}\n${request.siteKey}`;
 		let held = dgAsking.get(key);
 		if (!held) {
-			if (dgAsking.size >= DG_OPEN_MAX || [...dgAsking.values()].some((open) => open.sessionId === request.sessionId)) return "busy";
-			const created = { id: request.id, sessionId: request.sessionId, outcome: askDg(request, signal) };
+			if (dgAsking.size >= DG_OPEN_MAX || [...dgAsking.values()].some((open) => open.request.sessionId === request.sessionId)) return "busy";
+			const created = { request, outcome: askDg(request, signal) };
 			held = created;
 			dgAsking.set(key, created);
 			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
 			void created.outcome.then(done, done);
 		}
 		const outcome = await held.outcome;
-		return (outcome === "allow" || outcome === "canceled") && held.id !== request.id ? "busy" : outcome;
+		if (sameQuestion(held.request, request)) return outcome;
+		if (outcome === "allow" || outcome === "canceled") return "busy";
+		return outcome !== "unopened" && held.request.site !== request.site ? "held" : outcome;
 	}
 
 	return {

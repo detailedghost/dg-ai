@@ -206,6 +206,30 @@ describe("a question for dg's own browser", () => {
 		expect(await Promise.all([first, same])).toEqual(["allow", "busy"]);
 	});
 
+	it.each([
+		["browser session", { browserSession: "other" }],
+		["agent session", { sessionId: "agent-2" }],
+		["agent name", { agent: "codex (agent-1)" }],
+		["login host", { site: "https://third.example.org" }],
+	])("gives no Allow to a request with the same id and another %s", async (_name, change) => {
+		const { allow } = setup();
+		const shown = ask({ kind: "login", site: "https://portal.example.org" });
+		const first = allow.requestDgBrowser(shown);
+		const second = allow.requestDgBrowser({ ...shown, ...change });
+		await tick();
+		allow.answer("id1", ALLOW);
+		expect(await Promise.all([first, second])).toEqual(["allow", "busy"]);
+	});
+
+	it("gives a joined question about another login host a hold after a No, because the person did not see that host", async () => {
+		const { allow } = setup();
+		const first = allow.requestDgBrowser(ask({ kind: "login", site: "https://portal.example.org" }));
+		const second = allow.requestDgBrowser(other({ kind: "login", site: "https://third.example.org" }));
+		await tick();
+		allow.answer("id1", DENY);
+		expect(await Promise.all([first, second])).toEqual(["deny", "held"]);
+	});
+
 	it("lets the joined browser ask again at once after an Allow, with no hold", async () => {
 		const { allow, opened } = setup();
 		const first = allow.requestDgBrowser(ask());
