@@ -3403,6 +3403,7 @@ export function createPwExtHandler({
 		const controller = new AbortController();
 		const relay = () => controller.abort();
 		signal?.addEventListener("abort", relay, { once: true });
+		if (signal?.aborted) return CANCELED;
 		let markStopped = () => undefined as void;
 		const stopped = new Promise<"stopped">((resolve) => {
 			markStopped = () => resolve("stopped");
@@ -3415,10 +3416,14 @@ export function createPwExtHandler({
 		const who = agentIdentity.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 40);
 		try {
 			const outcome = await Promise.race([
-				ask({ browser: "dg", kind: login ? "login" : "allow", sessionId, id: request.id, agent: `${who} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) }),
+				ask(
+					{ browser: "dg", kind: login ? "login" : "allow", sessionId, id: request.id, agent: `${who} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) },
+					controller.signal,
+				),
 				stopped,
 			]);
 			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
+			if (outcome === "canceled" || controller.signal.aborted) return CANCELED;
 			if (outcome === "allow" || outcome === "always") {
 				const recorded = await dgUse?.record(sessionId, who, outcome === "always", askedAt);
 				if (await isStopped(sessionId)) {

@@ -87,6 +87,30 @@ describe("a question for dg's own browser", () => {
 		expect(Object.keys(storage.local.data).filter((key) => !key.startsWith("dgSiteHold:"))).toEqual([]);
 	});
 
+	it("closes the popup of an asker that went away, takes no late click and holds nothing", async () => {
+		const { allow, opened, closed, storage } = setup();
+		const asker = new AbortController();
+		const pending = allow.requestDgBrowser(ask({ kind: "login" }), asker.signal);
+		const joined = allow.requestDgBrowser(other({ kind: "login", sessionId: "agent-2" }));
+		await tick();
+		asker.abort();
+		allow.answer("id1", { ...ALLOW, always: true });
+		expect([await pending, await joined]).toEqual(["canceled", "busy"]);
+		await tick();
+		expect(closed).toEqual([501]);
+		expect(await allow.dgSharedLoginsAlways()).toBe(false);
+		expect(Object.keys(storage.local.data)).toEqual([]);
+		void allow.requestDgBrowser(ask({ kind: "login" }));
+		await tick();
+		expect(opened).toHaveLength(2);
+	});
+
+	it("opens no popup for an asker that is already gone", async () => {
+		const { allow, opened } = setup();
+		expect(await allow.requestDgBrowser(ask(), AbortSignal.abort())).toBe("canceled");
+		expect(opened).toEqual([]);
+	});
+
 	it("reads a PHI choice as a no, so the page cannot send an answer that the card does not offer", async () => {
 		const { allow } = setup();
 		const pending = allow.requestDgBrowser(ask());

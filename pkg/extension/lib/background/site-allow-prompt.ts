@@ -42,8 +42,8 @@ export type DgSiteRequest = {
 	site?: string;
 };
 export type PromptRequest = SiteAllowRequest | DgSiteRequest;
-/** held: no popup, the person said no a short time ago. busy: joined another asker's popup. */
-export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy" | "always";
+/** held: no popup, the person said no a short time ago. busy: joined another asker's popup. canceled: the asker went away, so no answer and no hold. */
+export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy" | "always" | "canceled";
 
 /** Most dg browser questions open at once; each further one gets the busy refusal and no hold. */
 export const DG_OPEN_MAX = 3;
@@ -148,7 +148,7 @@ export function createSiteAllow({
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
 	});
 
-	function prompt(request: PromptRequest): Promise<Decision> {
+	function prompt(request: PromptRequest, signal?: AbortSignal): Promise<Decision> {
 		const id = newId();
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
@@ -177,6 +177,9 @@ export function createSiteAllow({
 				},
 			};
 			pending.set(id, entry);
+			const cancel = () => entry.resolve({ answer: "closed" });
+			if (signal?.aborted) return cancel();
+			signal?.addEventListener("abort", cancel, { once: true });
 			windows
 				.open(pageUrl(`${SITE_ALLOW_PAGE}?id=${encodeURIComponent(id)}`))
 				.then((windowId) => {
@@ -420,9 +423,10 @@ export function createSiteAllow({
 		await storage.local?.remove(DG_ALWAYS_KEY);
 	}
 
-	async function askDg(request: DgSiteRequest): Promise<DgSiteOutcome> {
+	async function askDg(request: DgSiteRequest, signal?: AbortSignal): Promise<DgSiteOutcome> {
 		const revokes = revokedAll;
-		const decision = await prompt(request);
+		const decision = await prompt(request, signal);
+		if (signal?.aborted) return "canceled";
 		if (decision.answer === "allow") {
 			if (request.kind === "login" && decision.always === true) {
 				await turnOnAlways().catch(() => undefined);
@@ -435,21 +439,21 @@ export function createSiteAllow({
 	}
 
 	/** Asks about a list entry or a shared login for dg's own browser. It reads and writes no grant, no allowed site and no PHI mark of the real browser. */
-	async function requestDgBrowser(request: DgSiteRequest): Promise<DgSiteOutcome> {
+	async function requestDgBrowser(request: DgSiteRequest, signal?: AbortSignal): Promise<DgSiteOutcome> {
 		if (request.kind === "login" && (await alwaysOn())) return "always";
 		if (await dgHeld(request.kind, request.siteKey)) return "held";
 		const key = `${request.kind}\n${request.siteKey}`;
 		let held = dgAsking.get(key);
 		if (!held) {
 			if (dgAsking.size >= DG_OPEN_MAX || [...dgAsking.values()].some((open) => open.sessionId === request.sessionId)) return "busy";
-			const created = { id: request.id, sessionId: request.sessionId, outcome: askDg(request) };
+			const created = { id: request.id, sessionId: request.sessionId, outcome: askDg(request, signal) };
 			held = created;
 			dgAsking.set(key, created);
 			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
 			void created.outcome.then(done, done);
 		}
 		const outcome = await held.outcome;
-		return outcome === "allow" && held.id !== request.id ? "busy" : outcome;
+		return (outcome === "allow" || outcome === "canceled") && held.id !== request.id ? "busy" : outcome;
 	}
 
 	return {

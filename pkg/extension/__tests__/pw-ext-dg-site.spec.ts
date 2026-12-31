@@ -40,8 +40,8 @@ function harness(outcome: DgSiteOutcome | Promise<DgSiteOutcome> = "allow", iden
 			requestDgBrowser: async (request) => (asked.push(request), outcome),
 		},
 	});
-	const run = (request: PwExtRequest) =>
-		handler({ request, timeoutMs: 60_000, signal: new AbortController().signal, progress: () => undefined, context: { sessionId: SESSION, agentIdentity: identity } } as never);
+	const run = (request: PwExtRequest, signal: AbortSignal = new AbortController().signal) =>
+		handler({ request, timeoutMs: 60_000, signal, progress: () => undefined, context: { sessionId: SESSION, agentIdentity: identity } } as never);
 	return { run, asked, realAsks: () => realAsks, control, handler, dgUse };
 }
 
@@ -72,6 +72,18 @@ describe("a removal wins over what is still on its way", () => {
 });
 
 describe("pw --ext dg-site", () => {
+	it("records no access when the request was canceled before the answer came", async () => {
+		let answer = (_outcome: DgSiteOutcome): void => undefined;
+		const { run, asked, dgUse } = harness(new Promise<DgSiteOutcome>((resolve) => (answer = resolve)));
+		const caller = new AbortController();
+		const open = run(ask, caller.signal);
+		while (asked.length === 0) await Bun.sleep(1);
+		caller.abort();
+		answer("allow");
+		expect(await open).toMatchObject({ ok: false });
+		expect(await dgUse.has(SESSION)).toBe(false);
+	});
+
 	it("asks for the entry and answers allow", async () => {
 		const h = harness();
 		expect(await h.run(ask)).toEqual({ ok: true, data: { text: dgSiteAnswer({ mode: "ask", id: ID, url: ENTRY, session: "default" }) } });
