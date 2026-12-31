@@ -9,6 +9,7 @@ mock.module("@/utils/kokoro", () => ({ loadKokoro: async () => undefined, narrat
 
 const listeners: Listener[] = [];
 let keepAnswer: () => unknown = () => ({ ok: true });
+let openAnswer: () => unknown = () => ({ takeId: "stored" });
 const sent: Record<string, unknown>[] = [];
 const recorders: FakeRecorder[] = [];
 
@@ -40,6 +41,7 @@ Object.assign(globalThis, {
 			sendMessage: async (message: Record<string, unknown>) => {
 				sent.push(message);
 				if (message.type === MSG.keepRecording) return await keepAnswer();
+				if (message.type === MSG.openTake) return await openAnswer();
 			},
 		},
 	},
@@ -74,6 +76,7 @@ async function recording(): Promise<void> {
 
 beforeEach(() => {
 	keepAnswer = () => ({ ok: true });
+	openAnswer = () => ({ takeId: "stored" });
 	sent.length = 0;
 	recorders.length = 0;
 	saveRecording.mockClear();
@@ -158,6 +161,21 @@ describe("the offscreen recorder discards a take on an abort", () => {
 });
 
 describe("the object url of a stored video", () => {
+	it.each([
+		["the background released no take", () => ({})],
+		["the background released another take", () => ({ takeId: "another" })],
+		["the background gives no answer", () => undefined],
+		["the background cannot be reached", () => Promise.reject(new Error("no receiver"))],
+	])("is not made when %s", async (_, answer) => {
+		openAnswer = answer;
+		let reply: { url: string | null } | undefined;
+		for (const listener of [...listeners]) listener({ target: "offscreen", type: MSG.mintBlobUrl, tabId: 5, takeId: "stored" }, {}, (value) => (reply = value as typeof reply));
+		await settle();
+
+		expect(reply).toEqual({ url: null });
+		expect(sent).toEqual([{ type: MSG.openTake, target: "background", tabId: 5 }]);
+	});
+
 	it.each([["stored", true], ["another", false]])("is made for the take that was asked for (%s)", async (takeId, made) => {
 		let reply: { url: string | null } | undefined;
 		for (const listener of [...listeners]) listener({ target: "offscreen", type: MSG.mintBlobUrl, tabId: 5, takeId }, {}, (value) => (reply = value as typeof reply));

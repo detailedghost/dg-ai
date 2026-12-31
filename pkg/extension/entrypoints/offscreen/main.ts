@@ -16,10 +16,11 @@ import {
 	tabCaptureConstraints,
 } from "@/lib/capture-quality";
 import { MSG } from "@/lib/demo-messages";
+import { openableRecording } from "@/lib/features/recording-slot";
 import { NarrationProgressTracker } from "@/lib/narration-progress";
 import { holdFor } from "@/lib/video-timing";
 import { loadKokoro, narrationLoaded } from "@/utils/kokoro";
-import { getRecording, removeRecording, saveRecording } from "@/utils/recording-db";
+import { removeRecording, saveRecording } from "@/utils/recording-db";
 
 type Step = { body?: string; advance?: unknown };
 
@@ -292,10 +293,15 @@ async function keepRefusal(take: { tabId: number; takeId?: string }): Promise<st
 	return answer?.ok === true ? undefined : (answer?.error ?? "The PHI state of the recorded page could not be checked, so the recording was dropped.");
 }
 
-/** An object URL for the stored recording of this take, for the service worker to download from. */
+async function askToOpen(tabId: number): Promise<string | undefined> {
+	const reply = await chrome.runtime.sendMessage<object, { takeId?: string } | undefined>({ type: MSG.openTake, target: "background", tabId });
+	return reply?.takeId;
+}
+
+/** An object URL for the stored recording of this take, for the service worker to download from, only when the background released it. */
 async function mintBlobUrl(tabId: number, takeId?: string): Promise<string | null> {
 	try {
-		const entry = await getRecording(tabId);
+		const entry = await openableRecording(tabId, askToOpen);
 		return entry && entry.takeId === takeId ? URL.createObjectURL(entry.blob) : null;
 	} catch (e) {
 		console.error("[dg-ai-extension] could not read the stored recording", e);

@@ -313,7 +313,10 @@ async function capturePreview(
 		}
 		const before = await gate.tabRefusal(shown, pending.seen);
 		if (before) return { saved: false, reason: before };
-		if (!(await inFront())) return { saved: false, reason: "prototype tab is no longer active" };
+		const front = await inFront();
+		if (!front) return { saved: false, reason: "prototype tab is no longer active" };
+		if (pending.closed) return { saved: false, reason: "prototype request already finished" };
+		if (front.url !== shown.url) return { saved: false, reason: "the prototype tab shows another page" };
 		const captured = await captureVisibleTab(api, windowId);
 		// A tab switch during capture would export the newly active page. Keep
 		// the image only when the prototype tab is still the one that was captured.

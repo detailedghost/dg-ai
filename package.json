@@ -7,7 +7,7 @@
 		"test:all": "bun run --filter='./pkg/*' test",
 		"lint:all": "bun run --filter='./pkg/*' lint",
 		"install:extension": "bun run --filter='./pkg/extension' install",
-		"test": "bun test"
+		"test": "bun test --isolate"
 	},
 	"devDependencies": {
 		"@hughescr/stryker-bun-runner": "^1.8.2",

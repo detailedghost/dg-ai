@@ -193,6 +193,29 @@ describe("pw --ext on a PHI site with and without an allowance", () => {
 		if (!ok) expect(textOf(result)).toContain("config.toml");
 	});
 
+	it.each([
+		["drops", "with no allowance", undefined, false],
+		["keeps", "with Everything", "all" as const, true],
+	])("%s a screenshot when the list could not be read while the image was made ready, %s", async (_verb, _allowance, level, ok) => {
+		const state = { reads: -1, lost: false };
+		const h = await ready({ listLostSince: () => state.lost }, level);
+		h.fake.raw.tabs.captureVisibleTab.mockImplementation(async () => {
+			state.reads = 0;
+			return "data:image/jpeg;base64,AA==";
+		});
+		const get = h.fake.raw.tabs.get.getMockImplementation() as (id: number) => Promise<never>;
+		h.fake.raw.tabs.get.mockImplementation(async (id: number) => {
+			if (state.reads >= 0) state.lost = ++state.reads > 1;
+			return get(id);
+		});
+
+		const result = await h.run({ verb: "screenshot" }, []);
+
+		expect(state.lost).toBe(true);
+		expect(result.ok).toBe(ok);
+		if (!ok) expect(textOf(result)).toContain("config.toml");
+	});
+
 	it("covers the exact origin only, so a subdomain with an allowance elsewhere stays PHI", async () => {
 		const h = await ready({ url: "https://other.phi.test/chart" }, "all");
 		await h.allowances.set(PHI, "all");

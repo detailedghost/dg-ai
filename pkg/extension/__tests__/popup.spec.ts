@@ -1937,6 +1937,23 @@ describe("PHI allowance in the popup", () => {
 		harness.handle.destroy();
 	});
 
+	test("keeps the choices away when the tab shows a page with no site and then the first site again", async () => {
+		jest.useFakeTimers();
+		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });
+		await harness.handle.ready;
+		await flush();
+		for (const reply of [{ ok: true, view: { phi: false } }, view()]) {
+			harness.world.replies[GET] = reply;
+			jest.advanceTimersByTime(2000);
+			await flush();
+		}
+
+		const box = harness.root.querySelector(".phi") as HTMLElement;
+		expect(box.querySelectorAll("input")).toHaveLength(0);
+		expect(box.textContent).toContain("The tab changed. Open the popup again.");
+		harness.handle.destroy();
+	});
+
 	test("keeps the choices away when the tab moves back to the first site", async () => {
 		jest.useFakeTimers();
 		const harness = boot({ replies: { [GET]: view() } }, { tabId: 9 });

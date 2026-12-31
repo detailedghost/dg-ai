@@ -427,7 +427,8 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 
 	function parsePhi(reply: unknown): PhiAllowanceView | undefined {
 		const view = (reply as { view?: Partial<PhiAllowanceView> } | undefined)?.view;
-		if (typeof view?.origin !== "string") return undefined;
+		if (!view) return undefined;
+		if (typeof view.origin !== "string") return { origin: undefined, phi: false, level: undefined };
 		const level = view.level === "capture" || view.level === "all" ? view.level : undefined;
 		return { origin: view.origin, phi: view.phi === true, level, ...(view.unknown === true || view.unknown === "no-list" ? { unknown: view.unknown } : {}) };
 	}

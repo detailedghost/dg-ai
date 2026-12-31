@@ -1431,7 +1431,13 @@ export function createPwExtHandler({
 			}
 			addresses = passed().filter((url) => !checked.has(url));
 		}
-		for (const url of shown.values()) if (listLostSince?.(context.gate.since) && (await allowances?.levelOf(url)) !== "all") return LIST_WAS_UNKNOWN;
+		const lost = async (): Promise<string | undefined> => {
+			for (const url of shown.values()) if (listLostSince?.(context.gate.since) && (await allowances?.levelOf(url)) !== "all") return LIST_WAS_UNKNOWN;
+			return undefined;
+		};
+		const listLost = await lost();
+		if (listLost) return listLost;
+		context.gate.require(lost);
 		for (const url of shown.values()) context.gate.use(url);
 		return undefined;
 	}
@@ -3491,7 +3497,7 @@ export function createPwExtHandler({
 				const result = await Promise.race([execute(request, { ...context, phiSites, acted, gate, revokes }, controller.signal, verb), stopped]);
 				if (result === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
 				const reply = scrub(result, await held());
-				return (await gate.open()) ? reply : { ok: false, error: PHI_CHANGED_DURING };
+				return (await gate.open()) ? reply : { ok: false, error: gate.refusal ?? PHI_CHANGED_DURING };
 			} catch (error) {
 				if (await isStopped(sessionId).catch(() => false)) return await endedResult(sessionId);
 				if (error instanceof Refusal || error instanceof AgentTabOpenCanceledError) return { ok: false, error: error.message };

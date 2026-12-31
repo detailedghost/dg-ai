@@ -172,6 +172,32 @@ describe("dg proto --ext on a PHI site", () => {
 		return h;
 	};
 
+	it.each([
+		["the allowance ends", async (h: ReturnType<typeof harness>) => void (await h.allowances.set(PHI, "off"))],
+		["the tab shows another page", async (h: ReturnType<typeof harness>) => void (h.state.url = "https://other.phi.test/embed")],
+	])("takes no picture when %s while the tab in front is read the last time", async (_, change) => {
+		const h = harness();
+		await h.allowances.set(PHI, "capture");
+		void h.start("plant");
+		await flush();
+		const query = h.api.tabs.query as unknown as ReturnType<typeof mock>;
+		const read = query.getMockImplementation() as () => Promise<unknown>;
+		let reads = 0;
+		query.mockImplementation(async () => {
+			if (++reads === 2) {
+				await change(h);
+				await flush();
+			}
+			return read();
+		});
+
+		const reply = await h.report({ type: PROTO_CAPTURE_PREVIEW }).then(async (value) => (await flush(), value));
+
+		expect(reads).toBe(2);
+		expect(h.api.tabs.captureVisibleTab).not.toHaveBeenCalled();
+		expect(reply ?? { saved: false }).toMatchObject({ saved: false });
+	});
+
 	it("takes no picture when another tab comes to the front during the check", async () => {
 		const h = await planted();
 		const list = h.gate.tabRefusal;

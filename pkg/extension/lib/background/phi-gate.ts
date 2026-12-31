@@ -15,6 +15,10 @@ export type PhiGate = {
 	watch(url: string): void;
 	/** Adds a grant that the request relies on; revoked tells if the person took it back since the request read it. */
 	rely(revoked: () => boolean): void;
+	/** Adds a check that each pass of open asks again. Its text shuts the gate, and refusal gives it. */
+	require(check: () => Promise<string | undefined>): void;
+	/** Why a required check shut the gate. */
+	readonly refusal: string | undefined;
 	/** True while each address that was open to the agent still is; false stays false. A pass counts only when no PHI state changed while it ran. Calls that wait at the same time share one pass, which begins after each of them. */
 	open(): Promise<boolean>;
 	/** True when a PHI state changed since the last pass of open; it needs no wait. */
@@ -49,6 +53,8 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 	const used = new Map<string | undefined, PhiQuestion>();
 	const touched = new Set<string>();
 	const relied: (() => boolean)[] = [];
+	const required: (() => Promise<string | undefined>)[] = [];
+	let refusal: string | undefined;
 	const ended = new AbortController();
 	const isRevoked = () => [...touched].some(revoked) || relied.some((revokedSince) => revokedSince());
 	let shut = false;
@@ -66,7 +72,8 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 			const began = moment();
 			const pass: CapturePass = {};
 			const answers = await Promise.all([...used].map(([url, question]) => ask(url, question, pass)));
-			if (answers.includes(true)) break;
+			refusal = (await Promise.all(required.map((check) => check()))).find((text) => text !== undefined);
+			if (refusal !== undefined || answers.includes(true)) break;
 			if (moment() === began) {
 				passedAt = began;
 				return !shut;
@@ -80,6 +87,10 @@ export function createPhiGate(decide: (url: string | undefined, question: PhiQue
 		use,
 		watch: (url) => void touched.add(url),
 		rely: (revokedSince) => void relied.push(revokedSince),
+		require: (check) => void required.push(check),
+		get refusal() {
+			return refusal;
+		},
 		revoked: isRevoked,
 		changed: () => passedAt !== moment(),
 		ended: ended.signal,
