@@ -4,6 +4,7 @@ set -eu
 TIMEOUT_SECS=${DG_BAR_TIMEOUT:-5}
 ACTION_SECS=30
 MENU_CMD=${DG_BAR_MENU:-dmenu -i -l 20 -p dg}
+OPEN_CMD=${DG_BAR_OPEN:-xdg-open}
 TAB=$(printf '\t')
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/dg-bar.XXXXXX")
@@ -185,12 +186,31 @@ act() {
 	fi
 }
 
+open_settings() {
+	run "$ACTION_SECS" daemon settings
+	url=$(first_line "$work/out")
+	if timed_out; then
+		show "dg daemon settings: no answer in $ACTION_SECS s"
+	elif [ "$rc" -ne 0 ]; then
+		line=$(last_line "$work/err")
+		show "${line:-dg daemon settings: exit $rc}"
+	else
+		case $url in
+		http://127.0.0.1:*)
+			sh -c "$OPEN_CMD \"\$1\"" sh "$url" >/dev/null 2>&1 </dev/null ||
+				show "dg bar: could not open the settings page"
+			;;
+		*) show "dg daemon settings: no local address" ;;
+		esac
+	fi
+}
+
 cmd_menu() {
 	collect_state
 	{
 		printf '%s\n' "$detail"
 		case $state in
-		on) printf 'Stop daemon\n' ;;
+		on) printf 'Stop daemon\nOpen settings\n' ;;
 		off) printf 'Start daemon\n' ;;
 		esac
 		if [ "$state" = on ] || [ "$state" = off ]; then
@@ -206,6 +226,7 @@ cmd_menu() {
 	pick=$(sh -c "$MENU_CMD" <"$work/menu" 2>/dev/null) || pick=""
 	case $state:$pick in
 	on:"Stop daemon") act stop ;;
+	on:"Open settings") open_settings ;;
 	off:"Start daemon") act start ;;
 	esac
 }

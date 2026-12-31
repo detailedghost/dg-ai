@@ -13,6 +13,7 @@ The script runs only these `dg` commands:
 | `dg job list` | The job list in the waybar tooltip and in the menu | 5 s |
 | `dg daemon start` | The `Start daemon` menu entry | 30 s |
 | `dg daemon stop` | The `Stop daemon` menu entry | 30 s |
+| `dg daemon settings` | The `Open settings` menu entry | 30 s |
 
 It works with the native `dg` and with the Bun `dg`. It needs `timeout` from
 coreutils. Stop is the plain stop. It has no `--force`.
@@ -23,7 +24,7 @@ coreutils. Stop is the plain stop. It has no `--force`.
 | --- | --- |
 | `label` | One line of plain text for polybar |
 | `waybar` | One line of JSON for waybar: `text`, `tooltip`, `class` |
-| `menu` | Opens a menu with the state, Start or Stop, and the jobs. Job lines start with two spaces, so job text cannot pass for Start or Stop. |
+| `menu` | Opens a menu with the state, Start or Stop, `Open settings` when the daemon runs, and the jobs. Job lines start with two spaces, so job text cannot pass for an entry. |
 
 ## States
 
@@ -49,6 +50,11 @@ a job name cannot inject a `%{...}` format tag.
 
 A stuck daemon has no Start or Stop entry. Run `dg daemon stop --force` in a
 terminal.
+
+`Open settings` opens a page of the native daemon that lists the `pw.phi_sites`
+and adds one. The address works once and for 60 seconds. The page works for 10
+minutes. With the Bun daemon, the menu shows
+`dg daemon: settings need the native daemon.`
 
 ## Find dg
 
@@ -77,6 +83,7 @@ state change shows at the next poll.
 | Variable | Default | Use |
 | --- | --- | --- |
 | `DG_BAR_MENU` | `dmenu -i -l 20 -p dg` | The menu command. It reads lines on stdin and prints the pick. |
+| `DG_BAR_OPEN` | `xdg-open` | The command that opens the settings page. It gets the address as its last argument. |
 | `DG_BAR_TIMEOUT` | `5` | Seconds to wait for `dg daemon status` and `dg job list`. |
 | `DG_HOME` | `$HOME/.local` | The folder that holds `bin/dg`, when `dg` is not on `PATH`. |
 
