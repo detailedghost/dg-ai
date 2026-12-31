@@ -55,11 +55,12 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	let session = await openSession(spec, view, logins);
 	logins.hold(session.handle.withheld ?? []);
 	let relaunching = false;
+	let broken = false;
 	let lost = false;
 	const watchList = setInterval(() => {
 		void prepareVerb(session, view).catch(() => undefined);
 		if (flow.settle()) void relaunch().catch(() => undefined);
-		else if (!relaunching && !lost) void logins.flush(session.ctx.context).catch(() => relaunch().catch(() => undefined));
+		else if (!relaunching && !broken) void logins.flush(session.ctx.context).catch(() => relaunch().catch(() => undefined));
 	}, 1_000);
 	watchList.unref();
 
@@ -88,19 +89,22 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 
 	const relaunchNow = async (): Promise<void> => {
 		if (cleanup) return;
+		if (broken) throw new Error(NOT_CLOSED_ERROR);
 		relaunching = true;
 		try {
 			flow.relaunched();
 			await endLogins();
 			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
 			const { closed, left } = await closeSession(session, view);
-			if (!closed) throw new Error("The browser did not close, so pw cannot open it again.");
+			if (!closed) throw new Error(NOT_CLOSED_ERROR);
+			lost = true;
 			instance += 1;
 			session = await openSession(spec, view, logins, carried);
+			lost = false;
 			if (left) session.events.announce(`- [${left}]`);
 			watchClosed(session.handle);
 		} catch (error) {
-			lost = true;
+			broken = true;
 			void setImmediate().then(() => shutdown(1));
 			throw error;
 		} finally {
@@ -112,6 +116,13 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		const result = relaunches.then(relaunchNow, relaunchNow);
 		relaunches = result.catch(() => undefined);
 		return result;
+	};
+
+	/** Runs a due relaunch or waits for the running one; it throws when the browser could not start again. */
+	const ready = async (): Promise<void> => {
+		if (flow.settle()) await relaunch();
+		else await relaunches;
+		if (broken) throw new Error(NOT_CLOSED_ERROR);
 	};
 
 	let queue: Promise<unknown> = Promise.resolve();
@@ -183,11 +194,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		try {
 			const args = parse(argv, entry.spec);
 			await sweep();
-			if (flow.settle()) await relaunch();
-			else await relaunches;
+			await ready();
 			if (plan?.kind === "go") {
 				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
 				if (failed !== undefined) return refused(request, failed);
+				if (plan.allow.length + plan.yes.length > 0) {
+					await sweep(true);
+					await ready();
+				}
 			}
 			const { agentSession } = request.params;
 			const endedBefore = flow.ended(agentSession);
@@ -228,8 +242,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		if (request.method === "ping") {
 			const result = await enqueue(async () => {
 				await sweep(true);
-				if (flow.settle()) await relaunch();
-				else await relaunches;
+				await ready();
 				const endedBefore = flow.ended();
 				const reply = await ping(session, view);
 				await sweep(true).catch(() => undefined);
@@ -260,6 +273,7 @@ type Wire = Record<string, unknown>;
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
 const CLEAR_MS = 3_000;
+const NOT_CLOSED_ERROR = "This browser could not close or start again, so pw runs nothing in it. Next: run pw close, then pw open.";
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);

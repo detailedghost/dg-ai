@@ -88,6 +88,29 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(cookies).not.toContain("OPEN-TOKEN");
 	}, 120_000);
 
+	test("a Stop while the browser opens again for an Allow loads no page of the site", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		const going = r.pw("goto", `${r.listed}/chart`);
+		while (!r.calls().some(({ mode }) => mode === "alive")) await Bun.sleep(1);
+		await Bun.sleep(20);
+		r.answer({ ask: "yes", alive: "stopped" });
+		expect(await going).not.toContain(SECRET);
+		expect(r.detailed.filter((hit) => hit.path === "/chart")).toEqual([]);
+	}, 120_000);
+
+	test("a browser that does not close after a Stop keeps its record and runs no more commands", async () => {
+		const r = await start();
+		r.answer({ ask: "yes", alive: "yes" });
+		await r.pw("goto", `${r.listed}/chart`);
+		r.answer({ alive: "stopped", close: "fails" });
+		const replies = await Promise.all([r.pw("eval", "() => 'RAN'"), r.pw("eval", "() => 'RAN'"), r.ping()].map((reply) => reply.catch(String)));
+		expect(replies.join()).not.toContain("RAN");
+		expect(replies.join()).not.toContain("ehr.clinic.localhost");
+		expect(await r.exited()).toBe(1);
+		expect(existsSync(r.record)).toBe(true);
+	}, 120_000);
+
 	test("a ping right after a Stop shows nothing of the page that was allowed", async () => {
 		const r = await start();
 		r.answer({ ask: "yes", alive: "yes" });

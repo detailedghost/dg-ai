@@ -154,7 +154,7 @@ describe("the answer applies to the browser that asked", () => {
 
 	test("a plan with no asking session allows nothing", async () => {
 		const { flow, ops, launch } = rig();
-		expect(await flow.apply({ kind: "go", instance: 1, allow: [EHR], yes: [], host: undefined, owner: undefined }, launch)).toBe(CHANGED_ERROR);
+		expect(await flow.apply({ kind: "go", instance: 1, allow: [EHR], yes: [], host: undefined, owner: undefined, stamp: undefined }, launch)).toBe(CHANGED_ERROR);
 		expect(flow.allowed.size).toBe(0);
 		expect(ops.relaunched).toBe(0);
 	});
@@ -795,6 +795,39 @@ describe("each approval belongs to one asking session, entry and host", () => {
 		expect(await r.flow.apply(second, ops)).toBe(LATE_LOGIN_ERROR);
 	});
 
+	test.each(["the question", "the wait in the queue", "the look for the parent domain", "the relaunch"])("a change of config.toml during %s ends the answer", async (during) => {
+		let stamp = "1";
+		const change = (at: string) => void (at === during && (stamp = "2"));
+		const flow = createAllowFlow({
+			parentOf: async (...args) => (change("the look for the parent domain"), parentOf(...args)),
+			list: { ...config([EHR]), stamp: () => stamp }, logins: createSharedLogins(), browserSession: "default", instance: () => 1,
+			ask: async (input) => (input.mode === "ask" && change("the question"), { yes: true }),
+		});
+		const plan = await flow.plan(EHR, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		change("the wait in the queue");
+		expect(await flow.apply(plan, { relaunch: async () => change("the relaunch"), context: () => fakeContext([]).context })).toBe(LIST_CHANGED_ERROR);
+		flow.settle();
+		expect([...flow.allowed]).toEqual([]);
+	});
+
+	test("a question from before a change of config.toml does not answer a later command", async () => {
+		let stamp = "1";
+		let answer = (_asked: Asked): void => undefined;
+		let asked = 0;
+		const flow = createAllowFlow({
+			parentOf, list: { ...config([EHR]), stamp: () => stamp }, logins: createSharedLogins(), browserSession: "default", instance: () => 1,
+			ask: () => ((asked += 1), new Promise<Asked>((resolve) => (answer = resolve))),
+		});
+		const first = flow.plan(EHR, "agent-1", true);
+		stamp = "2";
+		const second = flow.plan(EHR, "agent-1", true);
+		expect(asked).toBe(2);
+		answer({ yes: false, reason: DG_SITE_BUSY });
+		expect(await second).toMatchObject({ kind: "refused" });
+		void first;
+	});
+
 	test.each(["the alive check", "the look for the parent domain"])("an Allow is not used when the command goes away during %s", async (during) => {
 		let gone = false;
 		const list = config([EHR]);
@@ -857,6 +890,23 @@ describe("sister hosts of an allowed entry stay closed", () => {
 		expect(await r.flow.plan(PORTAL, "agent-1", true)).toMatchObject({ kind: "refused", text });
 		expect(r.asked.filter((a) => a.mode === "login")).toHaveLength(1);
 		expect(closed(r, PORTAL_HOST)).toBe(true);
+	});
+
+	test("a login Yes is not used when the access ended during the relaunch", async () => {
+		const r = rig();
+		await allow(r, EHR);
+		const plan = await r.flow.plan(PORTAL, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		expect(await r.flow.apply(plan, { ...r.launch, relaunch: async () => void r.flow.allowed.delete(EHR) })).toBe(STOPPED_ERROR);
+		expect(r.logins.approved(EHR, PORTAL_HOST)).toBe(false);
+		expect(r.flow.settle()).toBe(true);
+	});
+
+	test("a sister host with a trailing dot asks the same question as without it", async () => {
+		const r = rig();
+		await allow(r, EHR);
+		expect(await r.flow.plan(`https://${PORTAL_HOST}./a`, "agent-1", true)).toMatchObject({ kind: "go", host: PORTAL_HOST, yes: [EHR] });
+		expect(r.asked.at(-1)).toMatchObject({ mode: "login", entry: EHR, site: `https://${PORTAL_HOST}` });
 	});
 
 	test("a hold after a No for another host refuses now and asks again later", async () => {

@@ -31,7 +31,7 @@ export async function startRig(options: RigOptions, executablePath: string) {
 	const second = `http://lab.clinic.localhost:${port}`;
 	const home = path.join(root, "home");
 	mkdirSync(home, { recursive: true });
-	const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), DG_HOME: path.join(root, "dg") } as Record<string, string>;
+	const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), DG_HOME: path.join(root, "dg"), AI_SCRATCH_DIR: path.join(root, "scratch"), AI_STATE_DIR: path.join(root, "state") } as Record<string, string>;
 	const configToml = resolveDgPaths({ env }).configTomlPath;
 	mkdirSync(path.dirname(configToml), { recursive: true });
 	const setConfig = (text: string) => writeFileSync(configToml, text);
@@ -87,6 +87,8 @@ export async function startRig(options: RigOptions, executablePath: string) {
 	return {
 		root,
 		profile: path.join(root, "profile"),
+		record: path.join(root, "scratch", "pw", "sessions", "rig.json"),
+		exited: (): Promise<number> => child.exited,
 		port,
 		get daemonPid(): number {
 			return child.pid;

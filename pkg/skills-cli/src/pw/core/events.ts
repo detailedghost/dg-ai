@@ -47,9 +47,9 @@ export type Events = {
 	hideEvents(page: Page): () => void;
 	watchDialog(page: Page): DialogWatch;
 	purgeDownloads(): void;
-	/** The count of saved downloads, to give to `dropDownloads` later. */
+	/** The count of downloads that began, to give to `dropDownloads` later. */
 	downloadMark(): number;
-	/** Deletes each download saved after the mark, and each one that is still running. It returns the files that it could not delete. */
+	/** Deletes each download that began after the mark, in any tab. It returns the files that it could not delete. */
 	dropDownloads(mark: number): string[];
 	/** The saved downloads of a listed site that the last purge could not delete. */
 	undeleted(): readonly string[];
@@ -130,11 +130,11 @@ function pageOf(request: Request): Page | undefined {
 }
 
 /** `condemned` stays true once a check saw the address on the list, also when the address leaves the list later. A `quiet` download gives no notice. */
-type Tracked = { sources: string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
+type Tracked = { at: number; sources: string[]; page: WeakRef<Page>; condemned: boolean; quiet: boolean };
 
 type Incoming = Tracked & { staging?: string; cancel(): Promise<void> };
 
-type SavedDownload = Tracked & { file: string; at: number; state: FileState; copy: string | undefined };
+type SavedDownload = Tracked & { file: string; state: FileState; copy: string | undefined };
 
 const undeletedNotice = (file: string): string =>
 	`- [A saved download from a site in [pw] phi_sites could not be deleted: ${file}. pw tries again; ask the person to delete it]`;
@@ -151,7 +151,7 @@ export const BLOCKED_DOWNLOAD_NOTICE = "- [Blocked: a download from a site in [p
 export function attach(context: BrowserContext, outputDir: string, listed: (url: string) => boolean, listEmpty: () => boolean = () => false): Events {
 	const tabs = new WeakMap<Page, Tab>();
 	let saved: SavedDownload[] = [];
-	let savedCount = 0;
+	let begun = 0;
 	let undeleted: SavedDownload[] = [];
 	const saving = new Set<Promise<void>>();
 	const incoming = new Set<Incoming>();
@@ -281,7 +281,8 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 		const name = shown(download.suggestedFilename());
 		const { hidden } = tabFor(page);
 		const blank = !namesHost(page.url());
-		const entry: Incoming = { sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
+		begun += 1;
+		const entry: Incoming = { at: begun, sources: sourcesOf(download.url(), page), page: new WeakRef(page), condemned: hidden, quiet: hidden, cancel: () => download.cancel() };
 		const copyPath = (): Promise<string | undefined> =>
 			Promise.resolve()
 				.then(() => download.path())
@@ -293,8 +294,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				.catch(() => undefined);
 			const state = copy === undefined ? undefined : stateOf(copy);
 			if (copy === undefined || !state) return;
-			savedCount += 1;
-			const left: SavedDownload = { file: copy, at: savedCount, state, sources: entry.sources, page: entry.page, condemned: entry.condemned, quiet: true, copy: undefined };
+			const left: SavedDownload = { file: copy, at: entry.at, state, sources: entry.sources, page: entry.page, condemned: entry.condemned, quiet: true, copy: undefined };
 			saved.push(left);
 			if (left.condemned && !discard(left)) undeleted.push(left);
 		};
@@ -324,8 +324,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				if (!state) throw new Error("the browser saved no file");
 				publishStaged(staging, file);
 				staging = undefined;
-				savedCount += 1;
-				saved.push({ file, at: savedCount, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, copy });
+				saved.push({ file, at: entry.at, state, sources: entry.sources, page: entry.page, condemned: false, quiet: entry.quiet, copy });
 				kept = true;
 				note(`- Downloaded ${name} to ${file}`);
 			}
@@ -454,9 +453,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 				tab.hidden = false;
 			};
 		},
-		downloadMark: () => savedCount,
+		downloadMark: () => begun,
 		dropDownloads(mark) {
-			for (const download of incoming) download.condemned = true;
+			for (const download of incoming) if (download.at > mark) download.condemned = true;
 			for (const download of saved) if (download.at > mark) Object.assign(download, { condemned: true, quiet: true });
 			purgeDownloads();
 			return pathsOf(undeleted.filter(({ at }) => at > mark));

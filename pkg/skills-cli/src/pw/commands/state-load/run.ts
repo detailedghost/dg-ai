@@ -52,7 +52,7 @@ const stateLoad: DaemonHandler = async (ctx, args) => {
 	const state = visibleState(parseStorageState(await readInput(ctx.clientCwd, file), file), ctx.listedSites, ctx.hiddenCookie);
 	const cookies = state.cookies ?? [];
 	const origins = (state.origins ?? []).filter(
-		(stored) => (stored.localStorage?.length ?? 0) > 0,
+		(stored) => (stored.localStorage?.length ?? 0) > 0 && !ctx.closedSister?.(stored.origin),
 	);
 	if (cookies.length > 0) await ctx.context.addCookies(cookies);
 	const previous = ctx.context.pages().includes(ctx.page())

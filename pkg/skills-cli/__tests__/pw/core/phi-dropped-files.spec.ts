@@ -128,6 +128,19 @@ describe("downloads of a dropped verb", () => {
 		expect(readdirSync(dir)).toHaveLength(1);
 	});
 
+	test.each(["before", "after"])("one that began before the verb and ends %s the drop stays", async (end) => {
+		const { events, download } = rig();
+		let release = (): void => undefined;
+		download(new Promise<void>((resolve) => (release = resolve)));
+		const mark = events.downloadMark();
+		if (end === "before") release();
+		await Bun.sleep(5);
+		events.dropDownloads(mark);
+		release();
+		await Bun.sleep(5);
+		expect(readdirSync(dir)).toHaveLength(1);
+	});
+
 	test("a copy of the browser that outlives a failed save during the verb is deleted", async () => {
 		const { events, failed } = rig();
 		const copy = path.join(dir, "copy");
@@ -143,8 +156,9 @@ describe("downloads of a dropped verb", () => {
 	test("one that is still running at the drop is deleted when it ends", async () => {
 		const { events, page, download } = rig();
 		let release = (): void => undefined;
+		const mark = events.downloadMark();
 		download(new Promise<void>((resolve) => (release = resolve)));
-		events.dropDownloads(events.downloadMark());
+		events.dropDownloads(mark);
 		release();
 		await Bun.sleep(5);
 		expect(readdirSync(dir)).toEqual([]);

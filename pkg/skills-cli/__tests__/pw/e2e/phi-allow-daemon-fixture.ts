@@ -1,10 +1,22 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { dgSiteAnswer, type PwExtCliRequest } from "@dg/common";
+import { chromium } from "playwright-core";
 import { serveSession } from "../../../src/pw/daemon";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 
 const [specFile, answersFile, callsFile] = process.argv.slice(2) as [string, string, string];
 const spec = JSON.parse(readFileSync(specFile, "utf8")) as LaunchSpec;
+
+const launch = chromium.launchPersistentContext.bind(chromium);
+chromium.launchPersistentContext = async (...input) => {
+	const context = await launch(...input);
+	const close = context.close.bind(context);
+	context.close = async (...options) => {
+		if ((JSON.parse(readFileSync(answersFile, "utf8")) as Record<string, string>)["close"] === "fails") throw new Error("the browser did not close");
+		return close(...options);
+	};
+	return context;
+};
 
 await serveSession(spec, {
 	ask: {

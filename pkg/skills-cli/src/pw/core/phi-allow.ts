@@ -76,7 +76,7 @@ export function withAllowances(list: PhiList, allowed: Set<string> & { readonly 
 
 export type Plan =
 	| { kind: "refused"; text: string }
-	| { kind: "go"; instance: number; allow: string[]; yes: string[]; host: string | undefined; owner: string | undefined };
+	| { kind: "go"; instance: number; allow: string[]; yes: string[]; host: string | undefined; owner: string | undefined; stamp: string | undefined };
 
 export type FlowOps = {
 	relaunch(): Promise<void>;
@@ -103,7 +103,7 @@ const entryHost = (entry: string): string => new URL(entry).hostname;
 const hostnameOf = (address: string): string | undefined => {
 	try {
 		const { protocol, hostname } = new URL(address);
-		return protocol === "http:" || protocol === "https:" ? hostname : undefined;
+		return protocol === "http:" || protocol === "https:" ? hostname.replace(/\.$/, "") : undefined;
 	} catch {
 		return undefined;
 	}
@@ -172,7 +172,7 @@ export function createAllowFlow(deps: FlowDeps) {
 	};
 
 	const ask = (input: AskInput): Promise<Asked> => {
-		const key = `${input.agentSession}\n${input.mode}\n${input.entry}\n${input.site ?? ""}`;
+		const key = [input.agentSession, input.mode, input.entry, input.site ?? "", input.instance, list.stamp?.() ?? ""].join("\n");
 		let held = joined.get(key);
 		if (!held) {
 			held = deps.ask({ ...input, id: newId(), browserSession }).finally(() => joined.delete(key));
@@ -219,6 +219,7 @@ export function createAllowFlow(deps: FlowDeps) {
 			};
 			const address = normalizeUrl(typed);
 			const instance = deps.instance();
+			const stamp = list.stamp?.();
 			const covering = coveringEntries(address, everything().filter((entry) => !allowed.has(entry)));
 			for (const entry of covering) {
 				if (!askable || agentSession === undefined) return { kind: "refused", text: NO_ASK_ERROR(entry) };
@@ -228,7 +229,8 @@ export function createAllowFlow(deps: FlowDeps) {
 			const host = hostnameOf(address);
 			const yes: string[] = [];
 			if (covering.length === 0 && host !== undefined) {
-				const site = new URL(address).origin;
+				const { protocol, port } = new URL(address);
+				const site = `${protocol}//${host}${port ? `:${port}` : ""}`;
 				const whole = everything();
 				const lacksOwn = (entry: string): boolean => !records.has(keyOf({ kind: "login", entry, host, owner: agentSession ?? "" }));
 				const closed = sharesWith(host).filter(lacksOwn);
@@ -254,7 +256,7 @@ export function createAllowFlow(deps: FlowDeps) {
 					}
 				}
 			}
-			return { kind: "go", instance, allow: covering, yes, host, owner: agentSession };
+			return { kind: "go", instance, allow: covering, yes, host, owner: agentSession, stamp };
 		},
 
 		/** Runs inside the verb queue. A plan from another launch of the browser is dropped, and so is a plan whose asking session ended while the goto waited. A login Yes never outlives the launch that it was given for. */
@@ -270,8 +272,10 @@ export function createAllowFlow(deps: FlowDeps) {
 			const live = list.refresh();
 			const whole = list.all?.() ?? live;
 			if (list.failure() !== undefined || plan.allow.some((entry) => !whole.includes(entry)) || plan.yes.some((entry) => !whole.includes(entry))) return LIST_CHANGED_ERROR;
+			const listMoved = (): boolean => list.stamp?.() !== plan.stamp;
+			if (listMoved()) return LIST_CHANGED_ERROR;
 			if (ops.gone?.()) return GONE_ERROR;
-			if (allowed.size === 0 && records.size === 0) armed = list.stamp?.();
+			if (allowed.size === 0 && records.size === 0) armed = plan.stamp;
 			const { owner, host } = plan;
 			const ownHosts = async (): Promise<void> => {
 				for (const entry of allowed) await logins.approve(ops.context(), entry, entryHost(entry), whole);
@@ -282,6 +286,7 @@ export function createAllowFlow(deps: FlowDeps) {
 					const parent = await deps.parentOf(ops.context(), entryHost(entry));
 					if (parent !== undefined) found.set(entry, parent);
 				}
+				if (listMoved()) return LIST_CHANGED_ERROR;
 				if (ops.gone?.()) return GONE_ERROR;
 				for (const [entry, parent] of found) parents.set(entry, parent);
 				for (const entry of plan.allow) {
@@ -295,16 +300,22 @@ export function createAllowFlow(deps: FlowDeps) {
 					for (const entry of plan.allow) drop({ kind: "allow", entry, host: "", owner });
 					throw error;
 				}
+				if (listMoved()) return LIST_CHANGED_ERROR;
 				await ownHosts();
 				return undefined;
 			}
 			if (host === undefined) return CHANGED_ERROR;
-			if (plan.yes.some((entry) => allowed.has(entry) && !hasLogin(entry, host))) {
+			const opened = plan.yes.filter((entry) => allowed.has(entry));
+			if (opened.some((entry) => !hasLogin(entry, host))) {
 				opening = plan.yes.map((entry) => ({ entry, host }));
 				try {
 					await ops.relaunch();
 				} finally {
 					opening = [];
+				}
+				if (listMoved() || opened.some((entry) => !allowed.has(entry))) {
+					relaunchDue = true;
+					return listMoved() ? LIST_CHANGED_ERROR : STOPPED_ERROR;
 				}
 				try {
 					await ownHosts();
