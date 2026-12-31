@@ -16,7 +16,7 @@ import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
 import { describeError, dispatch } from "./core/dispatch";
 import { configPhiList, within } from "./core/phi-guard";
-import { checkBeforeKill, checkFiles, closeSession, discardRecordings, openSession, ping, prepareVerb, registerSession } from "./core/session";
+import { checkBeforeKill, checkFiles, closeSession, discardRecordings, liveState, openSession, ping, prepareVerb, registerSession } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -27,7 +27,7 @@ import {
 	write,
 } from "./core/registry";
 import { configFile } from "../utils/phi-config";
-import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
+import { type Caller, type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
 	isProtectedProfile,
@@ -92,10 +92,11 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		try {
 			flow.relaunched();
 			await endLogins();
+			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
 			const { closed, left } = await closeSession(session, view);
 			if (!closed) throw new Error("The browser did not close, so pw cannot open it again.");
 			instance += 1;
-			session = await openSession(spec, view, logins);
+			session = await openSession(spec, view, logins, carried);
 			if (left) session.events.announce(`- [${left}]`);
 			watchClosed(session.handle);
 		} catch (error) {
@@ -145,7 +146,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 
 	const askable = (): boolean => spec.mode === "local" && !session.unguarded;
 
-	const preflight = async (request: RunRequest): Promise<{ response?: DaemonResponse; plan?: Plan }> => {
+	const preflight = async (request: RunRequest, caller: Caller): Promise<{ response?: DaemonResponse; plan?: Plan }> => {
 		let address: string | undefined;
 		try {
 			const argv = normalize(request.params.argv);
@@ -156,13 +157,14 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			return {};
 		}
 		if (address === undefined || !askable() || view.failure() !== undefined) return {};
-		const plan = await flow.plan(address, request.params.agentSession, true);
+		const plan = await flow.plan(address, request.params.agentSession, true, caller.waiting);
 		return plan.kind === "refused" ? { response: refused(request, plan.text) } : { plan };
 	};
 
 	const run = async (
 		request: RunRequest,
 		plan?: Plan,
+		caller?: Caller,
 	): Promise<DaemonResponse> => {
 		touch(spec.key);
 		const argv = normalize(request.params.argv);
@@ -184,6 +186,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			if (flow.settle()) await relaunch();
 			else await relaunches;
 			if (plan?.kind === "go") {
+				if (caller?.gone && plan.allow.length + plan.yes.length > 0) return refused(request, CALLER_GONE);
 				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context });
 				if (failed !== undefined) return refused(request, failed);
 			}
@@ -216,7 +219,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		}
 	};
 
-	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
+	const onRequest = async (request: DaemonRequest, caller: Caller): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
 			const { left } = await close();
 			void shutdown(0);
@@ -228,9 +231,9 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			return { id: request.id, result };
 		}
 		if (request.method === "run") {
-			const asked = await preflight(request);
+			const asked = await preflight(request, caller);
 			if (asked.response) return asked.response;
-			return enqueue(() => run(request, asked.plan));
+			return enqueue(() => run(request, asked.plan, caller));
 		}
 		return enqueue(() => run(request));
 	};
@@ -250,6 +253,7 @@ type Wire = Record<string, unknown>;
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
 const CLEAR_MS = 3_000;
+const CALLER_GONE = "The command that asked is gone, so its approval was not used. Next: run the command again.";
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);

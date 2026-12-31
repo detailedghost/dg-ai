@@ -102,8 +102,10 @@ export function visibleState<T extends StorageState>(state: T, sites: readonly s
 }
 
 /** The saved state without what belongs to a listed site, and the shared logins that this took out. */
-export function readSeed(file: string, sites: readonly string[]) {
-	const saved = parseStorageState(readFileSync(file, "utf8"), file);
+export const readSeed = (file: string, sites: readonly string[]) => seedOf(parseStorageState(readFileSync(file, "utf8"), file), sites);
+
+/** The part of a state that a browser may start with, and the shared logins that stay out of it. */
+export function seedOf(saved: StorageState, sites: readonly string[]) {
 	const { cookies = [], origins = [] } = visibleState(saved, sites);
 	return {
 		state: { cookies, origins: origins.map((stored) => ({ ...stored, localStorage: stored.localStorage ?? [] })) },

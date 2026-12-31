@@ -12,6 +12,7 @@ import { installPhiGuard, type PhiGuard, type PhiList, SHARED_LOGIN_NOTICE, unde
 import { phiOrigin, pingText, trackOpeners } from "./phi";
 import { isProtectedSession } from "./protected-session";
 import type { Ctx } from "./spec";
+import { type StorageState, visibleState } from "./states";
 import { NO_OPEN_TABS_ERROR, startupPage } from "./tabs";
 
 /** True when dg started the browser and can block listed sites in it. */
@@ -36,6 +37,7 @@ const wholeList = (list: PhiList): readonly string[] => list.all?.() ?? list.get
 
 const STOP_MS = 3_000;
 const KILL_CHECK_MS = 2_000;
+const STATE_MS = 3_000;
 const LIST_READS = 3;
 
 const ended = async (stop: () => Promise<unknown>): Promise<boolean> => {
@@ -189,6 +191,12 @@ export async function closeSession(session: Session, list: PhiList): Promise<{ c
 	return { closed, left };
 }
 
+/** What a browser that started from a saved state holds now, for its next start. An empty state when the browser cannot tell. */
+export async function liveState({ context, listedSites, hiddenCookie }: Ctx): Promise<StorageState> {
+	const state = await within(context.storageState({ indexedDB: true }), STATE_MS).catch(() => "timeout" as const);
+	return state === "timeout" ? {} : visibleState(state as StorageState, listedSites, hiddenCookie);
+}
+
 /** Ends the session with its last check when `register` fails, and keeps that error. */
 export async function registerSession(session: Session, list: PhiList, register: () => Promise<void>): Promise<void> {
 	try {
@@ -199,7 +207,7 @@ export async function registerSession(session: Session, list: PhiList, register:
 	}
 }
 
-export async function openSession(spec: LaunchSpec, list: PhiList, logins?: SharedLogins): Promise<Session> {
+export async function openSession(spec: LaunchSpec, list: PhiList, logins?: SharedLogins, carried?: StorageState): Promise<Session> {
 	const guardable = canGuard(spec);
 	const live = liveSites(list);
 	if (!guardable && spec.mode === "cdp" && live.length > 0)
@@ -207,7 +215,7 @@ export async function openSession(spec: LaunchSpec, list: PhiList, logins?: Shar
 	const launchSites = spec.mode === "cdp" ? (spec.launchSites ?? []) : live;
 	const whole = wholeList(list);
 	const sisters = list.sisters?.();
-	const handle = await start(spec, launchSites, whole, sisters);
+	const handle = await start(spec, launchSites, whole, sisters, carried);
 	let guard: PhiGuard | undefined;
 	let ctx: Ctx | undefined;
 	let refused = false;

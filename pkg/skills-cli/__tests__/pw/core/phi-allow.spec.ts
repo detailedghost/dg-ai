@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
-import { BUSY_ERROR, CHANGED_ERROR, STOPPED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, OTHER_OWNER_ERROR, SISTER_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { BUSY_ERROR, CHANGED_ERROR, STOPPED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LATE_LOGIN_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, OTHER_OWNER_ERROR, SISTER_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { askExtension, type AskLink, NO_EXTENSION } from "../../../src/pw/core/phi-ask";
 import { sisterHostBlocked } from "../../../src/utils/phi-block";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
@@ -467,6 +467,31 @@ describe("shared logins", () => {
 		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 	});
 
+	test("Yes for both entries does not put back a login that they share", async () => {
+		const jar = fakeContext([shared()]);
+		const logins = createSharedLogins();
+		await clearSharedLogins(jar.context, [EHR, LAB], logins);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR, LAB]);
+		await logins.approve(jar.context, LAB, PORTAL_HOST, [EHR, LAB]);
+		expect(names(jar)).toEqual([]);
+	});
+
+	test("a login that expired is not offered, not put back, and its copy leaves the browser", async () => {
+		const jar = fakeContext([{ ...shared(), expires: Date.now() / 1000 + 0.05 }]);
+		const logins = createSharedLogins();
+		await clearSharedLogins(jar.context, [EHR], logins);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(names(jar)).toEqual([`sso@${PORTAL_HOST}`]);
+		await logins.flush(jar.context);
+		expect(names(jar)).toEqual([`sso@${PORTAL_HOST}`]);
+		await Bun.sleep(60);
+		await logins.flush(jar.context);
+		expect(names(jar)).toEqual([]);
+		expect(logins.pending([EHR], "other.clinic.example")).toEqual([]);
+		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR]);
+		expect(names(jar)).toEqual([]);
+	});
+
 	test("No drops the copy, so a later Yes has nothing to restore", async () => {
 		const { jar, logins } = await cleared();
 		logins.drop(EHR);
@@ -738,6 +763,25 @@ describe("each approval belongs to one asking session, entry and host", () => {
 		await r.flow.apply(plan, { relaunch: async () => undefined, context: () => jar.context });
 		expect(await r.flow.plan(PORTAL, "agent-2", true)).toMatchObject({ kind: "refused", text: OTHER_OWNER_ERROR(PORTAL, EHR, "The person clicked Stop") });
 		expect(await r.flow.plan(PORTAL, "agent-1", true)).toMatchObject({ kind: "go", yes: [] });
+	});
+
+	test("a goto that was let through before another session got its login is refused when its turn comes", async () => {
+		const jar = fakeContext([shared()]);
+		const r = rig({ answers: (input) => (input.agentSession === "agent-2" ? { yes: false, reason: DG_SITE_BUSY } : { yes: true }) });
+		await clearSharedLogins(jar.context, [EHR], r.logins);
+		const [first, second] = await Promise.all([r.flow.plan(PORTAL, "agent-1", true), r.flow.plan(PORTAL, "agent-2", true)]);
+		if (first.kind !== "go" || second.kind !== "go") throw new Error("plan");
+		const ops = { relaunch: async () => undefined, context: () => jar.context };
+		expect(await r.flow.apply(first, ops)).toBeUndefined();
+		expect(names(jar)).toEqual([`sso@${PORTAL_HOST}`]);
+		expect(await r.flow.apply(second, ops)).toBe(LATE_LOGIN_ERROR);
+	});
+
+	test("tells the caller about each question when it opens and when it is answered", async () => {
+		const { flow } = rig({ entries: [EHR, "https://clinic.example"] });
+		let told = 0;
+		await flow.plan("https://ehr.clinic.example/a", "agent-1", true, () => void told++);
+		expect(told).toBe(4);
 	});
 
 	test("two sessions that ask at once do not share one answer", async () => {

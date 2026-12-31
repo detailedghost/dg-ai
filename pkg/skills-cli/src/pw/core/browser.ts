@@ -12,7 +12,7 @@ import {
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
-import { readSeed } from "./states";
+import { readSeed, seedOf, type StorageState } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -204,6 +204,7 @@ export async function start(
 	sites: readonly string[],
 	listedSites: readonly string[] = sites,
 	sisters?: SisterBlock,
+	carried?: StorageState,
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
 	if (listedSites.length > 0 && !blocksSites(spec.browser))
@@ -250,7 +251,7 @@ export async function start(
 		}
 		closeBrowser = () => context.close().then(letGo);
 	} else {
-		const seed = spec.storageState ? readSeed(spec.storageState, listedSites) : undefined;
+		const seed = carried ? seedOf(carried, listedSites) : spec.storageState ? readSeed(spec.storageState, listedSites) : undefined;
 		withheld = seed?.withheld ?? [];
 		loginWithheld = withheld.length > 0;
 		const browser = await type.launch(launchOptions);

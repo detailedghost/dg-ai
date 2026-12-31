@@ -19,7 +19,8 @@ export const visibleCookies = <T extends Pick<Cookie, "name" | "domain" | "path"
 ): T[] => cookies.filter((cookie) => !phiCookieListed(cookie, sites) && !hidden?.(cookie));
 
 const HELD_MAX = 64;
-type Tracked = { entry: string; name: string; domain: string; path: string };
+type Tracked = { entry: string; name: string; domain: string; path: string; expires: number };
+const expired = ({ expires }: Pick<Cookie, "expires">): boolean => expires >= 0 && expires * 1_000 <= Date.now();
 const cookieKey = ({ name, domain, path }: Pick<Cookie, "name" | "domain" | "path">): string => `${name}\n${domain}\n${path}`;
 const reaches = (domain: string, host: string): boolean => {
 	const name = domain.replace(/^\.+/, "").toLowerCase();
@@ -42,16 +43,16 @@ export function createSharedLogins() {
 		const back = new Map<string, { cookie: Cookie; entry: string }>();
 		for (const pair of pairs) {
 			const [entry, host] = pair.split("\n") as [string, string];
-			const rest = sites.filter((site) => site !== entry && !pairs.has(pairKey(site, host)));
+			const rest = sites.filter((site) => site !== entry);
 			for (const cookie of candidates) {
-				if (!cookie.httpOnly || !related(cookie, entry) || !reaches(cookie.domain, host) || sharedLogin(cookie, rest)) continue;
-				back.set(cookieKey({ ...cookie, domain: host }), { cookie: { ...cookie, domain: host, expires: -1 }, entry });
+				if (!cookie.httpOnly || expired(cookie) || !related(cookie, entry) || !reaches(cookie.domain, host) || sharedLogin(cookie, rest)) continue;
+				back.set(cookieKey({ ...cookie, domain: host }), { cookie: { ...cookie, domain: host }, entry });
 			}
 		}
 		if (back.size === 0) return;
-		const copies = [...back].map(([key, { cookie, entry }]) => ({ key, tracked: { entry, name: cookie.name, domain: cookie.domain, path: cookie.path } }));
+		const copies = [...back].map(([key, { cookie, entry }]) => ({ key, tracked: { entry, name: cookie.name, domain: cookie.domain, path: cookie.path, expires: cookie.expires } }));
 		for (const { key, tracked } of copies) restored.set(key, tracked);
-		await context.addCookies([...back.values()].map(({ cookie }) => cookie));
+		await context.addCookies([...back.values()].map(({ cookie }) => ({ ...cookie, expires: -1 })));
 		const late = copies.filter(({ key }) => !restored.has(key));
 		if (late.length === 0) return;
 		doomed.push(...late.map(({ tracked }) => tracked));
@@ -59,6 +60,11 @@ export function createSharedLogins() {
 	}
 
 	async function flush(context: BrowserContext): Promise<void> {
+		for (const [key, tracked] of [...restored]) {
+			if (!expired(tracked)) continue;
+			doomed.push(tracked);
+			restored.delete(key);
+		}
 		const gone = doomed;
 		doomed = [];
 		const failed: Tracked[] = [];
@@ -88,7 +94,7 @@ export function createSharedLogins() {
 		ended: (): number => ended,
 		isRestored: (cookie: Pick<Cookie, "name" | "domain" | "path">): boolean => restored.has(cookieKey(cookie)) || doomed.some((tracked) => cookieKey(tracked) === cookieKey(cookie)),
 		pending(sites: readonly string[], host: string): string[] {
-			return sites.filter((entry) => !pairs.has(pairKey(entry, host)) && !phiHostListed(host, [entry]) && [...held.values()].some((cookie) => related(cookie, entry) && reaches(cookie.domain, host)));
+			return sites.filter((entry) => !pairs.has(pairKey(entry, host)) && !phiHostListed(host, [entry]) && [...held.values()].some((cookie) => !expired(cookie) && related(cookie, entry) && reaches(cookie.domain, host)));
 		},
 		drop(entry: string): void {
 			for (const [key, cookie] of held) if (related(cookie, entry)) held.delete(key);

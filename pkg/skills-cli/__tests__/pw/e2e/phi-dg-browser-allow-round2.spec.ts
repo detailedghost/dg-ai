@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { headlessShell, SECRET, startRig } from "./phi-allow-rig";
 import { fullChromium } from "./phi-sites-fixture";
@@ -73,6 +73,19 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 			{ path: "/a", cookie: "open=OPEN-TOKEN" },
 			{ path: "/b", cookie: "open=OPEN-TOKEN" },
 		]);
+	}, 120_000);
+
+	test("an Allow keeps what the browser holds now and does not read the saved state again", async () => {
+		const r = await seeded();
+		rmSync(path.join(r.root, "state.json"));
+		await r.pw("cookie-delete", "open");
+		await r.pw("cookie-set", "later", "LATER-VALUE", "--domain", "portal.clinic.localhost");
+		r.answer({ ask: "yes", alive: "yes" });
+		expect(await r.pw("goto", `${r.listed}/a`)).not.toContain("### Error");
+		expect(hits("ehr.clinic.localhost").some((hit) => hit.path === "/a")).toBe(true);
+		const cookies = await r.pw("cookie-list");
+		expect(cookies).toContain("LATER-VALUE");
+		expect(cookies).not.toContain("OPEN-TOKEN");
 	}, 120_000);
 
 	test("S1: a Stop of one session ends its login and leaves the login of the other session", async () => {

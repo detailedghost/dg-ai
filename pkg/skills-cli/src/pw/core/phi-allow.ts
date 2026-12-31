@@ -22,6 +22,8 @@ export const CHANGED_ERROR = "The browser changed while the question was open. N
 export const ENDED_ERROR = "The person ended the access while this command ran, so its reply is dropped. Next: run the command again.";
 export const STOPPED_ERROR = "The person ended the access while the question was open. Next: run the command again.";
 
+export const LATE_LOGIN_ERROR = "Another agent got a login for this site in this browser while this command waited. Next: run the command again.";
+
 export const LIST_CHANGED_ERROR = "The site list changed while the question was open. Next: run the command again.";
 
 export const DENIED_ERROR = (site: string, reason: string): string =>
@@ -205,13 +207,19 @@ export function createAllowFlow(deps: FlowDeps) {
 		},
 
 		/** Asks the person about each listed entry that covers the address, then about each shared login that the address would reach. It runs outside the verb queue. */
-		async plan(typed: string, agentSession: string | undefined, askable: boolean): Promise<Plan> {
+		async plan(typed: string, agentSession: string | undefined, askable: boolean, waiting: () => void = () => undefined): Promise<Plan> {
+			const question = async (input: AskInput): Promise<Asked> => {
+				waiting();
+				const answer = await ask(input);
+				waiting();
+				return answer;
+			};
 			const address = normalizeUrl(typed);
 			const instance = deps.instance();
 			const covering = coveringEntries(address, everything().filter((entry) => !allowed.has(entry)));
 			for (const entry of covering) {
 				if (!askable || agentSession === undefined) return { kind: "refused", text: NO_ASK_ERROR(entry) };
-				const answer = await ask({ mode: "ask", agentSession, browserSession, entry, instance });
+				const answer = await question({ mode: "ask", agentSession, browserSession, entry, instance });
 				if (!answer.yes) return { kind: "refused", text: refusalText(entry, answer.reason) };
 			}
 			const host = hostnameOf(address);
@@ -227,7 +235,7 @@ export function createAllowFlow(deps: FlowDeps) {
 					const refusal = closed.includes(entry) ? SISTER_ERROR : OTHER_OWNER_ERROR;
 					const before = declined.get(pairKey(entry, host));
 					if (before !== undefined) return { kind: "refused", text: refusal(site, entry, before) };
-					const answer = await ask({ mode: "login", agentSession, browserSession, entry, site, instance });
+					const answer = await question({ mode: "login", agentSession, browserSession, entry, site, instance });
 					if (answer.yes) {
 						yes.push(entry);
 						continue;
@@ -237,7 +245,7 @@ export function createAllowFlow(deps: FlowDeps) {
 				}
 				if (askable && agentSession !== undefined) {
 					for (const entry of logins.pending(whole, host).filter((candidate) => !yes.includes(candidate))) {
-						const answer = await ask({ mode: "login", agentSession, browserSession, entry, site, instance });
+						const answer = await question({ mode: "login", agentSession, browserSession, entry, site, instance });
 						if (answer.yes) yes.push(entry);
 						else if (answer.reason !== DG_SITE_BUSY) logins.drop(entry);
 					}
@@ -248,6 +256,9 @@ export function createAllowFlow(deps: FlowDeps) {
 
 		/** Runs inside the verb queue. A plan from another launch of the browser is dropped, and so is a plan whose asking session ended while the goto waited. A login Yes never outlives the launch that it was given for. */
 		async apply(plan: Extract<Plan, { kind: "go" }>, ops: FlowOps): Promise<string | undefined> {
+			const borrowed = ({ host, owner = "", yes }: typeof plan): boolean =>
+				host !== undefined && wholeList().some((entry) => !yes.includes(entry) && !phiHostListed(host, [entry]) && logins.approved(entry, host) && !records.has(keyOf({ kind: "login", entry, host, owner })));
+			if (plan.allow.length === 0 && borrowed(plan)) return LATE_LOGIN_ERROR;
 			if (plan.allow.length === 0 && plan.yes.length === 0) return undefined;
 			if (plan.instance !== deps.instance()) return CHANGED_ERROR;
 			if (plan.owner === undefined) return CHANGED_ERROR;
