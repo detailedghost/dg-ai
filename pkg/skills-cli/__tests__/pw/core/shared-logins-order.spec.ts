@@ -85,6 +85,7 @@ describe("the order of login changes in one browser", () => {
 		await expect(logins.flush(b.context)).rejects.toThrow("in time");
 		expect(logins.ending()).toBe(true);
 		logins.retire();
+		logins.closed();
 		const next = browser(at.pause);
 		await at.all(logins.flush(next.context));
 		expect(logins.ending()).toBe(false);
@@ -106,7 +107,7 @@ describe("the order of login changes in one browser", () => {
 		expect([b.value(PORTAL), next.value(PORTAL), logins.isRestored(cookie(PORTAL, ""))]).toEqual([undefined, undefined, false]);
 	});
 
-	test("a delete that ends late in the old browser does not count for the new one", async () => {
+	test("a delete that ends late after retire keeps the copy hidden from the state that the next browser gets", async () => {
 		const { at, b, logins, approve } = await setup();
 		await at.all(approve(PORTAL));
 		logins.revokePair(EHR, PORTAL);
@@ -114,13 +115,51 @@ describe("the order of login changes in one browser", () => {
 		await at.until(`delete ${PORTAL} reply`);
 		const late = at.take(`delete ${PORTAL} reply`);
 		logins.retire();
-		const next = browser(at.pause);
-		next.put([cookie(PORTAL, "HELD")]);
 		late();
 		await old;
-		expect(logins.ending()).toBe(true);
+		expect(logins.isRestored(cookie(PORTAL, ""))).toBe(true);
+	});
+
+	test("after a delete that did not end, the next browser keeps the cookie that the host set there", async () => {
+		const { at, b, logins, approve, expire } = await setup();
+		await at.all(approve(PORTAL));
+		logins.revokePair(EHR, PORTAL);
+		const old = logins.flush(b.context).catch(() => undefined);
+		await at.until(`delete ${PORTAL}`);
+		at.take(`delete ${PORTAL}`);
+		expire();
+		await old;
+		logins.retire();
+		logins.closed();
+		const next = browser(at.pause);
+		next.put([cookie(PORTAL, "OWN")]);
 		await at.all(logins.flush(next.context));
-		expect(next.value(PORTAL)).toBeUndefined();
+		expect([next.value(PORTAL), logins.isRestored(cookie(PORTAL, ""))]).toEqual(["OWN", false]);
+	});
+
+	test("a clear without an approval that does not end fails the browser", async () => {
+		const { at, b, logins, expire } = await setup();
+		const clear = clearSharedLogins(b.context, [EHR], logins);
+		clear.catch(() => undefined);
+		await at.until("read");
+		at.take("read");
+		expire();
+		await expect(clear).rejects.toThrow("in time");
+		await expect(logins.flush(b.context)).rejects.toThrow("in time");
+	});
+
+	test("a late read without an approval does not replace a newer held login", async () => {
+		const { at, b, logins, approve } = await setup();
+		b.put([cookie(SHARED, "OLD")]);
+		const first = clearSharedLogins(b.context, [EHR], logins).catch(() => undefined);
+		await at.until("read reply");
+		const late = at.take("read reply");
+		b.put([cookie(SHARED, "NEWER")]);
+		await at.all(clearSharedLogins(b.context, [EHR], logins));
+		late();
+		await at.all(first);
+		await at.all(approve(PORTAL));
+		expect(b.value(PORTAL)).toBe("NEWER");
 	});
 
 	test("a browser with no approval and no copy does not wait behind a stuck call", async () => {
@@ -201,6 +240,7 @@ describe("the order of login changes in one browser", () => {
 				if (b !== old) return;
 				const carried = jar.filter((one) => one.domain !== SHARED && !logins.isRestored(one));
 				old.close();
+				logins.closed();
 				b = browser(at.pause);
 				b.put(carried);
 				for (const [host, value] of own) b.put([cookie(host, value)]);

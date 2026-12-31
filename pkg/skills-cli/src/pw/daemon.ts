@@ -52,7 +52,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	let instance = 1;
 	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), parentOf: sharedParent, browserSession: spec.name, instance: () => instance });
 	const view = withAllowances(list, flow.allowed, flow.sisters);
-	let session = await openSession(spec, view, logins);
+	let session = await openSession(spec, view, spec.mode === "local" ? logins : undefined);
 	logins.hold(session.handle.withheld ?? []);
 	let relaunching = false;
 	let broken = false;
@@ -99,6 +99,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
 			const { closed, left } = await closeSession(session, view);
 			if (!closed) throw new Error(NOT_CLOSED_ERROR);
+			logins.closed();
 			lost = true;
 			instance += 1;
 			session = await openSession(spec, view, logins, carried);
