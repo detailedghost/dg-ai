@@ -75,8 +75,41 @@ public static class FeedAddresses
             )
                 return true;
             var bytes = address.GetAddressBytes();
-            return (bytes[0] & 0xFE) == 0xFC;
+            if ((bytes[0] & 0xFE) == 0xFC)
+                return true;
+            if (TryEmbeddedIPv4(bytes, out var embedded))
+                return IsPrivate(embedded);
+            return false;
         }
         return true;
+    }
+
+    private static bool TryEmbeddedIPv4(byte[] bytes, out IPAddress address)
+    {
+        address = IPAddress.None;
+        if (
+            bytes[0] == 0x00
+            && bytes[1] == 0x64
+            && bytes[2] == 0xFF
+            && bytes[3] == 0x9B
+            && bytes[4] == 0
+            && bytes[5] == 0
+            && bytes[6] == 0
+            && bytes[7] == 0
+            && bytes[8] == 0
+            && bytes[9] == 0
+            && bytes[10] == 0
+            && bytes[11] == 0
+        )
+        {
+            address = new IPAddress(bytes.AsSpan(12, 4));
+            return true;
+        }
+        if (bytes[0] == 0x20 && bytes[1] == 0x02)
+        {
+            address = new IPAddress(bytes.AsSpan(2, 4));
+            return true;
+        }
+        return false;
     }
 }

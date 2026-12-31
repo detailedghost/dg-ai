@@ -36,7 +36,7 @@ If a step fails, run dg doctor track.
 |---|---|---|---|
 | `--name` | none | Label stored for the feed. | the host name, then the feed title after the first successful fetch |
 | `--to` | none | Notify identity. Writes disabled `track-<id>`. A rewrite keeps `enabled`. | none |
-| `--every` | none | Minimum time between checks. At least `300s`. | `5m` |
+| `--every` | none | Plain-check interval. At least `300s`. `check <id>` and `check --force` fetch now. | `5m` |
 | `--json` | none | One JSON document on stdout. | off |
 | `--items` | none | One JSON object per new entry, for a feed job. Not with `--json`. | off |
 | `--dry-run` | none | Fetch and print the diff. Write nothing. | off |
@@ -83,5 +83,6 @@ A feed that fails to load increments its failure count and does not notify.
 `dg track list` shows `unreachable` after three failures in a row.
 
 Exit 0 means the pass finished, including a feed that failed to load.
-Exit 1 is a bad url, a bad flag, or a state file this dg cannot read.
-Exit 2 means another `dg track` holds the lock.
+Exit 1 is a usage, job, or state error.
+Exit 2 means another `dg track` holds the lock. A second `check` says
+`another check is running`.

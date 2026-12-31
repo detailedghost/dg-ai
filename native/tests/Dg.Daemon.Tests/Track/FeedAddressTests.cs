@@ -19,6 +19,10 @@ public sealed class FeedAddressTests
     [InlineData("fd00::1")]
     [InlineData("::ffff:10.0.0.1")]
     [InlineData("ff02::1")]
+    [InlineData("64:ff9b::7f00:1")]
+    [InlineData("64:ff9b::a00:1")]
+    [InlineData("2002:7f00:1::")]
+    [InlineData("2002:c0a8:1::")]
     public void IsPrivate_BlocksLocalRanges(string text) =>
         Assert.True(FeedAddresses.IsPrivate(IPAddress.Parse(text)));
 

@@ -124,7 +124,7 @@ public sealed class TrackStore(string directory)
         }
         catch (Exception ex)
         {
-            var rollback = await undo.RunAsync(cancellationToken).ConfigureAwait(false);
+            var rollback = await undo.RunAsync(CancellationToken.None).ConfigureAwait(false);
             if (rollback is not null)
                 throw new TrackStateException(ex.Message + "; rollback failed: " + rollback);
             throw;
@@ -137,7 +137,7 @@ public sealed class TrackStore(string directory)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            var rollback = await undo.RunAsync(cancellationToken).ConfigureAwait(false);
+            var rollback = await undo.RunAsync(CancellationToken.None).ConfigureAwait(false);
             var message = "cannot write track.json: " + ex.Message;
             if (rollback is not null)
                 message += "; rollback failed: " + rollback;

@@ -21,6 +21,24 @@ public sealed class SyndicationParseTests
     }
 
     [Fact]
+    public void Parse_Atom_PrefersPublishedWhenUpdatedComesFirst()
+    {
+        var parsed = SyndicationParse.Parse(
+            Utf8(
+                """
+                <feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title>
+                <entry><id>urn:a</id><title>A</title>
+                <updated>2026-12-22T00:00:00Z</updated>
+                <published>2026-12-21T00:00:00Z</published></entry></feed>
+                """
+            )
+        );
+
+        Assert.True(parsed.IsOk, parsed.Error);
+        Assert.Equal("2026-12-21T00:00:00Z", Assert.Single(parsed.Document!.Entries).Published);
+    }
+
+    [Fact]
     public void Parse_Atom_PrefersTheAlternateLink()
     {
         var parsed = SyndicationParse.Parse(Utf8(Atom));

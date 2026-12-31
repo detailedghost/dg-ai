@@ -35,7 +35,8 @@ public sealed record TrackFeed
 public sealed record TrackFile(
     int Version,
     DateTimeOffset? LastCheckAt,
-    ImmutableArray<TrackFeed> Feeds
+    ImmutableArray<TrackFeed> Feeds,
+    int Next = 1
 )
 {
     public static TrackFile Empty { get; } = new(1, null, []);
@@ -62,7 +63,7 @@ public sealed record TrackFile(
 
     public string NextId()
     {
-        var next = 0;
+        var next = Math.Max(Next, 1);
         foreach (var feed in Feeds)
         {
             if (
@@ -75,9 +76,15 @@ public sealed record TrackFile(
                     out var number
                 )
             )
-                next = Math.Max(next, number);
+                next = Math.Max(next, number + 1);
         }
-        return "t" + (next + 1).ToString(CultureInfo.InvariantCulture);
+        return "t" + next.ToString(CultureInfo.InvariantCulture);
+    }
+
+    public int NextIdNumber()
+    {
+        var id = NextId();
+        return int.Parse(id.AsSpan(1), CultureInfo.InvariantCulture);
     }
 
     public TrackFile Replace(TrackFeed feed)
@@ -135,7 +142,10 @@ public static class TrackJson
         {
             throw new TrackStateException("\"feeds\" must be an array");
         }
-        return new TrackFile(1, Time(root, "last_check_at"), feeds.ToImmutable());
+        var next = 1;
+        if (root.TryGetProperty("next_id", out var stored) && stored is { Kind: JsKind.Number })
+            next = Math.Max(1, (int)stored.AsNumber());
+        return new TrackFile(1, Time(root, "last_check_at"), feeds.ToImmutable(), next);
     }
 
     public static byte[] Write(TrackFile file)
@@ -147,6 +157,7 @@ public static class TrackJson
         };
         if (file.LastCheckAt is { } last)
             properties.Add(new("last_check_at", JsRecords.String(Stamp(last))));
+        properties.Add(new("next_id", JsRecords.Number(file.Next)));
         var feeds = new List<JsValue>(file.Feeds.Length);
         foreach (var feed in file.Feeds)
             feeds.Add(FeedValue(feed));

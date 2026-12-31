@@ -108,14 +108,17 @@ public static class SyndicationParse
         var linkIsAlternate = false;
         string? title = null;
         string? published = null;
+        string? updated = null;
         string? summary = null;
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement && inEntry && reader.Depth == entryDepth)
             {
-                entries.Add(SyndicationEntry.Create(id, link, title, published, summary));
+                entries.Add(
+                    SyndicationEntry.Create(id, link, title, published ?? updated, summary)
+                );
                 inEntry = false;
-                id = link = title = published = summary = null;
+                id = link = title = published = updated = summary = null;
                 linkIsAlternate = false;
                 continue;
             }
@@ -163,8 +166,10 @@ public static class SyndicationParse
                         break;
                     case "pubDate":
                     case "published":
+                        published = Text(reader);
+                        break;
                     case "updated":
-                        published ??= Text(reader);
+                        updated ??= Text(reader);
                         break;
                     case "description":
                     case "summary":
@@ -186,7 +191,7 @@ public static class SyndicationParse
                 feedTitle = Text(reader);
         }
         if (inEntry)
-            entries.Add(SyndicationEntry.Create(id, link, title, published, summary));
+            entries.Add(SyndicationEntry.Create(id, link, title, published ?? updated, summary));
         if (root is not ("rss" or "feed"))
             return SyndicationResult.Fail("not an RSS 2.0 or Atom feed");
         return SyndicationResult.Ok(new SyndicationDocument(feedTitle, entries.ToImmutable()));

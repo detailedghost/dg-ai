@@ -35,6 +35,8 @@ public sealed class TrackCommandTests
         Assert.Equal("sentinel", harness.Jobs.Added.Single().Notify);
         Assert.Equal("15m", harness.Jobs.Added.Single().Every);
         Assert.Contains("--items", harness.Jobs.Added.Single().Argv);
+        Assert.Contains("--state", harness.Jobs.Added.Single().Argv);
+        Assert.Contains(Path.Combine(harness.Home, "state"), harness.Jobs.Added.Single().Argv);
         Assert.Equal(0, await harness.Run("list", "--json"));
         Assert.Contains("\"seen\":0", harness.Out, StringComparison.Ordinal);
         Assert.Contains("sentinel", harness.Out, StringComparison.Ordinal);
@@ -94,6 +96,7 @@ public sealed class TrackCommandTests
         Assert.Equal(0, await harness.Run("list", "--json"));
         Assert.Contains("\"baselined\":true", harness.Out, StringComparison.Ordinal);
         Assert.Contains("\"failures\":0", harness.Out, StringComparison.Ordinal);
+        Assert.Contains("\"seen\":2", harness.Out, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -171,6 +174,16 @@ public sealed class TrackCommandTests
     }
 
     [Fact]
+    public async Task Add_AfterRemove_DoesNotReuseTheFeedId()
+    {
+        using var harness = new Harness();
+        Assert.Equal(0, await harness.Run("add", "https://example.com/rss"));
+        Assert.Equal(0, await harness.Run("remove", "t1"));
+        Assert.Equal(0, await harness.Run("add", "https://example.com/atom", "--json"));
+        Assert.Contains("\"id\":\"t2\"", harness.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Add_JobWriteFailure_ExitsOneAndDoesNotRecordTheJob()
     {
         using var harness = new Harness();
@@ -188,6 +201,7 @@ public sealed class TrackCommandTests
         Assert.Contains("\"job_added\":false", harness.Out, StringComparison.Ordinal);
         Assert.Contains("disk full", harness.Err, StringComparison.Ordinal);
         Assert.Equal(0, await harness.Run("list", "--json"));
+        Assert.Contains("\"id\":\"t1\"", harness.Out, StringComparison.Ordinal);
         Assert.DoesNotContain("\"job\":", harness.Out, StringComparison.Ordinal);
     }
 
@@ -383,15 +397,32 @@ public sealed class TrackCommandTests
     }
 
     [Fact]
-    public async Task Check_DoesNotHoldTheLockDuringTheFetch()
+    public async Task Check_SecondCheck_ExitsTwoAndTheFirstStillPrintsNewItems()
     {
         using var harness = new Harness();
         Assert.Equal(0, await harness.Run("add", "https://example.com/rss"));
-        harness.Http.DuringFetch = () => harness.Run("list");
         harness.Http.Body = (_, _, _) => Rss("urn:1", "One");
-
         Assert.Equal(0, await harness.Run("check", "t1"));
-        Assert.Equal(0, harness.Http.NestedExit);
+        harness.Now = Start.AddMinutes(6);
+        harness.Http.Body = (_, _, _) => Rss("urn:1", "One", "urn:2", "Two");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Http.Hold = async () =>
+        {
+            entered.TrySetResult();
+            await release.Task.ConfigureAwait(false);
+        };
+
+        var first = harness.RunFresh("check", "t1", "--items");
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var second = await harness.RunFresh("check", "t1", "--items");
+        release.TrySetResult();
+        var firstResult = await first;
+
+        Assert.Equal(2, second.Code);
+        Assert.Contains("another check is running", second.Err, StringComparison.Ordinal);
+        Assert.Equal(0, firstResult.Code);
+        Assert.Contains("urn:2", firstResult.Out, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -476,7 +507,7 @@ public sealed class TrackCommandTests
         var code = await harness.Run("check");
 
         Assert.Equal(2, code);
-        Assert.Contains("lock", harness.Err, StringComparison.Ordinal);
+        Assert.Contains("another check is running", harness.Err, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -634,6 +665,22 @@ public sealed class TrackCommandTests
         public Task<int> Run(params string[] args) =>
             Run(TestContext.Current.CancellationToken, args);
 
+        public async Task<(int Code, string Out, string Err)> RunFresh(params string[] args)
+        {
+            var output = new MemoryStream();
+            var error = new MemoryStream();
+            var command = new TrackCommand(
+                new Dictionary<string, string?> { ["DG_HOME"] = Home, ["HOME"] = Home },
+                new OutputWriter(output),
+                new OutputWriter(error),
+                Http,
+                Jobs,
+                () => Now
+            );
+            var code = await command.RunAsync(args, TestContext.Current.CancellationToken);
+            return (code, Encoding.UTF8.GetString(output.ToArray()), Encoding.UTF8.GetString(error.ToArray()));
+        }
+
         public async Task<int> Run(CancellationToken cancellationToken, params string[] args)
         {
             _out.SetLength(0);
@@ -658,9 +705,7 @@ public sealed class TrackCommandTests
     {
         public int Calls { get; private set; }
 
-        public Func<Task<int>>? DuringFetch { get; set; }
-
-        public int NestedExit { get; private set; }
+        public Func<Task>? Hold { get; set; }
 
         public Func<Uri, string?, string?, FeedResponse> Body { get; set; } =
             (_, _, _) =>
@@ -673,7 +718,7 @@ public sealed class TrackCommandTests
                     null
                 );
 
-        public Task<FeedResponse> GetAsync(
+        public async Task<FeedResponse> GetAsync(
             Uri url,
             string? etag,
             string? lastModified,
@@ -681,9 +726,11 @@ public sealed class TrackCommandTests
         )
         {
             Calls++;
-            if (DuringFetch is not null)
-                NestedExit = DuringFetch().GetAwaiter().GetResult();
-            return Task.FromResult(Body(url, etag, lastModified));
+            var hold = Hold;
+            Hold = null;
+            if (hold is not null)
+                await hold().ConfigureAwait(false);
+            return Body(url, etag, lastModified);
         }
     }
 
@@ -708,6 +755,7 @@ public sealed class TrackCommandTests
             CancellationToken cancellationToken
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
             Added.Add(spec);
             if (FailAdds > 0)
             {

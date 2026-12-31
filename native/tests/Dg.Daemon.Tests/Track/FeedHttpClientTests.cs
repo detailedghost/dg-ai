@@ -30,7 +30,8 @@ public sealed class FeedHttpClientTests
         );
         Assert.True(again.IsNotModified);
         Assert.Equal("\"abc\"", again.Etag);
-        Assert.Null(response.Error);
+        Assert.True(response.IsOk);
+        Assert.NotNull(response.Body);
     }
 
     [Fact]
@@ -92,6 +93,7 @@ public sealed class FeedHttpClientTests
         );
 
         Assert.Equal("too many redirects", many.Error);
+        Assert.Equal(4, handler.Agents.Count);
     }
 
     [Fact]
@@ -149,6 +151,7 @@ public sealed class FeedHttpClientTests
         );
 
         Assert.False(handler.UseProxy);
+        Assert.False(handler.AllowAutoRedirect);
     }
 
     [Fact]
@@ -266,6 +269,7 @@ public sealed class FeedHttpClientTests
         Assert.Equal(TimeSpan.FromSeconds(10), TrackLimits.ConnectTimeout);
         Assert.Equal(TimeSpan.FromSeconds(20), TrackLimits.TotalTimeout);
         Assert.Equal(300, TrackLimits.MinIntervalSeconds);
+        Assert.Equal(2_000, TrackLimits.SeenCap);
     }
 
     private static FeedHttpClient Client(ScriptHandler handler, string host, IPAddress address) =>

@@ -148,11 +148,12 @@ public sealed class TrackCommand : ICommand
                     var existing = file.FindUrl(uri.AbsoluteUri);
                     created = existing is null;
                     var original = existing;
+                    var newId = created ? file.NextId() : existing!.Id;
                     var feed =
                         existing
                         ?? new TrackFeed
                         {
-                            Id = file.NextId(),
+                            Id = newId,
                             Name = parsed.Name ?? uri.IdnHost,
                             Url = uri.AbsoluteUri,
                             EverySeconds = every ?? TrackLimits.MinIntervalSeconds,
@@ -198,6 +199,7 @@ public sealed class TrackCommand : ICommand
                         ? file with
                         {
                             Feeds = file.Feeds.Add(feed),
+                            Next = file.NextIdNumber() + 1,
                         }
                         : file.Replace(feed);
                     return (next, job is { Ok: false } ? 1 : 0);
@@ -317,40 +319,27 @@ public sealed class TrackCommand : ICommand
             return _print.Fail("use one of --items and --json");
         var id = parsed.Positionals.Count == 0 ? null : parsed.Positionals[0];
         var engine = new TrackEngine(transport, _clock);
-        TrackFile? snapshot = null;
-        var read = await store
+        var existed = File.Exists(store.FilePath);
+        TrackReport? report = null;
+        var code = await store
             .WithAsync(
                 TimeSpan.Zero,
-                (file, _, _) =>
+                async (file, _, ct) =>
                 {
-                    snapshot = file;
-                    return Task.FromResult<(TrackFile?, int)>((null, 0));
+                    var (next, checkedReport) = await engine
+                        .CheckAsync(file, new TrackCheckOptions(id, parsed.Force), ct)
+                        .ConfigureAwait(false);
+                    report = checkedReport;
+                    var write = !parsed.DryRun && (existed || next.Feeds.Length > 0);
+                    return (write ? next : null, 0);
                 },
                 cancellationToken
             )
             .ConfigureAwait(false);
-        if (read != 0 || snapshot is null)
-            return Locked(read);
-        var (checkedFile, checkedReport) = await engine
-            .CheckAsync(snapshot, new TrackCheckOptions(id, parsed.Force), cancellationToken)
-            .ConfigureAwait(false);
-        TrackReport? report = checkedReport;
-        var code = 0;
-        if (!parsed.DryRun)
+        if (code == 2)
         {
-            code = await store
-                .WithAsync(
-                    TrackLimits.LockWait,
-                    (current, _, _) =>
-                    {
-                        var merged = MergeCheck(current, snapshot, checkedFile);
-                        report = FilterReport(checkedReport, snapshot, current);
-                        var write = File.Exists(store.FilePath) || merged.Feeds.Length > 0;
-                        return Task.FromResult<(TrackFile?, int)>((write ? merged : null, 0));
-                    },
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            _print.Fail("another check is running");
+            return 2;
         }
         if (report is not null && code == 0)
         {
@@ -450,57 +439,6 @@ public sealed class TrackCommand : ICommand
             );
         }
         return (feed with { Job = null }, added, false);
-    }
-
-    private static TrackFile MergeCheck(TrackFile current, TrackFile snapshot, TrackFile checkedFile)
-    {
-        var merged = current;
-        foreach (var fetched in checkedFile.Feeds)
-        {
-            var before = snapshot.Find(fetched.Id);
-            var now = current.Find(fetched.Id);
-            if (before is null || now is null)
-                continue;
-            if (
-                !string.Equals(now.Url, before.Url, StringComparison.Ordinal)
-                || now.FetchedAt != before.FetchedAt
-            )
-                continue;
-            merged = merged.Replace(
-                now with
-                {
-                    Name = before.Baselined ? now.Name : fetched.Name,
-                    Etag = fetched.Etag,
-                    LastModified = fetched.LastModified,
-                    FetchedAt = fetched.FetchedAt,
-                    Failures = fetched.Failures,
-                    Baselined = fetched.Baselined,
-                    Seen = fetched.Seen,
-                }
-            );
-        }
-        return merged with { LastCheckAt = checkedFile.LastCheckAt ?? current.LastCheckAt };
-    }
-
-    private static TrackReport FilterReport(TrackReport report, TrackFile snapshot, TrackFile current)
-    {
-        bool Keep(string id)
-        {
-            var before = snapshot.Find(id);
-            var now = current.Find(id);
-            return before is not null
-                && now is not null
-                && string.Equals(now.Url, before.Url, StringComparison.Ordinal)
-                && now.FetchedAt == before.FetchedAt;
-        }
-
-        return report with
-        {
-            NewItems = [.. report.NewItems.Where(item => Keep(item.FeedId))],
-            Baselined = [.. report.Baselined.Where(item => Keep(item.FeedId))],
-            Unchanged = [.. report.Unchanged.Where(Keep)],
-            Failed = [.. report.Failed.Where(item => Keep(item.FeedId))],
-        };
     }
 
     private static async Task<string?> RestoreAsync(

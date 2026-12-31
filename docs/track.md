@@ -17,8 +17,12 @@ or `sha256:` hash was not stored. An id or link longer than 512 characters
 is stored as `sha256:` plus lowercase hex. The file keeps every id from
 the current document, then previously seen ids, and stays at 2000 unless
 the current document itself is larger.
+
 `--state DIR` selects the directory that holds `track.json`. The default
 is the dg state directory.
+
+One `dg track check` runs at a time for a state directory. A second check
+exits 2 immediately with `another check is running`.
 
 Requests send `If-None-Match` and `If-Modified-Since` when those validators
 were stored. A 304 counts as no change. The connect timeout is 10 seconds.
@@ -30,6 +34,7 @@ use an HTTP proxy, so the connect-time address check pins the feed host.
 `--to IDENTITY` records a subscriber and writes a disabled daemon job named
 `track-<id>` with `feed: true` and `notify` set to that identity. If the
 job write fails, `add` exits 1.
+
 Enable a written job with `dg job enable track-<id>`. A later rewrite of
 that job keeps its `enabled` value. The job runs
 `dg track check <id> --items --state <stateDir>`, which prints one JSON
@@ -44,7 +49,7 @@ the diff, and writes nothing.
 Exit 0 means the pass finished. A failed fetch is still exit 0;
 `dg track list` shows the failure count and marks the feed unreachable
 after three failures. Exit 1 is a usage or state error. Exit 2 means the
-lock was held.
+lock was held. A second `check` says `another check is running`.
 
 The status-page adapters in [ADR 0068](adr/0068-dg-track-polls-status-pages-with-no-ai.md)
 are a separate source and are not part of this command yet. The job

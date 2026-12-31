@@ -62,7 +62,7 @@ prints one summary line on stderr. Errors are one line on stderr.
 ### Feeds
 
 The built native command watches RSS 2.0 and Atom. Status pages stay specified
-above until those adapters ship. A feed has no component list and no confirm
+in the rest of this record until those adapters ship. A feed has no component list and no confirm
 counter. An entry is new, or it is not. Sentinel, or any bot, subscribes with
 `--to` and hears about new entries through the daemon job feed (`feed: true`
 and `notify` in [ADR 0049](0049-jobs.md)).
@@ -91,7 +91,8 @@ dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
   `sha256:` form. Seen ids live in `track.json`. Every id from the current
   document is kept, then previously seen ids, and the set stays at 2000
   unless the current document itself is larger.
-- The built feed file is `{"version":1,"last_check_at":...,"feeds":[...]}`.
+- The built feed file is `{"version":1,"feeds":[...]}`. `last_check_at` is
+  present after a check and omitted before that.
   Each feed holds `id`, `name`, `url`, `every_s`, `failures`, `baselined` and
   `seen`, plus `to`, `job` and `http` when those are set. The status-page
   `entries` and `last_tick_at` shape below is not the file this command writes.
