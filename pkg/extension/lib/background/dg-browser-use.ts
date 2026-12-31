@@ -35,23 +35,31 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 		const endedAt = Math.max(timeOf(await read(`${ENDED_PREFIX}${sessionId}`)), timeOf(await read(ENDED_ALL)));
 		return endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt);
 	}
+	let last: Promise<unknown> = Promise.resolve();
+	/** One change of the records at a time, so no change works on an old record. */
+	function change<T>(task: () => Promise<T>): Promise<T> {
+		const changed = last.then(task);
+		last = changed.catch(() => undefined);
+		return changed;
+	}
+	const markEnded = (sessionId: string): Promise<void> => storage.session.set({ [`${ENDED_PREFIX}${sessionId}`]: now() });
 	async function remove(sessionId: string): Promise<void> {
-		await storage.session.set({ [`${ENDED_PREFIX}${sessionId}`]: now() });
-		await storage.session.remove(keyOf(sessionId));
+		await markEnded(sessionId);
+		await change(() => storage.session.remove(keyOf(sessionId)));
 	}
 
 	return {
 		refuses,
 		remove,
 		/** False when the access was removed after the question opened, or a short time ago. */
-		async record(sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> {
+		record: (sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> => change(async () => {
 			const before = heldOf(await read(keyOf(sessionId)));
 			await storage.session.set({ [keyOf(sessionId)]: { agent, always: viaAlways || before?.always === true, at: now() } });
 			const turnedOff = viaAlways && askedAt <= timeOf(await read(ENDED_ALWAYS));
 			if (!turnedOff && !(await refuses(sessionId, askedAt))) return true;
 			await storage.session.remove(keyOf(sessionId));
 			return false;
-		},
+		}),
 		async has(sessionId: string): Promise<boolean> {
 			return heldOf(await read(keyOf(sessionId))) !== undefined;
 		},
@@ -67,11 +75,19 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 		},
 		async clear(): Promise<void> {
 			await storage.session.set({ [ENDED_ALL]: now() });
-			for (const [sessionId] of await all()) await storage.session.remove(keyOf(sessionId));
+			await change(async () => {
+				for (const [sessionId] of await all()) await storage.session.remove(keyOf(sessionId));
+			});
 		},
 		async removeAlways(): Promise<void> {
 			await storage.session.set({ [ENDED_ALWAYS]: now() });
-			for (const [sessionId, held] of await all()) if (held.always) await remove(sessionId);
+			await change(async () => {
+				for (const [sessionId, held] of await all()) {
+					if (!held.always) continue;
+					await markEnded(sessionId);
+					await storage.session.remove(keyOf(sessionId));
+				}
+			});
 		},
 	};
 }

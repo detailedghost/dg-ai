@@ -354,8 +354,9 @@ describe("a question about a shared login", () => {
 		storage.local.data[DG_ALWAYS_KEY] = forged;
 		expect(await allow.dgSharedLoginsAlways()).toBe(false);
 		void allow.requestDgBrowser(login());
-		await tick();
+		while (opened.length === 0) await tick();
 		expect(opened).toHaveLength(1);
+		expect(allow.show("id1")).toMatchObject({ kind: "login" });
 	});
 
 	it("reads a signed value with a nonce that Turn off removed as off, so an old copy cannot come back", async () => {

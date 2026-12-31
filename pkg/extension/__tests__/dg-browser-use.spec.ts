@@ -1,14 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import { createDgBrowserUse, DG_ENDED_MS, DG_SEEN_MS } from "@/lib/background/dg-browser-use";
 
-function setup() {
+function setup(slow: () => Promise<void> = async () => undefined) {
 	const data: Record<string, unknown> = {};
 	let clock = 1_000_000;
 	const storage = {
 		session: {
-			get: async (key: string | null) => (key === null ? { ...data } : { [key]: data[key] }),
-			set: async (items: Record<string, unknown>) => void Object.assign(data, items),
-			remove: async (key: string) => void delete data[key],
+			get: async (key: string | null) => {
+				const found = key === null ? { ...data } : { [key]: data[key] };
+				await slow();
+				return found;
+			},
+			set: async (items: Record<string, unknown>) => (await slow(), void Object.assign(data, items)),
+			remove: async (key: string) => (await slow(), void delete data[key]),
 		},
 	};
 	const create = () => createDgBrowserUse({ storage: storage as never, now: () => clock });
@@ -53,6 +57,40 @@ describe("the sessions that hold access in dg's browser", () => {
 		expect(await use.record("b", "claude", false, askedAt)).toBe(true);
 		advance(1);
 		expect(await use.record("c", "claude", true, now())).toBe(true);
+	});
+
+	it.each([
+		["the automatic answer first", [true, false]],
+		["the manual answer first", [false, true]],
+	])("Turn off ends a session that got an automatic and a manual answer at the same time, %s", async (_name, answers) => {
+		const { use, now, advance } = setup(() => Bun.sleep(1));
+		expect(await Promise.all(answers.map((always) => use.record("a", "claude", always, now())))).toEqual([true, true]);
+		advance(1);
+		await use.removeAlways();
+		expect(await use.has("a")).toBe(false);
+	});
+
+	it.each(["remove", "clear", "removeAlways"] as const)("%s wins over a record that is still being written", async (end) => {
+		const { use, now } = setup(() => Bun.sleep(1));
+		const record = use.record("a", "claude", true, now());
+		await Promise.all([record, use[end]("a")]);
+		expect(await use.has("a")).toBe(false);
+		expect(await use.alive("a")).toBe(false);
+	});
+
+	it("a removal refuses at once, before the record that is still being written", async () => {
+		let release = (): void => undefined;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		let writes = 0;
+		const { use, now } = setup(() => ((writes += 1) === 2 ? gate : Promise.resolve()));
+		const record = use.record("a", "claude", false, now());
+		while (writes < 2) await Bun.sleep(1);
+		const removal = use.remove("a");
+		await Bun.sleep(5);
+		expect(await use.refuses("a")).toBe(true);
+		release();
+		await Promise.all([record, removal]);
+		expect(await use.has("a")).toBe(false);
 	});
 
 	it("a removal of one session leaves the other session alone", async () => {
