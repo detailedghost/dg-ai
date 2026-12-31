@@ -21,7 +21,7 @@ internal sealed record RecordedReq(int Connection, string SubId, RelayFilter Fil
 
 internal sealed class FakeRelay : IAsyncDisposable
 {
-    private readonly HttpListener _listener;
+    private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accept;
     private readonly Lock _gate = new();
@@ -35,7 +35,9 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     public FakeRelay()
     {
-        (_listener, Port) = LoopbackHttp.Start();
+        Port = TestPorts.Free();
+        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+        _listener.Start();
         _accept = Task.Run(AcceptAsync);
     }
 

@@ -8,13 +8,15 @@ namespace Dg.Phone.Tests.Keys;
 
 internal sealed class FakeDaemon : IAsyncDisposable
 {
-    private readonly HttpListener _listener;
+    private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
 
     public FakeDaemon()
     {
-        (_listener, Port) = LoopbackHttp.Start();
+        Port = TestPorts.Free();
+        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+        _listener.Start();
         _loop = Task.Run(AcceptAsync);
     }
 
