@@ -1198,9 +1198,10 @@ public sealed class ListenerLinkTests : IAsyncLifetime
     }
 
     /// <summary>Proves that the listener ends the last socket while it still holds each earlier one.</summary>
-    private static async Task OnlyTheLastIsRefusedAsync(IReadOnlyList<Stream> held, Func<Task<Stream>> dialLast)
+    private async Task OnlyTheLastIsRefusedAsync(IReadOnlyList<Stream> held, Func<Task<Stream>> dialLast)
     {
         Task<int>[] heldReads = [.. held.Select(ReadToEndAsync)];
+        await LinkHost.UntilAsync(() => _a.Network.AcceptCalls == _a.Network.Open + held.Count, "a decision on each earlier socket");
         await Task.Delay(300, Token);
         Assert.DoesNotContain(heldReads, static read => read.IsCompleted);
 

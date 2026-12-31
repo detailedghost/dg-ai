@@ -46,12 +46,16 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
     private int _listens;
     private readonly List<IPEndPoint> _dials = [];
     private int _badAccepts;
+    private int _acceptCalls;
 
     public int Open => Volatile.Read(ref _open);
 
     public int Listens => Volatile.Read(ref _listens);
 
     public int Dials => DialLog.Count;
+
+    /// <summary>A port asks for its next socket only after the listener has held or closed the one before.</summary>
+    public int AcceptCalls => Volatile.Read(ref _acceptCalls);
 
     public IReadOnlyList<IPEndPoint> DialLog
     {
@@ -122,6 +126,7 @@ internal sealed class LoopbackNetwork(params string[] addresses) : ILinkNetwork
 
         public async ValueTask<LinkSocket> AcceptAsync(CancellationToken cancellationToken)
         {
+            Interlocked.Increment(ref owner._acceptCalls);
             if (Interlocked.Decrement(ref owner._badAccepts) >= 0)
                 throw new SocketException((int)SocketError.InvalidArgument);
             Interlocked.Increment(ref owner._badAccepts);
