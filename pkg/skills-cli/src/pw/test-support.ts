@@ -5,7 +5,9 @@ import path from "node:path";
 import type { Page } from "playwright-core";
 import { onTestRunEnd } from "../../__tests__/test-run-end";
 import { parse } from "./core/args";
+import type { DispatchOptions } from "./core/dispatch";
 import type { Events } from "./core/events";
+import type { PhiList } from "./core/phi-guard";
 import {
 	readCmdline,
 	remove,
@@ -106,6 +108,10 @@ export class FakeLocator {
 		return this.evaluated;
 	}
 
+	async elementHandle() {
+		return { evaluate: async (): Promise<unknown> => undefined, dispose: async (): Promise<void> => undefined };
+	}
+
 	async screenshot(options: { path: string; type: string }): Promise<void> {
 		this.calls.push(`screenshot ${options.type}`);
 		writeFileSync(options.path, "image");
@@ -177,8 +183,41 @@ export class FakePage {
 
 	async waitForLoadState(): Promise<void> {}
 
+	readonly listeners = new Set<(frame: unknown) => void>();
+	readonly frame = { url: () => this.url() };
+	readonly subframes: { url(): string }[] = [];
+
+	frames(): unknown[] {
+		return [this.frame, ...this.subframes];
+	}
+
+	mainFrame(): unknown {
+		return this.frame;
+	}
+
+	on(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.add(listener);
+	}
+
+	off(_event: string, listener: (frame: unknown) => void): void {
+		this.listeners.delete(listener);
+	}
+
+	navigated(url: string): void {
+		this.url = () => url;
+		for (const listener of this.listeners) listener(this.frame);
+	}
+
+	frameNavigated(url: string): void {
+		for (const listener of this.listeners) listener({ url: () => url });
+	}
+
 	url(): string {
 		return "https://example.test/";
+	}
+
+	async opener(): Promise<FakePage | null> {
+		return null;
 	}
 
 	async title(): Promise<string> {
@@ -224,11 +263,19 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		requests: () => [],
 		clearRequests: () => undefined,
 		drainNotices: () => [],
+		note: () => undefined,
+		announce: () => undefined,
+		drainAnnouncements: () => [],
 		modal: () => [],
 		hasDialog: () => false,
 		hasChooser: () => false,
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
+		purgeDownloads: () => undefined,
+		undeleted: () => [],
+		kept: () => [],
+		savesEnded: async () => undefined,
+		hideEvents: () => () => undefined,
 		watchDialog: () => ({
 			opened: new Promise<void>(() => undefined),
 			dispose: () => undefined,
@@ -239,8 +286,33 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 
 export type FakeContext = Recorded<{
 	pages(): Page[];
+	readonly pageListeners: Set<(page: Page) => void>;
 	tracing: Recorded<object>;
 }>;
+
+/** A list for a test. Like the real one, it counts a change when a read sees it. */
+export function fakePhiList(sites: () => readonly string[], failure: () => string | undefined = () => undefined): PhiList {
+	let seen = JSON.stringify([sites(), failure()]);
+	let changes = 0;
+	let listener = (): void => undefined;
+	const refresh = (): readonly string[] => {
+		const now = JSON.stringify([sites(), failure()]);
+		const changed = now !== seen;
+		seen = now;
+		if (changed) {
+			changes++;
+			listener();
+		}
+		return sites();
+	};
+	return { get: refresh, refresh, failure, changes: () => changes, onChange: (next) => void (listener = next) };
+}
+
+/** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
+export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
+	const phiSites = overrides.phiSites ?? [];
+	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
+}
 
 export function fakeCtx(
 	outputDir: string,
@@ -248,8 +320,15 @@ export function fakeCtx(
 	events: Partial<Events> = {},
 ): { ctx: Ctx; page: FakePage; context: FakeContext } {
 	const pages: Page[] = [page as unknown as Page];
+	const pageListeners = new Set<(page: Page) => void>();
 	const context = recording(
-		{ pages: () => pages, tracing: recording({}, page.calls, "tracing.") },
+		{
+			pages: () => pages,
+			pageListeners,
+			on: (_event: string, listener: (page: Page) => void) => void pageListeners.add(listener),
+			off: (_event: string, listener: (page: Page) => void) => void pageListeners.delete(listener),
+			tracing: recording({}, page.calls, "tracing."),
+		},
 		page.calls,
 		"context.",
 	) as FakeContext;
@@ -262,6 +341,7 @@ export function fakeCtx(
 		},
 		outputDir,
 		clientCwd: "/work",
+		phiSites: [],
 		events: fakeEvents(events),
 		state: { routes: [], tracing: false },
 	};
@@ -336,7 +416,7 @@ export async function startFakeDaemon(
 		text: "",
 		exitCode: 0,
 	}),
-	{ keepRecordOnStop = false }: { keepRecordOnStop?: boolean } = {},
+	{ keepRecordOnStop = false, stopText = "" }: { keepRecordOnStop?: boolean; stopText?: string } = {},
 ) {
 	const child = spawnFakeDaemonProcess(key);
 	const server = await serve(socketPathFor(key), async (request) => {
@@ -348,7 +428,7 @@ export async function startFakeDaemon(
 			id: request.id,
 			result:
 				request.method === "stop"
-					? { text: "", exitCode: 0 }
+					? { text: stopText, exitCode: 0 }
 					: respond(request),
 		};
 	});

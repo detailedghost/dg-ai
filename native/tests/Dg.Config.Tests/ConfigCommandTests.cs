@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Dg.Core.Abstractions;
+using Dg.Core.Files;
 using Dg.Core.Output;
 
 namespace Dg.Config.Tests;
@@ -19,6 +20,37 @@ public sealed class ConfigCommandTests
             .Order()
             .ToArray();
         Assert.Equal(["config doctor", "config get", "config list", "config set"], names);
+    }
+
+    [Fact]
+    public async Task Set_WhenAnotherWriterHoldsTheLock_KeepsWhatItWrote()
+    {
+        using var home = new TempHome();
+        home.Write("config/config.toml", "[install]\ncli_only = false\n");
+        var folder = Path.Combine(home.Path, "config");
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = Task.Run(
+            () => InstallLock.With(
+                folder,
+                () =>
+                {
+                    held.SetResult();
+                    Thread.Sleep(300);
+                    File.WriteAllText(Path.Combine(folder, "config.toml"), "[install]\ncli_only = true\n");
+                    return 0;
+                },
+                new InstallLockOptions { FileName = ".config.lock" }
+            ),
+            TestContext.Current.CancellationToken
+        );
+        await held.Task;
+
+        var run = home.Run("config", "set", "pw.mode", "local");
+        await other;
+
+        Assert.Equal(0, run.Exit);
+        Assert.Contains("cli_only = true", run.File);
+        Assert.Contains("mode = \"local\"", run.File);
     }
 
     [Fact]

@@ -33,25 +33,68 @@ const LOADED_RUNS = 3;
 const LINKED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
-const HELPER_SOURCE = `#include <stdio.h>
+export const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
+const HELPER_SOURCE = `#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
+#ifdef __linux__
+#include <sys/ptrace.h>
+static long mapped_kb(pid_t pid) {
+	char path[64], line[256];
+	long kb = 0;
+	snprintf(path, sizeof path, "/proc/%d/smaps_rollup", (int)pid);
+	FILE *rollup = fopen(path, "r");
+	while (rollup && fgets(line, sizeof line, rollup))
+		if (sscanf(line, "Rss: %ld", &kb) == 1) break;
+	if (rollup) fclose(rollup);
+	return kb;
+}
+#endif
 int main(int argc, char **argv) {
 	struct timespec start, end;
 	struct rusage usage;
-	int status;
+	int status, exact = getenv("${EXACT_RSS_FLAG}") != NULL;
+	long at_exit = 0;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	pid_t pid = fork();
 	if (pid == 0) {
+#ifdef __linux__
+		if (exact) {
+			if (ptrace(PTRACE_TRACEME, 0, 0, 0) != 0) _exit(126);
+			raise(SIGSTOP);
+		}
+#endif
 		execv(argv[1], argv + 1);
 		_exit(127);
 	}
+#ifdef __linux__
+	if (exact) {
+		if (waitpid(pid, &status, 0) != pid || !WIFSTOPPED(status)) {
+			fprintf(stderr, "the exact RSS needs ptrace, and this machine denies it\\n");
+			return 1;
+		}
+		ptrace(PTRACE_SETOPTIONS, pid, 0, PTRACE_O_TRACEEXIT | PTRACE_O_TRACEEXEC);
+		ptrace(PTRACE_CONT, pid, 0, 0);
+		while (wait4(pid, &status, 0, &usage) == pid && WIFSTOPPED(status)) {
+			int signal = WSTOPSIG(status);
+			if (status >> 8 == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))) at_exit = mapped_kb(pid);
+			ptrace(PTRACE_CONT, pid, 0, signal == SIGTRAP ? 0 : signal);
+		}
+		if (at_exit == 0) {
+			fprintf(stderr, "no exact RSS for %s\\n", argv[1]);
+			return 1;
+		}
+	} else
+#endif
 	wait4(pid, &status, 0, &usage);
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	long long ns = (end.tv_sec - start.tv_sec) * 1000000000LL + (end.tv_nsec - start.tv_nsec);
-	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), usage.ru_maxrss, ns);
+	long peak = usage.ru_maxrss > at_exit ? usage.ru_maxrss : at_exit;
+	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), peak, ns);
 	return 0;
 }
 `;
@@ -178,11 +221,12 @@ async function run(
 	root: string,
 	env: Record<string, string>,
 	helper: string | undefined,
+	exactRss = false,
 ) {
 	const started = performance.now();
 	const child = Bun.spawn(helper ? [helper, bin, ...c.args] : [bin, ...c.args], {
 		cwd: root,
-		env,
+		env: exactRss ? { ...env, [EXACT_RSS_FLAG]: "1" } : env,
 		stdin: c.stdin === undefined ? "ignore" : new Blob([c.stdin]),
 		stdout: "pipe",
 		stderr: "pipe",
@@ -212,12 +256,22 @@ export async function measureCase(
 	env: Record<string, string>,
 	helper?: string,
 ): Promise<Measurement | undefined> {
+	const failed = (s: { code: number; stdout: string }) =>
+		s.code !== 0 || s.stdout.trim() === PLACEHOLDER_OUTPUT || !c.expect.test(s.stdout);
 	const probe = await run(bin, c, root, env, helper);
-	if (probe.code !== 0 || probe.stdout.trim() === PLACEHOLDER_OUTPUT || !c.expect.test(probe.stdout))
-		return undefined;
+	if (failed(probe)) return undefined;
 	const samples = [probe];
 	for (let i = 1; i < runs; i++) samples.push(await run(bin, c, root, env, helper));
-	const peaks = samples.flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
+	const traced: typeof samples = [];
+	if (helper && process.platform === "linux")
+		try {
+			for (let i = 0; i < runs; i++) traced.push(await run(bin, c, root, env, helper, true));
+		} catch (error) {
+			console.error(String(error));
+			return undefined;
+		}
+	if (traced.some(failed)) return undefined;
+	const peaks = (traced.length > 0 ? traced : samples).flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
 		...(peaks.length > 0 ? { peakRssBytes: median(peaks) } : {}),
 		p50Ms: Math.round(median(samples.map((s) => s.ms)) * 100) / 100,

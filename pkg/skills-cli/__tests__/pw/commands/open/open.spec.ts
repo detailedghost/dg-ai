@@ -40,6 +40,7 @@ const DEPS: OpenDeps = {
 	startWindowsBrowser: forbidden("startWindowsBrowser"),
 	closeWindowsBrowser: forbidden("closeWindowsBrowser"),
 	windowsProfileDir: async (name) => `C:\\profiles\\${name}`,
+	phiSites: () => [],
 };
 
 const handler = (args: ParsedArgs, env: ClientEnv) => runOpen(args, env, DEPS);

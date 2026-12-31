@@ -36,6 +36,15 @@ export class SavedStateEngineError extends Error {
 	}
 }
 
+/** A host may have joined `[pw] phi_sites` since the browser started, so no image of this run may stay. */
+export class StaleListError extends Error {
+	constructor() {
+		super(
+			"A host in [pw] phi_sites is new since this verify browser started, or the list cannot be read, so the browser may have no block for it and verify captures nothing more in it. Next: run verify again.",
+		);
+	}
+}
+
 export interface CaptureShot {
 	png: Uint8Array;
 	html: string;

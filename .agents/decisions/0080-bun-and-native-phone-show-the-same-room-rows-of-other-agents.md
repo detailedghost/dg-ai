@@ -6,4 +6,4 @@ covers: ["native/src/Dg.Phone/Store/PhoneDb.Reads.cs","native/src/Dg.Phone/Read/
 
 - A room `out` row whose `peer_ext` is another local agent is unread for `--as <ext>` until `ext_reads` holds it. Use the same rule in `unread`, `watch` and `messages`, in Bun and in C#.
 - Such a row never ends `watch --until-message`.
-- Row D3 of the ADR 0075 table is no longer a difference. Give new read fixtures the status `same` for it.
+- Row D3 of the ADR 0082 table is no longer a difference. Give new read fixtures the status `same` for it.

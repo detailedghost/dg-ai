@@ -65,10 +65,14 @@ public sealed class ConfigSetCommand(
             var checkedText = DgConfig.Parse(next, file);
             if (!checkedText.IsOk)
                 return Fail(checkedText.Error!);
-            if ((File.Exists(file) ? File.ReadAllText(file) : "") == text)
+            try
             {
-                ConfigFileWriter.Write(file, next);
-                return 0;
+                if (ConfigFileWriter.TryReplace(file, text, next))
+                    return 0;
+            }
+            catch (ConfigRefusedException refused)
+            {
+                return Fail(refused.Message);
             }
             if (attempt >= Tries)
                 return Fail($"dg config: {file} kept changing while dg wrote it. Next: run the command again.");

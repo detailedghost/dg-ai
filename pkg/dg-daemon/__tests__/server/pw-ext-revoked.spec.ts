@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { EventEmitter } from "node:events";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resolveDgPaths } from "@dg/common/node";
 import { PW_EXT_STOPPED, pwExtRelayHooks, revokePwExt } from "../../src/server/pw-ext";
 import type { FrameHandlerDeps } from "../../src/server/frame-handlers";
 
@@ -7,7 +10,8 @@ function rig(active: string[]) {
 	const registry = Object.assign(new EventEmitter(), {
 		get: (sessionId: string) => (active.includes(sessionId) ? { state: "active" } : undefined),
 	});
-	const deps = { connections: {}, registry } as unknown as FrameHandlerDeps;
+	const paths = resolveDgPaths({ env: { HOME: join(tmpdir(), "dg-no-home"), DG_HOME: join(tmpdir(), "dg-no-home", "dg") } });
+	const deps = { connections: {}, registry, paths } as unknown as FrameHandlerDeps;
 	const prepare = (sessionId: string, request: Record<string, unknown> = { verb: "tabs" }) =>
 		(pwExtRelayHooks(deps).prepare as (ctx: unknown) => unknown)({
 			sessionId,

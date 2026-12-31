@@ -15,19 +15,13 @@ import {
 	fakeCtx,
 	FakePage,
 	fakeEvents,
+	gateOptions,
 	useTempScratch,
 } from "../../../src/pw/test-support";
 
 const scratch = useTempScratch();
 
-const options = (
-	overrides: Partial<DispatchOptions> = {},
-): DispatchOptions => ({
-	raw: false,
-	codegen: false,
-	state: {},
-	...overrides,
-});
+const options = gateOptions;
 
 const returning =
 	(outcome: HandlerResult): DaemonHandler =>
@@ -228,12 +222,7 @@ describe("dispatch depth and modal state", () => {
 			goto,
 			argsFor(goto, "a.test"),
 			ctx,
-			{
-				raw: false,
-				codegen: false,
-				state: {},
-				...options,
-			},
+			gateOptions(options),
 		);
 		return (page.snapshotCalls[0] as { depth: number }).depth;
 	};
@@ -376,6 +365,17 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
+	test("promises no allowance, names a way forward and does not tell the agent to remove the site", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const handler: DaemonHandler = async () => ({ result: "x" });
+
+		const out = await dispatch(handler, { ...evalSpec, name: "snapshot", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+
+		expect(out.text).not.toMatch(/can allow|allow this site|allow it/i);
+		expect(out.text).toContain("use pw --ext");
+		expect(out.text).not.toMatch(/remove the site/i);
+	});
+
 	test("refuses a data verb on a listed site reached through a trailing-dot host", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://example.test./patients/jane-doe";
@@ -390,7 +390,7 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("chart row 42");
 	});
 
-	test.each(["tab-list", "cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
+	test.each(["cookie-list"])("refuses %s while another open tab is on a listed site", async (verb) => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		const listed = new FakePage();
 		listed.url = () => "https://example.test/patients/jane-doe";
@@ -409,6 +409,30 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).not.toContain("jane-doe");
 	});
 
+	test.each([
+		["a background tab moves", false],
+		["a new tab opens", true],
+	])("refuses cookie-list when %s onto a listed site during the read", async (_name, opened) => {
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const other = new FakePage();
+		const background = new FakePage();
+		for (const page of [other, background]) page.url = () => "https://other.org/";
+		context.pages().splice(0, 1, other as never, ...(opened ? [] : [background as never]));
+		ctx.selectTab(0);
+		const handler: DaemonHandler = async () => {
+			background.navigated("https://example.test/patients/jane-doe");
+			if (opened) for (const listener of context.pageListeners) listener(background as never);
+			background.url = () => "https://other.org/";
+			return { result: "sid=jane-doe" };
+		};
+
+		const out = await dispatch(handler, { ...evalSpec, name: "cookie-list", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("jane-doe");
+	});
+
 	test("replaces the result when a read handler navigates onto a listed site", async () => {
 		const { ctx, page } = fakeCtx(scratch.dir);
 		page.url = () => "https://other.org/";
@@ -421,6 +445,24 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
 		expect(out.text).not.toContain("chart row 42");
 		expect(out.text).not.toContain("jane-doe");
+	});
+
+	test.each([
+		["stays there", false],
+		["is gone again", true],
+	])("replaces the result when the page reaches a listed site while the header is read and %s", async (_name, leaves) => {
+		const { ctx, page } = fakeCtx(scratch.dir);
+		page.url = () => "https://other.org/";
+		page.title = async () => {
+			page.navigated("https://example.test/patients/jane-doe");
+			if (leaves) page.url = () => "https://other.org/";
+			return "Jane Doe chart";
+		};
+		const out = await dispatch(returning({ result: "chart row 42" }), evalSpec, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain("https://example.test is listed in [pw] phi_sites");
+		expect(out.text).not.toContain("chart row 42");
+		expect(out.text).not.toMatch(/jane.doe/i);
 	});
 
 	test("reduces the page header to the origin on a listed site", async () => {
@@ -440,12 +482,6 @@ describe("dispatch phi_sites", () => {
 		expect(out.text).toContain("https://example.test/patients/jane-doe");
 	});
 
-	test("refuses tab-list on a listed site", async () => {
-		const { ctx } = fakeCtx(scratch.dir);
-		const out = await dispatch(returning({ result: "Jane Doe chart" }), { ...evalSpec, name: "tab-list", readsPage: true }, argsFor(evalSpec, "x"), ctx, options({ phiSites }));
-		expect(out.exitCode).toBe(1);
-	});
-
 	test("flags every daemon verb that returns page content, and each other verb is named as checked", () => {
 		const CHECKED_NOT_READING = new Set([
 			"attach", "check", "click", "close", "close-all", "cookie-clear", "cookie-delete", "cookie-set", "dblclick",
@@ -454,11 +490,11 @@ describe("dispatch phi_sites", () => {
 			"localstorage-set", "mousedown", "mousemove", "mouseup", "mousewheel", "network-state-set", "open", "press",
 			"reload", "resize", "route", "route-list", "select", "sessionstorage-clear", "sessionstorage-delete",
 			"sessionstorage-set", "state-load", "state-save", "tab-close", "tab-new", "tab-select", "tracing-start",
-			"tracing-stop", "type", "uncheck", "unroute", "upload", "video-start", "video-stop", "video-chapter",
+			"tab-list", "tracing-stop", "type", "uncheck", "unroute", "upload", "video-start", "video-stop", "video-chapter",
 		]);
 		const daemon = [...COMMANDS, CODE_COMMAND].filter((entry) => entry.spec.side === "daemon").map((entry) => entry.spec);
 		const reading = daemon.filter((spec) => spec.readsPage).map((spec) => spec.name).sort();
-		expect(reading).toEqual([...DATA_VERBS, "tab-list"].sort());
+		expect(reading).toEqual([...DATA_VERBS].sort());
 		const unclassified = daemon.filter((spec) => !spec.readsPage && !CHECKED_NOT_READING.has(spec.name)).map((spec) => spec.name);
 		expect(unclassified).toEqual([]);
 	});

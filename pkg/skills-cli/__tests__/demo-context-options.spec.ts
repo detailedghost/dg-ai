@@ -5,6 +5,7 @@ import type { PlayerJob } from "../src/demo/player-job";
 const job = (): PlayerJob => ({
 	slug: "s",
 	planPath: "/tmp/none",
+	phiSites: [],
 	dir: "/tmp/none",
 	startUrl: "https://example.test/",
 	script: { title: "t", startUrl: "https://example.test/", steps: [] },

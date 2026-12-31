@@ -57,6 +57,12 @@ describe("pw lazy loading", () => {
 		expect(files.has(path.join(SRC, "pw", "browsers.ts"))).toBe(false);
 	});
 
+	test("dg prototype statically reaches neither the capture browser nor the PHI block", () => {
+		const { files } = staticClosure(path.join(SRC, "prototype", "index.ts"));
+		expect(files.has(path.join(SRC, "verify", "playwright-capturer.ts"))).toBe(false);
+		expect(files.has(path.join(SRC, "utils", "phi-block.ts"))).toBe(false);
+	});
+
 	test("the pw-code registration statically reaches neither playwright-core nor the daemon", () => {
 		const { files, packages } = staticClosure(
 			path.join(SRC, "commands", "pw-code.ts"),
@@ -132,6 +138,7 @@ describe("pw lazy loading", () => {
 			path.join("rerun", "doctor.ts"),
 			path.join("snipe", "driver.ts"),
 			path.join("verify", "capture.ts"),
+			path.join("verify", "http-capturer.ts"),
 			path.join("verify", "manifest.ts"),
 			path.join("verify", "playwright-capturer.ts"),
 		]);

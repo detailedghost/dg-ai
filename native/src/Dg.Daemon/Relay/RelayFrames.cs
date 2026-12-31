@@ -61,14 +61,14 @@ internal static class RelayFrames
             writer.WriteEndObject();
         });
 
-    public static byte[] PwExtRequest(string sessionId, string requestId, ReadOnlySpan<byte> request, StepEdit edit, string? step, double timeoutMs)
+    public static byte[] PwExtRequest(string sessionId, string requestId, ReadOnlySpan<byte> request, StepEdit edit, string? step, double timeoutMs, IReadOnlyList<string>? phiSites = null)
     {
         var buffer = new ArrayBufferWriter<byte>(request.Length + 256);
         using (var writer = new Utf8JsonWriter(buffer, Options))
         {
             Envelope(writer, PwExtFormat.BrowserRequestType, sessionId, requestId);
             writer.WritePropertyName("request");
-            WriteRequest(writer, request, edit, step);
+            WriteRequest(writer, request, edit, step, phiSites);
             writer.WriteNumber("timeoutMs", timeoutMs);
             writer.WriteEndObject();
         }
@@ -136,9 +136,9 @@ internal static class RelayFrames
         return buffer.WrittenSpan.ToArray();
     }
 
-    private static void WriteRequest(Utf8JsonWriter writer, ReadOnlySpan<byte> request, StepEdit edit, string? step)
+    private static void WriteRequest(Utf8JsonWriter writer, ReadOnlySpan<byte> request, StepEdit edit, string? step, IReadOnlyList<string>? phiSites)
     {
-        if (edit == StepEdit.Keep)
+        if (edit == StepEdit.Keep && phiSites is null)
         {
             writer.WriteRawValue(request, skipInputValidation: true);
             return;
@@ -153,11 +153,20 @@ internal static class RelayFrames
             var raw = RawValue(ref reader, request);
             if (edit == StepEdit.Remove && name == "step")
                 continue;
+            if (phiSites is not null && name == "phiSites")
+                continue;
             writer.WritePropertyName(name);
             writer.WriteRawValue(raw, skipInputValidation: true);
         }
         if (edit == StepEdit.Insert && step is not null)
             writer.WriteString("step", step);
+        if (phiSites is not null)
+        {
+            writer.WriteStartArray("phiSites");
+            foreach (var site in phiSites)
+                writer.WriteStringValue(site);
+            writer.WriteEndArray();
+        }
         writer.WriteEndObject();
     }
 

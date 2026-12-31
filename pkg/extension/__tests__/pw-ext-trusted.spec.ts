@@ -16,6 +16,10 @@ const PANEL = 5;
 
 const allowAllSites: SessionControl = {
 	groupKey: async () => undefined,
+	groupHeld: async () => false,
+	phiGroupKey: async () => undefined,
+	revokeMark: () => () => false,
+	atRevoke: () => () => undefined,
 	allowed: async () => true,
 	allow: async () => undefined,
 	valuesAllowed: async () => false,
@@ -31,7 +35,9 @@ const allowAllSites: SessionControl = {
 	dropKeptSites: async () => undefined,
 	dropSite: async () => undefined,
 	dropAllSites: async () => undefined,
+	onRevoked: () => undefined,
 	removeSite: async () => undefined,
+	captureEpoch: async () => "epoch",
 	grantScoped: async () => true,
 	readAllowed: async () => false,
 	revokeScoped: async () => undefined,
@@ -197,6 +203,17 @@ describe("pw --ext trusted input at a position", () => {
 
 		expect(answer.ok).toBe(false);
 		expect(h.log().map((entry) => entry.call)).toEqual(["attach", "detach"]);
+	});
+});
+
+describe("pw --ext trusted input at a position on a PHI site", () => {
+	it("is refused before the page names the element under the point", async () => {
+		const h = harness();
+
+		const answer = await h.run({ verb: "click", at: [371, 122], trusted: true, phiSites: ["https://vault.example.test"] } as PwExtRequest);
+
+		expect(answer.ok).toBe(false);
+		expect(h.injected.filter((entry) => entry.func === "pwExtPointInfo")).toEqual([]);
 	});
 });
 
@@ -576,7 +593,7 @@ describe("pw --ext trusted input", () => {
 
 	it("says so plainly when the browser offers no debugger", async () => {
 		const h = harness();
-		delete (h.fake.raw as { debugger?: unknown }).debugger;
+		delete (h.fake.api as { debugger?: unknown }).debugger;
 
 		const answer = await h.run(CLICK);
 

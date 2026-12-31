@@ -28,10 +28,7 @@ public sealed class BindRivalTests : IDisposable
     [Fact]
     public async Task AwaitAsync_PidFileNamesAPortWithNoDaemon_GivesUpWithNull()
     {
-        using var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        free.Start();
-        var port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
-        free.Stop();
+        var port = TestPorts.Free();
         PidFile.Write(PidPath, Handle(port, "ghost"));
 
         var rival = await BindRival.AwaitAsync(PidPath, TimeProvider.System, TestContext.Current.CancellationToken);

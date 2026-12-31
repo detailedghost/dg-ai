@@ -41,6 +41,7 @@ describe.skipIf(!executablePath)("the local launcher keeps a sign-in across cont
 	test("restores cookies and local storage from the setup context's state", async () => {
 		const job: PlayerJob = {
 			slug: "s",
+			phiSites: [],
 			planPath: join(dir, "p.md"),
 			dir,
 			startUrl: `http://127.0.0.1:${server.port}/`,

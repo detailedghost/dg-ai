@@ -753,6 +753,19 @@ describe("console", () => {
 			entries: ["[error] Boom (https://app.example.test/a.js:4)"],
 		});
 	});
+
+	it("drops the errors of another capture epoch and records on", () => {
+		page("");
+		const fail = (message: string) => window.dispatchEvent(new window.ErrorEvent("error", { message }));
+		const read = (epoch: string) => pwExtPageAction({ kind: "console", epoch });
+		read("one");
+		fail("Test Patient Alpha");
+		expect(read("one")).toEqual({ started: false, entries: ["[error] Test Patient Alpha"] });
+
+		expect(read("two")).toEqual({ started: false, entries: [] });
+		fail("later");
+		expect(read("two")).toEqual({ started: false, entries: ["[error] later"] });
+	});
 });
 
 describe("review round 1 hardening", () => {
@@ -1723,5 +1736,92 @@ describe("pick miss on a filtering combobox", () => {
 		const result = await pwExtPageAction({ kind: "pick", target: "#folder", option: "zz" });
 
 		expect(result).toEqual({ error: expect.stringContaining("Folder 20, and 5 more") });
+	});
+});
+
+describe("page actions on a PHI site", () => {
+	const HIDDEN = "hidden: PHI site";
+	const throwOnClick = (error: Error) => {
+		const button = el<HTMLElement>("#go");
+		for (const name of ["click", "focus", "dispatchEvent", "scrollIntoView"] as const)
+			Object.defineProperty(button, name, {
+				value: () => {
+					throw error;
+				},
+			});
+	};
+	const act = (action: Parameters<typeof pwExtPageAction>[0]) => pwExtPageAction(action, null, false, [], undefined, HIDDEN);
+
+	it("names a clicked button by role only", () => {
+		page('<button id="go">Discharge Test Patient Alpha</button>');
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ detail: `clicked button (name ${HIDDEN})` });
+	});
+
+	it("names a filled field by role only", () => {
+		page('<label for="n">Test Patient Alpha</label><input id="n">');
+
+		expect(act({ kind: "fill", target: "#n", value: "x" })).toEqual({ detail: `filled textbox (name ${HIDDEN})` });
+	});
+
+	it("names a disabled button by role only in the error", () => {
+		page('<button id="go" disabled>Test Patient Alpha</button>');
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ error: `button (name ${HIDDEN}) is disabled.` });
+	});
+
+	it("names the element in an upload reply by role only", () => {
+		page('<input id="f" type="file" aria-label="Test Patient Alpha">');
+
+		const result = act({ kind: "upload", target: "#f", base64: "aGk=", fileName: "a.txt", fileType: "text/plain" });
+
+		expect(result).toEqual({ detail: `uploaded a.txt to button (name ${HIDDEN})` });
+	});
+
+	it("names no element of a press, and does not say where the focus moved", () => {
+		page('<input id="a" aria-label="Test Patient Alpha"><button id="b">Test Patient Beta</button>');
+		el<HTMLInputElement>("#a").focus();
+
+		expect(act({ kind: "press", chord: "Tab", key: "Tab", modifiers: [] })).toEqual({
+			detail: "pressed Tab on the focused element",
+		});
+	});
+
+	it("still names elements as before when the page is not told to hide", () => {
+		page('<button id="go">Go</button>');
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ detail: 'clicked button "Go"' });
+	});
+
+	it("names an element with a role the page made up by its tag", () => {
+		page('<div id="x" role="JaneDoe-MRN12345" tabindex="0">Test Patient Alpha</div>');
+
+		expect(act({ kind: "click", target: "#x" })).toEqual({ detail: `clicked div (name ${HIDDEN})` });
+	});
+
+	it("keeps a role from the ARIA list", () => {
+		page('<div id="x" role="tab" tabindex="0">Test Patient Alpha</div>');
+
+		expect(act({ kind: "click", target: "#x" })).toEqual({ detail: `clicked tab (name ${HIDDEN})` });
+	});
+
+	it("reports only the error name when the page script throws", () => {
+		page('<button id="go">Go</button>');
+		throwOnClick(new SyntaxError('\'label[for="Test Patient Alpha\nMRN 12345"]\' is not a valid selector.'));
+
+		expect(act({ kind: "click", target: "#go" })).toEqual({ error: "The page script threw SyntaxError. Nothing more ran." });
+	});
+
+	it("keeps the thrown message when the page is not told to hide", () => {
+		page('<button id="go">Go</button>');
+		throwOnClick(new SyntaxError("not a valid selector"));
+
+		expect(pwExtPageAction({ kind: "click", target: "#go" })).toEqual({ error: "The page script threw SyntaxError: not a valid selector. Nothing more ran." });
+	});
+
+	it("names an element with a made up role as before when the page is not told to hide", () => {
+		page('<div id="x" role="JaneDoe" tabindex="0">Go</div>');
+
+		expect(pwExtPageAction({ kind: "click", target: "#x" })).toEqual({ detail: 'clicked JaneDoe "Go"' });
 	});
 });

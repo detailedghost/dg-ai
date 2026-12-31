@@ -206,7 +206,7 @@ function stopThrough(
 	};
 }
 
-function spawnOnWindows(command: string[], profileDir: string): VerifyBrowser {
+function spawnOnWindows(command: string[], profileDir: string, env: NodeJS.ProcessEnv): VerifyBrowser {
 	const system = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
 	const guard = Bun.spawn(
 		[
@@ -225,7 +225,7 @@ function spawnOnWindows(command: string[], profileDir: string): VerifyBrowser {
 		],
 		{
 			env: {
-				...process.env,
+				...env,
 				PSModulePath: undefined,
 				DG_BROWSER_GUARD: WINDOWS_GUARD_SCRIPT,
 				DG_BROWSER_COMMAND: command.map(quoteWindowsArg).join(" "),
@@ -244,8 +244,9 @@ function spawnOnWindows(command: string[], profileDir: string): VerifyBrowser {
 export async function spawnVerifyBrowser(
 	command: string[],
 	profileDir: string,
+	env: NodeJS.ProcessEnv = process.env,
 ): Promise<VerifyBrowser> {
-	if (process.platform === "win32") return spawnOnWindows(command, profileDir);
+	if (process.platform === "win32") return spawnOnWindows(command, profileDir, env);
 	const guard = Bun.spawn(
 		["/bin/sh", "-c", POSIX_GUARD_SCRIPT, "dg-browser-guard", profileDir],
 		{ stdin: "pipe", stdout: "ignore", stderr: "ignore", detached: true },
@@ -255,7 +256,7 @@ export async function spawnVerifyBrowser(
 		mkdirSync(profileDir, { mode: 0o700 });
 		const proc = Bun.spawn(
 			["/bin/sh", "-c", LAUNCH_SCRIPT, "dg-browser-launch", ...command],
-			{ stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true },
+			{ stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true, env },
 		);
 		guard.stdin.write(`${proc.pid}\n`);
 		await guard.stdin.flush();

@@ -4,6 +4,8 @@ import {
 	createStorageVerbHandler,
 	writeStorage,
 } from "@/lib/background/pw-verbs/storage";
+import { withReady } from "./utils/fake-browser";
+import { gated } from "./utils/gated";
 
 type Frame = { result?: unknown };
 type Tab = { id: number; url?: string; incognito?: boolean; discarded?: boolean; groupId?: number };
@@ -28,7 +30,7 @@ function setup({
 } = {}) {
 	let gets = 0;
 	const executed: { args: unknown[]; world?: string; tabId: number }[] = [];
-	const handler = createStorageVerbHandler({
+	const handler = gated(createStorageVerbHandler({
 		browserApi: {
 			tabs: {
 				get: async (id: number) => {
@@ -38,19 +40,19 @@ function setup({
 					return found;
 				},
 			},
-			scripting: {
+			scripting: withReady({
 				executeScript: async (details: { args: unknown[]; world?: string; target: { tabId: number } }) => {
 					executed.push({ args: details.args, world: details.world, tabId: details.target.tabId });
 					return [frame];
 				},
-			},
+			}),
 		} as never,
 		agentTabs: {
 			owns: async ({ tabId }: { tabId: number }) => owned.includes(tabId),
 			selected: async () => (selected === null ? undefined : { tabId: selected }),
 		} as never,
 		control: { allowed: async (_session: string, site: string) => sites.includes(site) } as never,
-	});
+	}));
 	return { handler, executed };
 }
 

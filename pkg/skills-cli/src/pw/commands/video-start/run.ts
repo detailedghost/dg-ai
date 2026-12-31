@@ -21,6 +21,7 @@ export function parseSize(
 const videoStart: DaemonHandler = async (ctx, args) => {
 	if (ctx.state.video)
 		throw new Error("A video is already recording. Run: pw video-stop");
+	ctx.state.videoDiscarded = undefined;
 	const size = parseSize(stringFlag(args, "size"));
 	const file = resolveOutput(
 		ctx.outputDir,
@@ -29,9 +30,12 @@ const videoStart: DaemonHandler = async (ctx, args) => {
 	const recording = stagingPathFor(file);
 	try {
 		const page = ctx.page();
+		const video = { page, file, recording };
+		ctx.state.video = video;
 		await page.screencast.start({ path: recording, ...(size ? { size } : {}) });
-		ctx.state.video = { page, file, recording };
+		ctx.state.video = video;
 	} catch (error) {
+		ctx.state.video = undefined;
 		rmSync(path.dirname(recording), { recursive: true, force: true });
 		throw error;
 	}

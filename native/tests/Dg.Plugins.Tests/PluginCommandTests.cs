@@ -1,3 +1,4 @@
+using Dg.Core.Files;
 using System.Text;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
@@ -39,6 +40,37 @@ public sealed class PluginCommandTests
             .Order()
             .ToArray();
         Assert.Equal(["plugin disable", "plugin enable", "plugin list", "plugin verify"], names);
+    }
+
+    [Fact]
+    public async Task Disable_WhenAnotherWriterHoldsTheLock_KeepsWhatItWrote()
+    {
+        using var home = new TempHome(hasTerminal: true);
+        Install(home, approved: false, macJson: null);
+        var folder = Path.Combine(home.Root, "config");
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = Task.Run(
+            () => InstallLock.With(
+                folder,
+                () =>
+                {
+                    held.SetResult();
+                    Thread.Sleep(300);
+                    File.WriteAllText(Path.Combine(folder, "config.toml"), "[plugins.gamma]\nenabled = true\n[install]\ncli_only = true\n");
+                    return 0;
+                },
+                new InstallLockOptions { FileName = ".config.lock" }
+            ),
+            TestContext.Current.CancellationToken
+        );
+        await held.Task;
+
+        home.Run("plugin", "disable", "gamma");
+        await other;
+
+        var text = await File.ReadAllTextAsync(Path.Combine(folder, "config.toml"), TestContext.Current.CancellationToken);
+        Assert.Contains("cli_only = true", text);
+        Assert.Contains("enabled = false", text);
     }
 
     [Fact]

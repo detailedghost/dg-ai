@@ -48,6 +48,7 @@ function harness(overrides: Partial<OpenDeps> = {}) {
 			return { forced: 0, remaining: 0 };
 		},
 		windowsProfileDir: async (name) => `C:\\profiles\\${name}`,
+		phiSites: () => [],
 		...overrides,
 	};
 	return { deps, launched, closed };
@@ -301,5 +302,73 @@ describe("runOpen Windows mode input checks", () => {
 			runOpen(argsFor(spec, "--depth=-1"), clientEnv(), deps),
 		).rejects.toThrow();
 		expect(started).toEqual([]);
+	});
+});
+
+describe("runOpen --windows and the PHI site list", () => {
+	const listed = () => ["https://ehr.test"];
+	const unreadable = (): never => {
+		throw new Error("config.toml cannot be read: bad toml at line 3");
+	};
+
+	test.each([["--windows"], []])("refuses to start with flags %j while the list is not empty, and names the reason and the choices", async (...flags) => {
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: listed });
+		const env = clientEnv();
+		expect(await runOpen(argsFor(spec, ...flags.flat()), env, deps)).toBe(1);
+		expect(launched).toEqual([]);
+		const text = env.stderr.join("\n");
+		expect(text).toContain("phi_sites");
+		expect(text).toContain("pw --ext");
+		expect(text).toContain("--wsl-headed");
+	});
+
+	test("refuses to start while the list cannot be read, and names the read error", async () => {
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: unreadable });
+		const env = clientEnv();
+		expect(await runOpen(argsFor(spec, "--windows"), env, deps)).toBe(1);
+		expect(launched).toEqual([]);
+		expect(env.stderr.join("\n")).toContain("bad toml at line 3");
+	});
+
+	test("starts the Windows browser as before when the list is empty", async () => {
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true });
+		expect(await runOpen(argsFor(spec, "--windows"), clientEnv(), deps)).toBe(0);
+		expect(launched[0]).toMatchObject({ mode: "cdp", winPid: 7 });
+	});
+
+	test("reads the list one time and starts the Windows browser with that value", async () => {
+		const reads: string[][] = [[], ["https://ehr.test"]];
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: () => reads.shift() ?? ["https://ehr.test"] });
+		const seen: (readonly string[])[] = [];
+		const start = deps.startWindowsBrowser;
+		deps.startWindowsBrowser = async (request) => {
+			seen.push(request.phiSites);
+			return start(request);
+		};
+		expect(await runOpen(argsFor(spec, "--windows"), clientEnv(), deps)).toBe(0);
+		expect(reads).toHaveLength(1);
+		expect(seen).toEqual([[]]);
+		expect(launched[0]).toMatchObject({ launchSites: [] });
+	});
+
+	test.each([
+		["firefox", listed, "Use Chromium"],
+		["webkit", listed, "Use Chromium"],
+		["chrome", unreadable, "bad toml"],
+	] as const)("%s that cannot start with the list is refused before the open session of that name is closed", async (browser, phiSites, text) => {
+		const { deps, launched } = harness({ isWSL: () => false, phiSites });
+		const env = clientEnv();
+		let released = false;
+		const elsewhere = { ...env, get cwd() { released = true; return env.cwd; } };
+		const reply = await runOpen(argsFor(spec, `--browser=${browser}`), elsewhere, deps).then(() => env.stderr.join("\n"), String);
+		expect(reply).toContain(text);
+		expect(released).toBe(false);
+		expect(launched).toEqual([]);
+	});
+
+	test("a local browser still opens while the list is not empty", async () => {
+		const { deps, launched } = harness({ windowsBrowserPresent: () => true, phiSites: listed });
+		expect(await runOpen(argsFor(spec, "--browser=chrome"), clientEnv(), deps)).toBe(0);
+		expect(launched[0]).toMatchObject({ mode: "local" });
 	});
 });

@@ -1,4 +1,5 @@
-import { remove, resolve } from "./registry";
+import { configFile, readPhiSites } from "../../utils/phi-config";
+import { GUARD_VERSION, remove, resolve, type SessionRecord } from "./registry";
 import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv, ParsedArgs } from "./spec";
 
@@ -15,6 +16,27 @@ export function defaultEnv(): ClientEnv {
 		out: (text) => void (text === "" || process.stdout.write(line(text))),
 		err: (text) => void process.stderr.write(line(text)),
 	};
+}
+
+export const OLD_DAEMON_ERROR = (session: string): string =>
+	`Browser '${session}' was opened by a dg that could not yet keep a browser off the sites in [pw] phi_sites, and the list is not empty or cannot be read, so pw runs nothing in it. Next: run pw -s=${session} close, then pw open again.`;
+
+export const OTHER_CONFIG_ERROR = (session: string): string =>
+	`Browser '${session}' keeps to the [pw] phi_sites of another config.toml, and the list here is not empty or cannot be read, so pw runs nothing in it. Next: run pw -s=${session} close, then pw open again, or pick another -s name.`;
+
+/** The refusal for a session whose daemon has no PHI guard or enforces the list of another config.toml, or undefined when the list here is empty or the daemon enforces it. */
+export function guardRefusal(
+	record: Pick<SessionRecord, "name" | "guard" | "config">,
+	read: () => readonly string[] = () => readPhiSites(),
+): string | undefined {
+	const guarded = (record.guard ?? 0) >= GUARD_VERSION;
+	if (guarded && record.config === configFile()) return undefined;
+	const refused = (guarded ? OTHER_CONFIG_ERROR : OLD_DAEMON_ERROR)(record.name);
+	try {
+		return read().length > 0 ? refused : undefined;
+	} catch {
+		return refused;
+	}
 }
 
 function envSnapshotDepth(): number | undefined {
@@ -36,6 +58,11 @@ export async function forward(
 	const record = resolve(parsed.session);
 	if (!record) {
 		env.err(notOpenMessage(parsed.session));
+		return 1;
+	}
+	const old = guardRefusal(record);
+	if (old) {
+		env.err(old);
 		return 1;
 	}
 	let response: Awaited<ReturnType<typeof call>>;

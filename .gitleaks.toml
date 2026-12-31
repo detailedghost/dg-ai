@@ -207,3 +207,10 @@ condition = "AND"
 regexTarget = "secret"
 paths = ['''(?:^|/)pkg/dg-agent/__tests__/phone/commands\.spec\.ts$''']
 regexes = ['''^0123456789abcdef0123456789abcdef$''']
+
+[[allowlists]]
+description = "Made-up storage key name in the PHI lookup specs"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)pkg/extension/__tests__/phi-lookups\.spec\.ts$''']
+regexes = ['''^patient-12345$''']

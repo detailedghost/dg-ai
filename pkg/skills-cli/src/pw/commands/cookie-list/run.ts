@@ -1,11 +1,12 @@
 import { stringFlag } from "../../core/args";
-import { formatCookie } from "../../core/cookies";
+import { formatCookie, visibleCookies } from "../../core/cookies";
+import { unfilteredCode } from "../../core/phi";
 import type { DaemonHandler } from "../../core/spec";
 
 const cookieList: DaemonHandler = async (ctx, args) => {
 	const domain = stringFlag(args, "domain");
 	const path = stringFlag(args, "path");
-	const cookies = (await ctx.context.cookies()).filter(
+	const cookies = visibleCookies(await ctx.context.cookies(), ctx.phiSites).filter(
 		(cookie) =>
 			(!domain || cookie.domain.includes(domain)) &&
 			(!path || cookie.path.startsWith(path)),
@@ -15,7 +16,7 @@ const cookieList: DaemonHandler = async (ctx, args) => {
 			cookies.length === 0
 				? "No cookies found"
 				: cookies.map(formatCookie).join("\n"),
-		code: "await page.context().cookies();",
+		...unfilteredCode(ctx, "await page.context().cookies();"),
 	};
 };
 

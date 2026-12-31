@@ -27,6 +27,17 @@ describe("tracing-stop", () => {
 			"Tracing is not started",
 		);
 	});
+
+	test("says that a shared login was cleared and the trace was discarded, once", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		ctx.state.traceDiscarded = true;
+		await expect(handler(ctx, argsFor(spec))).rejects.toThrow(
+			/shared login was cleared.*trace was discarded/i,
+		);
+		await expect(handler(ctx, argsFor(spec))).rejects.toThrow(
+			"Tracing is not started",
+		);
+	});
 });
 
 describe("tracing-stop permissions", () => {

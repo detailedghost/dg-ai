@@ -11,11 +11,13 @@ import {
 	remove,
 	type SessionRecord,
 	stopSession,
+	uncheckedNote,
 } from "./registry";
 import { call } from "./socket";
 import type { ClientEnv } from "./spec";
 
-const READY_TIMEOUT_MS = 20_000;
+/** Covers the start of the browser, the proof of the name block and the first check of its tabs. */
+export const READY_TIMEOUT_MS = 50_000;
 const LOG_TAIL_LINES = 12;
 
 export const refusal = (
@@ -55,7 +57,9 @@ export async function releaseKey(
 	return null;
 }
 
-function startDaemon(spec: LaunchSpec): Promise<number> {
+class NotReady extends Error {}
+
+export function startDaemon(spec: LaunchSpec, readyMs = READY_TIMEOUT_MS): Promise<number> {
 	const logFile = logPathFor(spec.key);
 	const errFd = openSync(logFile, "w", 0o600);
 	chmodSync(logFile, 0o600);
@@ -75,8 +79,8 @@ function startDaemon(spec: LaunchSpec): Promise<number> {
 		let output = "";
 		const timer = setTimeout(
 			() =>
-				fail(`Daemon did not become ready within ${READY_TIMEOUT_MS / 1000} s`),
-			READY_TIMEOUT_MS,
+				fail(new NotReady([`Daemon did not become ready within ${readyMs / 1000} s`, uncheckedNote(spec)].filter(Boolean).join("\n"))),
+			readyMs,
 		);
 		const onError = (error: Error) => fail(error.message);
 		const onExit = (code: number | null) =>
@@ -100,10 +104,10 @@ function startDaemon(spec: LaunchSpec): Promise<number> {
 			child.off("exit", onExit);
 			child.stdout?.off("data", onData);
 		};
-		const fail = (message: string) => {
+		const fail = (failure: string | Error) => {
 			settle();
 			child.kill("SIGKILL");
-			reject(new Error(message));
+			reject(typeof failure === "string" ? new Error(failure) : failure);
 		};
 		child.on("error", onError);
 		child.on("exit", onExit);
@@ -124,9 +128,9 @@ export async function launch(
 	} catch (error) {
 		remove(spec.key);
 		await onFailure().catch(() => undefined);
-		const detail =
-			logTail(logPathFor(spec.key)) ||
-			(error instanceof Error ? error.message : String(error));
+		const message = error instanceof Error ? error.message : String(error);
+		const log = logTail(logPathFor(spec.key));
+		const detail = error instanceof NotReady ? [message, log].filter(Boolean).join("\n") : log || message;
 		env.err(`### Error\n${detail}`);
 		return 1;
 	}

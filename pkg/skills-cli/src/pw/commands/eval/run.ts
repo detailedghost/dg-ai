@@ -1,5 +1,6 @@
 import { stringFlag } from "../../core/args";
 import { writePrivate } from "../../core/files";
+import { assertUnlisted } from "../../core/phi";
 import { resolveOutput } from "../../core/response";
 import type { DaemonHandler } from "../../core/spec";
 import { locatorCode, resolveTarget } from "../../core/targets";
@@ -33,6 +34,7 @@ const evalCommand: DaemonHandler = async (ctx, args) => {
 	const filename = stringFlag(args, "filename");
 	if (!filename) return { result: json, code };
 	const file = resolveOutput(ctx.outputDir, filename);
+	assertUnlisted(ctx);
 	writePrivate(file, `${json}\n`);
 	return { result: `- [Result](${file})`, code };
 };

@@ -9,6 +9,7 @@ import { type AxeReport, axeSummary, mergeAxe } from "./axe";
 import type { BoardImage, Section, VerifyPaths } from "./board";
 import {
 	SavedStateEngineError,
+	StaleListError,
 	STATES,
 	THEMES,
 	VIEWPORTS,
@@ -109,9 +110,11 @@ export async function captureSession(options: {
 		for (const role of item.roles) if (role.state) loadState(role.state);
 	const sessionTests = await runDeclaredTests(options.manifest.tests, options.cwd);
 	const captured: CapturedItem[] = [];
+	const captureRoots: string[] = [];
 	for (const { item, sectionId } of items) {
 		const root = join(options.paths.shotsDir, sectionId);
 		rmSync(root, { recursive: true, force: true });
+		captureRoots.push(root);
 		const itemTests = await runDeclaredTests(item.tests, options.cwd);
 		const records: ShotRecord[] = [];
 		const record = accepted.get(item.id);
@@ -141,6 +144,7 @@ export async function captureSession(options: {
 							} catch (error) {
 								if (error instanceof SavedStateEngineError)
 									throw new Error(`verify role ${role.id} uses a saved state; it needs the playwright engine`);
+								if (error instanceof StaleListError) for (const folder of captureRoots) rmSync(folder, { recursive: true, force: true });
 								const message = error instanceof Error ? error.message : String(error);
 								throw new Error(`${item.id} ${side} ${role.id} ${viewport.id} ${theme} ${state}: ${message}`);
 							}

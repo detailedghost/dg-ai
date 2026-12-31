@@ -1999,7 +1999,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual([]);
+	expect(Object.keys(sessionData)).toEqual(["pwExtCaptureEpochs"]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {
@@ -2008,6 +2008,9 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	await sites.add({ scope: "group", groupKey: "g1", site: "https://example.com" });
 	const stores = webMcpStores();
 	stores.sessionData[`pwExtSites:${FIRST.sessionId}`] = ["https://example.com", "https://example.test"];
+	const unmaskOf = (origin: string) => ({ origin, groupId: 1, until: Date.now() + 60_000 });
+	const other = unmaskOf("https://example.test");
+	stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`] = [unmaskOf("https://app.example.com"), other];
 	const { api, getOnMessage } = bootWithStored([], { rememberedSiteGrants: sites, rememberedWebMcpGrants: stores.remembered });
 	Object.assign(api.storage.session, stores.session);
 	await settle();
@@ -2031,7 +2034,9 @@ test("the popup lists remembered site grants and Revoke removes only that one", 
 	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "site", scope: "all", site: "https://example.com" } })).toEqual({ ok: true });
 	expect(await sites.list()).toEqual([expect.objectContaining({ scope: "group", groupKey: "g1" })]);
 	expect(stores.sessionData[`pwExtSites:${FIRST.sessionId}`]).toEqual(["https://example.test"]);
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toEqual([other]);
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtUnmask:${FIRST.sessionId}`]).toBeUndefined();
 	expect(await sites.list()).toEqual([]);
 });
 
