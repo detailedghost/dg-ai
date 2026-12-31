@@ -1,9 +1,15 @@
 using Dg.Core.Paths;
 
-namespace Dg.Config;
+namespace Dg.Core.Config;
 
 public sealed record ConfigLocation(DgPaths Paths, string HomeDir, DgPathSeams Seams)
 {
+    public static ConfigLocation Of(DgPaths paths, DgPathSeams seams)
+    {
+        ArgumentNullException.ThrowIfNull(seams);
+        return new ConfigLocation(paths, seams.Env.TryGetValue("HOME", out var set) && set is not null ? set : seams.HomeDir, seams);
+    }
+
     public string File => Paths.ConfigTomlPath;
 
     public bool Exists => System.IO.File.Exists(File);

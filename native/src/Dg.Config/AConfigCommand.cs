@@ -40,10 +40,9 @@ public abstract class AConfigCommand(
     {
         var seams = DgPathSeams.Current(env);
         var paths = DgPaths.Resolve(seams);
-        if (!paths.IsOk)
-            return ConfigResult<ConfigLocation>.Fail(paths.Error!);
-        var home = env.TryGetValue("HOME", out var set) && set is not null ? set : seams.HomeDir;
-        return ConfigResult<ConfigLocation>.Ok(new ConfigLocation(paths.Value!, home, seams));
+        return paths.IsOk
+            ? ConfigResult<ConfigLocation>.Ok(ConfigLocation.Of(paths.Value!, seams))
+            : ConfigResult<ConfigLocation>.Fail(paths.Error!);
     }
 
     protected static bool HasOption(string[] args)
