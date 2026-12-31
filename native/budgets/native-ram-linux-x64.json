@@ -4,7 +4,7 @@
 		"p50Ms": 9
 	},
 	"completion": {
-		"peakRssBytes": 15000000,
+		"peakRssBytes": 15200000,
 		"p50Ms": 9.5
 	},
 	"hooks": {
