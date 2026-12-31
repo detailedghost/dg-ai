@@ -197,6 +197,16 @@ describe("proton-pw openProtonSession", () => {
 		expect(calls.at(-1)).toEqual(["-s=inbox-proton", "close"]);
 	});
 
+	test("shows the reason of a failed open and not the error heading", async () => {
+		const run: PwRunner = async (argv) =>
+			argv.includes("open")
+				? { code: 1, out: "", err: "### Error\nthe list holds a site" }
+				: { code: 0, out: "", err: "" };
+		await expect(openProtonSession(spec(true), run)).rejects.toThrow(
+			"Could not open the Proton pw profile: the list holds a site",
+		);
+	});
+
 	test("a refused open leaves the existing session alone", async () => {
 		const calls: string[][] = [];
 		const run: PwRunner = async (argv) => {

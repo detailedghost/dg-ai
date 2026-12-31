@@ -152,6 +152,97 @@ describe("grant store", () => {
 		expect(await store.find({ site: SITE })).toMatchObject({ phi: true });
 	});
 
+	it.each([
+		["before its turn", 1],
+		["right before the write", 2],
+	])("keeps the grant that it was to replace when the answer turns stale %s", async (_name, at) => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE, phi: true });
+		const before = structuredClone(stored(storage));
+		const added: string[] = [];
+		const { add } = nonces;
+		nonces.add = async (nonce, grant) => {
+			added.push(nonce);
+			await add(nonce, grant);
+		};
+		let asked = 0;
+
+		await store.add({ scope: "all", site: SITE }, () => ++asked >= at);
+
+		expect(stored(storage)).toEqual(before);
+		expect(await store.find({ site: SITE })).toMatchObject({ phi: true });
+		for (const nonce of added.filter((nonce) => nonce !== before[0]?.nonce)) expect(await nonces.has(nonce, { site: SITE, tool: "site|all||" })).toBe(false);
+	});
+
+	it.each([
+		["the old nonce cannot be removed", "nonce"],
+		["the new record cannot be written", "record"],
+	])("keeps the old grant and publishes nothing when %s", async (_name, broken) => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const before = structuredClone(stored(storage));
+		const [old] = before as { nonce: string }[];
+		const { remove } = nonces;
+		if (broken === "nonce") nonces.remove = (nonce) => (nonce === old?.nonce ? Promise.reject(new Error("idb broke")) : remove(nonce));
+		else storage.local.set = () => Promise.reject(new Error("quota"));
+
+		await expect(store.add({ scope: "all", site: SITE, phi: true })).rejects.toThrow();
+
+		expect(stored(storage)).toEqual(before);
+		expect(await store.find({ site: SITE })).toMatchObject({ scope: "all" });
+	});
+
+	it("keeps the PHI answer in force at each step of its replacement, and gives no grant from it", async () => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE, phi: true });
+		const seen: { phi: boolean; granted: boolean }[] = [];
+		const look = async () => {
+			const lookup = await store.read();
+			seen.push({ phi: lookup.mayBePhi({ site: SITE }), granted: lookup.find({ site: SITE }) !== undefined });
+		};
+		const { remove } = nonces;
+		nonces.remove = async (nonce) => {
+			await remove(nonce);
+			await look();
+		};
+		const { set } = storage.local;
+		storage.local.set = async (items) => {
+			await look();
+			await set(items);
+			await look();
+		};
+
+		await store.add({ scope: "all", site: SITE, phi: true });
+
+		expect(seen).toEqual([{ phi: true, granted: false }, { phi: true, granted: false }, { phi: true, granted: true }]);
+	});
+
+	it("does not revive a revoked record when a stale answer stops", async () => {
+		const { store, storage, nonces } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const saved = structuredClone(stored(storage));
+		await store.revoke({ scope: "all", site: SITE });
+		storage.local.data.test = saved;
+		let asked = 0;
+
+		const { has } = nonces;
+		let checks = 0;
+		nonces.has = (nonce, grant) => (++checks === 1 ? Promise.reject(new Error("idb broke")) : has(nonce, grant));
+		await store.add({ scope: "all", site: SITE }, () => ++asked >= 2);
+
+		expect(await store.list()).toEqual([]);
+	});
+
+	it("does not take a replaced record back", async () => {
+		const { store, storage } = setup();
+		await store.add({ scope: "all", site: SITE });
+		const saved = structuredClone(stored(storage));
+		await store.add({ scope: "all", site: SITE, phi: true });
+		storage.local.data.test = saved;
+
+		expect(await store.list()).toEqual([]);
+	});
+
 	it("keeps site and tool grants apart by kind", async () => {
 		const { store, storage } = setup("tool");
 		await store.add({ scope: "all", site: SITE, tool: "dg_x" });
@@ -212,6 +303,16 @@ describe("grant store", () => {
 });
 
 describe("shared grants", () => {
+	it("removes a grant whose write is still open", async () => {
+		const shared = createSharedGrants({ storage: memoryStorage() });
+		const grant = { kind: "tool", site: SITE, tool: "send" } as const;
+		const adding = shared.add("A", grant);
+
+		await shared.remove(grant, "A");
+		await adding;
+		expect(await shared.list()).toEqual([]);
+	});
+
 	it("keeps PHI when any session shared the same site with it", async () => {
 		const shared = createSharedGrants({ storage: memoryStorage() });
 		await shared.add("A", { kind: "site", site: SITE });

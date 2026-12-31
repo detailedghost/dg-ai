@@ -1,13 +1,17 @@
 import type { AgentTabsStorage } from "./agent-tabs";
+import { siteOf } from "./site-key";
 
 /** A user-approved unmask for one site in one agent tab group, until a time. */
 export type UnmaskGrant = { origin: string; groupId: number; until: number; frame?: true; trusted?: "mouse" | "keyboard" };
 
-const keyOf = (sessionId: string) => `pwExtUnmask:${sessionId}`;
+const PREFIX = "pwExtUnmask:";
+const keyOf = (sessionId: string) => `${PREFIX}${sessionId}`;
 const secretsKey = (sessionId: string) => `pwExtSecrets:${sessionId}`;
 
 /** Most distinct secret fill values one session may hold for masking. */
 export const MAX_FILLED_SECRETS = 50;
+
+const tails = new WeakMap<object, Promise<unknown>>();
 
 /** Unmask grants per session in storage.session; a grant ends at its time, on revoke, or when its tab group is gone. */
 export function createUnmaskGrants({
@@ -27,10 +31,10 @@ export function createUnmaskGrants({
 		else await storage.session.remove(keyOf(sessionId));
 	}
 
-	let queue: Promise<unknown> = Promise.resolve();
+	/** One queue for each storage, so a revoke from another instance and a grant never write over each other. */
 	function serial<T>(update: () => Promise<T>): Promise<T> {
-		const next = queue.then(update, update);
-		queue = next.catch(() => undefined);
+		const next = (tails.get(storage) ?? Promise.resolve()).then(update);
+		tails.set(storage, next.catch(() => undefined));
 		return next;
 	}
 
@@ -65,11 +69,13 @@ export function createUnmaskGrants({
 			);
 		},
 
-		grant(sessionId: string, grant: UnmaskGrant): Promise<void> {
+		/** stale is asked right before the write; a true answer writes nothing. */
+		grant(sessionId: string, grant: UnmaskGrant, stale?: () => boolean): Promise<void> {
 			return serial(async () => {
 				const others = (await read(sessionId)).filter(
 					(held) => held.origin !== grant.origin || held.frame !== grant.frame || held.trusted !== grant.trusted,
 				);
+				if (stale?.()) return;
 				await write(sessionId, [...others, grant]);
 			});
 		},
@@ -137,6 +143,18 @@ export function createUnmaskGrants({
 				const kept = held.filter((grant) => grant.groupId !== groupId);
 				await write(sessionId, kept);
 				return kept.length !== held.length;
+			});
+		},
+
+		/** Ends the grants of one site, or of every site when none is given, in each session that covers accepts. */
+		dropSite(site: string | undefined, covers: (sessionId: string) => boolean = () => true): Promise<void> {
+			return serial(async () => {
+				for (const [key, stored] of Object.entries(await storage.session.get(null))) {
+					const sessionId = key.slice(PREFIX.length);
+					if (!key.startsWith(PREFIX) || !covers(sessionId)) continue;
+					const held = Array.isArray(stored) ? (stored as UnmaskGrant[]) : [];
+					await write(sessionId, site === undefined ? [] : held.filter((grant) => siteOf(grant.origin).key !== site));
+				}
 			});
 		},
 

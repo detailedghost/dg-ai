@@ -207,6 +207,28 @@ async function bindsPushedSession() {
 	});
 }
 
+test("a pushed session whose group key cannot be kept for the PHI check is not adopted", () => withLocks(async () => {
+	const local = makeLocalArea();
+	const { set } = local;
+	Object.assign(local, {
+		set: mock(async (items: Record<string, unknown>) => {
+			if (Object.keys(items).some((key) => key.startsWith("pwExtPhiGroup:"))) throw new Error("fake quota");
+			return set(items as never);
+		}),
+	});
+	const boot = bootLink(local);
+	Object.assign(boot.storage.session, { get: mock(async () => ({})) });
+	const socket = await openLink(boot);
+
+	socket.dispatch("message", adoptFrame({ ...PUSHED, groupKey: "0123456789abcdef", groupLabel: "claude-orchestrator · repo" } as never));
+	await settle();
+	await settle();
+
+	expect(boot.sent(socket).some((frame) => frame.type === "connect")).toBe(false);
+	const bound = (boot.storage.session.set.mock.calls as unknown as [Record<string, unknown>][]).flatMap(([items]) => Object.keys(items));
+	expect(bound.filter((key) => /inding:|pwExtSessionKey:/.test(key))).toEqual([]);
+}));
+
 test("a pushed session without a group key is not bound", async () => {
 	const boot = bootLink();
 	const socket = await openLink(boot);

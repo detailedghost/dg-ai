@@ -12,6 +12,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { phiHostListed } from "@dg/common";
+import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
@@ -79,6 +81,33 @@ export function parseStorageState(text: string, file: string): StorageState {
 		(candidate.cookies !== undefined || candidate.origins !== undefined);
 	if (!valid) throw new Error(`Not a storage state file: ${file}`);
 	return candidate;
+}
+
+/** The state minus the cookies and stored origins of a listed site. */
+export function visibleState<T extends StorageState>(state: T, sites: readonly string[]): T {
+	if (sites.length === 0) return state;
+	const listedOrigin = (origin: string): boolean => {
+		try {
+			return phiHostListed(new URL(origin).hostname, sites);
+		} catch {
+			return true;
+		}
+	};
+	return {
+		...state,
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites)) } : {}),
+		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
+	};
+}
+
+/** The saved state without what belongs to a listed site, and if that took out a shared login. */
+export function readSeed(file: string, sites: readonly string[]) {
+	const saved = parseStorageState(readFileSync(file, "utf8"), file);
+	const { cookies = [], origins = [] } = visibleState(saved, sites);
+	return {
+		state: { cookies, origins: origins.map((stored) => ({ ...stored, localStorage: stored.localStorage ?? [] })) },
+		loginWithheld: (saved.cookies ?? []).some((cookie) => cookie.domain !== undefined && sharedLogin(cookie, sites)),
+	};
 }
 
 export function validateName(name: string): string {

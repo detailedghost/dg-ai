@@ -16,6 +16,7 @@ const EMPTY_GRACE_MS = 2000;
 const GUARD_STALE_MS = 5000;
 
 export type InstallLockOptions = {
+	fileName?: string;
 	tries?: number;
 	waitMs?: number;
 	onStaleObserved?: () => void;
@@ -131,9 +132,9 @@ function newToken(): string {
 	return `${process.pid}:${readProcStart(process.pid) ?? ""}:${crypto.randomUUID()}`;
 }
 
-function lockPathOf(root: string): string {
+function lockPathOf(root: string, fileName = ".install.lock"): string {
 	mkdirSync(root, { recursive: true });
-	return join(root, ".install.lock");
+	return join(root, fileName);
 }
 
 /**
@@ -146,12 +147,13 @@ export async function withInstallLock<T>(
 	root: string,
 	fn: () => T | Promise<T>,
 	{
+		fileName,
 		tries = LOCK_TRIES,
 		waitMs = LOCK_WAIT_MS,
 		onStaleObserved,
 	}: InstallLockOptions = {},
 ): Promise<T> {
-	const lock = lockPathOf(root);
+	const lock = lockPathOf(root, fileName);
 	const token = newToken();
 	for (let n = 0; n < tries; n++) {
 		const state = attempt(lock, token, onStaleObserved);
@@ -172,12 +174,13 @@ export function withInstallLockSync<T>(
 	root: string,
 	fn: () => T,
 	{
+		fileName,
 		tries = LOCK_TRIES,
 		waitMs = LOCK_WAIT_MS,
 		onStaleObserved,
 	}: InstallLockOptions = {},
 ): T {
-	const lock = lockPathOf(root);
+	const lock = lockPathOf(root, fileName);
 	const token = newToken();
 	const pause = new Int32Array(new SharedArrayBuffer(4));
 	for (let n = 0; n < tries; n++) {

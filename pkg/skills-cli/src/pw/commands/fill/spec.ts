@@ -13,4 +13,5 @@ export default defineCommand({
 	],
 	help: "Fill text into an editable element",
 	changesPage: true,
+	targets: [0],
 });

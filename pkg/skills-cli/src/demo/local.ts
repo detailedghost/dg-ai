@@ -17,6 +17,7 @@ import {
 } from "../pw/core/browser";
 import { timestampedName } from "../pw/core/response";
 import { exePath } from "../pw/core/windows";
+import type { PhiList } from "../utils/phi-config";
 import type { TourScript } from "../utils/plan-format";
 import { demosDir, demosWriteDir } from "./paths";
 import { loadScript, savePlan } from "./plan-file";
@@ -25,7 +26,6 @@ import {
 	EnvRefusedError,
 	type BrowserPlan,
 	type PlayerArgv,
-	type PlayerJob,
 	SETUP_NEEDS_PERSON,
 	setupNeedsPerson,
 	unsetFillVariables,
@@ -257,9 +257,6 @@ export async function playLocal(
 	return 0;
 }
 
-export async function servePlayer(json: string): Promise<number> {
-	const { runPlayer } = await import("./player-process");
-	const argv = JSON.parse(json) as PlayerArgv;
-	const job: PlayerJob = { ...argv, script: await loadScript(argv.planPath) };
-	return runPlayer(job);
-}
+/** Plays a job in the player module, which loads on demand. */
+export const servePlayer = async (json: string, readList: () => PhiList): Promise<number> =>
+	(await import("./player-process")).servePlayer(json, readList);

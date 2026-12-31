@@ -373,6 +373,20 @@ public static class RelayReducer
                 RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.Stopped);
                 return null;
             }
+            if (turn.Facts.PwPhiSites is not { Unreadable: false } configured)
+            {
+                RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiConfigUnreadable);
+                return null;
+            }
+            if (MergedPhiSites(cli.Request.Span, configured.Sites) is { } merged)
+            {
+                if (merged.Count > PhiSites.Max)
+                {
+                    RefuseSettled(turn, cli.Feature, requester, sessionId, cli.Facts, PwExtRelay.PhiTooMany);
+                    return null;
+                }
+                cli = cli with { PhiSites = merged };
+            }
             if (cli.HasStep)
                 return cli;
             var step = PwExtStep.Step(cli.Request.Span);
@@ -386,6 +400,21 @@ public static class RelayReducer
         }
     }
 
+    private static List<string>? MergedPhiSites(ReadOnlySpan<byte> request, IReadOnlyList<string> configured)
+    {
+        using var fields = new PwExtField(request).Fields(rest: true);
+        var sites = fields.Member("phiSites");
+        List<string>? asked = null;
+        if (sites.Exists)
+        {
+            asked = [];
+            foreach (var site in sites.EnumerateItems())
+                asked.Add(site.Text);
+        }
+        var merged = configured.Concat(asked ?? []).Distinct(StringComparer.Ordinal).ToList();
+        return merged.Count > 0 || asked is not null ? merged : null;
+    }
+
     private static void RefuseSettled(RelayTurn turn, RelayFeatureId feature, long requester, string sessionId, RelayCliFacts cli, string error)
     {
         NotifySettled(turn, feature, sessionId, cli, new RelayOutcome(RelayOutcomeKind.Error));
@@ -395,7 +424,7 @@ public static class RelayReducer
     private static byte[] BrowserRequest(RelayCliRequest cli, string sessionId, double timeoutMs, ConnectionRecord extension) =>
         cli.Feature switch
         {
-            RelayFeatureId.PwExt => RelayFrames.PwExtRequest(sessionId, cli.RequestId, cli.Request.Span, StepEditOf(cli, extension), cli.Step, timeoutMs),
+            RelayFeatureId.PwExt => RelayFrames.PwExtRequest(sessionId, cli.RequestId, cli.Request.Span, StepEditOf(cli, extension), cli.Step, timeoutMs, cli.PhiSites),
             RelayFeatureId.Proto => RelayFrames.ProtoRequest(sessionId, cli.RequestId, cli.Facts.Phase!, cli.Slug!, cli.Facts.MarkedUrl!, timeoutMs),
             _ => RelayFrames.InboxRequest(sessionId, cli.RequestId, cli.Request.Span),
         };

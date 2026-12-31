@@ -12,6 +12,7 @@ export type RunParams = {
 export type DaemonRequest =
 	| { id: string; method: "run" | "code"; params: RunParams }
 	| { id: string; method: "stop" }
+	| { id: string; method: "check" }
 	| { id: string; method: "ping" };
 
 export type DaemonResponse =

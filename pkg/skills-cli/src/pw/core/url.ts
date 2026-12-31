@@ -1,3 +1,4 @@
+import { withoutTextDirective } from "@dg/common";
 import { UsageError } from "./args";
 
 const KNOWN_SCHEME = /^(?:https?|file|about|data|chrome|blob|view-source):/i;
@@ -6,8 +7,9 @@ const CDP_PROTOCOLS = new Set(["http:", "https:", "ws:", "wss:"]);
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]"]);
 
 export function normalizeUrl(input: string): string {
-	if (KNOWN_SCHEME.test(input)) return input;
-	return `${LOCAL_HOST.test(input) ? "http" : "https"}://${input}`;
+	const address = withoutTextDirective(input);
+	if (KNOWN_SCHEME.test(address)) return address;
+	return `${LOCAL_HOST.test(address) ? "http" : "https"}://${address}`;
 }
 
 export function parseCdpUrl(value: string): string {

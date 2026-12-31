@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
-import { writeDgToml } from "@dg/common/node";
+import { readDgToml, writeDgToml } from "@dg/common/node";
 import {
 	addPlugin,
 	approvedHelper,
@@ -335,6 +335,30 @@ describe("remove and disable", () => {
 		removePlugin("notes", env);
 		expect(existsSync(join(resolveDgPaths({ env }).dataDir, "plugins", "notes"))).toBe(false);
 		expect(Object.keys(config().plugins ?? {})).toEqual(["other"]);
+	});
+
+	test("remove keeps what another dg process writes to config.toml while it waits", async () => {
+		addPlugin({ source: skillRepo("notes") }, env);
+		const { configDir, configTomlPath } = resolveDgPaths({ env });
+		const script = join(resolveDgPaths({ env }).dataDir, "hold.ts");
+		writeFileSync(
+			script,
+			`import { appendFileSync } from "node:fs";
+import { withInstallLockSync } from ${JSON.stringify(Bun.resolveSync("@dg/common/node", import.meta.dir))};
+withInstallLockSync(${JSON.stringify(configDir)}, () => {
+	process.stdout.write("held");
+	Bun.sleepSync(300);
+	appendFileSync(${JSON.stringify(configTomlPath)}, "\\n[install]\\ncli_only = true\\n");
+}, { fileName: ".config.lock" });`,
+		);
+		const child = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
+		await child.stdout.getReader().read();
+
+		removePlugin("notes", env);
+		await child.exited;
+
+		expect(config().plugins ?? {}).toEqual({});
+		expect(readDgToml(env).install.cli_only).toBe(true);
 	});
 
 	test("disable turns the plugin off without unapproving it", async () => {

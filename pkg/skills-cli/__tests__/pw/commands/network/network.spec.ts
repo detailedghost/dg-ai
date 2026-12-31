@@ -16,6 +16,7 @@ type Fake = {
 	method?: string;
 	type?: string;
 	status?: number;
+	statusText?: string;
 	failure?: string;
 	body?: string;
 	headers?: Record<string, string>;
@@ -29,7 +30,7 @@ const fake = (item: Fake) =>
 		failure: () => (item.failure ? { errorText: item.failure } : null),
 		existingResponse: () =>
 			item.status
-				? { status: () => item.status, statusText: () => "OK" }
+				? { status: () => item.status, statusText: () => item.statusText ?? "OK" }
 				: null,
 		postData: () => item.body ?? null,
 		headers: () => item.headers ?? {},
@@ -82,6 +83,43 @@ describe("renderRequest", () => {
 		expect(renderRequest(request, true, true)).toBe(
 			"[GET] https://a.test/x => [200] OK\n  Request headers:\n    a: 1\n  Request body: b",
 		);
+	});
+});
+
+describe("the cookie header of a request", () => {
+	test.each([
+		[["https://ehr.clinic.example"], false],
+		[[], true],
+	])("with the list %j it shows its value: %p", async (phiSites, shown) => {
+		const sent = fake({ url: "https://a.test/x", type: "fetch", status: 200, headers: { cookie: "sso=EXPIRED-SHARED", accept: "*/*" } });
+		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [sent] });
+		const { result } = await handler({ ...ctx, phiSites }, argsFor(spec, "--request-headers"));
+		expect(String(result).includes("EXPIRED-SHARED")).toBe(shown);
+		expect(result).toContain("accept: */*");
+	});
+});
+
+describe("a listed address in the outcome or the method of an unlisted request", () => {
+	test.each([
+		{ status: 404, statusText: "see https://ehr.test/chart/jane" },
+		{ failure: "failed at https://ehr.test/chart/jane" },
+		{ status: 404, method: "ehr.test" },
+	])("is hidden for %j", async (outcome) => {
+		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [fake({ url: "https://a.test/x", type: "fetch", ...outcome })] });
+		const { result } = await handler({ ...ctx, phiSites: ["https://ehr.test"] }, argsFor(spec));
+		expect(result).toContain("https://a.test/x");
+		expect(String(result).toLowerCase()).not.toMatch(/jane|ehr/);
+	});
+});
+
+describe("a listed address in the headers or the body of an unlisted request", () => {
+	test("is hidden, also when it is percent-encoded", async () => {
+		const sent = fake({ url: "https://a.test/x", type: "fetch", status: 200, body: "next=https%3A%2F%2Fehr.test%2Fchart%2Fjane&name=O'Connor jane", headers: { referer: "https://a.test/go?next=https://ehr.test/chart/jane" } });
+		const { ctx } = fakeCtx(scratch.dir, undefined, { requests: () => [sent] });
+		const { result } = await handler({ ...ctx, phiSites: ["https://ehr.test"] }, argsFor(spec, "--request-headers", "--request-body"));
+		expect(result).not.toContain("jane");
+		expect(result).toContain("https://a.test/x");
+		expect(result).toContain("Request body: (hidden: PHI site)");
 	});
 });
 

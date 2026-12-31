@@ -1,7 +1,6 @@
 import { browser } from "wxt/browser";
 import {
 	createRemoteDevice,
-	type DialogShimApi,
 	registerAgentTabs,
 	registerApprovals,
 	registerDaemonLink,
@@ -11,9 +10,7 @@ import {
 	registerTabGrouping,
 	registerTourState,
 	registerWebMcpScripts,
-	syncDialogShim,
 } from "@/lib/background";
-import type { AgentTabsStorage } from "@/lib/background/agent-tabs";
 import { registerSiteAllow } from "@/lib/background/site-allow-prompt";
 import { pruneStaleRecordings } from "@/utils/recording-db";
 
@@ -34,12 +31,6 @@ export default defineBackground(() => {
 	registerAgentTabs({
 		busy: ({ sessionId }) => link.pending(sessionId).length > 0,
 		onGroupGone: (sessionId) => link.lastTabClosed(sessionId),
-		onAdopted: (tabId) =>
-			void syncDialogShim({
-				browserApi: browser as unknown as DialogShimApi,
-				storage: browser.storage as unknown as AgentTabsStorage,
-				tabId,
-				regrouped: true,
-			}).catch(() => undefined),
+		onAdopted: (tabId) => link.tabAdopted(tabId),
 	});
 });

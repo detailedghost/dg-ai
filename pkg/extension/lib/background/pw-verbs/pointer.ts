@@ -1,8 +1,12 @@
 import type { PwExtResponse } from "@dg/common";
 import type { PointerRequest, PointerResult } from "@dg/common/pw-ext-verbs/pointer";
 import type { AgentTabs } from "../agent-tabs";
-import { FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
+import type { PhiGate } from "../phi-gate";
+import { PHI_HIDDEN, refNotFound } from "../phi-hidden";
+import { FRAME_GONE, FRAME_REF, type FrameGate, type FrameRegistry, frameTarget, inFrame, namedBy } from "../frames";
 import { guardedInject } from "../inject-guard";
+import type { SessionControl } from "../session-control";
+import { siteOf } from "../site-key";
 import { guardedTab } from "../tab-guards";
 
 type Result = { ok: true; data: PwExtResponse } | { ok: false; error: string };
@@ -29,7 +33,7 @@ type PointerBrowserApi = {
 
 
 /** Self-contained action that scripting.executeScript runs in the tab's isolated world. */
-export function pwExtPointerAction(action: PointerAction, expectUrl?: string | null): PointerResult {
+export function pwExtPointerAction(action: PointerAction, expectUrl?: string | null, hide?: string): PointerResult {
 	const doc = document;
 	const win = doc.defaultView as unknown as Window & Record<symbol, unknown>;
 	const g = win as unknown as typeof globalThis;
@@ -39,11 +43,13 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 	const MASKS = { left: 1, middle: 4, right: 2 } as const;
 	type Point = { x: number; y: number };
 
+	const lost = (text: string): string => (hide === undefined ? text : `The target did not match exactly one element (details ${hide}).`);
+
 	const resolve = (target: string): Element | string => {
 		let matches: Element[];
 		if (/^e\d+$/.test(target)) {
 			const found = (win[REFS] as Map<string, Element> | undefined)?.get(target);
-			if (!found || !found.isConnected) return `Ref ${target} not found. Run dg pw --ext snapshot again.`;
+			if (!found || !found.isConnected) return lost(`Ref ${target} not found. Run dg pw --ext snapshot again.`);
 			matches = [found];
 		} else {
 			try {
@@ -52,9 +58,9 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 				return `${target} is not a valid CSS selector or ref.`;
 			}
 		}
-		if (matches.length === 0) return `No element matches ${target}.`;
+		if (matches.length === 0) return lost(`No element matches ${target}.`);
 		if (matches.length > 1)
-			return `${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`;
+			return lost(`${target} matches ${matches.length} elements; use a ref from snapshot or a narrower selector.`);
 		return matches[0] as Element;
 	};
 
@@ -92,6 +98,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 	};
 
 	const label = (el: Element): string => `<${el.tagName.toLowerCase()}>`;
+	const under = (el: Element): string => (hide === undefined ? label(el) : `an element (${hide})`);
 	const remember = (at: Point): void => void (win[POINTER] = at);
 	const pointed = (): { el: Element; at: Point } | string => {
 		const at = win[POINTER] as Point | undefined;
@@ -152,14 +159,14 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 			const el = doc.elementFromPoint(at.x, at.y) ?? doc.body;
 			enter(el, at);
 			remember(at);
-			return { detail: `moved the pointer to ${action.x}, ${action.y} over ${label(el)}` };
+			return { detail: `moved the pointer to ${action.x}, ${action.y} over ${under(el)}` };
 		}
 		case "mousedown":
 		case "mouseup": {
 			const found = pointed();
 			if (typeof found === "string") return { error: found };
 			(action.kind === "mousedown" ? press : release)(found.el, found.at, action.button);
-			return { detail: `${action.kind === "mousedown" ? "pressed" : "released"} the ${action.button} button over ${label(found.el)}` };
+			return { detail: `${action.kind === "mousedown" ? "pressed" : "released"} the ${action.button} button over ${under(found.el)}` };
 		}
 		case "mousewheel": {
 			const found = pointed();
@@ -175,7 +182,7 @@ export function pwExtPointerAction(action: PointerAction, expectUrl?: string | n
 				}),
 			);
 			if (free) win.scrollBy(action.dx, action.dy);
-			return { detail: `scrolled the wheel by ${action.dx}, ${action.dy} over ${label(found.el)}` };
+			return { detail: `scrolled the wheel by ${action.dx}, ${action.dy} over ${under(found.el)}` };
 		}
 	}
 }
@@ -203,43 +210,57 @@ export function createPointerHandler({
 	agentTabs,
 	frames,
 	frameGate,
+	control,
 }: {
+	control: Pick<SessionControl, "allowed">;
 	browserApi: PointerBrowserApi;
 	agentTabs: Pick<AgentTabs, "owns" | "selected">;
 	frames?: FrameRegistry;
 	frameGate?: FrameGate;
 }) {
-	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; phiSites?: readonly string[] }): Promise<Result> {
+	return async function handlePointer(request: PointerRequest, context: { sessionId: string; signal?: AbortSignal; gate: PhiGate; phiSites?: readonly string[]; pageUrl?: string }): Promise<Result> {
 		const { sessionId } = context;
-		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId });
+		const found = await guardedTab({ agentTabs, tabs: api.tabs, sessionId, requested: request.tabId }, context.pageUrl === undefined ? {} : { pageUrl: context.pageUrl });
 		if (!found.ok) return { ok: false, error: found.error };
 		const { tabId, tab } = found;
+		const site = siteOf(tab.url);
 		const action = actionOf(request);
 		if (action.kind === "drag" && (FRAME_REF.test(action.target) || FRAME_REF.test(action.to)))
 			return { ok: false, error: "pw --ext drag does not take refs inside an iframe." };
 		const ref = "target" in action ? action.target : undefined;
-		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true });
+		const hide = await context.gate.enter(tab.url, "hide");
+		const located = ref === undefined ? undefined : frameTarget(frames, tabId, ref, { write: true, hidden: hide });
 		if (located && !located.ok) return { ok: false, error: located.error };
 		const frameId = located?.frameId;
 		const gated = frameId === undefined ? undefined : await frameGate?.({ sessionId, tabId, frameId, ...(context.phiSites ? { phiSites: context.phiSites } : {}) });
+		if (frameId !== undefined && (!gated || (hide && gated === FRAME_GONE))) return { ok: false, error: refNotFound(ref, hide) };
 		if (typeof gated === "string") return { ok: false, error: `${ref} is in a frame pw --ext may not use (${gated}). Nothing ran.` };
-		if (frameId !== undefined && !gated) return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
 		const sent = located && "target" in action ? { ...action, target: located.target } : action;
 		let injected: Awaited<ReturnType<typeof guardedInject<{ result?: unknown }[]>>>;
 		try {
 			injected = await guardedInject(
 				{ tabs: api.tabs, agentTabs },
-				{ tabId, sessionId, url: tab.url, ...(tab.groupId === undefined ? {} : { groupId: tab.groupId }), ...(context.signal ? { signal: context.signal } : {}) },
-				() =>
+				{
+					tabId,
+					phi: { gate: context.gate, address: gated?.address ?? tab.url },
+					sessionId,
+					url: tab.url,
+					...(tab.groupId === undefined ? {} : { groupId: tab.groupId }),
+					...(context.signal ? { signal: context.signal } : {}),
+					page: { scripting: api.scripting, target: inFrame(tabId, gated) },
+					holds: () => control.allowed(sessionId, site.key),
+					heldError: `pw --ext: ${site.name} is not on this session's allowed sites; nothing ran.`,
+				},
+				(target) =>
 					api.scripting.executeScript({
-						target: inFrame(tabId, gated),
+						target,
 						func: pwExtPointerAction,
-						args: [sent, gated === undefined ? tab.url : gated.url || null],
+						args: [sent, gated === undefined ? tab.url : gated.url || null, ...(hide ? [PHI_HIDDEN] : [])],
 					}),
 			);
 		} catch (error) {
 			if (frameId === undefined) throw error;
-			return { ok: false, error: `Ref ${ref} not found. Run dg pw --ext snapshot again.` };
+			return { ok: false, error: refNotFound(ref, hide) };
 		}
 		if (!injected.ok) return { ok: false, error: injected.error };
 		const [frame] = injected.value;

@@ -193,6 +193,9 @@ async function runPw(argv: string[]) {
 	return { code, out: out.trim(), err: err.trim() };
 }
 
+const firstReason = (err: string): string =>
+	err.split("\n").find((line) => line.trim() !== "" && line.trim() !== "### Error") ?? "unknown error";
+
 export async function openProtonSession(
 	spec: ProtonPwSessionSpec,
 	run: PwRunner = runPw,
@@ -212,7 +215,7 @@ export async function openProtonSession(
 	if (opened.code !== 0) {
 		if (!OPEN_REFUSED.test(opened.err)) await run([session, "close"]);
 		throw new Error(
-			`Could not open the Proton pw profile: ${opened.err.split("\n")[0] ?? "unknown error"}`,
+			`Could not open the Proton pw profile: ${firstReason(opened.err)}`,
 		);
 	}
 	const evaluate = async (source: string): Promise<unknown> => {

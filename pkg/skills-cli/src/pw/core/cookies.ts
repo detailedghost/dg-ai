@@ -1,4 +1,5 @@
-import type { Cookie } from "playwright-core";
+import type { BrowserContext, Cookie } from "playwright-core";
+import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 
 export const formatCookie = (cookie: Cookie): string =>
 	`${cookie.name}=${cookie.value} (domain: ${cookie.domain}, path: ${cookie.path})`;
@@ -6,3 +7,17 @@ export const formatCookie = (cookie: Cookie): string =>
 export const formatCookieDetail = (cookie: Cookie): string =>
 	`${cookie.name}=${cookie.value} (domain: ${cookie.domain}, path: ${cookie.path}, ` +
 	`httpOnly: ${cookie.httpOnly}, secure: ${cookie.secure}, sameSite: ${cookie.sameSite}, expires: ${cookie.expires})`;
+
+/** The cookies minus those a listed site sends or sets, so a listed session token never reaches the agent. */
+export const visibleCookies = <T extends Pick<Cookie, "domain">>(
+	cookies: readonly T[],
+	sites: readonly string[],
+): T[] => cookies.filter((cookie) => !phiCookieListed(cookie, sites));
+
+/** Clears every shared login from the browser and returns the domains it cleared. A person's answer to keep one belongs here later; today the default is to clear. */
+export async function clearSharedLogins(context: BrowserContext, sites: readonly string[]): Promise<string[]> {
+	if (sites.length === 0) return [];
+	const domains = [...new Set((await context.cookies()).filter((cookie) => sharedLogin(cookie, sites)).map(({ domain }) => domain))];
+	await Promise.all(domains.map((domain) => context.clearCookies({ domain })));
+	return domains;
+}

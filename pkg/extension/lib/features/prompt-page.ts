@@ -29,7 +29,7 @@ const READ_CARD: Card = {
 const PHI_CARD: Card = {
 	choice: "phi",
 	title: "Allow (PHI: no page reads)",
-	hint: "Open, click and type. No snapshots, screenshots, selection, console, network, storage, fetch, call, tools or eval.",
+	hint: "Open, click and type. No snapshots, screenshots, selection, console, count, network, storage, fetch, call, tools or eval.",
 };
 
 const CHIPS = ["Wrong account", "Ask me first", "Not this site"] as const;

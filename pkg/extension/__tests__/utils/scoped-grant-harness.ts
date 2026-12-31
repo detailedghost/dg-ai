@@ -39,7 +39,12 @@ export function scopedHarness({ answers = [], tabUrl = PAGE, real = false, value
 	const asked: SiteAllowRequest[] = [];
 	const valuesAsked: ApprovalRequest[] = [];
 	const shared = createSharedGrants({ storage: fake.api.storage });
-	const remembered = { find: async () => undefined, add: async () => undefined, list: async () => [] } as unknown as GrantStore;
+	const remembered = {
+		find: async () => undefined,
+		add: async () => undefined,
+		list: async () => [],
+		read: async () => ({ find: () => undefined, mayBePhi: () => false }),
+	} as unknown as GrantStore;
 	const build = () => {
 		const control = createSessionControl({ storage: fake.api.storage });
 		const prompted = createSiteAllow({

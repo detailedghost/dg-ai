@@ -33,7 +33,7 @@ import {
 } from "@dg/common";
 import {
 	CliClient,
-	readDgToml,
+	readPhiSites,
 	postAsset,
 	readAssetSourceFile,
 	resolveCliSession,
@@ -71,7 +71,7 @@ export type ExtDeps = {
 	env?: Readonly<Record<string, string | undefined>>;
 	readStdin?: () => string;
 	/** The `[pw] phi_sites` list from config.toml. */
-	phiSites?: () => readonly string[];
+	phiSites: () => readonly string[];
 };
 
 const DEFAULT_DEPS: ExtDeps = {
@@ -87,7 +87,7 @@ const DEFAULT_DEPS: ExtDeps = {
 		};
 	},
 	cliOnly: isCliOnly,
-	phiSites: () => readDgToml(process.env).pw.phi_sites,
+	phiSites: () => readPhiSites(process.env),
 	onInterrupt(handler) {
 		process.once("SIGINT", handler);
 		process.once("SIGTERM", handler);
@@ -816,7 +816,7 @@ export async function runExt(
 	}
 	let phiSites: readonly string[];
 	try {
-		phiSites = deps.phiSites?.() ?? [];
+		phiSites = deps.phiSites();
 	} catch (error) {
 		env.err(error instanceof Error ? error.message : String(error));
 		return 1;

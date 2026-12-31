@@ -238,7 +238,7 @@ Teams meeting links are not supported. A date range is at most 366 days.
 
 The toolbar popup menu (the "⋯" button) opens a Grants view with a Back button. It lists each active session
 grant (session, site, tool), each shared grant (all sessions, until the
-granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. Revoke all also clears the plain site allows of every session and the kept group lists, so running agents ask again. A mail area
+granting session ends) and each remembered grant (site, tool, expiry date), with a Revoke button per grant and a Revoke all button. Revoke all also clears the plain site allows and the values, unmask, iframe password and trusted input approvals of every session, and the kept group lists, so running agents ask again. A mail area
 grant shows as "mail (list and search)", and a mail-body area grant shows as
 "mail-body (read message bodies)". In the Options MCP tab, each script row
 lists the grants for its own tools and sites, with an info button that says in

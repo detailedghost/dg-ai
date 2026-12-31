@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { PW_EXT_READ_ONLY_LEAD, PW_EXT_READ_ONLY_TAIL } from "@dg/common";
 import { ENDED_MESSAGE } from "@/lib/background/session-control";
+import { REVOKED_DURING } from "@/lib/background/phi-hidden";
 import { REQUESTS } from "./utils/scoped-grant-requests";
 import { errorOf, NOW, OTHER, SESSION, SITE, scopedHarness } from "./utils/scoped-grant-harness";
 
@@ -263,7 +264,7 @@ describe("network and storage with values under a read grant", () => {
 		const result = await h.run({ ...REQUESTS[verb], values: true });
 
 		expect(h.valuesAsked).toHaveLength(1);
-		expect(errorOf(result)).toContain("no longer allowed");
+		expect(errorOf(result)).toBe(REVOKED_DURING);
 		expect(kinds).toEqual([]);
 	});
 
@@ -433,6 +434,40 @@ describe("revoking a site grant that shares the site with a read grant", () => {
 });
 
 describe("revoke and Revoke all", () => {
+	it.each([
+		["the read grant of this session", SESSION, true],
+		["the read grant of another session", "session-b", false],
+	])("ends a snapshot that runs only when the person revokes %s", async (_name, sessionId, ends) => {
+		const h = scopedHarness();
+		await h.grantRead();
+		let revoked = false;
+		h.fake.state.script = async () => {
+			if (!revoked) {
+				revoked = true;
+				await h.control.revokeScoped(sessionId, SITE);
+			}
+			return { tree: "t", text: "x" };
+		};
+
+		const result = await h.run(REQUESTS.snapshot);
+
+		expect(errorOf(result)).toBe(ends ? REVOKED_DURING : "");
+	});
+
+	it("starts a new capture epoch and drops the values approval of that session and site only", async () => {
+		const h = scopedHarness();
+		await h.grantRead();
+		for (const [id, site] of [[SESSION, SITE], [SESSION, OTHER], ["session-b", SITE]] as const) await h.control.allowValues(id, site);
+		const epochs = () => Promise.all([[SESSION, SITE], [SESSION, OTHER], ["session-b", SITE]].map(([id, site]) => h.control.captureEpoch(id as string, site as string)));
+		const before = await epochs();
+
+		await h.control.revokeScoped(SESSION, SITE);
+
+		const after = await epochs();
+		expect(after.map((epoch, index) => epoch !== before[index])).toEqual([true, false, false]);
+		expect(await Promise.all([h.control.valuesAllowed(SESSION, SITE), h.control.valuesAllowed(SESSION, OTHER), h.control.valuesAllowed("session-b", SITE)])).toEqual([false, true, true]);
+	});
+
 	it("makes the next snapshot ask again after the person revokes the grant", async () => {
 		const h = scopedHarness({ answers: [{ answer: "timeout" }] });
 		await h.grantRead();
