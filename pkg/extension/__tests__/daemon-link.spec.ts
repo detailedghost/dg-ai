@@ -3159,7 +3159,7 @@ test("the popup lists read-only site grants of live sessions and revokes one, a 
 });
 
 describe("sessions that hold access in dg's own browser", () => {
-	const held = (always = false) => ({ agent: "claude", always, at: Date.now() });
+	const held = (always = false) => ({ agent: "claude", askedAt: Date.now() - 1, always: always ? Date.now() - 1 : 0, endedAt: 0, at: Date.now() });
 	const sender = (api: ReturnType<typeof bootWithStored>["api"], page: string) => ({ id: api.runtime.id, url: api.runtime.getURL(page) });
 	const sendFrom = (listener: ReturnType<typeof bootWithStored>["getOnMessage"], from: Record<string, unknown>) => (message: Record<string, unknown>) =>
 		new Promise<unknown>((resolve) => {
@@ -3194,17 +3194,23 @@ describe("sessions that hold access in dg's own browser", () => {
 		const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
 		Object.assign(api.storage.session, session);
 		await settle();
-		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
-		expect(Object.keys(sessionData).filter((key) => key.startsWith("dgBrowserUse:"))).toEqual([]);
+		const send = sendFrom(getOnMessage, sender(api, "popup.html"));
+		expect(((await send({ type: MSG.dgBrowserUse })) as { sessions: unknown[] }).sessions).toHaveLength(2);
+		expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+		expect(await send({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [] });
 	});
 
 	test("Unpair ends the session's access", async () => {
 		const local = makeLocalArea(storedPairings(FIRST));
-		const { ask, api } = bootWithStored([], { local });
+		const { sessionData, session } = webMcpStores();
+		sessionData[`dgBrowserUse:${FIRST.sessionId}`] = held();
+		sessionData[`dgBrowserUse:${SECOND.sessionId}`] = held();
+		const { ask, api, getOnMessage } = bootWithStored([], { local });
+		Object.assign(api.storage.session, session);
 		await settle();
 		await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
 		await settle();
-		expect(api.storage.session.remove).toHaveBeenCalledWith(`dgBrowserUse:${FIRST.sessionId}`);
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
 	});
 
 	test("Turn off from the options page ends the sessions that got a login through Always, and no other page can ask", async () => {
@@ -3212,12 +3218,13 @@ describe("sessions that hold access in dg's own browser", () => {
 		const { api, getOnMessage } = bootWithStored([]);
 		Object.assign(api.storage.session, {
 			get: mock(async (key: string | null) => (key === null ? { ...sessionData } : { [key]: sessionData[key] })),
+			set: mock(async (items: Record<string, unknown>) => void Object.assign(sessionData, items)),
 			remove: mock(async (key: string) => void delete sessionData[key]),
 		});
 		await settle();
 		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgAlways, turnOff: true })).toBeUndefined();
 		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: MSG.dgAlways, turnOff: true })).toEqual({ ok: true, on: false });
-		expect(Object.keys(sessionData)).toEqual([`dgBrowserUse:${SECOND.sessionId}`]);
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
 	});
 });
 
