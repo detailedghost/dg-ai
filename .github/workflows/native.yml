@@ -160,7 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           failed=0
-          for expected in InvariantGlobalization=true UseSystemResourceKeys=true OptimizationPreference=Size StackTraceSupport=false EventSourceSupport=false DebuggerSupport=false StripSymbols=true; do
+          for expected in InvariantGlobalization=true UseSystemResourceKeys=true OptimizationPreference=Size StackTraceSupport=false EventSourceSupport=false DebuggerSupport=false MetricsSupport=false HttpActivityPropagationSupport=false Http3Support=false StripSymbols=true; do
             lever="${expected%%=*}"
             want="${expected#*=}"
             got="$(dotnet msbuild native/src/Dg.Cli/Dg.Cli.csproj -p:Configuration=Release -p:RuntimeIdentifier="$RID" "-getProperty:${lever}" | tr -d '[:space:]')"
