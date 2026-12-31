@@ -90,20 +90,24 @@ describe("document", () => {
 		expect(events.document(asPage(existing))).toBeUndefined();
 	});
 
-	test("refusedOpenedTab is on from a tab that a 403 page opens until that page loads again", () => {
-		const { context, existing, events } = setup();
+	test("refusedOpenedTab is on for a page whose 403 document opened a tab, until that page loads again, and off for the tab", () => {
+		const { context, existing, events, asPage } = setup();
+		const popup = new FakeTab();
+		const on = (page?: FakeTab) => events.refusedOpenedTab(page && asPage(page));
 		existing.request(true, "a");
 		existing.answer(200);
 		context.emit("page", new FakeTab());
-		expect(events.refusedOpenedTab()).toBe(false);
+		expect(on(existing)).toBe(false);
 		existing.request(true, "b");
 		existing.answer(403);
-		expect(events.refusedOpenedTab()).toBe(false);
+		expect(on(existing)).toBe(false);
+		context.emit("page", popup);
 		context.emit("page", new FakeTab());
-		context.emit("page", new FakeTab());
-		expect(events.refusedOpenedTab()).toBe(true);
+		expect([on(existing), on(popup), on()]).toEqual([true, false, true]);
+		popup.request(true, "p");
+		expect(on(existing)).toBe(true);
 		existing.request(true, "c");
-		expect(events.refusedOpenedTab()).toBe(false);
+		expect([on(existing), on()]).toEqual([false, false]);
 	});
 
 	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {

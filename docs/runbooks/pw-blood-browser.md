@@ -44,7 +44,7 @@ Nothing to deploy. A machine with no `blood-browser` program runs as before.
 
 1. Read the lines of the open. A Blood session prints `- Browser: blood` after the opened line. A switch prints a line that starts with `- Browser: chromium.` on stderr.
 2. Run `dg pw list`. Each session shows `browser: blood` or `browser: chromium`.
-3. Run `dg doctor pw`. The `blood` line gives the path and version, and says if dg uses it first or why not.
+3. Run `dg doctor pw`. The `blood` line gives the path and version, and says if dg uses it first or why not. A program that dg found but cannot use gives a warning with the reason.
 
 ## Operate
 

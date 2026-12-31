@@ -36,6 +36,9 @@ export class BloodMissingError extends Error {
 	readonly exitCode = 3;
 }
 
+/** A program was named or found, and dg cannot use it. */
+export class BloodInvalidError extends BloodMissingError {}
+
 export function versionOf(file: string): string | undefined {
 	const run = spawnSync(file, ["--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS, killSignal: "SIGKILL", shell: false });
 	if (run.error || run.status !== 0) return undefined;
@@ -65,7 +68,7 @@ function realSeams(): BloodSeams {
 function accepted(file: string, seams: BloodSeams): BloodProgram {
 	const version = seams.versionOf(file);
 	if (version === undefined)
-		throw new BloodMissingError(
+		throw new BloodInvalidError(
 			`${file} is not Blood Browser: the first line of its --version output is not 'blood-browser <version>'. Next: set DG_BLOOD_BROWSER to the blood-browser program, or remove the other program from PATH.`,
 		);
 	return { path: file, version };
@@ -79,7 +82,7 @@ export function resolveBlood(overrides: Partial<BloodSeams> = {}): BloodProgram 
 	if (set) {
 		const file = path.resolve(set);
 		if (!seams.exists(file))
-			throw new BloodMissingError(`DG_BLOOD_BROWSER is set to ${set}, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.`);
+			throw new BloodInvalidError(`DG_BLOOD_BROWSER is set to ${set}, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.`);
 		return accepted(file, seams);
 	}
 	const installed = path.join(seams.home, ".local", "bin", PROGRAM);

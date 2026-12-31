@@ -8,7 +8,7 @@ import { DOCTOR_REGISTRY } from "../../src/doctor/registry";
 import type { DoctorCheck, DoctorContext } from "../../src/doctor/types";
 import type { SystemChannel } from "../../src/pw/core/browser";
 import { markerPath } from "../../src/pw/core/downloaded";
-import { BloodMissingError } from "../../src/pw/core/blood";
+import { BloodInvalidError, BloodMissingError } from "../../src/pw/core/blood";
 import {
 	browserPresent,
 	createBloodCheck,
@@ -309,7 +309,7 @@ describe("pwChecks blood check", () => {
 	});
 
 	test("says that it is not installed for each BloodMissingError", async () => {
-		for (const message of ["Blood Browser not found.", "x is not Blood Browser: y", "Blood Browser has no Windows build."]) {
+		for (const message of ["Blood Browser not found.", "Blood Browser has no Windows build."]) {
 			const result = await check({
 				resolveBlood: () => {
 					throw new BloodMissingError(message);
@@ -317,6 +317,16 @@ describe("pwChecks blood check", () => {
 			}).run(context());
 			expect(result).toEqual({ status: "ok", detail: "blood browser: not installed (optional; dg does not download it)" });
 		}
+	});
+
+	test("warns with the reason when the program that it found or was given is not usable", async () => {
+		const reason = "/opt/b is not Blood Browser: y. Next: set DG_BLOOD_BROWSER.";
+		const result = await check({
+			resolveBlood: () => {
+				throw new BloodInvalidError(reason);
+			},
+		}).run(context());
+		expect(result).toEqual({ status: "warn", detail: `blood browser: not in use: ${reason}` });
 	});
 
 	test("does not hide an error that is not a BloodMissingError", async () => {

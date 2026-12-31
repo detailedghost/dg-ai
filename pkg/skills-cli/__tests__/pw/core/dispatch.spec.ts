@@ -752,6 +752,25 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(refused.text).toContain("Timeout 60000ms exceeded");
 	});
 
+	test("a goto in the tab that a 403 page opened can switch, and a read of that tab before it cannot", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const asked = ctx.page();
+		const tab = fakeCtx(scratch.dir).ctx.page();
+		const state = {};
+		let opened = false;
+		ctx.events.refusedOpenedTab = (page) => opened && (page === undefined || page === asked);
+		const opensTab: DaemonHandler = async () => {
+			ctx.page = () => tab;
+			opened = true;
+			throw new Error("goto: Timeout 60000ms exceeded.");
+		};
+		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/refused"), ctx, blood(state))).fallback).toBeUndefined();
+		expect((await run(failing("ariaSnapshot: Target crashed"), snapshotSpec, argsFor(snapshotSpec), ctx, blood(state))).fallback).toBeUndefined();
+		const later = await run(failing("goto: net::ERR_FAILED"), goto, argsFor(goto, "http://127.0.0.1:1/other"), ctx, blood(state));
+		expect(later.fallback).toEqual({ reason: "the page did not load: net::ERR_FAILED" });
+		expect((await run(returning({}), stateLoad, argsFor(stateLoad, "x"), ctx, blood(state))).fallback).toBeUndefined();
+	});
+
 	test("an output folder with a link that points at itself stops no verb, and the other files are still named", async () => {
 		symlinkSync("loop", path.join(scratch.dir, "loop"));
 		const { ctx } = fakeCtx(scratch.dir);

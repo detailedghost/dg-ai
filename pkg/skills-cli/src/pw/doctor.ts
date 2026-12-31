@@ -9,7 +9,7 @@ import {
 import { rootCheck } from "../doctor/shared";
 import { type DoctorCheck, ok, warn } from "../doctor/types";
 import { isWSL } from "@dg/common/node";
-import { type BloodProgram, BloodMissingError, bloodEnabled, resolveBlood } from "./core/blood";
+import { BloodInvalidError, BloodMissingError, type BloodProgram, bloodEnabled, resolveBlood } from "./core/blood";
 import { type SystemChannel, systemBrowserPresent } from "./core/browser";
 import { exePath } from "./core/windows";
 import { downloadedChromium } from "./core/downloaded";
@@ -85,6 +85,7 @@ export function createBloodCheck(seams: {
 			try {
 				program = seams.resolveBlood();
 			} catch (error) {
+				if (error instanceof BloodInvalidError) return warn(`blood browser: not in use: ${error.message}`);
 				if (!(error instanceof BloodMissingError)) throw error;
 				return ok("blood browser: not installed (optional; dg does not download it)");
 			}

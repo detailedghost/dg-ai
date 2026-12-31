@@ -66,7 +66,8 @@ function bloodVerdict(
 	options: DispatchOptions,
 	outcome: HandlerResult,
 	snapshotError: string | undefined,
-	readsAnotherTab = false,
+	readsAnotherTab: boolean,
+	started: Page | undefined,
 ): Verdict {
 	if (!options.blood?.fallback) return {};
 	const { state } = options;
@@ -80,7 +81,7 @@ function bloodVerdict(
 	const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 	if (ctx.events.rateLimited()) return failed ? { line: limitedLine(reason, verb) } : {};
 	if (state.dirty !== undefined) return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
-	if (readsAnotherTab || ctx.events.refusedOpenedTab()) return {};
+	if (readsAnotherTab || ctx.events.refusedOpenedTab(started)) return {};
 	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
@@ -337,7 +338,7 @@ async function dispatchVerb(
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	if (options.blood && spec.name === "state-load")
-		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined));
+		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined, false, undefined));
 	if (options.phiSites.length > 0) {
 		await Promise.all(ctx.context.pages().map(learnOpener));
 		const moved = staleReason(options);
@@ -414,7 +415,7 @@ async function dispatchWatched(
 		if (error instanceof UsageError) throw error;
 		outcome = { error: describeError(error) };
 	}
-	if (spec.name === "goto" && outcome.error === undefined) options.state.page = started ?? currentPage(ctx);
+	if (spec.name === "goto" && (outcome.error === undefined || ctx.events.refusedOpenedTab(started))) options.state.page = started ?? currentPage(ctx);
 	const readsAnotherTab = spec.name !== "goto" && options.state.page !== undefined && (started !== options.state.page || currentPage(ctx) !== options.state.page);
 
 	const listedThen = listedNow(ctx);
@@ -442,7 +443,7 @@ async function dispatchWatched(
 		if (ctx.events.hasDialog(page)) {
 			if (listed && lookedUp) return movedLookup();
 			parts.modal = modalOf(listed);
-			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined, readsAnotherTab));
+			return settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, undefined, readsAnotherTab, started));
 		}
 		if (!outcome.error && spec.changesPage) {
 			await page
@@ -478,6 +479,6 @@ async function dispatchWatched(
 	}
 
 	if (lookedUp && (listed ?? listedNow(ctx))) return movedLookup();
-	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError, readsAnotherTab));
+	const settled = settle(parts, options, bloodVerdict(spec, args, ctx, options, outcome, snapshotError, readsAnotherTab, started));
 	return snapshotError === undefined ? settled : { ...settled, snapshotFailed: true };
 }

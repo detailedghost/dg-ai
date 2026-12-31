@@ -5,6 +5,7 @@ import path from "node:path";
 import { DgCliError } from "@dg/common";
 import type { Page } from "playwright-core";
 import {
+	BloodInvalidError,
 	BloodMissingError,
 	bloodEnabled,
 	bloodStartCheck,
@@ -146,6 +147,7 @@ describe("resolveBlood", () => {
 	test("lists the four lines of the search when there is no program", () => {
 		const error = caught(() => resolveBlood(fakes()));
 		expect(error).toBeInstanceOf(BloodMissingError);
+		expect(error).not.toBeInstanceOf(BloodInvalidError);
 		expect(error.message.split("\n")).toEqual([
 			"Blood Browser not found. Tried:",
 			"  DG_BLOOD_BROWSER (unset)",
@@ -158,7 +160,7 @@ describe("resolveBlood", () => {
 
 	test("names the path when DG_BLOOD_BROWSER points at no file", () => {
 		const error = caught(() => resolveBlood(fakes({ env: { DG_BLOOD_BROWSER: "/nope" } })));
-		expect(error).toBeInstanceOf(BloodMissingError);
+		expect(error).toBeInstanceOf(BloodInvalidError);
 		expect(error.message).toBe("DG_BLOOD_BROWSER is set to /nope, but no file is there. Next: correct the path or unset DG_BLOOD_BROWSER.");
 	});
 
@@ -166,7 +168,7 @@ describe("resolveBlood", () => {
 		const error = caught(() =>
 			resolveBlood(fakes({ which: () => "/usr/bin/blood-browser", exists: () => true, versionOf: () => undefined })),
 		);
-		expect(error).toBeInstanceOf(BloodMissingError);
+		expect(error).toBeInstanceOf(BloodInvalidError);
 		expect(error.message).toBe(
 			"/usr/bin/blood-browser is not Blood Browser: the first line of its --version output is not 'blood-browser <version>'. Next: set DG_BLOOD_BROWSER to the blood-browser program, or remove the other program from PATH.",
 		);
