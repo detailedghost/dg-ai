@@ -21,6 +21,8 @@ const serve = (request: Request): Response | undefined => {
 			["set-cookie", "sso=SHARED-TOKEN; Domain=.clinic.localhost; Path=/; HttpOnly"],
 			["set-cookie", "sso2=READABLE-TOKEN; Domain=.clinic.localhost; Path=/"],
 		]);
+	if (url.pathname === "/rotate") return page("new", [["set-cookie", "sso=ROTATED; Path=/; HttpOnly"]]);
+	if (url.pathname === "/logout") return page("out", [["set-cookie", "sso=; Path=/; Max-Age=0"]]);
 	if (url.pathname === "/frames") return page(`<p>${SECRET}</p><iframe src="http://third.clinic.localhost:${url.port}/framed"></iframe><img src="http://clinic.localhost:${url.port}/pixel">`);
 	if (url.pathname === "/download") return new Response("PATIENT-ROWS", { headers: { "content-type": "text/csv", "content-disposition": "attachment; filename=rows.csv" } });
 	if (url.pathname === "/link") return page(`<p>${SECRET}</p><a id="get" href="/download">get</a>`);
@@ -60,6 +62,36 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(r.calls().filter((call) => call.mode === "login").at(-1)).toMatchObject({ site: third() });
 		expect(hits("third.clinic.localhost").at(-1)).toMatchObject({ path: "/b", cookie: "" });
 		expect(hits("ehr.clinic.localhost")).toEqual([]);
+	}, 120_000);
+
+	test.each([
+		["rotate", "sso=ROTATED"],
+		["logout", ""],
+	])("a Yes for a sister host leaves the login of the first host as its /%s left it, also after a relaunch", async (step, left) => {
+		const r = await seeded();
+		r.answer({ ask: "yes", login: "yes", alive: "yes" });
+		const login = (cookie: string | undefined) => (cookie ?? "").split("; ").filter((part) => part.startsWith("sso=")).join();
+		await r.pw("goto", `${portal()}/a`);
+		expect(login(hits("portal.clinic.localhost").at(-1)?.cookie)).toBe("sso=SHARED-TOKEN");
+		await r.pw("goto", `${portal()}/${step}`);
+		await r.pw("goto", `${third()}/a`);
+		expect(login(hits("third.clinic.localhost").at(-1)?.cookie)).toBe("sso=SHARED-TOKEN");
+		await r.pw("goto", `${portal()}/b`);
+		expect(login(hits("portal.clinic.localhost").findLast((hit) => hit.path === "/b")?.cookie)).toBe(left);
+		await r.pw("goto", `${r.listed}/a`);
+		await r.pw("goto", `${portal()}/c`);
+		expect(login(hits("portal.clinic.localhost").findLast((hit) => hit.path === "/c")?.cookie)).toBe("");
+	}, 120_000);
+
+	test("a command right after a change of the list sends no login that the change ended", async () => {
+		const r = await seeded();
+		r.answer({ login: "yes", alive: "yes" });
+		await r.pw("goto", `${portal()}/a`);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).toContain("sso=SHARED-TOKEN");
+		for (let round = 0; round < 5; round += 1) await r.pw("eval", "() => 1");
+		r.configSites([r.listed]);
+		await r.pw("eval", "() => fetch('/after').then(() => 1)");
+		expect(hits("portal.clinic.localhost").findLast((hit) => hit.path === "/after")?.cookie).toBe("open=OPEN-TOKEN");
 	}, 120_000);
 
 	test("a No keeps the shared login of a saved state out of every request, also after a later Yes", async () => {

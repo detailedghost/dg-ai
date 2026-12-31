@@ -256,7 +256,7 @@ export function createAllowFlow(deps: FlowDeps) {
 					for (const entry of logins.pending(whole, host).filter((candidate) => !yes.includes(candidate))) {
 						const answer = await question({ mode: "login", agentSession, browserSession, entry, site, instance });
 						if (answer.yes) yes.push(entry);
-						else if (answer.reason !== DG_SITE_BUSY) logins.drop(entry);
+						else if (!undecided(answer.reason)) logins.drop(entry);
 					}
 				}
 			}

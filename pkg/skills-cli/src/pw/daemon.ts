@@ -120,11 +120,12 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		return result;
 	};
 
-	/** Runs a due relaunch or waits for the running one; it throws when the browser could not start again. */
+	/** Runs a due relaunch or waits for the running one, and removes each login that ended; it throws when the browser could not start again. */
 	const ready = async (): Promise<void> => {
 		if (flow.settle()) await relaunch();
 		else await relaunches;
 		if (broken) throw new Error(NOT_CLOSED_ERROR);
+		await logins.flush(session.ctx.context).catch(() => relaunch());
 	};
 
 	let queue: Promise<unknown> = Promise.resolve();
