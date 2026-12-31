@@ -54,6 +54,8 @@ describe.skipIf(reason !== undefined)(`the full chain of dg's browser access${re
 				XDG_STATE_HOME: path.join(home, ".state"),
 				XDG_DATA_HOME: path.join(home, ".data"),
 				TMPDIR: root,
+				AI_SCRATCH_DIR: path.join(home, "scratch"),
+				AI_STATE_DIR: path.join(home, "state"),
 				DG_KEY_SOURCE: "file",
 			},
 			stdout: "pipe",
@@ -93,7 +95,7 @@ describe.skipIf(reason !== undefined)(`the full chain of dg's browser access${re
 		expect(seen["b cookie"]).toContain("SHARED-TOKEN");
 		expect(JSON.stringify(seen["portal after the Stop of a"])).not.toContain("SHARED-TOKEN");
 		expect(seen["b cookie after the Stop of a"]).toContain("SHARED-TOKEN");
-		expect(seen["third after both"]).not.toContain("SHARED-TOKEN");
+		expect({ cookies: seen["third after both"], reply: seen["last goto"] }).toMatchObject({ cookies: [""] });
 	}, 180_000);
 
 	test("a hard kill after the flush gives the next start no login", async () => {

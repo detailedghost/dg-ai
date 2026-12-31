@@ -93,7 +93,9 @@ async function question(timeout = 20_000): Promise<Page> {
 async function yes(command: Promise<string>): Promise<string> {
 	const page = await question();
 	await page.locator("label.optcard:not(.deny)").first().click();
-	await page.getByRole("button", { name: "Confirm" }).click();
+	await page.getByRole("button", { name: "Confirm" }).click().catch((error) => {
+		if (!page.isClosed()) throw error;
+	});
 	return command;
 }
 async function popup(): Promise<Page> {
@@ -158,8 +160,8 @@ const scenarios: Record<string, () => Promise<void>> = {
 		say("b cookie after the Stop of a", lastCookie("third"));
 		await view.getByRole("button", { name: `(${b.slice(0, 8)})` }).click();
 		await wait(8_000);
-		await pw(b, "goto", `${at("third.clinic")}/c`);
-		say("third after both", lastCookie("third"));
+		say("last goto", await pw(b, "goto", `${at("third.clinic")}/c`));
+		say("third after both", hits.filter((hit) => hit.host === "third" && hit.path === "/c").map((hit) => hit.cookie));
 	},
 	async kill() {
 		const a = await agent("agent-a");
