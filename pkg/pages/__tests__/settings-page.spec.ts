@@ -114,6 +114,25 @@ describe("settings page", () => {
 		expect(page.items()).toEqual([SITE]);
 	});
 
+	test("confirms the save and the restart also when the new list cannot be read", async () => {
+		let lists = 0;
+		const page = open(({ url }) =>
+			url.endsWith("/settings/data") && ++lists === 2 ? Response.json({ error: "refused" }, { status: 401 }) : undefined,
+		);
+		await page.render();
+		await page.add(ADDED);
+
+		expect(page.alert()).toContain(`Added ${ADDED}. Restart each pw session`);
+		expect(page.alert()).toContain("dg daemon settings");
+	});
+
+	test("does not call a link expired when the daemon limits requests", async () => {
+		const page = open(({ url }) => (url.endsWith("/settings/session") ? Response.json({ error: "too many requests" }, { status: 429 }) : undefined));
+		await page.render();
+
+		expect(page.alert()).toBe("too many requests");
+	});
+
 	test("says how to get a new link when the page session ended", async () => {
 		const page = open(({ url }) => (url.endsWith("/settings/sites") ? Response.json({ error: "refused" }, { status: 401 }) : undefined));
 		await page.render();

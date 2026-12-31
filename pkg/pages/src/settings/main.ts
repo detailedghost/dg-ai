@@ -50,8 +50,8 @@ export async function renderSettingsPage(
 	};
 
 	const session = code === null ? undefined : await call("session", { code });
-	if (code !== null && session === undefined) return say(TEXT.unreachable, "alert");
-	if (!session?.body.token) return say(TEXT.ended, "status");
+	if (code === null || session?.status === 404) return say(TEXT.ended, "status");
+	if (!session?.body.token) return say(session?.body.error ?? TEXT.unreachable, "alert");
 	token = session.body.token;
 
 	const section = element(doc, "section");
@@ -67,7 +67,7 @@ export async function renderSettingsPage(
 	form.append(label, input, button);
 	section.append(
 		element(doc, "h2", "Sites with patient data"),
-		element(doc, "p", "dg blocks captures of these sites and their subdomains. To remove a site, edit config.toml."),
+		element(doc, "p", "dg blocks captures of these sites and their subdomains. To remove a site, edit config.toml. Adding a site drops the comments in that file."),
 		list,
 		form,
 	);
@@ -104,7 +104,9 @@ export async function renderSettingsPage(
 		if (answer?.status !== 204) fail(answer);
 		else {
 			input.value = "";
-			if (await refresh()) say(`Added ${site}. Restart each pw session that is open now.`, "status");
+			const added = `Added ${site}. Restart each pw session that is open now.`;
+			if (await refresh()) say(added, "status");
+			else say(`${added} ${message.textContent}`, "alert");
 		}
 		button.disabled = input.readOnly = false;
 	});
