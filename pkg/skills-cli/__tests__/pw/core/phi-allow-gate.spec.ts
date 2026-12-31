@@ -134,6 +134,25 @@ describe("a reply is dropped when an allowance ended while the verb ran", () => 
 		expect(out.text).toContain(shown);
 	});
 
+	test.each([
+		["the list changes", "new since this browser started"],
+		["the access ends", ENDED_ERROR],
+	] as const)("a verb that waited for a check does not start when %s while dg learns the openers of the tabs", async (what, shown) => {
+		const { ctx } = fakeCtx(dir);
+		let waited = false;
+		let moved = false;
+		let started = false;
+		const settled = () => (waited ? undefined : Bun.sleep(5).then(() => void (waited = true)));
+		const pages = ctx.context.pages.bind(ctx.context);
+		const fresh = fakeCtx(dir).ctx.page();
+		Object.assign(fresh, { opener: async () => ((moved = true), null) });
+		Object.assign(ctx.context, { pages: () => (waited ? [...pages(), fresh] : pages()) });
+		const list = what === "the list changes";
+		const out = await dispatch(async () => ((started = true), { result: "RAN" }), cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), settled, stillAllowed: () => list || !moved, recheck: () => (list && moved ? ["https://new.example"] : []) });
+		expect([started, moved]).toEqual([false, true]);
+		expect(out.text).toContain(shown);
+	});
+
 	const answers = [["dialog-accept", dialogAccept, dialogAcceptSpec], ["dialog-dismiss", dialogDismiss, dialogDismissSpec]] as const;
 	const withDialog = (answer: () => Promise<void>) => {
 		let dialog: object | undefined = { accept: answer, dismiss: answer };

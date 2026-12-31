@@ -370,9 +370,9 @@ async function dispatchVerb(
 	}
 	for (let open = options.settled?.(); open; open = options.settled?.()) {
 		await open;
+		await Promise.all(ctx.context.pages().map(learnOpener));
 		const refused = options.stillAllowed?.() === false ? ENDED_ERROR : staleReason(options);
 		if (refused) return { text: render({ error: refused }, options), exitCode: 1 };
-		await Promise.all(ctx.context.pages().map(learnOpener));
 	}
 	const watch = watchTabs(ctx, options.phiSites, options.listedSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => options.stillAllowed?.() === false || staleReason(options) !== undefined };
