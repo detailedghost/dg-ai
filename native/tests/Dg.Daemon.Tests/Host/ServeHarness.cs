@@ -23,12 +23,7 @@ public sealed class ServeHarness : IAsyncLifetime
 
     public string LoopbackAuthority => $"127.0.0.1:{Port}";
 
-    public static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    public static int FreePort() => TestPorts.Free();
 
     public static Dictionary<string, string?> Env(string root, int port, string? native) =>
         new(StringComparer.Ordinal)
