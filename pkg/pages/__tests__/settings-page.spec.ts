@@ -88,17 +88,17 @@ describe("settings page", () => {
 		expect(page.text()).toContain(`Added ${ADDED}.`);
 	});
 
-	test("locks the field while the save is pending and unlocks it after", async () => {
+	test("locks the field through the save and the new list, and unlocks it after", async () => {
 		const input = () => page.win.document.querySelector("input");
-		let locked: boolean | undefined;
-		const page = open(({ url }) => {
-			if (url.endsWith("/settings/sites")) locked = input()?.readOnly;
+		const locked: (boolean | undefined)[] = [];
+		const page = open(() => {
+			locked.push(input()?.readOnly);
 			return undefined;
 		});
 		await page.render();
 		await page.add(ADDED);
 
-		expect(locked).toBe(true);
+		expect(locked.slice(-2)).toEqual([true, true]);
 		expect(input()?.readOnly).toBe(false);
 	});
 

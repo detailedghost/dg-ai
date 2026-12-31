@@ -101,9 +101,11 @@ export async function renderSettingsPage(
 		if (button.disabled || !site) return;
 		button.disabled = input.readOnly = true;
 		const answer = await call("sites", { site });
+		if (answer?.status !== 204) fail(answer);
+		else {
+			input.value = "";
+			if (await refresh()) say(`Added ${site}. Restart each pw session that is open now.`, "status");
+		}
 		button.disabled = input.readOnly = false;
-		if (answer?.status !== 204) return fail(answer);
-		input.value = "";
-		if (await refresh()) say(`Added ${site}. Restart each pw session that is open now.`, "status");
 	});
 }

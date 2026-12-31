@@ -55,8 +55,7 @@ internal static class SettingsRoutes
             RouteId.SettingsSession => Limit(state, facts, out var limited)
                 ? HttpReducer.AwaitBody(limited, requestId, route, head, HttpRoutes.ExchangeBodyCap)
                 : Answer(limited, requestId, Error(429, "too many requests")),
-            _ when Origin.BearerToken(head) is not { } token || state.Http.SettingsTokens.Peek(token, facts.NowMs).Payload is null =>
-                Answer(state, requestId, Error(401, "refused")),
+            _ when !HasToken(state, head, facts) => Answer(state, requestId, Error(401, "refused")),
             RouteId.SettingsData => new ReduceResult(state, [new ListPhiSites(requestId)]),
             _ => HttpReducer.AwaitBody(state, requestId, route, head, HttpRoutes.ExchangeBodyCap),
         };
@@ -72,8 +71,10 @@ internal static class SettingsRoutes
         var name = session ? "code" : "site";
         if (!body.TryGetProperty(name, out var value) || value is not { Kind: JsKind.String })
             return Answer(open, pending.RequestId, Error(400, $"body must carry a {name}"));
-        return session
-            ? Session(open, pending.RequestId, value.AsString(), facts)
+        if (session)
+            return Session(open, pending.RequestId, value.AsString(), facts);
+        return !HasToken(open, pending.Head, facts)
+            ? Answer(open, pending.RequestId, Error(401, "refused"))
             : new ReduceResult(open, [new AddPhiSite(pending.RequestId, value.AsString())]);
     }
 
@@ -111,6 +112,9 @@ internal static class SettingsRoutes
         limited = state with { Http = state.Http with { ExchangeLimiter = limiter } };
         return allowed;
     }
+
+    private static bool HasToken(DaemonState state, DaemonRequest head, MessageFacts facts) =>
+        Origin.BearerToken(head) is { } token && state.Http.SettingsTokens.Peek(token, facts.NowMs).Payload is not null;
 
     private static RandomBlock RandomOf(MessageFacts facts) =>
         facts.Random ?? throw new InvalidOperationException("the message carries no random block");

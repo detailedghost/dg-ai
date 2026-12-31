@@ -194,15 +194,11 @@ open_settings() {
 	elif [ "$rc" -ne 0 ]; then
 		line=$(last_line "$work/err")
 		show "${line:-dg daemon settings: exit $rc}"
+	elif printf '%s\n' "$url" | grep -Ex 'http://127\.0\.0\.1:[0-9]+/settings#code=[A-Za-z0-9_-]+' >/dev/null; then
+		sh -c "$OPEN_CMD \"\$1\"" sh "$url" >/dev/null 2>&1 </dev/null ||
+			show "dg bar: could not open the settings page"
 	else
-		case $url in
-		*@*) show "dg daemon settings: no local address" ;;
-		http://127.0.0.1:[0-9]*/settings#code=*)
-			sh -c "$OPEN_CMD \"\$1\"" sh "$url" >/dev/null 2>&1 </dev/null ||
-				show "dg bar: could not open the settings page"
-			;;
-		*) show "dg daemon settings: no local address" ;;
-		esac
+		show "dg daemon settings: no local address"
 	fi
 }
 

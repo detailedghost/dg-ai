@@ -197,6 +197,21 @@ public sealed class SettingsRoutesTests
     }
 
     [Fact]
+    public void Sites_WhenTheTokenEndsWhileTheBodyArrives_WritesNothing()
+    {
+        var rig = new SessionRig();
+        var headers = Page(rig, Token(rig));
+        headers["Host"] = rig.Loopback;
+        rig.Now = rig.Now.AddMilliseconds(TokenTtlMs - 1);
+        rig.Send(new HttpRequestReceived(900, new DaemonRequest("POST", "/settings/sites", headers, ReadOnlyMemory<byte>.Empty)));
+        rig.Now = rig.Now.AddMilliseconds(1);
+        rig.Send(HttpBodyRead.Bytes(900, Encoding.UTF8.GetBytes($$"""{"site":"{{Phi}}"}""")));
+
+        AssertError(401, "refused", rig.AnswerTo(900)!);
+        Assert.Empty(rig.EffectsOf<AddPhiSite>());
+    }
+
+    [Fact]
     public void ChatAndSettingsCredentials_DoNotWorkForEachOther()
     {
         var rig = new SessionRig();
