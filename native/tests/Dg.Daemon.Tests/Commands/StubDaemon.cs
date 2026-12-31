@@ -35,12 +35,7 @@ internal sealed class StubDaemon : IDisposable
         }
     }
 
-    public static int ClosedPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
+    public static int ClosedPort() => TestPorts.Free();
 
     public static StubDaemon Healthy(string instanceId, Func<StubRequest, StubReply?>? others = null) =>
         new(request =>

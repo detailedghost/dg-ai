@@ -780,7 +780,7 @@ jobs:
       - release
       - dispatch-patches
     if: >-
-      !cancelled() && !inputs.dry_run && github.ref == 'refs/heads/master' &&
+      always() && !inputs.dry_run && github.ref == 'refs/heads/master' &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     permissions:
       actions: write
