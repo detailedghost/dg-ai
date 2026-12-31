@@ -1,4 +1,4 @@
-import { existsSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, readlinkSync, statSync } from "node:fs";
 import path from "node:path";
 import { DgCliError } from "@dg/common";
 import { PW_MODES } from "@dg/common/node";
@@ -71,20 +71,16 @@ export function assertBrowserPath(env: Record<string, string | undefined>): void
 
 type Env = Record<string, string | undefined>;
 
-function isConfiguredBlood(file: string, env: Env): boolean {
-	const configured = env["DG_BLOOD_BROWSER"];
-	if (!configured) return false;
-	try {
-		return realpathSync(file) === realpathSync(configured);
-	} catch {
-		return false;
-	}
+function fileId(file = ""): string | undefined {
+	if (!existsSync(file)) return undefined;
+	const { dev, ino } = statSync(file);
+	return `${dev}:${ino}`;
 }
 
 function isBloodBrowser(file: string, env: Env = process.env): boolean {
-	if (!existsSync(file)) return false;
-	if (isConfiguredBlood(file, env)) return true;
-	if (path.basename(file).toLowerCase() === "blood-browser") return true;
+	const id = fileId(file);
+	if (!id) return false;
+	if (path.basename(file).toLowerCase() === "blood-browser" || id === fileId(env["DG_BLOOD_BROWSER"])) return true;
 	try {
 		const link = readlinkSync(file);
 		return isBloodBrowser(path.isAbsolute(link) ? link : `${path.dirname(file)}/${link}`, env);
@@ -129,11 +125,9 @@ export function searchedLocations(
 export function findInstalledChromium(
 	seams: FinderSeams = DEFAULT_FINDER_SEAMS,
 ): string | null {
-	const override = browserOverride(seams.env);
-	if (override) return override;
-	for (const name of PATH_CANDIDATES) {
-		const found = seams.which(name);
-		if (found && !isBloodBrowser(found, seams.env)) return found;
-	}
-	return appPaths(seams).find((file) => seams.exists(file) && !isBloodBrowser(file, seams.env)) ?? null;
+	return (
+		browserOverride(seams.env) ??
+		[...PATH_CANDIDATES.map(seams.which), ...appPaths(seams).filter(seams.exists)].find((file) => file && !isBloodBrowser(file, seams.env)) ??
+		null
+	);
 }
