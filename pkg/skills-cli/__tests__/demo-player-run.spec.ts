@@ -693,6 +693,7 @@ describe("runPlayer and a list that changes during the recording", () => {
 		expect(opened).toEqual([false]);
 		expect(result()).toMatchObject({ outcome: "error" });
 		expect(result().error).toContain("did not close");
+		expect(logged().match(/did not close;/g)).toHaveLength(1);
 	});
 
 	test("keeps recording when the list does not change", async () => {
