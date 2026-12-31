@@ -17,6 +17,7 @@ export type DgBrowserUseView = { sessionId: string; agent: string };
 type Held = { agent: string; askedAt: number; always: number; endedAt: number; at: number };
 
 const timeOf = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const timesOf = (value: unknown): number[] => (Array.isArray(value) ? value.map(timeOf) : []);
 const heldOf = (value: unknown): Held | undefined => {
 	const { agent, askedAt, always, endedAt, at } = (value ?? {}) as Partial<Held>;
 	return typeof agent === "string" ? { agent, askedAt: timeOf(askedAt), always: timeOf(always), endedAt: timeOf(endedAt), at: timeOf(at) } : undefined;
@@ -40,12 +41,18 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 		const at = now();
 		return marking(() => storage.session.set({ [key]: at }));
 	};
+	const markTurnedOff = (): Promise<void> => {
+		const at = now();
+		return marking(async () => storage.session.set({ [ENDED_ALWAYS]: [...timesOf((await storage.session.get(ENDED_ALWAYS))[ENDED_ALWAYS]), at] }));
+	};
 
 	function stateIn(stored: Record<string, unknown>, sessionId: string) {
 		const held = heldOf(stored[keyOf(sessionId)]);
-		const turnedOffAt = timeOf(stored[ENDED_ALWAYS]);
-		const endedAt = Math.max(timeOf(stored[`${ENDED_PREFIX}${sessionId}`]), timeOf(stored[ENDED_ALL]), held?.endedAt ?? 0, held && held.always > 0 && held.always <= turnedOffAt ? turnedOffAt : 0);
-		const refuses = (askedAt: number, viaAlways = false): boolean => (viaAlways && askedAt <= turnedOffAt) || (endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt));
+		const turnedOff = timesOf(stored[ENDED_ALWAYS]);
+		const turnedOffAfter = (askedAt: number): number => turnedOff.find((at) => at >= askedAt) ?? 0;
+		const stoppedAt = Math.max(timeOf(stored[`${ENDED_PREFIX}${sessionId}`]), timeOf(stored[ENDED_ALL]));
+		const endedAt = Math.max(stoppedAt, held?.endedAt ?? 0, held && held.always > stoppedAt ? turnedOffAfter(held.always) : 0);
+		const refuses = (askedAt: number, viaAlways = false): boolean => (viaAlways && turnedOffAfter(askedAt) > 0) || (endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt));
 		return { held: held && !refuses(held.askedAt) ? held : undefined, endedAt, refuses };
 	}
 	const stateOf = async (sessionId: string) => stateIn(await storage.session.get(null), sessionId);
@@ -80,7 +87,7 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 			});
 		},
 		clear: (): Promise<void> => mark(ENDED_ALL),
-		removeAlways: (): Promise<void> => mark(ENDED_ALWAYS),
+		removeAlways: markTurnedOff,
 	};
 }
 

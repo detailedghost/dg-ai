@@ -653,7 +653,7 @@ describe("shared logins", () => {
 			logins.revokePair(EHR, PORTAL_HOST);
 			Object.assign(jar.context, { clearCookies: async () => Promise.reject(new Error("busy")) });
 			land();
-			await work;
+			await expect(work).rejects.toThrow("could not be removed");
 			await expect(logins.flush(jar.context)).rejects.toThrow("could not be removed");
 			expect(logins.isRestored(COPY)).toBe(true);
 			Object.assign(jar.context, { clearCookies: clear });

@@ -35,6 +35,12 @@ export function steps(seed?: number) {
 			if (!taken) throw new Error(`nothing waits at ${name}`);
 			return taken.go;
 		},
+		/** Takes any pause out, so only the returned function releases it. */
+		takeAny(): () => void {
+			const next = pick(held);
+			held.splice(held.indexOf(next), 1);
+			return next.go;
+		},
 		/** Releases pauses until none waits. */
 		async drain(): Promise<void> {
 			for (await settle(); held.length > 0; await settle()) release();

@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { dgSiteAnswer, type PwExtCliRequest } from "@dg/common";
-import { chromium } from "playwright-core";
+import { type BrowserContext, chromium } from "playwright-core";
 import { serveSession } from "../../../src/pw/daemon";
 import type { LaunchSpec } from "../../../src/pw/core/browser";
 
@@ -9,9 +9,24 @@ const spec = JSON.parse(readFileSync(specFile, "utf8")) as LaunchSpec;
 
 const answerOf = (key: string): string | undefined => (JSON.parse(readFileSync(answersFile, "utf8")) as Record<string, string>)[key];
 const refuse = (text: string) => () => Promise.reject(new Error(text));
+let first = true;
+/** In the first browser, a delete of cookies can wait for ever or for 12 seconds. */
+const slowDelete = (context: BrowserContext): BrowserContext => {
+	if (!first) return context;
+	first = false;
+	const clear = context.clearCookies.bind(context);
+	context.clearCookies = async (...options) => {
+		if (answerOf("delete") === "never") await new Promise(() => undefined);
+		if (answerOf("delete") === "late") await new Promise((resolve) => setTimeout(resolve, 12_000));
+		return clear(...options);
+	};
+	return context;
+};
 const start = chromium.launch.bind(chromium);
 chromium.launch = async (...input) => {
 	const browser = await start(...input);
+	const newContext = browser.newContext.bind(browser);
+	browser.newContext = async (...options) => slowDelete(await newContext(...options));
 	if (answerOf("start") === "fails") Object.assign(browser, { newContext: refuse("no context"), close: refuse("the browser did not close") });
 	return browser;
 };

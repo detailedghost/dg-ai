@@ -95,6 +95,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		try {
 			flow.relaunched();
 			await endLogins();
+			logins.retire();
 			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
 			const { closed, left } = await closeSession(session, view);
 			if (!closed) throw new Error(NOT_CLOSED_ERROR);

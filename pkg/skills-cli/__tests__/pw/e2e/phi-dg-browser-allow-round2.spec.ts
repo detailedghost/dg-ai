@@ -94,6 +94,22 @@ describe.skipIf(shell === undefined)("round 2 of the security read (real Chromiu
 		expect(hits("portal.clinic.localhost").findLast((hit) => hit.path === "/after")?.cookie).toBe("open=OPEN-TOKEN");
 	}, 120_000);
 
+	test.each(["never", "late"])("a delete of an ended login that ends %s lets no command run in that browser", async (end) => {
+		const r = await seeded();
+		r.answer({ login: "yes", alive: "yes" });
+		await r.pw("goto", `${portal()}/a`);
+		expect(hits("portal.clinic.localhost").at(-1)?.cookie).toContain("sso=SHARED-TOKEN");
+		r.answer({ alive: "yes", delete: end });
+		r.configSites([r.listed]);
+		await r.pw("eval", "() => fetch('/after').then(() => 1)");
+		expect(hits("portal.clinic.localhost").filter((hit) => hit.path === "/after" && hit.cookie.includes("SHARED-TOKEN"))).toEqual([]);
+		r.answer({ login: "yes", alive: "yes", delete: end });
+		await r.pw("goto", `${portal()}/b`);
+		await wait(5_000);
+		await r.pw("goto", `${portal()}/c`);
+		for (const path of ["/b", "/c"]) expect(hits("portal.clinic.localhost").findLast((hit) => hit.path === path)?.cookie).toContain("sso=SHARED-TOKEN");
+	}, 120_000);
+
 	test("a No keeps the shared login of a saved state out of every request, also after a later Yes", async () => {
 		const r = await seeded();
 		r.answer({ login: "deny" });

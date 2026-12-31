@@ -1,5 +1,6 @@
 import type { BrowserContext, Cookie } from "playwright-core";
 import { phiHostListed } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 
 export const formatCookie = (cookie: Cookie): string =>
@@ -20,7 +21,7 @@ export const visibleCookies = <T extends Pick<Cookie, "name" | "domain" | "path"
 
 const HELD_MAX = 64;
 /** A host-only copy that dg wrote. `doomed` means that its approval ended and the browser may still hold it. */
-type Copy = { entry: string; name: string; value: string; domain: string; path: string; expires: number; state: "written" | "doomed" };
+type Copy = { entry: string; name: string; value: string; domain: string; path: string; expires: number; context: BrowserContext; state: "written" | "doomed" };
 /** The approved pairs of a list entry and a host. The object is the approval, so a new Yes for the same pair is another one. */
 type Grants = ReadonlyMap<string, object>;
 const expired = ({ expires }: Pick<Cookie, "expires">): boolean => expires >= 0 && expires * 1_000 <= Date.now();
@@ -30,6 +31,11 @@ const reaches = (domain: string, host: string): boolean => {
 	const target = host.toLowerCase().replace(/\.+$/, "");
 	return name !== "" && (target === name || target.endsWith(`.${name}`));
 };
+/** The cookie work of one browser. `over` means that a call did not end in time or that the browser was replaced, so nothing more runs there. */
+type Turns = { last: Promise<unknown>; over: boolean };
+/** Waits for one turn, but not forever. */
+export type Limited = <T>(work: Promise<T>, onTimeout: () => never) => Promise<T>;
+const TURN_MS = 10_000;
 const hostOf = (entry: string): string => new URL(entry).hostname;
 
 const inBrowser = async (context: BrowserContext): Promise<Map<string, string>> => new Map((await context.cookies()).map((cookie) => [cookieKey(cookie), cookie.value]));
@@ -43,16 +49,38 @@ async function takeOut(context: BrowserContext, sites: readonly string[], keep: 
 }
 
 /** The one owner of the shared logins of a browser: the ones that dg cleared and holds in memory, the approvals, and the copies that dg put back for them. An approval starts and ends at once. Each read and write of browser cookies takes its turn, so none works on an old read. Nothing here is written to a file, a log, a reply or a trace. */
-export function createSharedLogins() {
+export function createSharedLogins(limited: Limited = (work, onTimeout) => withTimeout(work, TURN_MS, onTimeout)) {
 	const held = new Map<string, Cookie>();
 	const grants = new Map<string, object>();
 	const copies = new Map<string, Copy>();
 	const spent = new Map<string, string>();
 	let ended = 0;
-	let last: Promise<unknown> = Promise.resolve();
-	const turn = <T>(task: () => Promise<T>): Promise<T> => {
-		const result = last.then(task);
-		last = result.catch(() => undefined);
+	const known = new WeakMap<BrowserContext, Turns>();
+	let current: Turns | undefined;
+	const retire = (): void => {
+		if (current) current.over = true;
+	};
+	const turnsOf = (context: BrowserContext): Turns => {
+		const turns = known.get(context) ?? { last: Promise.resolve(), over: false };
+		if (known.has(context)) return turns;
+		retire();
+		known.set(context, turns);
+		current = turns;
+		return turns;
+	};
+	/** `task` calls `check` after each wait, so a call that ends too late changes nothing. */
+	const turn = <T>(context: BrowserContext, task: (check: () => void) => Promise<T>): Promise<T> => {
+		const turns = turnsOf(context);
+		const stop = (): never => {
+			turns.over = true;
+			throw new Error("the browser did not answer a cookie request in time");
+		};
+		const check = (): void => void (turns.over && stop());
+		const result = turns.last.then(() => {
+			check();
+			return limited(task(check), stop);
+		});
+		turns.last = result.catch(() => undefined);
 		return result;
 	};
 	const pairKey = (entry: string, host: string): string => `${entry}\n${host}`;
@@ -62,7 +90,7 @@ export function createSharedLogins() {
 		!expired(cookie) && related(cookie, entry) && reaches(cookie.domain, host) && spent.get(copyKey(cookie, host)) !== cookie.value;
 
 	/** Writes the copies for approvals that still stand after the look at the browser. It leaves a cookie that the host set itself. */
-	async function put(context: BrowserContext, cookies: readonly Cookie[], sites: readonly string[], approved: Grants, replace: boolean): Promise<void> {
+	async function put(context: BrowserContext, check: () => void, cookies: readonly Cookie[], sites: readonly string[], approved: Grants, replace: boolean): Promise<void> {
 		const stands = (pair: string): boolean => approved.has(pair) && grants.get(pair) === approved.get(pair);
 		const wanted = [...approved.keys()].filter(stands).flatMap((pair) => {
 			const [entry, host] = pair.split("\n") as [string, string];
@@ -74,21 +102,25 @@ export function createSharedLogins() {
 		});
 		if (wanted.length === 0) return;
 		const present = await inBrowser(context);
+		check();
 		const ready = wanted.filter(({ pair, key }) => stands(pair) && (copies.has(key) || !present.has(key)));
 		if (ready.length === 0) return;
-		for (const { entry, key, cookie, expires } of ready) copies.set(key, { entry, name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, expires, state: "written" });
+		for (const { entry, key, cookie, expires } of ready) copies.set(key, { entry, name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, expires, context, state: "written" });
 		await context.addCookies(ready.map(({ cookie }) => cookie));
 	}
 
 	/** Deletes doomed copies until none is left, also one that is doomed meanwhile. A copy that its host changed or deleted never goes back there. */
-	async function removeDoomed(context: BrowserContext): Promise<void> {
+	async function removeDoomed(context: BrowserContext, check: () => void): Promise<void> {
 		for (;;) {
+			check();
 			for (const copy of copies.values()) if (expired(copy)) copy.state = "doomed";
 			const doomed = [...copies].filter(([, { state }]) => state === "doomed");
 			if (doomed.length === 0) return;
 			const present = await inBrowser(context);
-			for (const [key, { value }] of doomed) if (present.get(key) !== value) spent.set(key, value);
+			check();
+			for (const [key, copy] of doomed) if (copy.context === context && present.get(key) !== copy.value) spent.set(key, copy.value);
 			const results = await Promise.allSettled(doomed.map(([, { name, domain, path }]) => context.clearCookies({ name, domain, path })));
+			check();
 			for (const [at, [key]] of doomed.entries()) if (results[at]?.status === "fulfilled") copies.delete(key);
 			if (results.some(({ status }) => status === "rejected")) throw new Error("a restored login could not be removed");
 		}
@@ -111,12 +143,14 @@ export function createSharedLogins() {
 		}
 	};
 
+	/** True while the browser may hold a copy whose approval ended. */
+	const ending = (): boolean => [...copies.values()].some((copy) => copy.state === "doomed" || expired(copy));
+
 	return {
 		hold,
 		approved: (entry: string, host: string): boolean => grants.has(pairKey(entry, host)),
 		ended: (): number => ended,
-		/** True while the browser may hold a copy whose approval ended. */
-		ending: (): boolean => [...copies.values()].some((copy) => copy.state === "doomed" || expired(copy)),
+		ending,
 		isRestored: (cookie: Pick<Cookie, "name" | "domain" | "path">): boolean => copies.has(cookieKey(cookie)),
 		pending(sites: readonly string[], host: string): string[] {
 			return sites.filter((entry) => !grants.has(pairKey(entry, host)) && !phiHostListed(host, [entry]) && [...held.values()].some((cookie) => offered(cookie, entry, host)));
@@ -131,21 +165,30 @@ export function createSharedLogins() {
 			const pair = pairKey(entry, host);
 			const grant = grants.get(pair) ?? {};
 			grants.set(pair, grant);
-			return turn(async () => {
-				await removeDoomed(context);
-				await put(context, [...held.values()], sites, new Map([[pair, grant]]), false);
+			return turn(context, async (check) => {
+				await removeDoomed(context, check);
+				await put(context, check, [...held.values()], sites, new Map([[pair, grant]]), false);
+				await removeDoomed(context, check);
 			});
 		},
-		/** Clears the shared logins and gives each approval of now a copy of what the site set again. */
+		/** Clears the shared logins and gives each approval of now a copy of what the site set again. A browser with no approval and no copy does not wait for a turn. */
 		clear(context: BrowserContext, sites: readonly string[]): Promise<Cookie[]> {
+			if (grants.size === 0 && copies.size === 0) return takeOut(context, sites, hold);
 			const approved = new Map(grants);
-			return turn(async () => {
-				const shared = await takeOut(context, sites, hold);
-				await put(context, shared, sites, approved, true);
+			return turn(context, async (check) => {
+				const shared = await takeOut(context, sites, (cookies) => (check(), hold(cookies)));
+				check();
+				await put(context, check, shared, sites, approved, true);
+				await removeDoomed(context, check);
 				return shared;
 			});
 		},
-		flush: (context: BrowserContext): Promise<void> => turn(() => removeDoomed(context)),
+		/** Deletes each copy whose approval ended. It fails for a browser that gets no more turns. */
+		flush: async (context: BrowserContext): Promise<void> => {
+			if (ending() || turnsOf(context).over) await turn(context, (check) => removeDoomed(context, check));
+		},
+		/** Ends the work in this browser before another one takes its place. A copy that it may still hold stays doomed there. */
+		retire,
 	};
 }
 

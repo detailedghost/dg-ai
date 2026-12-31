@@ -52,6 +52,23 @@ describe("the order of record changes", () => {
 		expect([await late, await alive]).toEqual([false, true]);
 	});
 
+	it.each(["removeAlways", "clear"] as const)("a Turn off does not end a manual answer that came after %s ended the automatic one", async (first) => {
+		const at = steps();
+		const { use, now, advance } = setup(at);
+		await at.all(use.record("a", "claude", true, now()));
+		advance(1);
+		await at.all(use[first]());
+		advance(DG_ENDED_MS);
+		const askedAt = now();
+		advance(1);
+		await at.all(use.removeAlways());
+		const manual = use.record("a", "claude", false, askedAt);
+		await at.all(manual);
+		const alive = use.alive("a");
+		await at.all(alive);
+		expect([await manual, await alive]).toEqual([true, true]);
+	});
+
 	it("400 orders of answers, Stop, Revoke all and Turn off leave no ended access", async () => {
 		for (let seed = 1; seed <= 400; seed += 1) {
 			const at = steps(seed);
@@ -96,12 +113,15 @@ describe("the order of record changes", () => {
 				const alive = use.alive(session);
 				await at.all(alive);
 				const mine = answers.filter((asked) => asked.session === session);
-				const automatic = mine.filter((asked) => asked.always && asked.recorded);
-				const endedAt = ends.reduce((before, one) => {
-					const hits = one.always ? automatic.some((asked) => asked.askedAt > before && asked.askedAt <= one.at) : one.session === undefined || one.session === session;
-					return hits ? one.at : before;
-				}, 0);
+				const lastEnd = (automatic: typeof mine): number =>
+					ends.reduce((before, one) => {
+						const hits = one.always ? automatic.some((asked) => asked.askedAt > before && asked.askedAt <= one.at) : one.session === undefined || one.session === session;
+						return hits ? one.at : before;
+					}, 0);
+				const endedAt = lastEnd(mine.filter((asked) => asked.always && asked.recorded));
+				const refusedUntil = lastEnd(mine.filter((asked) => asked.always)) + DG_ENDED_MS;
 				if ((await alive) && !mine.some((asked) => asked.askedAt > endedAt)) failed.push(`seed ${seed}: ${session} is alive after it ended`);
+				if (mine.some((asked) => !asked.always && asked.askedAt >= refusedUntil) && !(await alive)) failed.push(`seed ${seed}: a manual answer after the end of ${session} is lost`);
 				const untouched = ends.every((one) => (one.session !== undefined && one.session !== session) || (one.always && !mine.some((asked) => asked.always)));
 				if (untouched && mine.length > 0 && !(await alive)) failed.push(`seed ${seed}: ${session} lost an access that nobody ended`);
 			}
