@@ -41,12 +41,10 @@ class FakeTab extends EventEmitter {
 			frame: () => this.main,
 		});
 
-	answer(status: number, frame: unknown = this.main, id = ""): void {
-		this.emit("response", { status: () => status, url: () => `https://ok.test/${id}`, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
-	}
-
-	fail(id: string): void {
-		this.emit("requestfailed", { url: () => `https://ok.test/${id}`, isNavigationRequest: () => true, frame: () => this.main });
+	answer(status: number, frame: unknown = this.main, id = "") {
+		const request = { url: () => `https://ok.test/${id}`, isNavigationRequest: () => true, frame: () => frame };
+		this.emit("response", { status: () => status, request: () => request });
+		return request;
 	}
 
 	commit(address: string): void {
@@ -125,10 +123,10 @@ describe("document", () => {
 		const refused = () => {
 			const { context, existing, events, asPage } = setup();
 			existing.request(true, "refused");
-			existing.answer(403, existing.main, "refused");
+			const first = existing.answer(403, existing.main, "refused");
 			existing.commit("https://ok.test/refused");
 			context.emit("page", new FakeTab());
-			return { existing, on: () => events.refusedOpenedTab(asPage(existing)) };
+			return { existing, first, on: () => events.refusedOpenedTab(asPage(existing)) };
 		};
 
 		test("stays on while a new document has no answer, and after a move inside the 403 document", () => {
@@ -143,18 +141,35 @@ describe("document", () => {
 			for (const id of ["empty", "refused"]) {
 				const { existing, on } = refused();
 				existing.request(true, id);
-				existing.answer(204, existing.main, id);
+				const request = existing.answer(204, existing.main, id);
 				expect(on()).toBe(true);
-				existing.fail(id);
+				existing.emit("requestfailed", request);
 				existing.commit("https://ok.test/refused#part");
 				expect(on()).toBe(true);
 			}
 		});
 
+		test("goes off when the 403 document still loads and its request fails just before the new document shows", () => {
+			const { existing, first, on } = refused();
+			existing.request(true, "next");
+			existing.answer(200, existing.main, "next");
+			existing.emit("requestfailed", first);
+			existing.commit("https://ok.test/next");
+			expect(on()).toBe(false);
+		});
+
+		test("stays on when the 403 document moves inside itself while the same address answers again", () => {
+			const { existing, on } = refused();
+			existing.request(true, "refused");
+			const again = existing.answer(200, existing.main, "refused");
+			existing.commit("https://ok.test/refused#part");
+			existing.emit("requestfailed", again);
+			expect(on()).toBe(true);
+		});
+
 		test("goes off when a page with no server, such as the error page of the browser, replaces it", () => {
 			const { existing, on } = refused();
 			existing.request(true, "down");
-			existing.fail("down");
 			existing.commit("chrome-error://chromewebdata/");
 			expect(on()).toBe(false);
 		});

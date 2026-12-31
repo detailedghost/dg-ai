@@ -71,8 +71,10 @@ type Tab = {
 	warnings: number;
 	document?: Response;
 	refusedOpenedTab?: boolean;
-	/** The address of a main document that answered and is not shown yet. */
-	arriving?: string;
+	/** The request of a main document that answered and is not shown yet. */
+	arriving?: Request;
+	/** The address that the page showed last, with no fragment. */
+	shown?: string;
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	hidden: boolean;
@@ -125,7 +127,7 @@ const namesHost = (url: string): boolean => {
 	}
 };
 
-const sameDocumentAddress = (one: string, other: string): boolean => one.split("#")[0] === other.split("#")[0];
+const withoutFragment = (url: string): string => url.split("#")[0] ?? "";
 
 /** A navigation that can become a download: its last address, the tab that asked, and what the tab showed then with each redirect since. */
 type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[]; ended: boolean };
@@ -371,10 +373,10 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
 			tab.document = response;
-			tab.arriving = response.url();
+			tab.arriving = request;
 		});
 		page.on("requestfailed", (request) => {
-			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) tab.arriving = undefined;
+			if (request === tab.arriving) tab.arriving = undefined;
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
@@ -383,7 +385,9 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			tab.retained = [];
 			const served = /^https?:/.test(frame.url());
 			if (!served) tab.document = undefined;
-			if (served && (tab.arriving === undefined || !sameDocumentAddress(tab.arriving, frame.url()))) return;
+			const before = tab.shown;
+			tab.shown = withoutFragment(frame.url());
+			if (served && (tab.shown === before || tab.arriving === undefined || withoutFragment(tab.arriving.url()) !== tab.shown)) return;
 			tab.arriving = undefined;
 			tab.refusedOpenedTab = false;
 		});
