@@ -37,6 +37,21 @@ public sealed class SettingsVerbTests
         Assert.Equal("", rig.Stdout);
     }
 
+    [Fact]
+    public async Task Settings_AnotherProgramOnTheRecordedPort_NeverGetsTheOwnerToken()
+    {
+        using var rig = new LifecycleRig();
+        using var other = StubDaemon.Healthy("another-instance", _ => new StubReply(200, """{"code":"x"}"""));
+        rig.WritePidFile(LifecycleRig.HandleOn(other.Port));
+        Dg.Core.Daemon.OwnerToken.Ensure(rig.Paths);
+
+        var exit = await rig.RunAsync("settings");
+
+        Assert.Equal(1, exit);
+        Assert.Equal("dg daemon: no daemon is running\n", rig.Stderr);
+        Assert.All(other.Requests, request => Assert.DoesNotContain("x-dg-owner-token", request.Headers.Keys));
+    }
+
     [Theory]
     [InlineData(404, "not found", "dg daemon: settings need the native daemon.\n")]
     [InlineData(429, "slow", "dg daemon: could not open settings: 429 slow\n")]

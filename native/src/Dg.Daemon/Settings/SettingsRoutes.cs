@@ -18,17 +18,25 @@ internal static class SettingsRoutes
     private const long TokenTtlMs = 600_000;
     private const string LimitKey = "settings";
 
-    public static bool Handles(IDaemonMessage message) => message is PhiSiteAdded;
+    public static bool Handles(IDaemonMessage message) => message is PhiSiteAdded or PhiSitesListed;
 
-    public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts)
-    {
-        var added = (PhiSiteAdded)message;
-        return Answer(
-            state,
-            added.RequestId,
-            added.Error is { } error ? Error(400, error) : CredentialsReplies.Hardened(DaemonResponse.Empty(204))
-        );
-    }
+    public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>
+        message switch
+        {
+            PhiSiteAdded { Error: { } error } refused => Answer(state, refused.RequestId, Error(400, error)),
+            PhiSiteAdded added => Answer(state, added.RequestId, CredentialsReplies.Hardened(DaemonResponse.Empty(204))),
+            PhiSitesListed { Read.Unreadable: true } broken => Answer(
+                state,
+                broken.RequestId,
+                Error(500, "config.toml cannot be read. Next: run dg config doctor.")
+            ),
+            PhiSitesListed listed => Answer(
+                state,
+                listed.RequestId,
+                Json(200, new SettingsDataBody(listed.Read.Sites), HttpJsonContext.Default.SettingsDataBody)
+            ),
+            _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
+        };
 
     public static ReduceResult Head(DaemonState state, long requestId, DaemonRequest head, MessageFacts facts, HttpRoute route)
     {
@@ -49,7 +57,7 @@ internal static class SettingsRoutes
                 : Answer(limited, requestId, Error(429, "too many requests")),
             _ when Origin.BearerToken(head) is not { } token || state.Http.SettingsTokens.Peek(token, facts.NowMs).Payload is null =>
                 Answer(state, requestId, Error(401, "refused")),
-            RouteId.SettingsData => Answer(state, requestId, Data(facts)),
+            RouteId.SettingsData => new ReduceResult(state, [new ListPhiSites(requestId)]),
             _ => HttpReducer.AwaitBody(state, requestId, route, head, HttpRoutes.ExchangeBodyCap),
         };
     }
@@ -96,11 +104,6 @@ internal static class SettingsRoutes
             Json(200, new SettingsTokenBody(token), HttpJsonContext.Default.SettingsTokenBody)
         );
     }
-
-    private static DaemonResponse Data(MessageFacts facts) =>
-        facts.PwPhiSites is { Unreadable: false } read
-            ? Json(200, new SettingsDataBody(read.Sites), HttpJsonContext.Default.SettingsDataBody)
-            : Error(500, "config.toml cannot be read. Next: run dg config doctor.");
 
     private static bool Limit(DaemonState state, MessageFacts facts, out DaemonState limited, string key = LimitKey)
     {

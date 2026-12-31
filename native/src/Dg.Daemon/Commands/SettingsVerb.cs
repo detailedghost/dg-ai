@@ -12,7 +12,7 @@ public static class SettingsVerb
     public static async ValueTask<int> RunAsync(LifecycleHost host, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(host);
-        if (PidFile.Read(host.Paths.PidPath) is not { } handle)
+        if (PidFile.Read(host.Paths.PidPath) is not { } handle || !await DaemonLiveness.IsLiveAsync(handle, LoopbackHttp.Shared, ct).ConfigureAwait(false))
             return Fail(host, "no daemon is running");
         var port = (int)handle.Port;
         IReadOnlyList<KeyValuePair<string, string>> headers = OwnerToken.Read(host.Paths) is { } owner ? [new(CliWire.OwnerTokenHeader, owner)] : [];

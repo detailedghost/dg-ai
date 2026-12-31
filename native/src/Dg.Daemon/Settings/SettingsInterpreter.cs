@@ -6,17 +6,26 @@ namespace Dg.Daemon.Settings;
 
 public sealed record AddPhiSite(long RequestId, string Site) : IDaemonEffect;
 
+public sealed record ListPhiSites(long RequestId) : IDaemonEffect;
+
+public sealed record PhiSitesListed(long RequestId, PhiSitesRead Read) : IDaemonMessage;
+
 public sealed record PhiSiteAdded(long RequestId, string? Error) : IDaemonMessage;
 
-/// <summary>Writes config.toml off the turn thread, because the lock of the file can be held for seconds.</summary>
+/// <summary>Reads and writes config.toml off the turn thread, because the lock of the file can be held for seconds.</summary>
 public sealed class SettingsInterpreter(ConfigLocation location) : IEffectInterpreter
 {
-    public bool Handles(IDaemonEffect effect) => effect is AddPhiSite;
+    public bool Handles(IDaemonEffect effect) => effect is AddPhiSite or ListPhiSites;
 
     public IDaemonMessage? Run(IDaemonEffect effect, IMessagePoster poster)
     {
-        var add = (AddPhiSite)effect;
-        _ = Task.Run(() => poster.Post(new PhiSiteAdded(add.RequestId, Add(add.Site))));
+        _ = Task.Run(() =>
+            poster.Post(
+                effect is AddPhiSite add
+                    ? new PhiSiteAdded(add.RequestId, Add(add.Site))
+                    : new PhiSitesListed(((ListPhiSites)effect).RequestId, new FactSources(location.Paths).PwPhiSites())
+            )
+        );
         return null;
     }
 

@@ -88,6 +88,20 @@ describe("settings page", () => {
 		expect(page.text()).toContain(`Added ${ADDED}.`);
 	});
 
+	test("locks the field while the save is pending and unlocks it after", async () => {
+		const input = () => page.win.document.querySelector("input");
+		let locked: boolean | undefined;
+		const page = open(({ url }) => {
+			if (url.endsWith("/settings/sites")) locked = input()?.readOnly;
+			return undefined;
+		});
+		await page.render();
+		await page.add(ADDED);
+
+		expect(locked).toBe(true);
+		expect(input()?.readOnly).toBe(false);
+	});
+
 	test("shows the validator text of a refused site and keeps the field and the list", async () => {
 		const error = 'pw.phi_sites.1 must be a site key such as "https://example.org" <b>x</b>';
 		const page = open(({ url }) => (url.endsWith("/settings/sites") ? Response.json({ error }, { status: 400 }) : undefined));

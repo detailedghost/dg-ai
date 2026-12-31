@@ -23,13 +23,13 @@ public static class RootReducer
             new("Assets", AssetReducer.Handles, AssetReducer.Reduce),
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
-            new("Settings", SettingsRoutes.Handles, SettingsRoutes.Reduce),
             new("Credentials", CredentialsReducer.Handles, CredentialsReducer.Reduce),
             new("Jobs", JobsReducer.Handles, JobsReducer.Reduce),
             new("Services", ServicesReducer.Handles, ServicesReducer.Reduce),
             new("Refresh", ServiceRefresh.Handles, ServiceRefresh.Reduce),
             new("Dispatch", DispatchReducer.Handles, DispatchReducer.Reduce),
             new("Overwatch", OverwatchReducer.Handles, OverwatchReducer.Reduce),
+            new("Settings", SettingsRoutes.Handles, SettingsRoutes.Reduce),
         ];
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>

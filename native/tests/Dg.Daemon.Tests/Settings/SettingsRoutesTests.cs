@@ -35,7 +35,10 @@ public sealed class SettingsRoutesTests
             headers["Authorization"] = $"Bearer {token}";
         foreach (var (name, value) in extra)
             headers[name] = value;
-        return rig.Request("GET", "/settings/data", headers: headers);
+        var id = rig.BeginRequest("GET", "/settings/data", headers: headers);
+        if (rig.EffectsOf<ListPhiSites>().Any(list => list.RequestId == id))
+            rig.Send(new PhiSitesListed(id, rig.PwPhi!.Value));
+        return rig.AnswerTo(id)!;
     }
 
     private static void AssertError(int status, string text, DaemonResponse answer)
@@ -206,6 +209,7 @@ public sealed class SettingsRoutesTests
         AssertError(401, "refused", Data(rig, session.Token.Reveal()));
         AssertError(401, "refused", Data(rig, null));
         AssertError(401, "refused", Data(rig, SessionRig.OwnerValue));
+        Assert.Empty(rig.EffectsOf<ListPhiSites>());
         Assert.Equal(403, rig.Request("POST", "/attach", """{"intent":"attach","sessionId":"x"}""", Page(rig, Token(rig))).Status);
     }
 

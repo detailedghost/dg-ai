@@ -44,8 +44,7 @@ public sealed record HttpRoute(
     bool NeedsPinned = false,
     bool NeedsRandom = false,
     bool Prefix = false,
-    bool NeedsJobsConfig = false,
-    bool NeedsPhiSites = false
+    bool NeedsJobsConfig = false
 );
 
 public static class HttpRoutes
@@ -69,7 +68,7 @@ public static class HttpRoutes
             new(RouteId.Page, "GET", "/settings.js"),
             new(RouteId.SettingsCode, "POST", SettingsRoutes.CodePath, NeedsOwner: true, NeedsRandom: true),
             new(RouteId.SettingsSession, "POST", "/settings/session"),
-            new(RouteId.SettingsData, "GET", "/settings/data", NeedsPhiSites: true),
+            new(RouteId.SettingsData, "GET", "/settings/data"),
             new(RouteId.SettingsSites, "POST", "/settings/sites"),
             new(RouteId.Start, "POST", ChatFormat.StartPath, BodyCap: JsonBodyCap, NeedsOwner: true),
             new(RouteId.Attach, "POST", SessionConnect.AttachPath, BodyCap: JsonBodyCap),

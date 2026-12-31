@@ -196,7 +196,8 @@ open_settings() {
 		show "${line:-dg daemon settings: exit $rc}"
 	else
 		case $url in
-		http://127.0.0.1:*)
+		*@*) show "dg daemon settings: no local address" ;;
+		http://127.0.0.1:[0-9]*/settings#code=*)
 			sh -c "$OPEN_CMD \"\$1\"" sh "$url" >/dev/null 2>&1 </dev/null ||
 				show "dg bar: could not open the settings page"
 			;;

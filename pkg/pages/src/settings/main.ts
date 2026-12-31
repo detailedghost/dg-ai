@@ -99,9 +99,9 @@ export async function renderSettingsPage(
 		event.preventDefault();
 		const site = input.value.trim();
 		if (button.disabled || !site) return;
-		button.disabled = true;
+		button.disabled = input.readOnly = true;
 		const answer = await call("sites", { site });
-		button.disabled = false;
+		button.disabled = input.readOnly = false;
 		if (answer?.status !== 204) return fail(answer);
 		input.value = "";
 		if (await refresh()) say(`Added ${site}. Restart each pw session that is open now.`, "status");

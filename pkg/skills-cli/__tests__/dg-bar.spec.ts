@@ -545,7 +545,7 @@ posix("dg-bar.sh menu", () => {
 		expect(r.opened()).toEqual([]);
 	});
 
-	test.each(["", "https://evil.example/settings\n", "$(touch pwned)\n"])("opens nothing when dg prints %j in place of a local address", (text) => {
+	test.each(["", "https://evil.example/settings\n", "http://127.0.0.1:1@evil.example/settings#code=x\n", "http://127.0.0.1:47823/chat\n", "$(touch pwned)\n"])("opens nothing when dg prints %j in place of a local address", (text) => {
 		const r = rig();
 		r.set("daemon_status.out", STATUS_JSON);
 		r.set("pick", "Open settings\n");
