@@ -661,6 +661,15 @@ describe("the capture gate", () => {
 		expect(await gate.captureRefusal(SITE)).toContain("could not be checked");
 	});
 
+	it("tells the popup that the state is unknown when the marks cannot be read, also with an allowance on", async () => {
+		const allowances = createPhiAllowances({ storage: { session: area() } });
+		await allowances.set(SITE, "capture");
+		const gate = createPhiGate({ siteAllow: { siteMarked: async () => Promise.reject(new Error("no")) }, allowances, storage: { session: area() } });
+		await gate.noteConfigList({ sites: [SITE], readable: true });
+
+		expect(await gate.viewOf(`${SITE}/chart`)).toEqual({ origin: SITE, phi: true, level: "capture", unknown: true });
+	});
+
 	it("refuses when the marks cannot be read", async () => {
 		const gate = createPhiGate({
 			siteAllow: { siteMarked: async () => Promise.reject(new Error("no")) },

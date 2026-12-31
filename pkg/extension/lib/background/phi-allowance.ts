@@ -441,7 +441,7 @@ export function createPhiGate({
 			try {
 				const list = await configList();
 				if (list.readable === false) phi = unknown = true;
-				else phi = phi || (await siteAllow.siteMarked(siteOf(origin).key)) || isPhiSite(origin, list.sites);
+				else phi = (await siteAllow.siteMarked(siteOf(origin).key)) || phi || isPhiSite(origin, list.sites);
 				if (phi && list.readable === undefined) unknown ??= "no-list";
 			} catch {
 				phi = unknown = true;
