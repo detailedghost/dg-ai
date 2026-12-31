@@ -186,8 +186,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 			if (flow.settle()) await relaunch();
 			else await relaunches;
 			if (plan?.kind === "go") {
-				if (caller?.gone && plan.allow.length + plan.yes.length > 0) return refused(request, CALLER_GONE);
-				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context });
+				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
 				if (failed !== undefined) return refused(request, failed);
 			}
 			const { agentSession } = request.params;
@@ -253,7 +252,6 @@ type Wire = Record<string, unknown>;
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
 const CLEAR_MS = 3_000;
-const CALLER_GONE = "The command that asked is gone, so its approval was not used. Next: run the command again.";
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);

@@ -4,7 +4,7 @@ import type { SisterBlock } from "../../utils/phi-block";
 import type { PhiList } from "../../utils/phi-config";
 import type { SharedLogins } from "./cookies";
 import { normalizeUrl } from "./url";
-import { type AskInput, type Asked, NO_EXTENSION } from "./phi-ask";
+import { type AskInput, type Asked, NO_EXTENSION, undecided } from "./phi-ask";
 import { phiOrigin } from "./phi";
 
 export const ALIVE_MS = 5_000;
@@ -22,6 +22,7 @@ export const CHANGED_ERROR = "The browser changed while the question was open. N
 export const ENDED_ERROR = "The person ended the access while this command ran, so its reply is dropped. Next: run the command again.";
 export const STOPPED_ERROR = "The person ended the access while the question was open. Next: run the command again.";
 
+export const GONE_ERROR = "The command that asked is gone, so its approval was not used. Next: run the command again.";
 export const LATE_LOGIN_ERROR = "Another agent got a login for this site in this browser while this command waited. Next: run the command again.";
 
 export const LIST_CHANGED_ERROR = "The site list changed while the question was open. Next: run the command again.";
@@ -80,6 +81,8 @@ export type Plan =
 export type FlowOps = {
 	relaunch(): Promise<void>;
 	context(): BrowserContext;
+	/** True when the command that asked no longer waits. */
+	gone?(): boolean;
 };
 
 export type FlowDeps = {
@@ -240,7 +243,7 @@ export function createAllowFlow(deps: FlowDeps) {
 						yes.push(entry);
 						continue;
 					}
-					if (allowed.has(entry) && answer.reason !== DG_SITE_BUSY) declined.set(pairKey(entry, host), answer.reason);
+					if (allowed.has(entry) && !undecided(answer.reason)) declined.set(pairKey(entry, host), answer.reason);
 					return { kind: "refused", text: refusal(site, entry, answer.reason) };
 				}
 				if (askable && agentSession !== undefined) {
@@ -267,16 +270,20 @@ export function createAllowFlow(deps: FlowDeps) {
 			const live = list.refresh();
 			const whole = list.all?.() ?? live;
 			if (list.failure() !== undefined || plan.allow.some((entry) => !whole.includes(entry)) || plan.yes.some((entry) => !whole.includes(entry))) return LIST_CHANGED_ERROR;
+			if (ops.gone?.()) return GONE_ERROR;
 			if (allowed.size === 0 && records.size === 0) armed = list.stamp?.();
 			const { owner, host } = plan;
 			const ownHosts = async (): Promise<void> => {
 				for (const entry of allowed) await logins.approve(ops.context(), entry, entryHost(entry), whole);
 			};
 			if (plan.allow.length > 0) {
+				const found = new Map<string, string>();
 				for (const entry of plan.allow) {
 					const parent = await deps.parentOf(ops.context(), entryHost(entry));
-					if (parent !== undefined) parents.set(entry, parent);
+					if (parent !== undefined) found.set(entry, parent);
 				}
+				if (ops.gone?.()) return GONE_ERROR;
+				for (const [entry, parent] of found) parents.set(entry, parent);
 				for (const entry of plan.allow) {
 					allowed.add(entry);
 					const record: Approval = { kind: "allow", entry, host: "", owner };

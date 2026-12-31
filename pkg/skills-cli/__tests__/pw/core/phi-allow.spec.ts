@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DG_SITE_BUSY, dgSiteAnswer } from "@dg/common";
 import type { BrowserContext, Cookie } from "playwright-core";
 import { createSharedLogins, clearSharedLogins, visibleCookies } from "../../../src/pw/core/cookies";
-import { BUSY_ERROR, CHANGED_ERROR, STOPPED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, LATE_LOGIN_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, OTHER_OWNER_ERROR, SISTER_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { BUSY_ERROR, CHANGED_ERROR, STOPPED_ERROR, NO_EXTENSION_ERROR, createAllowFlow, DENIED_ERROR, GONE_ERROR, LATE_LOGIN_ERROR, LIST_CHANGED_ERROR, NO_ASK_ERROR, OTHER_OWNER_ERROR, SISTER_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { askExtension, type AskLink, NO_EXTENSION } from "../../../src/pw/core/phi-ask";
 import { sisterHostBlocked } from "../../../src/utils/phi-block";
 import type { AskInput, Asked } from "../../../src/pw/core/phi-ask";
@@ -777,6 +777,22 @@ describe("each approval belongs to one asking session, entry and host", () => {
 		expect(await r.flow.apply(second, ops)).toBe(LATE_LOGIN_ERROR);
 	});
 
+	test.each(["the alive check", "the look for the parent domain"])("an Allow is not used when the command goes away during %s", async (during) => {
+		let gone = false;
+		const list = config([EHR]);
+		const leave = (at: string) => void (gone ||= at === during);
+		const flow = createAllowFlow({
+			parentOf: async (...args) => (leave("the look for the parent domain"), parentOf(...args)),
+			list, logins: createSharedLogins(), browserSession: "default", instance: () => 1,
+			ask: async (input) => (input.mode === "alive" && leave("the alive check"), { yes: true }),
+		});
+		const plan = await flow.plan(EHR, "agent-1", true);
+		if (plan.kind !== "go") throw new Error("plan");
+		let relaunched = 0;
+		expect(await flow.apply(plan, { relaunch: async () => void relaunched++, context: () => fakeContext([]).context, gone: () => gone })).toBe(GONE_ERROR);
+		expect([relaunched, flow.allowed.size, flow.sisters().parents.length]).toEqual([0, 0, 0]);
+	});
+
 	test("tells the caller about each question when it opens and when it is answered", async () => {
 		const { flow } = rig({ entries: [EHR, "https://clinic.example"] });
 		let told = 0;
@@ -823,6 +839,15 @@ describe("sister hosts of an allowed entry stay closed", () => {
 		expect(await r.flow.plan(PORTAL, "agent-1", true)).toMatchObject({ kind: "refused", text });
 		expect(r.asked.filter((a) => a.mode === "login")).toHaveLength(1);
 		expect(closed(r, PORTAL_HOST)).toBe(true);
+	});
+
+	test("a hold after a No for another host refuses now and asks again later", async () => {
+		let reason = "The person was asked a short time ago and did not allow it. The question does not show again for 10 minutes.";
+		const r = rig({ answers: (input) => (input.mode === "login" && reason !== "" ? { yes: false, reason } : { yes: true }) });
+		await allow(r, EHR);
+		expect(await r.flow.plan(PORTAL, "agent-1", true)).toMatchObject({ kind: "refused", text: SISTER_ERROR(PORTAL, EHR, reason) });
+		reason = "";
+		expect(await r.flow.plan(PORTAL, "agent-1", true)).toMatchObject({ kind: "go", yes: [EHR] });
 	});
 
 	test("no extension and an agent with no session id keep it closed too", async () => {

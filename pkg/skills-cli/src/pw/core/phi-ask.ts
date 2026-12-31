@@ -35,8 +35,12 @@ export const defaultAskDeps: AskDeps = {
 
 const REASON_MAX = 300;
 export const NO_EXTENSION = "the extension did not answer; the person can connect the extension and try again";
-const KNOWN = ["The person did not allow", "The person was asked a short time ago", "The extension could not open the question", "The person clicked Stop", "The person ended the access", DG_SITE_BUSY];
+const HELD = "The person was asked a short time ago";
+const UNOPENED = "The extension could not open the question";
+const KNOWN = ["The person did not allow", HELD, UNOPENED, "The person clicked Stop", "The person ended the access", DG_SITE_BUSY];
 const reasonOf = (text: string | undefined): string => (text !== undefined && KNOWN.some((start) => text.startsWith(start)) ? text.slice(0, REASON_MAX) : NO_EXTENSION);
+/** True when a refusal is not an answer of the person to this question, so a later one can get an answer. */
+export const undecided = (reason: string): boolean => [HELD, UNOPENED, NO_EXTENSION, DG_SITE_BUSY].some((start) => reason.startsWith(start));
 const failure = (_error: unknown): string => NO_EXTENSION;
 
 /** One question to the person; an error, a timeout or an answer for another question is a no. */
