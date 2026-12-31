@@ -45,13 +45,19 @@ export const undecided = (reason: string): boolean => [HELD, UNOPENED, NO_EXTENS
 const timeoutOf = ({ mode }: AskInput): number => (mode === "alive" ? ALIVE_TIMEOUT_MS : ASK_TIMEOUT_MS);
 const failure = (_error: unknown): string => NO_EXTENSION;
 
-/** One question to the person; an error, a timeout or an answer for another question is a no. The limit also holds for the connection. */
-export const askExtension = (deps: AskDeps, input: AskInput, limitMs = timeoutOf(input) + REPLY_GRACE_MS): Promise<Asked> =>
-	withTimeout(exchange(deps, input), limitMs, (): Asked => ({ yes: false, reason: NO_EXTENSION }));
+/** One question to the person; an error, a timeout or an answer for another question is a no. The limit also holds for the connection: nothing is sent after it, and the link closes. */
+export async function askExtension(deps: AskDeps, input: AskInput, limitMs = timeoutOf(input) + REPLY_GRACE_MS): Promise<Asked> {
+	const limit = new AbortController();
+	return withTimeout(exchange(deps, input, limit.signal), limitMs, (): Asked => {
+		limit.abort();
+		return { yes: false, reason: NO_EXTENSION };
+	});
+}
 
-async function exchange(deps: AskDeps, input: AskInput): Promise<Asked> {
+async function exchange(deps: AskDeps, input: AskInput, limit: AbortSignal): Promise<Asked> {
 	const requestId = crypto.randomUUID();
 	let link: AskLink | undefined;
+	const close = (): void => link?.close();
 	try {
 		const request = validatePwExtRequest({
 			verb: "dg-site",
@@ -62,12 +68,15 @@ async function exchange(deps: AskDeps, input: AskInput): Promise<Asked> {
 		});
 		const timeoutMs = timeoutOf(input);
 		link = await deps.connect(input.agentSession);
+		if (limit.aborted) return { yes: false, reason: NO_EXTENSION };
+		limit.addEventListener("abort", close);
 		const result = await link.request({ type: "cli-pw-ext-request", requestId, request, timeoutMs }, isPwExtCliResult(requestId), timeoutMs + REPLY_GRACE_MS);
 		if (result.ok && result.data?.text === dgSiteAnswer({ mode: input.mode, id: input.id, url: input.entry, session: input.browserSession, site: input.site })) return { yes: true };
 		return { yes: false, reason: result.ok ? "the person did not allow it" : reasonOf(result.error) };
 	} catch (error) {
 		return { yes: false, reason: failure(error) };
 	} finally {
-		link?.close();
+		limit.removeEventListener("abort", close);
+		close();
 	}
 }

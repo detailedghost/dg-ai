@@ -75,7 +75,7 @@ function daemon(at: ReturnType<typeof steps>) {
 				if (plan.allow.length > 0) await checks.fresh();
 				const before = await ready(session);
 				await at.pause("prepare");
-				await checks.settled();
+				while (checks.settled()) await checks.settled();
 				if (flow.ended(session) !== before) return;
 				act(session);
 				await at.pause("act");

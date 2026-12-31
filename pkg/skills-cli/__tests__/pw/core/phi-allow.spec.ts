@@ -972,14 +972,42 @@ describe("each approval belongs to one asking session, entry and host", () => {
 		expect(r.asked.filter(({ mode }) => mode === "login")).toHaveLength(before + 1);
 	});
 
-	test("a check of the agent session that cannot connect in time is a no, and a late link is closed", async () => {
+	test.each([
+		["first", [true, false], [GONE_ERROR, undefined]],
+		["second", [false, true], [undefined, GONE_ERROR]],
+	] as const)("two commands share one login Yes, and the %s that leaves takes nothing from the other", async (_which, leaves, results) => {
+		const r = rig();
+		const jar = fakeContext([]);
+		r.logins.hold([shared()]);
+		const plans = await Promise.all([r.flow.plan(PORTAL, "agent-1", true), r.flow.plan(PORTAL, "agent-1", true)]);
+		expect(r.asked.filter(({ mode }) => mode === "login")).toHaveLength(1);
+		const given: (string | undefined)[] = [];
+		for (const [at, plan] of plans.entries()) {
+			if (plan.kind !== "go") throw new Error("plan");
+			let gone = false;
+			given.push(await r.flow.apply(plan, { relaunch: async () => undefined, context: () => ((gone = leaves[at] === true), jar.context), gone: () => gone }));
+		}
+		await r.logins.flush(jar.context);
+		expect(given).toEqual([...results]);
+		expect([r.logins.approved(EHR, PORTAL_HOST), names(jar).includes(`sso@${PORTAL_HOST}`)]).toEqual([true, true]);
+	});
+
+	test.each(["alive", "ask", "login"] as const)("a connection that comes after the limit sends no %s request and is closed", async (mode) => {
 		let connected: (link: AskLink) => void = () => undefined;
-		let closed = 0;
-		const answer = await askExtension({ connect: () => new Promise((resolve) => (connected = resolve)) }, { mode: "alive", agentSession: "a", browserSession: "default" }, 20);
-		expect(answer).toEqual({ yes: false, reason: NO_EXTENSION });
-		connected({ request: async () => ({ ok: false }), close: () => void closed++ });
+		const seen: string[] = [];
+		const input: AskInput = { mode, agentSession: "a", browserSession: "default", ...(mode === "alive" ? {} : { entry: EHR, id: "00000000aaaaaaaa", instance: 1 }), ...(mode === "login" ? { site: PORTAL } : {}) };
+		expect(await askExtension({ connect: () => new Promise((resolve) => (connected = resolve)) }, input, 20)).toEqual({ yes: false, reason: NO_EXTENSION });
+		connected({ request: () => (seen.push("request"), new Promise(() => undefined)), close: () => void seen.push("close") });
 		await Bun.sleep(5);
-		expect(closed).toBe(1);
+		expect(seen).toEqual(["close"]);
+	});
+
+	test("a question that is still open at the limit loses its connection, so the popup closes", async () => {
+		const seen: string[] = [];
+		const link: AskLink = { request: () => (seen.push("request"), new Promise(() => undefined)), close: () => void seen.push("close") };
+		const input: AskInput = { mode: "ask", agentSession: "a", browserSession: "default", entry: EHR, id: "00000000aaaaaaaa", instance: 1 };
+		expect((await askExtension({ connect: async () => link }, input, 20)).yes).toBe(false);
+		expect(seen).toEqual(["request", "close"]);
 	});
 
 	test("tells the caller about each question when it opens and when it is answered", async () => {

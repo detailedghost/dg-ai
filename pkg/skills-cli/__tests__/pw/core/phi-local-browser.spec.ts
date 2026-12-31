@@ -774,6 +774,17 @@ describe("the check before each verb", () => {
 		expect(purged).toBeGreaterThan(0);
 	});
 
+	test.each([[true, 1], [false, 0]] as const)("the ping reads the page only after the check of the access said yes: %p", async (yes, reads) => {
+		const session = sessionWith();
+		const { page } = fakeCtx(scratch.dir);
+		let answered = false;
+		const seen: boolean[] = [];
+		session.ctx.page = () => (seen.push(answered), page as never);
+		const reply = await ping(session, list, async () => (await Bun.sleep(5), (answered = true), yes));
+		expect(reply.exitCode).toBe(yes ? 0 : 1);
+		expect(seen).toEqual(Array(reads).fill(true));
+	});
+
 	test("the ping reads the tab that is open after the check", async () => {
 		const guard = { enforce: async () => void (session.ctx.page = () => after as never), clearFailure: () => undefined, blockFailure: () => undefined };
 		const session: Session = { ...sessionWith(), guard };

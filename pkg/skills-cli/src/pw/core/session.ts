@@ -2,7 +2,7 @@ import { phiHostsMissing } from "@dg/common";
 import type { Page } from "playwright-core";
 import { bloodSites, bloodStartCheck } from "./blood";
 import { type BrowserHandle, blocksSites, type LaunchSpec, start, StillOpenError } from "./browser";
-import { type BloodFacts, describeError, type Dispatched, type DispatchState, newTabOpen, pingReply, type VerbGate } from "./dispatch";
+import { type BloodFacts, describeError, type Dispatched, type DispatchState, ENDED_REPLY, newTabOpen, pingReply, type VerbGate } from "./dispatch";
 import { attach } from "./events";
 import { sisterOrigin } from "../../utils/phi-block";
 import { deleteLeftovers, discardStaged } from "./files";
@@ -163,10 +163,11 @@ export async function prepareVerb(session: Session, list: PhiList): Promise<Verb
 	}
 }
 
-/** The page header for a ping. The check runs first, so it also runs when no tab is open, and it can cut the current tab. */
-export async function ping(session: Session, list: PhiList): Promise<Dispatched> {
+/** The page header for a ping. The check runs first, so it also runs when no tab is open, and it can cut the current tab. `mayRead` runs right before the read. */
+export async function ping(session: Session, list: PhiList, mayRead = async (): Promise<boolean> => true): Promise<Dispatched> {
 	const { ctx, events } = session;
 	const gate = await prepareVerb(session, list);
+	if (!(await mayRead())) return ENDED_REPLY;
 	const read = async (sites: readonly string[]): Promise<string> => {
 		const tab = ctx.page();
 		return pingText(tab, events.totals(tab), sites, gate.listedSites);

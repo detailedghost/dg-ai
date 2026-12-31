@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import cookieList from "../../../src/pw/commands/cookie-list/run";
 import cookieListSpec from "../../../src/pw/commands/cookie-list/spec";
+import dialogAccept from "../../../src/pw/commands/dialog-accept/run";
+import dialogAcceptSpec from "../../../src/pw/commands/dialog-accept/spec";
+import dialogDismiss from "../../../src/pw/commands/dialog-dismiss/run";
+import dialogDismissSpec from "../../../src/pw/commands/dialog-dismiss/spec";
 import goto from "../../../src/pw/commands/goto/spec";
 import snapshotSpec from "../../../src/pw/commands/snapshot/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
@@ -16,7 +20,7 @@ import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
 import { parse } from "../../../src/pw/core/args";
 import { dispatch } from "../../../src/pw/core/dispatch";
 import { createSharedLogins } from "../../../src/pw/core/cookies";
-import { createAllowFlow, ENDED_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
+import { createAliveChecks, createAllowFlow, ENDED_ERROR, withAllowances } from "../../../src/pw/core/phi-allow";
 import { RUN_CODE_ERROR, TRACE_REFUSED_ERROR } from "../../../src/pw/core/phi-guard";
 import { prepareVerb } from "../../../src/pw/core/session";
 import type { Session } from "../../../src/pw/core/session";
@@ -123,11 +127,50 @@ describe("a reply is dropped when an allowance ended while the verb ran", () => 
 		const { ctx } = fakeCtx(dir);
 		let answered = false;
 		let startedBefore: boolean | undefined;
-		const settled = async (): Promise<boolean> => (await Bun.sleep(5), (answered = true));
+		const settled = () => (answered ? undefined : Bun.sleep(5).then(() => void (answered = true)));
 		const handler = async () => ((startedBefore = !answered), { result: "RAN" });
 		const out = await dispatch(handler, cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), settled, stillAllowed: () => !answered || stands, recheck: () => (answered ? added : []) });
 		expect(startedBefore).toBe(shown === "RAN" ? false : undefined);
 		expect(out.text).toContain(shown);
+	});
+
+	const answers = [["dialog-accept", dialogAccept, dialogAcceptSpec], ["dialog-dismiss", dialogDismiss, dialogDismissSpec]] as const;
+	const withDialog = (answer: () => Promise<void>) => {
+		let dialog: object | undefined = { accept: answer, dismiss: answer };
+		return fakeCtx(dir, undefined, {
+			hasDialog: () => dialog !== undefined,
+			takeDialog: () => {
+				const taken = dialog;
+				dialog = undefined;
+				return taken as never;
+			},
+			watchDialog: () => ({ opened: dialog ? Promise.resolve() : new Promise(() => undefined), dispose: () => undefined }),
+		}).ctx;
+	};
+
+	test.each(answers.flatMap(([name, handler, spec]) => (["no access", "an access", "an open check"] as const).map((access) => [name, access, handler, spec] as const)))(
+		"%s waits for the end of its answer with %s",
+		async (_name, access, handler, spec) => {
+			const checks = createAliveChecks(() => access !== "no access", () => Bun.sleep(5));
+			const gate = access === "no access" ? gateOptions() : { ...allowedGate(), stillAllowed: () => true };
+			const run = (answer: () => Promise<void>) => {
+				if (access === "an open check") void checks.join();
+				return dispatch(handler, spec, args(spec), withDialog(answer), { ...gate, settled: checks.settled });
+			};
+			const failed = await run(async () => {
+				await Bun.sleep(5);
+				throw new Error("the dialog is gone");
+			});
+			expect([failed.exitCode, failed.text.includes("the dialog is gone")]).toEqual([1, true]);
+			expect((await run(() => Bun.sleep(5))).exitCode).toBe(0);
+		},
+	);
+
+	test("a verb starts in the same turn when nothing is listed and no check is open", () => {
+		const { ctx } = fakeCtx(dir);
+		let started = false;
+		void dispatch(async () => ((started = true), { result: "RAN" }), cookieListSpec, args(cookieListSpec), ctx, { ...gateOptions(), settled: createAliveChecks(() => false, async () => undefined).settled });
+		expect(started).toBe(true);
 	});
 
 	test("a verb does not start when an access ended after the last look at it", async () => {

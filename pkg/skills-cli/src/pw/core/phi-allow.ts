@@ -287,8 +287,16 @@ export function createAllowFlow(deps: FlowDeps) {
 			const keep = (): string | undefined => {
 				if (!ops.gone?.()) return undefined;
 				for (const entry of plan.allow) drop({ kind: "allow", entry, host: "", owner });
-				for (const entry of plan.yes) drop({ kind: "login", entry, host: host ?? "", owner });
+				added.forEach(drop);
 				return GONE_ERROR;
+			};
+			const added: Approval[] = [];
+			const grantAll = async (site: string): Promise<void> => {
+				for (const entry of plan.yes) {
+					const record: Approval = { kind: "login", entry, host: site, owner };
+					if (!records.has(keyOf(record))) added.push(record);
+					await grant(record, ops.context(), whole);
+				}
 			};
 			const ownHosts = async (): Promise<void> => {
 				for (const entry of allowed) await logins.approve(ops.context(), entry, entryHost(entry), whole);
@@ -332,14 +340,14 @@ export function createAllowFlow(deps: FlowDeps) {
 				}
 				try {
 					await ownHosts();
-					for (const entry of plan.yes) await grant({ kind: "login", entry, host, owner }, ops.context(), whole);
+					await grantAll(host);
 				} catch (error) {
 					relaunchDue = true;
 					throw error;
 				}
 				return keep();
 			}
-			for (const entry of plan.yes) await grant({ kind: "login", entry, host, owner }, ops.context(), whole);
+			await grantAll(host);
 			return keep();
 		},
 
@@ -381,12 +389,11 @@ export function createAliveChecks(active: () => boolean, check: () => Promise<vo
 			await check();
 			answeredFor = at;
 		})().finally(() => (open = undefined)));
-	/** True when it had to wait. */
-	const settled = async (): Promise<boolean> => {
-		if (!open) return false;
+	const ended = async (): Promise<void> => {
 		while (open) await open.catch(() => undefined);
-		return true;
 	};
+	/** The end of the open check, or undefined when none is open. */
+	const settled = (): Promise<void> | undefined => (open ? ended() : undefined);
 	return {
 		settled,
 		/** Joins the open check or starts one. */

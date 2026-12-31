@@ -14,10 +14,10 @@ import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLin
 import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch, StillOpenError } from "./core/browser";
 import { notOpenMessage } from "./core/client";
 import { createSharedLogins, sharedParent } from "./core/cookies";
-import { ALIVE_MS, createAliveChecks, createAllowFlow, ENDED_ERROR, type Plan, withAllowances } from "./core/phi-allow";
+import { ALIVE_MS, createAliveChecks, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
 import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
 import { render } from "./core/response";
-import { describeError, dispatch, savedNote } from "./core/dispatch";
+import { describeError, dispatch, ENDED_REPLY, savedNote } from "./core/dispatch";
 import { recordSaved } from "./core/files";
 import { configPhiList, within } from "./core/phi-guard";
 import { checkBeforeKill, checkFiles, closeSession, discardRecordings, listDuringSwitch, liveState, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
@@ -371,9 +371,13 @@ export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> 
 				if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
 				await checks.fresh();
 				const endedBefore = await ready();
-				const reply = await ping(session, view);
+				const stands = (): boolean => (flow.due(), flow.ended() === endedBefore);
+				const reply = await ping(session, view, async () => {
+					await checks.settled();
+					return stands();
+				});
 				await checks.fresh().catch(() => undefined);
-				return { id: request.id, result: flow.ended() === endedBefore ? reply : { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 } };
+				return { id: request.id, result: stands() ? reply : ENDED_REPLY };
 			});
 		}
 		const from = known;

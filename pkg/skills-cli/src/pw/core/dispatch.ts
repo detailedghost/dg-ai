@@ -55,8 +55,8 @@ export type DispatchOptions = VerbGate & {
 	afterVerb?: () => Promise<boolean>;
 	/** False once an allowance ended since the verb started; a file write that comes later is then refused. */
 	stillAllowed?: () => boolean;
-	/** Waits for an open check of the access; true when it had to wait. The verb starts after it. */
-	settled?: () => Promise<boolean>;
+	/** The end of an open check of the access, or undefined when none is open. The verb starts after it. */
+	settled?: () => Promise<void> | undefined;
 	/** The verb failed in Blood Browser before, so it must not start while a dialog is open. */
 	secondRun?: boolean;
 };
@@ -268,6 +268,9 @@ const withNotices = (reply: Dispatched, notices: readonly string[]): Dispatched 
 	text: notices.length === 0 ? reply.text : [reply.text, "### Notice", ...notices].filter(Boolean).join("\n"),
 });
 
+/** The reply to a ping whose access ended. */
+export const ENDED_REPLY: Dispatched = { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 };
+
 /** Runs the page read of the ping behind the same gate as a verb. */
 export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>, events: Announcer): Promise<Dispatched> {
 	const refused = gateReason(gate);
@@ -365,16 +368,19 @@ async function dispatchVerb(
 		const moved = staleReason(options);
 		if (moved) return { text: render({ error: moved }, options), exitCode: 1 };
 	}
+	for (let open = options.settled?.(); open; open = options.settled?.()) {
+		await open;
+		const refused = options.stillAllowed?.() === false ? ENDED_ERROR : staleReason(options);
+		if (refused) return { text: render({ error: refused }, options), exitCode: 1 };
+		await Promise.all(ctx.context.pages().map(learnOpener));
+	}
 	const watch = watchTabs(ctx, options.phiSites, options.listedSites, ACROSS_TABS.has(spec.name));
 	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => options.stillAllowed?.() === false || staleReason(options) !== undefined };
 	Object.defineProperties(own, { phiSites: { get: () => ctx.phiSites }, listedSites: { get: () => ctx.listedSites } });
 	let running = false;
 	let replied = false;
 	const tracked: DaemonHandler = async (...input) => {
-		const waited = await options.settled?.();
 		if (options.stillAllowed?.() === false) return { error: ENDED_ERROR };
-		const moved = waited ? staleReason(options) : undefined;
-		if (moved) return { error: moved };
 		running = true;
 		try {
 			return await handler(...input);
