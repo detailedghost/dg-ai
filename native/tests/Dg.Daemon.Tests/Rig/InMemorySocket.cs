@@ -10,8 +10,16 @@ public sealed class InMemorySocket : IDaemonSocket
     private readonly List<string> _sent = [];
     private readonly Lock _gate = new();
     private TaskCompletionSource? _drain;
+    private (int Code, string Reason)? _closed;
 
-    public (int Code, string Reason)? Closed { get; private set; }
+    public (int Code, string Reason)? Closed
+    {
+        get
+        {
+            lock (_gate)
+                return _closed;
+        }
+    }
 
     public IReadOnlyList<string> Sent
     {
@@ -41,7 +49,8 @@ public sealed class InMemorySocket : IDaemonSocket
 
     public ValueTask CloseAsync(int code, string reason, CancellationToken ct)
     {
-        Closed = (code, reason);
+        lock (_gate)
+            _closed = (code, reason);
         _incoming.Writer.TryComplete();
         return ValueTask.CompletedTask;
     }
