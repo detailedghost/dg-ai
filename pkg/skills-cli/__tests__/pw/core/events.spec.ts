@@ -41,8 +41,17 @@ class FakeTab extends EventEmitter {
 			frame: () => this.main,
 		});
 
-	answer(status: number, frame: unknown = this.main): void {
-		this.emit("response", { status: () => status, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
+	answer(status: number, frame: unknown = this.main, id = ""): void {
+		this.emit("response", { status: () => status, url: () => `https://ok.test/${id}`, request: () => ({ isNavigationRequest: () => true, frame: () => frame }) });
+	}
+
+	fail(id: string): void {
+		this.emit("requestfailed", { url: () => `https://ok.test/${id}`, isNavigationRequest: () => true, frame: () => this.main });
+	}
+
+	commit(address: string): void {
+		this.address = address;
+		this.emit("framenavigated", this.main);
 	}
 
 	log(type: string, text: string, source = ""): void {
@@ -107,7 +116,57 @@ describe("document", () => {
 		popup.request(true, "p");
 		expect(on(existing)).toBe(true);
 		existing.request(true, "c");
+		existing.answer(200, existing.main, "c");
+		existing.commit("https://ok.test/c#part");
 		expect([on(existing), on()]).toEqual([false, false]);
+	});
+
+	describe("refusedOpenedTab after a 403 document opened a tab", () => {
+		const refused = () => {
+			const { context, existing, events, asPage } = setup();
+			existing.request(true, "refused");
+			existing.answer(403, existing.main, "refused");
+			existing.commit("https://ok.test/refused");
+			context.emit("page", new FakeTab());
+			return { existing, on: () => events.refusedOpenedTab(asPage(existing)) };
+		};
+
+		test("stays on while a new document has no answer, and after a move inside the 403 document", () => {
+			const { existing, on } = refused();
+			existing.request(true, "slow");
+			expect(on()).toBe(true);
+			existing.commit("https://ok.test/refused#part");
+			expect(on()).toBe(true);
+		});
+
+		test("stays on after an answer that brings no document, such as a 204 or a download", () => {
+			for (const id of ["empty", "refused"]) {
+				const { existing, on } = refused();
+				existing.request(true, id);
+				existing.answer(204, existing.main, id);
+				expect(on()).toBe(true);
+				existing.fail(id);
+				existing.commit("https://ok.test/refused#part");
+				expect(on()).toBe(true);
+			}
+		});
+
+		test("goes off when a page with no server, such as the error page of the browser, replaces it", () => {
+			const { existing, on } = refused();
+			existing.request(true, "down");
+			existing.fail("down");
+			existing.commit("chrome-error://chromewebdata/");
+			expect(on()).toBe(false);
+		});
+
+		test("stays on when the tab opened between the 403 answer and its document", () => {
+			const { context, existing, events, asPage } = setup();
+			existing.request(true, "refused");
+			existing.answer(403, existing.main, "refused");
+			context.emit("page", new FakeTab());
+			existing.commit("https://ok.test/refused");
+			expect(events.refusedOpenedTab(asPage(existing))).toBe(true);
+		});
 	});
 
 	test("rateLimited stays on after a 429 of a main document, also of a tab that has no page yet, and not for a frame", () => {

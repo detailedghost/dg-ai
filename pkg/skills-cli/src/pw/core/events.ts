@@ -35,7 +35,7 @@ export type Events = {
 	requests(page: Page): Request[];
 	/** The answer of the last main document, or nothing when it has none, did not answer yet, or another tab opened since. */
 	document(page: Page): Response | undefined;
-	/** True when a 403 document of this page opened a tab, until the page loads another document. With no page, true when any open page did. */
+	/** True when a 403 document of this page opened a tab, until another document replaces it. With no page, true when any open page did. */
 	refusedOpenedTab(page?: Page): boolean;
 	/** True from the first main document of this browser that answered 429. */
 	rateLimited(): boolean;
@@ -71,6 +71,8 @@ type Tab = {
 	warnings: number;
 	document?: Response;
 	refusedOpenedTab?: boolean;
+	/** The address of a main document that answered and is not shown yet. */
+	arriving?: string;
 	dialog?: Dialog;
 	chooser?: FileChooser;
 	hidden: boolean;
@@ -122,6 +124,8 @@ const namesHost = (url: string): boolean => {
 		return false;
 	}
 };
+
+const sameDocumentAddress = (one: string, other: string): boolean => one.split("#")[0] === other.split("#")[0];
 
 /** A navigation that can become a download: its last address, the tab that asked, and what the tab showed then with each redirect since. */
 type Start = { url: string; page: WeakRef<Page> | undefined; sources: readonly string[]; ended: boolean };
@@ -358,7 +362,7 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
 				tab.requests = [];
 				tab.document = undefined;
-				tab.refusedOpenedTab = false;
+				tab.arriving = undefined;
 			}
 			if (hides(page) || names(request.url())) return;
 			push(tab.requests, request);
@@ -367,13 +371,21 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 			const request = response.request();
 			if (!request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
 			tab.document = response;
+			tab.arriving = response.url();
+		});
+		page.on("requestfailed", (request) => {
+			if (request.isNavigationRequest() && request.frame() === page.mainFrame()) tab.arriving = undefined;
 		});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			tab.errors = 0;
 			tab.warnings = 0;
 			tab.retained = [];
-			if (!/^https?:/.test(frame.url())) tab.document = undefined;
+			const served = /^https?:/.test(frame.url());
+			if (!served) tab.document = undefined;
+			if (served && (tab.arriving === undefined || !sameDocumentAddress(tab.arriving, frame.url()))) return;
+			tab.arriving = undefined;
+			tab.refusedOpenedTab = false;
 		});
 		page.on("dialog", (dialog) => {
 			tab.dialog = dialog;
@@ -391,8 +403,12 @@ export function attach(context: BrowserContext, outputDir: string, listed: (url:
 	for (const page of context.pages()) track(page);
 	context.on("page", (page) => {
 		for (const open of context.pages()) {
-			if (tabFor(open).document?.status() === 403) tabFor(open).refusedOpenedTab = true;
-			tabFor(open).document = undefined;
+			const tab = tabFor(open);
+			if (tab.document?.status() === 403) {
+				tab.refusedOpenedTab = true;
+				tab.arriving = undefined;
+			}
+			tab.document = undefined;
 		}
 		track(page);
 	});
