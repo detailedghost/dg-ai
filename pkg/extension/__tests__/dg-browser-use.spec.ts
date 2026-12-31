@@ -43,6 +43,18 @@ describe("the sessions that hold access in dg's browser", () => {
 		expect(await use.list()).toEqual([]);
 	});
 
+	it("Turn off wins over a login that Always gave and that is recorded after it", async () => {
+		const { use, advance, now } = setup();
+		const askedAt = now();
+		advance(1_000);
+		await use.removeAlways();
+		expect(await use.record("a", "claude", true, askedAt)).toBe(false);
+		expect(await use.has("a")).toBe(false);
+		expect(await use.record("b", "claude", false, askedAt)).toBe(true);
+		advance(1);
+		expect(await use.record("c", "claude", true, now())).toBe(true);
+	});
+
 	it("a removal of one session leaves the other session alone", async () => {
 		const { use, now } = setup();
 		await use.record("a", "claude", false, now());

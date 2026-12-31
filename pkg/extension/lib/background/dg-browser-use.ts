@@ -4,6 +4,7 @@ const PREFIX = "dgBrowserUse:";
 const SEEN_PREFIX = "dgBrowserSeen:";
 const ENDED_PREFIX = "dgBrowserEnded:";
 const ENDED_ALL = "dgBrowserEndedAll";
+const ENDED_ALWAYS = "dgBrowserEndedAlways";
 const keyOf = (sessionId: string): string => `${PREFIX}${sessionId}`;
 
 /** Longer than the time in which a pw daemon ends its access after a removal: a 5 s timer, an 8 s alive timeout and 5 s for the reply. */
@@ -46,7 +47,8 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 		async record(sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> {
 			const before = heldOf(await read(keyOf(sessionId)));
 			await storage.session.set({ [keyOf(sessionId)]: { agent, always: viaAlways || before?.always === true, at: now() } });
-			if (!(await refuses(sessionId, askedAt))) return true;
+			const turnedOff = viaAlways && askedAt <= timeOf(await read(ENDED_ALWAYS));
+			if (!turnedOff && !(await refuses(sessionId, askedAt))) return true;
 			await storage.session.remove(keyOf(sessionId));
 			return false;
 		},
@@ -68,6 +70,7 @@ export function createDgBrowserUse({ storage, now = () => Date.now() }: { storag
 			for (const [sessionId] of await all()) await storage.session.remove(keyOf(sessionId));
 		},
 		async removeAlways(): Promise<void> {
+			await storage.session.set({ [ENDED_ALWAYS]: now() });
 			for (const [sessionId, held] of await all()) if (held.always) await remove(sessionId);
 		},
 	};
