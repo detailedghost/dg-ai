@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.10.0 (2026-12-31)
+
+### Features
+
+- feat(extension): let only the person allow a capture of a PHI site ([#369](https://github.com/detailedghost/dg-ai/pull/369))
+
 ## v10.9.0 (2026-12-31)
 
 ### Features
