@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.9.0 (2026-12-31)
+
+### Features
+
+- feat(pw): keep dg's own browser off the sites in the phi list ([#367](https://github.com/detailedghost/dg-ai/pull/367))
+
 ## v10.8.0 (2026-12-30)
 
 ### Features
