@@ -43,8 +43,8 @@ export function recordSaved(): { files(): string[]; stop(): void } {
 
 export function writePrivate(file: string, data: string): void {
 	writeFileAtomic(file, data, 0o600);
-	restrictFile(file);
 	noteSaved(file);
+	restrictFile(file);
 }
 
 /** A 0700 staging dir beside the target, holding a file with the target's name. */

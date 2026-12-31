@@ -62,7 +62,7 @@ public sealed class ConfigCommandTests
 
         Assert.Equal(0, run.Exit);
         Assert.Equal(
-            "pw.mode = auto\npw.phi_sites = []\ntray.style = dg\ntray.motion = full\nfront.enabled = true\nphone.native = true\ndaemon.native = true\ndb.migrate = true\ninstall.cli_only = false\n"
+            "pw.mode = auto\npw.phi_sites = []\npw.blood = true\ntray.style = dg\ntray.motion = full\nfront.enabled = true\nphone.native = true\ndaemon.native = true\ndb.migrate = true\ninstall.cli_only = false\n"
                 + "ssms.allow_send = false\nssms.google.send_enabled = false\nplugins.notify.settings.enabled = true\n",
             run.Stdout
         );
@@ -81,7 +81,7 @@ public sealed class ConfigCommandTests
         var run = home.Run("config", "list");
 
         Assert.Equal(
-            "pw.mode = ext\npw.phi_sites = [\"https://a.org\"]\ntray.style = dg\ntray.motion = full\nfront.enabled = true\nphone.native = true\ndaemon.native = true\ndb.migrate = true\ninstall.cli_only = false\n"
+            "pw.mode = ext\npw.phi_sites = [\"https://a.org\"]\npw.blood = true\ntray.style = dg\ntray.motion = full\nfront.enabled = true\nphone.native = true\ndaemon.native = true\ndb.migrate = true\ninstall.cli_only = false\n"
                 + "ssms.allow_send = false\nssms.google.send_enabled = false\nplugins.notify.settings.enabled = true\n"
                 + "refs.default_repo = o/r\nrefs.aliases.app = o/app\n"
                 + "plugins.x.enabled = true\nplugins.x.fail_closed = false\nplugins.x.source = ./x\n",

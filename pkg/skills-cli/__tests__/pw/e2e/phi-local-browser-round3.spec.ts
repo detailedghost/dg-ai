@@ -543,7 +543,7 @@ describe.skipIf(executablePath === undefined)("round 3 of the PHI block in dg's 
 				fetch: (request) =>
 					new URL(request.url).pathname === "/file" && ++served
 						? new Response("x", { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=a.bin" } })
-						: new Response('<a id="d" href="/file">x</a><script>onload = () => { let left = 10; const timer = setInterval(() => (left-- ? document.getElementById("d").click() : clearInterval(timer)), 50); }</script>', { headers: { "content-type": "text/html" } }),
+						: new Response(`${Array.from({ length: 10 }, (_, n) => `<iframe name="f${n}"></iframe><a href="/file" target="f${n}">x</a>`).join("")}<script>onload = () => { const links = [...document.links]; const timer = setInterval(() => (links.length ? links.shift().click() : clearInterval(timer)), 50); }</script>`, { headers: { "content-type": "text/html" } }),
 			});
 			const wrapper = path.join(root, `${name}.sh`);
 			writeFileSync(wrapper, `#!/bin/sh\nfor given; do shift; case "$given" in about:blank|${dropped}) ;; *) set -- "$@" "$given" ;; esac; done\nexec '${executablePath}' "$@" 'http://127.0.0.1:${server.port}/'\n`, { mode: 0o700 });
