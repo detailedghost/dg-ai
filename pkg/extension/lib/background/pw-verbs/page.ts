@@ -5,7 +5,7 @@ import type { PwExtBrowserApi } from "../pw-ext";
 import type { SessionControl } from "../session-control";
 import { CANCELED_BEFORE_RUN, guardedInject, TAB_CHANGED } from "../inject-guard";
 import { hiddenAround, type PhiGate } from "../phi-gate";
-import { PHI_BROWSER_FAILED, PHI_FLAGGED_DURING, REVOKED_DURING } from "../phi-hidden";
+import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, REVOKED_DURING } from "../phi-hidden";
 import { siteOf } from "../site-key";
 import { guardedTab, notInGroup, ownedTab, PW_EXT_PRIVATE_ERROR } from "../tab-guards";
 
@@ -73,7 +73,7 @@ export function createPageVerbHandler({
 		if (!(await control.allowed(sessionId, site.key)))
 			return refuse(`pw --ext: ${site.name} is not on this session's allowed sites; eval did not run.`);
 		if (pageUrl !== undefined && tab.url !== pageUrl) return refuse(TAB_CHANGED);
-		if (await gate.enter(tab.url, "read")) return refuse(PHI_FLAGGED_DURING);
+		if (await gate.enter(tab.url, "read")) return refuse(PHI_CHANGED_DURING);
 		const injected = await guardedInject(
 			{ tabs: browserApi.tabs, agentTabs },
 			{

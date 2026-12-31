@@ -165,7 +165,7 @@ public sealed partial class WireManifestTests
         "session-disconnect", "session-closed", "session-disconnected", "history-request", "history-response",
         "config-get", "config-set", "error", "config-result", "overwatch-state", "overwatch-open",
         "overwatch-open-result", "pw-ext-credential-store", "pw-ext-credential-stored", "pw-ext-credential-read",
-        "pw-ext-credential-value", "pw-ext-stop",
+        "pw-ext-credential-value", "pw-ext-stop", "phi-sites",
     ];
 
     public static readonly string[] HandInboundTypeNames =

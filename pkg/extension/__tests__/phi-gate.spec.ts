@@ -16,7 +16,7 @@ const WINDOW = 3;
 const GROUP = 10;
 const TAB = 7;
 const NAMED = "Test Patient Alpha";
-const FLAGGED = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
+const FLAGGED = "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.";
 const ASSET = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const TOOL = "dg_outlook_list";
 
@@ -107,6 +107,7 @@ async function runWith(request: PwExtRequest, flagAfter: number) {
 		approvals: { ask: async () => ({ answer: "allow", remember: false }) },
 		siteAllow: {
 			requestSiteAllow: async () => ({ answer: "allow" }),
+			siteMarked: async () => false,
 			assertCaptureAllowed: async (_session, url) => {
 				if (++checks > flagAfter) throw new PhiCaptureRefusedError(new URL(url).origin);
 			},
@@ -358,5 +359,48 @@ describe("createPhiGate", () => {
 
 		expect(await first).toBe(true);
 		expect(await second).toBe(false);
+	});
+
+	it("asks every address again when the PHI state changed while a pass ran", async () => {
+		let moment = 0;
+		const closed = new Set<string>();
+		const slow = Promise.withResolvers<void>();
+		const gate = createPhiGate(
+			async (url) => {
+				const answer = closed.has(url as string);
+				if (url === "https://slow.test/") await slow.promise;
+				return answer;
+			},
+			undefined,
+			() => moment,
+		);
+		gate.use(PAGE);
+		gate.use("https://slow.test/");
+
+		const open = gate.open();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		closed.add(PAGE);
+		moment++;
+		slow.resolve();
+
+		expect(await open).toBe(false);
+	});
+
+	it("stays open when a change did not touch its addresses, and shuts when the changes do not stop", async () => {
+		let moment = 0;
+		let changes = 1;
+		const gate = createPhiGate(
+			async () => {
+				if (changes-- > 0) moment++;
+				return false;
+			},
+			undefined,
+			() => moment,
+		);
+		gate.use(PAGE);
+
+		expect(await gate.open()).toBe(true);
+		changes = Number.POSITIVE_INFINITY;
+		expect(await gate.open()).toBe(false);
 	});
 });

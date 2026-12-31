@@ -12,4 +12,4 @@ export const refNotFound = (ref: string | undefined, hidden: boolean): string =>
 
 export const REVOKED_DURING = "The person revoked this site or tool while the request ran, so nothing more ran and the reply was dropped. Retry to ask again.";
 
-export const PHI_FLAGGED_DURING = "The person flagged this site as PHI while the request ran, so the reply was dropped.";
+export const PHI_CHANGED_DURING = "The page turned PHI while the request ran (the person flagged the site, the tab moved to a PHI site, or an allowance ended), so the reply was dropped.";

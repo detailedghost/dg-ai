@@ -657,6 +657,24 @@ const HAND: Record<string, HandCase> = {
 		],
 	},
 	"pw-ext-stop": { inbound: true, valid: [["", {}]], invalid: [["session-id-empty", (f) => ({ ...f, sessionId: "" })]] },
+	"phi-sites": {
+		inbound: false,
+		valid: [
+			["", { sites: ["https://ehr.example.org", "http://clinic.example.org:8080"], readable: true }],
+			["empty", { sites: [], readable: true }],
+			["unreadable", { sites: [], readable: false }],
+		],
+		invalid: [
+			["readable-missing", (f) => omit(f, "readable")],
+			["readable-not-boolean", (f) => ({ ...f, readable: "yes" })],
+			["sites-missing", (f) => omit(f, "sites")],
+			["sites-not-list", (f) => ({ ...f, sites: "https://ehr.example.org" })],
+			["site-not-key", (f) => ({ ...f, sites: ["https://ehr.example.org/path"] })],
+			["site-upper-case", (f) => ({ ...f, sites: ["https://EHR.example.org"] })],
+			["unreadable-with-sites", (f) => ({ ...f, readable: false })],
+			["too-many-sites", (f) => ({ ...f, sites: Array.from({ length: 257 }, (_, i) => `https://s${i}.example.org`) })],
+		],
+	},
 };
 
 const FRAME_EXPORTS = ["chat-frame/validateChatFrame", "chat-format/createChatFrameValidator"];
@@ -1671,6 +1689,7 @@ const PW_REGISTRY: Record<string, Registered> = {
 			phiAddress: notPorted("the extension and local mode cut an address to its origin; the daemon has no caller"),
 			phiPageAddress: notPorted("only the extension and the Bun skills decide which address a page counts as; the daemon has no caller"),
 			withoutTextDirective: notPorted("the extension and the Bun skills cut the directive before they navigate; the daemon forwards the address as it was given"),
+			withoutFinalDots: notPorted("the extension and the Bun skills fold a final dot of a host into the host; the daemon has no caller"),
 			phiHostListed: notPorted("only the Bun skills decide if a local browser address is on a listed host; the daemon has no caller"),
 			phiCookieDomainListed: notPorted("only the Bun skills filter the cookies of a local browser; the daemon has no caller"),
 			phiHostRules: notPorted("only the Bun skills start a local browser, and the flag is theirs; the daemon has no caller"),

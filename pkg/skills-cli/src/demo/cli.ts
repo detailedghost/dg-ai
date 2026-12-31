@@ -41,7 +41,7 @@ const defaultVerify: VerifyFn = async (script, { ext }) => {
 
 const defaultDemoDeps = async (): Promise<DemoDeps> => ({
 	play: (script, opts) => playScript(script, opts),
-	local: (await import("./local")).defaultLocalDeps,
+	local: { ...(await import("./local")).defaultLocalDeps, phiSites: (await import("./local-phi-sites")).localPhiSites },
 	verify: defaultVerify,
 });
 

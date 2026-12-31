@@ -33,6 +33,7 @@ public sealed class RelayFrameRowTests
         "invalid/cli-inbox-bad-operation",
         "invalid/cli-inbox-bad-protocol-version",
         "invalid/cli-proto-bad-phase",
+        "invalid/cli-proto-phi-sites",
         "invalid/inbound-frame-missing-token",
         "invalid/inbox-result-failed-without-error",
         "invalid/inbox-result-ok-with-error",

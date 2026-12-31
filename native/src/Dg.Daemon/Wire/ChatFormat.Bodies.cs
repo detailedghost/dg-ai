@@ -76,6 +76,8 @@ public static partial class ChatFormat
                 return PwExtCredentialFormat.ValueError(frame, path);
             case "pw-ext-stop":
                 return WireCheck.Text(Field(frame, "token"), $"{path}.token", nonEmpty: true);
+            case "phi-sites":
+                return PhiSitesFrameError(frame, path);
             case "overwatch-state":
                 return OverwatchSessionIdError(Field(frame, "sessionId"), $"{path}.sessionId")
                     ?? BoardError(Field(frame, "board"), $"{path}.board");
@@ -92,6 +94,21 @@ public static partial class ChatFormat
     }
 
     private static JsValue? Field(JsValue record, string name) => WireCheck.Get(record, name);
+
+    private static string? PhiSitesFrameError(JsValue frame, string path)
+    {
+        if (WireCheck.Bool(Field(frame, "readable"), $"{path}.readable") is { } readableError)
+            return readableError;
+        var listError = $"{path}.sites must be a list of site keys";
+        if (Field(frame, "sites") is not { Kind: JsKind.Array } sites || sites.Items.Count > PhiSites.Max)
+            return listError;
+        foreach (var item in sites.Items)
+        {
+            if (item is not { Kind: JsKind.String } site || !PhiSites.IsSiteKey(site.AsString()))
+                return listError;
+        }
+        return !Field(frame, "readable")!.AsBoolean() && sites.Items.Count > 0 ? $"{path}.sites must be empty when unreadable" : null;
+    }
 
     private static string? OverwatchSessionIdError(JsValue? value, string path) =>
         value is { Kind: JsKind.String } && value.AsString() == OverwatchSessionId ? null : $"{path} must be \"{OverwatchSessionId}\"";
