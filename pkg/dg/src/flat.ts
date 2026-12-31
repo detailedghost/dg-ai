@@ -22,7 +22,7 @@ const TREES: Trees = { "dg-skills": skillsTree, "dg-agent": agentTree, "dg-daemo
 export const GROUPED: Readonly<Record<MountName, readonly string[]>> = {
 	"dg-skills": [],
 	"dg-agent": ["start", "send", "recv", "progress", "spawn", "stage", "close", "manifest"],
-	"dg-daemon": ["serve", "status", "start", "stop", "restart", "sessions", "origin"],
+	"dg-daemon": ["serve", "status", "start", "stop", "restart", "sessions", "origin", "settings"],
 };
 
 export const OWNERS: Readonly<Record<string, MountName>> = {};

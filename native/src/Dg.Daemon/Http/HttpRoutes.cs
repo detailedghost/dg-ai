@@ -1,4 +1,5 @@
 using Dg.Daemon.Host;
+using Dg.Daemon.Settings;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Http;
@@ -25,6 +26,10 @@ public enum RouteId
     Jobs,
     JobCredentials,
     Overwatch,
+    SettingsCode,
+    SettingsSession,
+    SettingsData,
+    SettingsSites,
     Reserved,
 }
 
@@ -39,7 +44,8 @@ public sealed record HttpRoute(
     bool NeedsPinned = false,
     bool NeedsRandom = false,
     bool Prefix = false,
-    bool NeedsJobsConfig = false
+    bool NeedsJobsConfig = false,
+    bool NeedsPhiSites = false
 );
 
 public static class HttpRoutes
@@ -56,9 +62,15 @@ public static class HttpRoutes
             new(RouteId.Page, "GET", "/chat"),
             new(RouteId.Page, "GET", "/board"),
             new(RouteId.Page, "GET", "/secret"),
+            new(RouteId.Page, "GET", SettingsRoutes.PagePath),
             new(RouteId.Page, "GET", "/chat.js"),
             new(RouteId.Page, "GET", "/board.js"),
             new(RouteId.Page, "GET", "/secret.js"),
+            new(RouteId.Page, "GET", "/settings.js"),
+            new(RouteId.SettingsCode, "POST", SettingsRoutes.CodePath, NeedsOwner: true, NeedsRandom: true),
+            new(RouteId.SettingsSession, "POST", "/settings/session"),
+            new(RouteId.SettingsData, "GET", "/settings/data", NeedsPhiSites: true),
+            new(RouteId.SettingsSites, "POST", "/settings/sites"),
             new(RouteId.Start, "POST", ChatFormat.StartPath, BodyCap: JsonBodyCap, NeedsOwner: true),
             new(RouteId.Attach, "POST", SessionConnect.AttachPath, BodyCap: JsonBodyCap),
             new(RouteId.ChatCode, "POST", SessionConnect.CodePath, BodyCap: JsonBodyCap, NeedsOwner: true, NeedsPinned: true, NeedsRandom: true),

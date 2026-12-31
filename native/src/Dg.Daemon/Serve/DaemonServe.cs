@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using Dg.Core.Abstractions;
+using Dg.Core.Config;
 using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Core.Redact;
@@ -349,6 +350,7 @@ public static class DaemonServe
                 ExecutablePath = ProcessEnvironment.Get(options.Env, "PATH"),
                 Credentials = credentials,
                 Jobs = jobs,
+                Settings = ConfigLocation.Of(paths, DgPathSeams.Current(options.Env)),
                 AssetsDir = paths.AssetsDir,
                 OwnsAssetRoot = PidFile.Read(paths.PidPath) is not { } prior || prior.Port == identity.Port,
             }

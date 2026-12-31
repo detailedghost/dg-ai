@@ -6,6 +6,7 @@ using Dg.Daemon.Host;
 using Dg.Daemon.Pages;
 using Dg.Daemon.Runtime;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Settings;
 using Dg.Daemon.Sockets;
 using Dg.Daemon.State;
 using Dg.Daemon.Store;
@@ -72,6 +73,8 @@ public static class HttpReducer
             RouteId.AssetDelete => AssetRoutes.Delete(state, requestId, head, facts),
             RouteId.Jobs => Jobs.JobRoutes.Head(state, requestId, head, facts),
             RouteId.Overwatch => Dg.Daemon.Overwatch.OverwatchRoutes.Head(state, requestId, head, facts, route),
+            RouteId.SettingsCode or RouteId.SettingsSession or RouteId.SettingsData or RouteId.SettingsSites =>
+                SettingsRoutes.Head(state, requestId, head, facts, route),
             _ when route.BodyCap is { } cap => AwaitBody(state, requestId, route, head, cap),
             RouteId.Status => Answer(state, requestId, HttpBodies.Status(state.Identity, facts, state.Sessions.ActiveCount, ExtensionVersion(state, facts))),
             RouteId.Page => Answer(state, requestId, LocalPages.Answer(head.Path, state.Identity.Port) ?? HttpAnswers.NotFound),
@@ -312,6 +315,8 @@ public static class HttpReducer
             return AssetRoutes.Body(open, pending, read, facts);
         if (pending.Route == nameof(RouteId.JobCredentials))
             return JobCredentialsRoute.Body(open, pending, read, facts);
+        if (pending.Route is nameof(RouteId.SettingsSession) or nameof(RouteId.SettingsSites))
+            return SettingsRoutes.Body(open, pending, read, facts);
         if (read.TooLarge)
             return Answer(open, read.RequestId, HttpAnswers.PayloadTooLarge);
         return pending.Route switch

@@ -352,6 +352,10 @@
 			]
 		},
 		{
+			"name": "settings",
+			"description": "print a one-time address of the settings page"
+		},
+		{
 			"name": "completion",
 			"description": "print the bash, zsh or fish completion script for dg",
 			"values": [

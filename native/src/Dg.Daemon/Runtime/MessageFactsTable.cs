@@ -31,6 +31,7 @@ public static class MessageFactsTable
                     PinnedOrigin = route.NeedsPinned ? sources?.PinnedOrigin : null,
                     Random = route.NeedsRandom ? sources?.NewRandomBlock() : null,
                     JobsConfig = route.NeedsJobsConfig ? sources?.JobsConfig : null,
+                    PwPhiSites = route.NeedsPhiSites ? sources?.PwPhiSites() : null,
                 };
                 if (sources is not null && JobCredentialsRoute.Matches(received.Head.Path, out _))
                 {

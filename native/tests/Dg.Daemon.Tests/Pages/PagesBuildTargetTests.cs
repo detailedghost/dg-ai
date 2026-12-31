@@ -5,7 +5,7 @@ namespace Dg.Daemon.Tests.Pages;
 public sealed class PagesBuildTargetTests : IDisposable
 {
     private const string Message = "pkg/pages/dist is missing. Run bun pkg/pages/build.ts from the repo root.";
-    private static readonly string[] Files = ["chat.html", "board.html", "secret.html", "chat.js", "board.js", "secret.js"];
+    private static readonly string[] Files = ["chat.html", "board.html", "secret.html", "settings.html", "chat.js", "board.js", "secret.js", "settings.js"];
     private readonly string _dir = Directory.CreateTempSubdirectory("dg-pages-dist-").FullName;
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -48,7 +48,9 @@ public sealed class PagesBuildTargetTests : IDisposable
     [Theory]
     [InlineData("chat.html")]
     [InlineData("secret.js")]
-    public void CheckPagesDist_OneOfTheSixMissing_FailsWithTheNamedMessage(string missing)
+    [InlineData("settings.html")]
+    [InlineData("settings.js")]
+    public void CheckPagesDist_OneOfTheEightMissing_FailsWithTheNamedMessage(string missing)
     {
         Fill(Files.Where(name => name != missing));
 
@@ -68,7 +70,7 @@ public sealed class PagesBuildTargetTests : IDisposable
     }
 
     [Fact]
-    public void CheckPagesDist_AllSixPresent_Passes()
+    public void CheckPagesDist_AllEightPresent_Passes()
     {
         Fill(Files);
 

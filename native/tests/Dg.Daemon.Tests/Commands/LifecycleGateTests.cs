@@ -20,6 +20,7 @@ public sealed class LifecycleGateTests
         "origin show",
         "origin clear",
         "sessions clear",
+        "settings",
         "completion",
     ];
 
@@ -111,6 +112,7 @@ public sealed class LifecycleGateTests
     [InlineData("origin", "show")]
     [InlineData("origin", "clear")]
     [InlineData("sessions", "clear")]
+    [InlineData("settings")]
     [InlineData("autostart", "remove")]
     public async Task Verb_HomeWithNoStamp_GivesNotNative(params string[] argv)
     {

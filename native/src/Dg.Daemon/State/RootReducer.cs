@@ -8,6 +8,7 @@ using Dg.Daemon.Services;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Settings;
 using Dg.Daemon.Sockets;
 
 namespace Dg.Daemon.State;
@@ -22,6 +23,7 @@ public static class RootReducer
             new("Assets", AssetReducer.Handles, AssetReducer.Reduce),
             new("Serve", ServeReducer.Handles, ServeReducer.Reduce),
             new("Http", HttpReducer.Handles, HttpReducer.Reduce),
+            new("Settings", SettingsRoutes.Handles, SettingsRoutes.Reduce),
             new("Credentials", CredentialsReducer.Handles, CredentialsReducer.Reduce),
             new("Jobs", JobsReducer.Handles, JobsReducer.Reduce),
             new("Services", ServicesReducer.Handles, ServicesReducer.Reduce),

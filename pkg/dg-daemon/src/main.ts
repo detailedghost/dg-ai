@@ -72,12 +72,14 @@ export async function buildProgram(): Promise<Command> {
 		{ registerJobCommands },
 		{ registerOriginCommands },
 		{ registerSessionCommands },
+		{ registerSettingsCommand },
 		{ registerCompletionCommand },
 	] = await Promise.all([
 		import("commander"),
 		import("./commands/jobs"),
 		import("./commands/origin"),
 		import("./commands/sessions"),
+		import("./commands/settings"),
 		import("@dg/common/completion"),
 	]);
 	const program = new Command();
@@ -158,6 +160,7 @@ export async function buildProgram(): Promise<Command> {
 	registerJobCommands(program);
 	registerOriginCommands(program);
 	registerSessionCommands(program);
+	registerSettingsCommand(program);
 	registerCompletionCommand(program);
 	return program;
 }

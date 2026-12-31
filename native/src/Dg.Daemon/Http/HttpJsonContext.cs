@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Dg.Daemon.Settings;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Http;
@@ -27,4 +28,7 @@ namespace Dg.Daemon.Http;
 [JsonSerializable(typeof(JobGrantPathBody))]
 [JsonSerializable(typeof(ServiceApiOk<RefreshedValueBody>))]
 [JsonSerializable(typeof(RefreshErrorBody))]
+[JsonSerializable(typeof(SettingsTokenBody))]
+[JsonSerializable(typeof(SettingsDataBody))]
+[JsonSerializable(typeof(SettingsErrorBody))]
 internal sealed partial class HttpJsonContext : JsonSerializerContext;

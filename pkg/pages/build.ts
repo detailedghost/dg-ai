@@ -24,6 +24,12 @@ const PAGES = [
 		entry: "src/secret/page.ts",
 		css: "src/secret/style.css",
 	},
+	{
+		name: "settings",
+		title: "DeeGee - Settings",
+		entry: "src/settings/page.ts",
+		css: "src/settings/style.css",
+	},
 ] as const;
 
 const DECLARATION = "declare const script: string;\nexport default script;\n";
@@ -57,7 +63,7 @@ function renderHtml(title: string, name: string, css: string): string {
 	].join("");
 }
 
-/** Writes dist/{chat,board,secret}.{html,js}; the daemon embeds all six as text. */
+/** Writes dist/{chat,board,secret,settings}.{html,js}; only the native daemon embeds settings. */
 export async function buildPages(): Promise<void> {
 	mkdirSync(dist, { recursive: true });
 	const staging = mkdtempSync(join(root, ".dist-"));

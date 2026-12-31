@@ -33,6 +33,7 @@ public static class LifecycleVerbs
             ["origin show"] = new Verb((_, _) => ValueTask.FromResult(OriginVerb.Show(host()))),
             ["origin clear"] = new Verb((_, _) => ValueTask.FromResult(OriginVerb.Clear(host()))),
             ["sessions clear"] = new Verb((_, ct) => SessionsVerb.ClearAsync(host(), ct)),
+            ["settings"] = new Verb((_, ct) => SettingsVerb.RunAsync(host(), ct)),
             ["completion"] = new Verb((parsed, _) => ValueTask.FromResult(CompletionVerb.Run(output, parsed.Arguments[0]))),
         };
     }
