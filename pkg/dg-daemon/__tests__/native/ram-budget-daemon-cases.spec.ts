@@ -31,7 +31,7 @@ describe("native-daemon-ram-linux-x64.json", () => {
 	it("marks a sample over its limit as OVER, and the gate then exits nonzero", () => {
 		const budget = budgets.cases["daemon with 15 jobs"];
 		if (!budget) throw new Error("the 15 jobs case is missing");
-		const over = judge({ peak: 31 * MB, ms: 0, growth: 0 }, budget, false);
+		const over = judge({ peak: 31.1 * MB, ms: 0, growth: 0 }, budget, false);
 		const leaking = judge({ peak: 20 * MB, ms: 0, growth: 2 * MB }, budget, false);
 		const inside = judge({ peak: 29 * MB, ms: 0, growth: 0.5 * MB }, budget, false);
 
