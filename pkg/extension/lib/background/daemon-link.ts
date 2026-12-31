@@ -88,6 +88,7 @@ import {
 	type WebMcpGrantsReply,
 	type WebMcpGrantView,
 } from "@dg/pages/chat-messages";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import {
 	type ChatClient,
 	type ChatClientSocket,
@@ -1287,7 +1288,7 @@ export function registerDaemonLink(
 					);
 					return true;
 				}
-				case MSG.dgBrowserUse: {
+				case DG_BROWSER_MSG.use: {
 					if (!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("popup.html"))) return undefined;
 					void dgUse.list().then(
 						(sessions) => sendResponse({ ok: true, sessions }),
@@ -1295,7 +1296,7 @@ export function registerDaemonLink(
 					);
 					return true;
 				}
-				case MSG.dgAlways: {
+				case DG_BROWSER_MSG.always: {
 					if (!isOwnPageSender(sender, api.runtime.id, api.runtime.getURL("options.html"))) return undefined;
 					void (async () => {
 						if (payload.turnOff === true) {

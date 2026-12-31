@@ -20,6 +20,7 @@ import {
 	type PhiAllowanceChoice,
 	type PhiAllowanceView,
 } from "@/lib/phi-allowance-messages";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
@@ -514,7 +515,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			runtime.sendMessage({ type: MSG.connectionRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.agentTabsRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.webmcpGrantsRequest }).catch(() => undefined),
-			runtime.sendMessage({ type: MSG.dgBrowserUse }).catch(() => undefined),
+			runtime.sendMessage({ type: DG_BROWSER_MSG.use }).catch(() => undefined),
 		]);
 		if (destroyed || version !== readVersion) return;
 		dgAgents = parseDgSessions(dgReply);

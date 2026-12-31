@@ -1,6 +1,6 @@
 import { browser } from "wxt/browser";
 import { button, element } from "@/lib/features/dom";
-import { MSG } from "@dg/pages/chat-messages";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 
 export const BROWSER_AUTOMATION_TEXT = {
 	heading: "Browser automation",
@@ -24,7 +24,7 @@ export function mountBrowserAutomationSection(
 	root.append(element(doc, "h2", "sec-h", BROWSER_AUTOMATION_TEXT.heading), body);
 	container.append(root);
 
-	const ask = async (extra: Record<string, unknown>): Promise<boolean> => ((await send({ type: MSG.dgAlways, ...extra }).catch(() => undefined)) as { on?: unknown } | undefined)?.on === true;
+	const ask = async (extra: Record<string, unknown>): Promise<boolean> => ((await send({ type: DG_BROWSER_MSG.always, ...extra }).catch(() => undefined)) as { on?: unknown } | undefined)?.on === true;
 
 	async function render(): Promise<void> {
 		const on = await ask({});

@@ -14,6 +14,7 @@ import {
 	type SessionBootstrap,
 	validateChatFrame,
 } from "@dg/common";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { handleOverwatchFrameSafely } from "@/lib/background/local-pages";
 import { createRememberedWebMcpGrants, type RememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
@@ -3182,9 +3183,9 @@ describe("sessions that hold access in dg's own browser", () => {
 		const { api, getOnMessage } = bootWithStored([]);
 		Object.assign(api.storage.session, { get: mock(async () => ({ [`dgBrowserUse:${FIRST.sessionId}`]: held(), unrelated: 1 })) });
 		await settle();
-		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: FIRST.sessionId, agent: "claude" }] });
-		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: MSG.dgBrowserUse })).toBeUndefined();
-		expect(await sendFrom(getOnMessage, { id: "other-extension", url: api.runtime.getURL("popup.html") })({ type: MSG.dgBrowserUse })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: FIRST.sessionId, agent: "claude" }] });
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: DG_BROWSER_MSG.use })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, { id: "other-extension", url: api.runtime.getURL("popup.html") })({ type: DG_BROWSER_MSG.use })).toBeUndefined();
 	});
 
 	test("Revoke all ends them", async () => {
@@ -3195,9 +3196,9 @@ describe("sessions that hold access in dg's own browser", () => {
 		Object.assign(api.storage.session, session);
 		await settle();
 		const send = sendFrom(getOnMessage, sender(api, "popup.html"));
-		expect(((await send({ type: MSG.dgBrowserUse })) as { sessions: unknown[] }).sessions).toHaveLength(2);
+		expect(((await send({ type: DG_BROWSER_MSG.use })) as { sessions: unknown[] }).sessions).toHaveLength(2);
 		expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
-		expect(await send({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [] });
+		expect(await send({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [] });
 	});
 
 	test("Unpair ends the session's access", async () => {
@@ -3210,7 +3211,7 @@ describe("sessions that hold access in dg's own browser", () => {
 		await settle();
 		await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
 		await settle();
-		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
 	});
 
 	test("Turn off from the options page ends the sessions that got a login through Always, and no other page can ask", async () => {
@@ -3222,9 +3223,9 @@ describe("sessions that hold access in dg's own browser", () => {
 			remove: mock(async (key: string) => void delete sessionData[key]),
 		});
 		await settle();
-		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgAlways, turnOff: true })).toBeUndefined();
-		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: MSG.dgAlways, turnOff: true })).toEqual({ ok: true, on: false });
-		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: MSG.dgBrowserUse })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.always, turnOff: true })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: DG_BROWSER_MSG.always, turnOff: true })).toEqual({ ok: true, on: false });
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
 	});
 });
 

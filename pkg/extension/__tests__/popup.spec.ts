@@ -4,6 +4,7 @@ import { CHAT_DEFAULT_PORT } from "@dg/common";
 import { GROUP_COLORS } from "@/lib/config";
 import { Window } from "happy-dom";
 import { MSG } from "@dg/pages/chat-messages";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 
 mock.module("wxt/browser", () => ({ browser: {} }));
 
@@ -1511,7 +1512,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 
 	test("lists a session that holds access in dg's browser with no tab group, and its Stop sends the stop message", async () => {
 		const dg = { sessionId: ALPHA_ID, agent: "alpha" };
-		const harness = await mounted({ connection: { connected: true, sessions: [session({ sessionId: ALPHA_ID, agentIdentity: "alpha" })] }, replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [dg] } } });
+		const harness = await mounted({ connection: { connected: true, sessions: [session({ sessionId: ALPHA_ID, agentIdentity: "alpha" })] }, replies: { [DG_BROWSER_MSG.use]: { ok: true, sessions: [dg] } } });
 		const row = driving(harness.root)?.querySelector(".drive");
 		expect(row?.querySelector("b")?.textContent).toBe(ALPHA);
 		expect(row?.querySelector(".tabs")?.textContent).toBe("dg's browser");
@@ -1522,7 +1523,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 	});
 
 	test("shows Revoke all when access in dg's browser is the only grant, and shows its error there", async () => {
-		const harness = await mounted({ replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] }, [MSG.webmcpRevokeAll]: { ok: false, error: "The store failed." } } });
+		const harness = await mounted({ replies: { [DG_BROWSER_MSG.use]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] }, [MSG.webmcpRevokeAll]: { ok: false, error: "The store failed." } } });
 		const revoke = [...(driving(harness.root)?.querySelectorAll("button") ?? [])].find((entry) => entry.textContent === "Revoke all");
 		revoke?.click();
 		await settle();
@@ -1539,13 +1540,13 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 	});
 
 	test("names a dg browser session that is not paired any more by its agent name and short id", async () => {
-		const harness = await mounted({ replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] } } });
+		const harness = await mounted({ replies: { [DG_BROWSER_MSG.use]: { ok: true, sessions: [{ sessionId: ALPHA_ID, agent: "ghost" }] } } });
 		expect(stopButton(harness.root, `ghost (${ALPHA_ID.slice(0, 8)})`)).not.toBeNull();
 		harness.handle.destroy();
 	});
 
 	test("reads a damaged reply as no session", async () => {
-		const harness = await mounted({ replies: { [MSG.dgBrowserUse]: { ok: true, sessions: [null, { sessionId: 5 }, "x"] } } });
+		const harness = await mounted({ replies: { [DG_BROWSER_MSG.use]: { ok: true, sessions: [null, { sessionId: 5 }, "x"] } } });
 		expect(driving(harness.root)).toBeNull();
 		harness.handle.destroy();
 	});
