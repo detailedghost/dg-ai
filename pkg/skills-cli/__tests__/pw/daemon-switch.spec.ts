@@ -300,6 +300,13 @@ describe("the switch inside the session daemon", () => {
 		for (const browser of opened) if (browser === "blood" || plan.chromium !== "fails") expect(log()).toContain(`${browser} close`);
 	});
 
+	test("a site that is on the list only while Chromium starts takes the downloads of Blood Browser with it", async () => {
+		await open({ download: true, config: { at: "open chromium", text: LISTED, undo: "read" } });
+		const moved = await pw("goto", "https://ehr.example.org/refused");
+		expect(moved.err.join("\n")).toStartWith(LIST_CHANGED_LINE);
+		expect(readdirSync(out()).filter((name) => name.endsWith("-download.pdf"))).toEqual([]);
+	});
+
 	test("the fixed reply names only the file that the failed goto saved in Blood Browser, and a waiting verb gets the not-open text", async () => {
 		await open({ config: { at: "blood close", text: LISTED } });
 		hold("close-blood");

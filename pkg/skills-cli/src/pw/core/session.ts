@@ -92,6 +92,16 @@ const purgeDownloads = (session: SessionEvents): void => {
 
 const undeletedFiles = (session: SessionEvents): string[] => [...eventsOf(session).flatMap((events) => events.undeleted()), ...deleteLeftovers()];
 
+/** The list for the start of the browser that takes the place of `from`: each change also checks the downloads of `from`. */
+export const listDuringSwitch = (list: PhiList, from: Session): PhiList => ({
+	...list,
+	onChange: (listener) =>
+		list.onChange(() => {
+			purgeDownloads(from);
+			listener();
+		}),
+});
+
 /** Puts the downloads of the browser that `next` took the place of under the list checks of `next`. */
 export function takeOver(next: Session, from: Session, list: PhiList): Session {
 	next.replaced = from.events;

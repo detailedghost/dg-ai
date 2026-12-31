@@ -121,6 +121,8 @@ await serveSession(spec, {
 	},
 	openSession: async (current, list) => {
 		const sites = list.refresh();
+		const opened = session(current.browser, current, sites, list);
+		list.onChange(opened.events.purgeDownloads);
 		log(`open ${current.browser}${sites.length > 0 ? ` with ${sites.join(",")}` : ""}`);
 		if (plan.config?.undo === "read") {
 			list.refresh();
@@ -128,6 +130,6 @@ await serveSession(spec, {
 		}
 		await gate(`open-${current.browser}`);
 		if (current.browser !== "blood" && plan.chromium === "fails") throw new Error("spawn failed");
-		return session(current.browser, current, sites, list);
+		return { ...opened, checkedAt: list.changes() };
 	},
 });

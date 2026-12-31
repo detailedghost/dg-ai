@@ -718,6 +718,29 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect((await run(opensTab, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood())).fallback).toBeUndefined();
 	});
 
+	test("a 403 page that opens a tab whose snapshot fails starts no switch", async () => {
+		const { ctx } = fakeCtx(scratch.dir);
+		const asked = ctx.page();
+		const refused = response(403);
+		const outcome = async (opens: boolean) => {
+			const tab = fakeCtx(scratch.dir).ctx.page();
+			tab.ariaSnapshot = async () => {
+				throw new Error("ariaSnapshot: Timeout 5000ms exceeded.");
+			};
+			ctx.page = () => asked;
+			ctx.events.document = (page) => (page === (opens ? asked : tab) ? refused : undefined);
+			const loads: DaemonHandler = async (own) => {
+				own.page = () => tab;
+				return { snapshot: true, answered: refused };
+			};
+			return run(loads, goto, argsFor(goto, "http://127.0.0.1:1/a"), ctx, blood());
+		};
+		const opened = await outcome(true);
+		expect(opened.fallback).toBeUndefined();
+		expect(opened.text).toContain("Timeout 5000ms exceeded");
+		expect((await outcome(false)).fallback).toEqual({ reason: "the page script failed" });
+	});
+
 	test("an output folder with a link that points at itself stops no verb, and the other files are still named", async () => {
 		symlinkSync("loop", path.join(scratch.dir, "loop"));
 		const { ctx } = fakeCtx(scratch.dir);

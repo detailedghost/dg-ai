@@ -16,7 +16,7 @@ import { notOpenMessage } from "./core/client";
 import { describeError, dispatch, savedNote } from "./core/dispatch";
 import { recordSaved } from "./core/files";
 import { configPhiList } from "./core/phi-guard";
-import { checkBeforeKill, closeSession, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
+import { checkBeforeKill, closeSession, listDuringSwitch, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -107,7 +107,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (closing || listChanged()) return false;
 			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
-			opening = deps.openSession(next, list);
+			opening = deps.openSession(next, listDuringSwitch(list, session));
 			session = takeOver(await withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`)), session, list);
 			opening = undefined;
 			if (closing) return false;

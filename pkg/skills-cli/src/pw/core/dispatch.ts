@@ -80,7 +80,8 @@ function bloodVerdict(
 	const failed = handlerError !== undefined || snapshotError !== undefined || verb === "state-load";
 	if (ctx.events.rateLimited()) return failed ? { line: limitedLine(reason, verb) } : {};
 	if (state.dirty !== undefined) return failed ? { line: dirtyLine(reason, state.dirty, verb) } : {};
-	if (readsAnotherTab) return {};
+	const refusedElsewhere = verb === "goto" && status === undefined && outcome.answered?.status() === 403;
+	if (readsAnotherTab || refusedElsewhere) return {};
 	return { fallback: { reason, ...(verb !== "goto" && state.address !== undefined ? { address: state.address } : {}) } };
 }
 
