@@ -115,6 +115,16 @@ describe("state files and cookie reads follow the whole list when an entry is al
 });
 
 describe("a reply is dropped when an allowance ended while the verb ran", () => {
+	test("a verb does not start when an access ended after the last look at it", async () => {
+		const { ctx } = fakeCtx(dir);
+		let started = false;
+		let allowed = true;
+		Object.assign(ctx.page(), { opener: async () => ((allowed = false), null) });
+		const out = await dispatch(async () => ((started = true), { result: "RAN" }), cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), stillAllowed: () => allowed, afterVerb: async () => !allowed });
+		expect([started, allowed]).toEqual([false, false]);
+		expect(out.text).toContain(ENDED_ERROR);
+	});
+
 	test("the text of the page is not returned and the error names the cause", async () => {
 		const { ctx } = fakeCtx(dir);
 		const out = await dispatch(async () => ({ result: "PAGE-TEXT-OF-ALLOWED-SITE" }), cookieListSpec, args(cookieListSpec), ctx, { ...allowedGate(), afterVerb: async () => true });

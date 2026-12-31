@@ -339,11 +339,13 @@ export function createAllowFlow(deps: FlowDeps) {
 
 		/** Applies the list and file checks now, without asking the dg daemon; true when an allowance ended and the browser needs a relaunch with the full block. */
 		settle(): boolean {
-			everything();
-			const relaunch = relaunchDue;
+			const relaunch = this.due();
 			relaunchDue = false;
 			return relaunch;
 		},
+
+		/** The same checks, but a due relaunch stays due. */
+		due: (): boolean => (everything(), relaunchDue),
 
 		/** The relaunch ended every login approval of the old launch; the daemon calls it after it clears the restored cookies. */
 		relaunched(): void {

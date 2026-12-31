@@ -61,7 +61,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 	const watchList = setInterval(() => {
 		void prepareVerb(session, view).catch(() => undefined);
 		if (flow.settle()) void relaunch().catch(() => undefined);
-		else if (!relaunching && !broken) void logins.flush(session.ctx.context).catch(() => relaunch().catch(() => undefined));
+		else if (!broken) void flushLogins().catch(() => undefined);
 	}, 1_000);
 	watchList.unref();
 
@@ -120,12 +120,23 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		return result;
 	};
 
-	/** Runs a due relaunch or waits for the running one, and removes each login that ended; it throws when the browser could not start again. */
-	const ready = async (): Promise<void> => {
-		if (flow.settle()) await relaunch();
-		else await relaunches;
-		if (broken) throw new Error(NOT_CLOSED_ERROR);
-		await logins.flush(session.ctx.context).catch(() => relaunch());
+	/** Removes each login that ended. A browser that keeps one opens again; one that is already closing takes its logins with it. */
+	const flushLogins = async (): Promise<void> => {
+		const { context } = session.ctx;
+		await logins.flush(context).catch(() => (relaunching || session.ctx.context !== context ? undefined : relaunch()));
+	};
+
+	/** Runs each due relaunch and removes each login that ended, until none is left. It returns the count of ended accesses at that moment, and throws when the browser could not start again. */
+	const ready = async (agentSession?: string): Promise<number> => {
+		for (;;) {
+			const running = flow.settle() ? relaunch() : relaunches;
+			const seen = relaunches;
+			await running;
+			if (cleanup) throw new Error("This browser is closing.");
+			if (broken) throw new Error(NOT_CLOSED_ERROR);
+			await flushLogins();
+			if (seen === relaunches && !flow.due() && !logins.ending()) return flow.ended(agentSession);
+		}
 	};
 
 	let queue: Promise<unknown> = Promise.resolve();
@@ -140,7 +151,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		if (!flow.active() || (!force && Date.now() - aliveAt < ALIVE_MS)) return;
 		aliveAt = Date.now();
 		if (await flow.sweep()) await relaunch();
-		else await logins.flush(session.ctx.context).catch(() => relaunch());
+		else await flushLogins();
 	};
 	let checking: Promise<void> | undefined;
 	const watchAlive = setInterval(() => {
@@ -204,16 +215,13 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 					await ready();
 					return refused(request, failed);
 				}
-				if (plan.allow.length + plan.yes.length > 0) {
-					await sweep(true);
-					await ready();
-				}
+				if (plan.allow.length + plan.yes.length > 0) await sweep(true);
 			}
 			const { agentSession } = request.params;
-			const endedBefore = flow.ended(agentSession);
+			const handler = (await entry.load()).default as DaemonHandler;
+			const endedBefore = await ready(agentSession);
 			const { ctx, state } = session;
 			ctx.clientCwd = request.params.cwd;
-			const handler = (await entry.load()).default as DaemonHandler;
 			const gate = await prepareVerb(session, view);
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
@@ -225,7 +233,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 					await sweep(true).catch(() => undefined);
 					return flow.ended(agentSession) !== endedBefore;
 				},
-				stillAllowed: () => flow.ended(agentSession) === endedBefore,
+				stillAllowed: () => (flow.due(), flow.ended(agentSession) === endedBefore),
 				...gate,
 			});
 			return { id: request.id, result };
@@ -248,8 +256,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { ask: de
 		if (request.method === "ping") {
 			const result = await enqueue(async () => {
 				await sweep(true);
-				await ready();
-				const endedBefore = flow.ended();
+				const endedBefore = await ready();
 				const reply = await ping(session, view);
 				await sweep(true).catch(() => undefined);
 				return flow.ended() === endedBefore ? reply : { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 };

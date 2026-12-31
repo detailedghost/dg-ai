@@ -296,6 +296,7 @@ async function dispatchVerb(
 	let running = false;
 	let replied = false;
 	const tracked: DaemonHandler = async (...input) => {
+		if (options.stillAllowed?.() === false) return { error: ENDED_ERROR };
 		running = true;
 		try {
 			return await handler(...input);

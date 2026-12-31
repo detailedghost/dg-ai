@@ -519,8 +519,10 @@ describe("shared logins", () => {
 		const { jar, logins } = await cleared();
 		await logins.approve(jar.context, EHR, PORTAL_HOST, [EHR, parent]);
 		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
-		await logins.reapply(jar.context, [shared()], [EHR, parent]);
-		expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
+		await logins.approve(jar.context, EHR, THIRD_HOST, [EHR]);
+		await jar.context.addCookies([cookie("sso", ".clinic.example", "NEW-VALUE")]);
+		await clearSharedLogins(jar.context, [EHR, LAB], logins);
+		expect(ssoOf(jar)).toEqual([`SECRET-VALUE@${THIRD_HOST}`]);
 	});
 
 	describe("a copy that its host changed or deleted", () => {
@@ -610,9 +612,9 @@ describe("shared logins", () => {
 			const { jar, logins, work, land } = await writing();
 			expect(logins.isRestored(COPY)).toBe(true);
 			logins.revokePair(EHR, PORTAL_HOST);
-			await logins.flush(jar.context);
+			const flushing = logins.flush(jar.context);
 			land();
-			await work;
+			await Promise.all([work, flushing]);
 			expect(names(jar)).toEqual(["own@ehr.clinic.example"]);
 			expect(logins.isRestored(COPY)).toBe(false);
 		});
@@ -621,9 +623,9 @@ describe("shared logins", () => {
 			const { jar, logins, work, land } = await writing();
 			const third = logins.approve(jar.context, EHR, "third.clinic.example", [EHR]);
 			logins.revokePair(EHR, PORTAL_HOST);
-			await logins.flush(jar.context);
+			const flushing = logins.flush(jar.context);
 			land();
-			await Promise.all([work, third]);
+			await Promise.all([work, third, flushing]);
 			expect(names(jar)).toEqual(["own@ehr.clinic.example", "sso@third.clinic.example"]);
 		});
 
@@ -649,10 +651,10 @@ describe("shared logins", () => {
 			const { jar, logins, work, land } = await writing();
 			const clear = jar.context.clearCookies;
 			logins.revokePair(EHR, PORTAL_HOST);
-			await logins.flush(jar.context);
 			Object.assign(jar.context, { clearCookies: async () => Promise.reject(new Error("busy")) });
 			land();
-			await expect(work).rejects.toThrow("could not be removed");
+			await work;
+			await expect(logins.flush(jar.context)).rejects.toThrow("could not be removed");
 			expect(logins.isRestored(COPY)).toBe(true);
 			Object.assign(jar.context, { clearCookies: clear });
 			await logins.flush(jar.context);

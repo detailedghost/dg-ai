@@ -13,82 +13,74 @@ export const DG_ENDED_MS = 20_000;
 export const DG_SEEN_MS = 30_000;
 
 export type DgBrowserUseView = { sessionId: string; agent: string };
-type Held = { agent: string; always: boolean; at: number };
+/** `askedAt` is the time of the newest question, `always` that of the newest automatic answer or 0, and `endedAt` that of the last end before this access. */
+type Held = { agent: string; askedAt: number; always: number; endedAt: number; at: number };
 
 const timeOf = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const heldOf = (value: unknown): Held | undefined => {
-	const { agent, always, at } = (value ?? {}) as Partial<Held>;
-	return typeof agent === "string" ? { agent, always: always === true, at: timeOf(at) } : undefined;
+	const { agent, askedAt, always, endedAt, at } = (value ?? {}) as Partial<Held>;
+	return typeof agent === "string" ? { agent, askedAt: timeOf(askedAt), always: timeOf(always), endedAt: timeOf(endedAt), at: timeOf(at) } : undefined;
 };
 
-/** The agent sessions that hold an allowance or a login approval in dg's own browser. The pw daemon asks for it as its alive check, so removing an entry ends everything that session holds there. A removal wins over an answer that is still on its way. */
-export function createDgBrowserUse({ storage, now = () => Date.now() }: { storage: Pick<AgentTabsStorage, "session">; now?: () => number }) {
-	const read = async (key: string): Promise<unknown> => (await storage.session.get(key))[key];
-	const all = async (): Promise<[string, Held][]> =>
-		Object.entries(await storage.session.get(null)).flatMap(([key, value]) => {
-			const held = key.startsWith(PREFIX) ? heldOf(value) : undefined;
-			return held ? [[key.slice(PREFIX.length), held] as [string, Held]] : [];
-		});
-
-	/** True for a fixed time after a removal, and for a question that opened before it. */
-	async function refuses(sessionId: string, askedAt = Number.POSITIVE_INFINITY): Promise<boolean> {
-		const endedAt = Math.max(timeOf(await read(`${ENDED_PREFIX}${sessionId}`)), timeOf(await read(ENDED_ALL)));
-		return endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt);
-	}
+/** Runs one task after the other. */
+function inTurn() {
 	let last: Promise<unknown> = Promise.resolve();
-	/** One change of the records at a time, so no change works on an old record. */
-	function change<T>(task: () => Promise<T>): Promise<T> {
-		const changed = last.then(task);
-		last = changed.catch(() => undefined);
-		return changed;
+	return <T>(task: () => Promise<T>): Promise<T> => {
+		const result = last.then(task);
+		last = result.catch(() => undefined);
+		return result;
+	};
+}
+
+/** The agent sessions that hold an allowance or a login approval in dg's own browser. The pw daemon asks for it as its alive check, so a removal ends everything that session holds there. A removal only writes its time. An access counts while its question is newer than each removal, so no late answer can bring one back. */
+export function createDgBrowserUse({ storage, now = () => Date.now() }: { storage: Pick<AgentTabsStorage, "session">; now?: () => number }) {
+	const marking = inTurn();
+	const recording = inTurn();
+	const mark = (key: string): Promise<void> => {
+		const at = now();
+		return marking(() => storage.session.set({ [key]: at }));
+	};
+
+	function stateIn(stored: Record<string, unknown>, sessionId: string) {
+		const held = heldOf(stored[keyOf(sessionId)]);
+		const turnedOffAt = timeOf(stored[ENDED_ALWAYS]);
+		const endedAt = Math.max(timeOf(stored[`${ENDED_PREFIX}${sessionId}`]), timeOf(stored[ENDED_ALL]), held?.endedAt ?? 0, held && held.always > 0 && held.always <= turnedOffAt ? turnedOffAt : 0);
+		const refuses = (askedAt: number, viaAlways = false): boolean => (viaAlways && askedAt <= turnedOffAt) || (endedAt > 0 && (now() - endedAt < DG_ENDED_MS || askedAt <= endedAt));
+		return { held: held && !refuses(held.askedAt) ? held : undefined, endedAt, refuses };
 	}
-	const markEnded = (sessionId: string): Promise<void> => storage.session.set({ [`${ENDED_PREFIX}${sessionId}`]: now() });
-	async function remove(sessionId: string): Promise<void> {
-		await markEnded(sessionId);
-		await change(() => storage.session.remove(keyOf(sessionId)));
-	}
+	const stateOf = async (sessionId: string) => stateIn(await storage.session.get(null), sessionId);
 
 	return {
-		refuses,
-		remove,
+		remove: (sessionId: string): Promise<void> => mark(`${ENDED_PREFIX}${sessionId}`),
+		/** True for a fixed time after a removal, and for a question that opened before it. */
+		refuses: async (sessionId: string, askedAt = Number.POSITIVE_INFINITY): Promise<boolean> => (await stateOf(sessionId)).refuses(askedAt),
 		/** False when the access was removed after the question opened, or a short time ago. */
-		record: (sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> => change(async () => {
-			const before = heldOf(await read(keyOf(sessionId)));
-			await storage.session.set({ [keyOf(sessionId)]: { agent, always: viaAlways || before?.always === true, at: now() } });
-			const turnedOff = viaAlways && askedAt <= timeOf(await read(ENDED_ALWAYS));
-			if (!turnedOff && !(await refuses(sessionId, askedAt))) return true;
-			await storage.session.remove(keyOf(sessionId));
-			return false;
-		}),
-		async has(sessionId: string): Promise<boolean> {
-			return heldOf(await read(keyOf(sessionId))) !== undefined;
-		},
+		record: (sessionId: string, agent: string, viaAlways: boolean, askedAt: number): Promise<boolean> =>
+			recording(async () => {
+				const { held, endedAt, refuses } = await stateOf(sessionId);
+				if (refuses(askedAt, viaAlways)) return false;
+				const next: Held = { agent, askedAt: Math.max(held?.askedAt ?? 0, askedAt), always: Math.max(held?.always ?? 0, viaAlways ? askedAt : 0), endedAt, at: now() };
+				await storage.session.set({ [keyOf(sessionId)]: next });
+				return !(await stateOf(sessionId)).refuses(askedAt, viaAlways);
+			}),
+		has: async (sessionId: string): Promise<boolean> => (await stateOf(sessionId)).held !== undefined,
 		/** The answer to the pw daemon's check, and the sign that its browser is still open. */
 		async alive(sessionId: string): Promise<boolean> {
-			if (heldOf(await read(keyOf(sessionId))) === undefined || (await refuses(sessionId))) return false;
+			if ((await stateOf(sessionId)).held === undefined) return false;
 			await storage.session.set({ [`${SEEN_PREFIX}${sessionId}`]: now() });
 			return true;
 		},
 		async list(): Promise<DgBrowserUseView[]> {
 			const stored = await storage.session.get(null);
-			return (await all()).filter(([sessionId, { at }]) => now() - Math.max(at, timeOf(stored[`${SEEN_PREFIX}${sessionId}`])) < DG_SEEN_MS).map(([sessionId, { agent }]) => ({ sessionId, agent }));
-		},
-		async clear(): Promise<void> {
-			await storage.session.set({ [ENDED_ALL]: now() });
-			await change(async () => {
-				for (const [sessionId] of await all()) await storage.session.remove(keyOf(sessionId));
+			return Object.keys(stored).flatMap((key) => {
+				if (!key.startsWith(PREFIX)) return [];
+				const sessionId = key.slice(PREFIX.length);
+				const { held } = stateIn(stored, sessionId);
+				return held && now() - Math.max(held.at, timeOf(stored[`${SEEN_PREFIX}${sessionId}`])) < DG_SEEN_MS ? [{ sessionId, agent: held.agent }] : [];
 			});
 		},
-		async removeAlways(): Promise<void> {
-			await storage.session.set({ [ENDED_ALWAYS]: now() });
-			await change(async () => {
-				for (const [sessionId, held] of await all()) {
-					if (!held.always) continue;
-					await markEnded(sessionId);
-					await storage.session.remove(keyOf(sessionId));
-				}
-			});
-		},
+		clear: (): Promise<void> => mark(ENDED_ALL),
+		removeAlways: (): Promise<void> => mark(ENDED_ALWAYS),
 	};
 }
 
