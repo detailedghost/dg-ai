@@ -156,7 +156,7 @@ internal static class LinkReducer
             {
                 Phase = LinkPhase.Closed,
             },
-            [new SendClose(state.Sid), .. Release(state), new RaiseChange(LinkPhase.Closed)]
+            [.. Release(state), new SendClose(state.Sid), new RaiseChange(LinkPhase.Closed)]
         );
 
     private static ALinkEffect[] Release(DirectLinkState state) =>

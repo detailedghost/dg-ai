@@ -142,7 +142,7 @@ public sealed class LinkReducerTests
     [Fact]
     public void Reduce_AnswerForTheNinthLink_IsClosed() =>
         Assert.Equal(
-            "Closed:aa close(aa) drop raise(Closed)",
+            "Closed:aa drop close(aa) raise(Closed)",
             Describe(LinkReducer.Reduce(In("Offered"), new PeerAnswered(Sid, Peer, HasRoom: false)))
         );
 
@@ -160,9 +160,9 @@ public sealed class LinkReducerTests
 
     [Theory]
     [InlineData("Idle", "Idle:")]
-    [InlineData("Offered", "Closed:aa close(aa) drop raise(Closed)")]
-    [InlineData("Connecting", "Closed:aa close(aa) drop raise(Closed)")]
-    [InlineData("Live", "Closed:aa close(aa) drop raise(Closed)")]
+    [InlineData("Offered", "Closed:aa drop close(aa) raise(Closed)")]
+    [InlineData("Connecting", "Closed:aa drop close(aa) raise(Closed)")]
+    [InlineData("Live", "Closed:aa drop close(aa) raise(Closed)")]
     [InlineData("Reset", "Closed:aa close(aa) raise(Closed)")]
     [InlineData("Closed", "Closed:aa close(aa)")]
     [InlineData("Unreachable", "Closed:aa close(aa) raise(Closed)")]
@@ -400,7 +400,7 @@ public sealed class LinkReducerTests
     [InlineData("unanswered", "NoAnswer!?:cc drop")]
     [InlineData("not sent", "NoAnswer?:cc drop")]
     [InlineData("answered", "Connecting:cc connect")]
-    [InlineData("answered without a slot", "Closed:cc close(cc) drop raise(Closed)")]
+    [InlineData("answered without a slot", "Closed:cc drop close(cc) raise(Closed)")]
     [InlineData("peer offers", "Connecting:bb drop answer(bb)")]
     public void Reduce_OwnOfferAfterAnEarlierClose_IsTheLastOneOnlyWithoutAnAnswer(string outcome, string expected)
     {
