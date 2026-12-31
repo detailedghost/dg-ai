@@ -75,7 +75,7 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 
 		await expect(gate.noteConfigList({ sites: [PHI_SITE], readable: true })).rejects.toThrow("quota");
 
-		expect(told).toBe(1);
+		expect(told).toBe(2);
 		expect(await gate.captureRefusal(PAGE)).toContain("PHI site");
 		expect(await gate.captureRefusal(OTHER_PAGE)).toContain("PHI site");
 		expect(await gate.configSites()).toEqual([OTHER_SITE, PHI_SITE]);
@@ -84,6 +84,18 @@ describe("the PHI list in the extension only grows until the browser restarts", 
 		await gate.noteConfigList({ sites: [OTHER_SITE], readable: true });
 
 		expect(stored(session)).toEqual({ readable: true, lists: [[OTHER_SITE, PHI_SITE]] });
+	});
+
+	it("tells its listeners when the write of a list fails, after the list counts as lost", async () => {
+		const { gate, session } = gateOf();
+		const since = allowanceMoment();
+		const lost: boolean[] = [];
+		gate.onChange(() => void lost.push(gate.listLostSince(since)));
+		session.set = async () => Promise.reject(new Error("the quota is used up"));
+
+		await gate.noteConfigList({ sites: [PHI_SITE], readable: true }).catch(() => undefined);
+
+		expect(lost).toEqual([false, true]);
 	});
 
 	it("refuses every page after a worker restart when the storage did not keep a list", async () => {
