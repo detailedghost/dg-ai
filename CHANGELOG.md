@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.17.0 (2027-01-01)
+
+### Features
+
+- feat(phone): filter stored messages and print readable blocks without jq ([#376](https://github.com/detailedghost/dg-ai/pull/376))
+
 ## v10.16.0 (2027-01-01)
 
 ### Features
