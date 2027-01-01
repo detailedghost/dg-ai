@@ -17,7 +17,8 @@ and `ruff format --check <paths>`. Then the project's type checker.
   `frozen=True`.
 - `slots=True` removes the per-object `__dict__`, so each object is smaller. It is still on the heap: Python has no struct value type.
 - `frozen=True` is shallow. Use a tuple for a list field.
-- Leave out `slots` when code adds attributes at run time, uses `cached_property`, or passes arguments to a base class `__init_subclass__`. A weak
+- Leave out `slots` when code adds attributes at run time, uses `cached_property`, calls `super()` with no arguments in a
+  method, or passes arguments to a base class `__init_subclass__`. A weak
   reference needs `weakref_slot=True` (3.11).
 - Keep the framework's own model type at its edge.
 
