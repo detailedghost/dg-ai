@@ -33,6 +33,7 @@ const LOADED_RUNS = 3;
 const LINKED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
+const OWN_MARKER = "dg-measure-own";
 export const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
 const HELPER_SOURCE = `#include <signal.h>
 #include <stdio.h>
@@ -96,7 +97,8 @@ int main(int argc, char **argv) {
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	long long ns = (end.tv_sec - start.tv_sec) * 1000000000LL + (end.tv_nsec - start.tv_nsec);
 	long peak = usage.ru_maxrss > at_exit ? usage.ru_maxrss : at_exit;
-	fprintf(stderr, "\\n${MARKER} %d %ld %lld %ld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), peak, ns, own);
+	if (own > 0) fprintf(stderr, "\\n${OWN_MARKER} %ld\\n", own);
+	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), peak, ns);
 	return 0;
 }
 `;
@@ -240,14 +242,15 @@ async function run(
 	]);
 	const wall = performance.now() - started;
 	if (!helper) return { code: exited, stdout, ms: wall, peak: undefined, own: undefined };
-	const reported = new RegExp(`^${MARKER} (\\d+) (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
+	const reported = new RegExp(`^${MARKER} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
 	if (!reported) throw new Error(`the RSS helper reported nothing for ${c.name}: ${stderr}`);
+	const own = new RegExp(`^${OWN_MARKER} (\\d+)$`, "m").exec(stderr);
 	return {
 		code: Number(reported[1]),
 		stdout,
 		ms: Number(reported[3]) / 1e6,
 		peak: Number(reported[2]) * RSS_UNIT_BYTES,
-		own: Number(reported[4]) * RSS_UNIT_BYTES,
+		own: own ? Number(own[1]) * RSS_UNIT_BYTES : undefined,
 	};
 }
 
@@ -275,7 +278,7 @@ export async function measureCase(
 		}
 	if (traced.some(failed)) return undefined;
 	const own = traced.flatMap((s) => (s.own ? [s.own] : []));
-	if (own.length > 0) console.log(`${c.name}: own memory ${median(own)} B, the rest is mapped files`);
+	if (own.length > 0) console.log(`${c.name}: anonymous memory at exit ${median(own)} B`);
 	const peaks = (traced.length > 0 ? traced : samples).flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
 		...(peaks.length > 0 ? { peakRssBytes: median(peaks) } : {}),
