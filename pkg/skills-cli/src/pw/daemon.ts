@@ -11,12 +11,16 @@ import {
 } from "./core/args";
 import { BLOOD_START_ERROR, bloodSites, resolveBlood } from "./core/blood";
 import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
-import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch } from "./core/browser";
+import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch, StillOpenError } from "./core/browser";
 import { notOpenMessage } from "./core/client";
-import { describeError, dispatch, savedNote } from "./core/dispatch";
+import { createSharedLogins, sharedParent } from "./core/cookies";
+import { ALIVE_MS, createAliveChecks, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
+import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
+import { render } from "./core/response";
+import { describeError, dispatch, ENDED_REPLY, savedNote } from "./core/dispatch";
 import { recordSaved } from "./core/files";
-import { configPhiList } from "./core/phi-guard";
-import { checkBeforeKill, closeSession, listDuringSwitch, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
+import { configPhiList, within } from "./core/phi-guard";
+import { checkBeforeKill, checkFiles, closeSession, discardRecordings, listDuringSwitch, liveState, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -27,7 +31,7 @@ import {
 	write,
 } from "./core/registry";
 import { configFile, readPhiSites } from "../utils/phi-config";
-import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
+import { type Caller, type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
 	isProtectedProfile,
@@ -51,16 +55,24 @@ const LEFT_CLOSE_MS = 3_000;
 const CLOSE_WAIT_MS = 5_000;
 const LAST_REPLIES_MS = 1_000;
 
-export type ServeDeps = { openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number; closeWaitMs?: number };
+export type ServeDeps = { ask: AskDeps; openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number; closeWaitMs?: number };
 
 function late(message: string): never {
 	throw new Error(message);
 }
 
-export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSession, pickLaunch: () => pickLaunch() }): Promise<void> {
+export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> = {}): Promise<void> {
+	const deps: ServeDeps = { ask: defaultAskDeps, openSession, pickLaunch: () => pickLaunch(), ...given };
+	/** The launch spec of the browser that runs now. A switch replaces it, so a later relaunch never starts Blood Browser again. */
+	let spec = first;
 	const list = configPhiList();
+	const logins = createSharedLogins();
+	let instance = 1;
+	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), parentOf: sharedParent, browserSession: spec.name, instance: () => instance });
+	const view = withAllowances(list, flow.allowed, flow.sisters);
 	let changesBefore = list.changes();
-	let session = await deps.openSession(spec, list);
+	let session = await deps.openSession(spec, view, spec.mode === "local" ? logins : undefined);
+	logins.hold(session.handle.withheld ?? []);
 	let known = session;
 	let leftFor: string | undefined;
 	let leaving: BrowserHandle | undefined;
@@ -68,17 +80,28 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	let opening: Promise<Session> | undefined;
 	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
 	let closing = false;
+	/** A switch failed, so the browsers that it left are closed at the end. */
 	let lost = false;
+	let relaunching = false;
+	let broken = false;
+	/** A relaunch closed the old browser and no new one runs. */
+	let between = false;
+	let closeStray = async (): Promise<void> => undefined;
 	const startedAt = new Date().toISOString();
 	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt });
-	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
+	const watchList = setInterval(() => {
+		void prepareVerb(session, view).catch(() => undefined);
+		if (flow.settle()) void relaunch().catch(() => undefined);
+		else if (!broken) void flushLogins().catch(() => undefined);
+	}, 1_000);
 	watchList.unref();
 
-	/** True when the list is not empty or cannot be read, or when any read since the verb started found a change. */
+	/** True when the whole list, allowed sites included, is not empty or cannot be read, or when any read since the verb started found a change. */
 	const listChanged = (): boolean => list.refresh().length > 0 || list.failure() !== undefined || list.changes() !== changesBefore;
 
+	const strayOf = (error: unknown): Promise<void> | undefined => (error instanceof StillOpenError ? error.close() : undefined);
 	const closeLeft = async (): Promise<void> => {
-		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), () => undefined)]);
+		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), strayOf)]);
 		const results = await withTimeout(closes, LEFT_CLOSE_MS, () => late(`no close in ${LEFT_CLOSE_MS / 1000} s`));
 		for (const result of results) if (result.status === "rejected") throw result.reason;
 	};
@@ -89,16 +112,25 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 	const closeWait = closeAsked.then(() => Bun.sleep(deps.closeWaitMs ?? CLOSE_WAIT_MS)).then(() => late("the session closed"));
 	closeWait.catch(() => undefined);
 
+	let relaunches: Promise<unknown> = Promise.resolve();
 	let cleanup: ReturnType<typeof closeSession> | undefined;
+	const endLogins = async (): Promise<void> => {
+		await within(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
+		await within(discardRecordings(session.ctx), CLEAR_MS);
+	};
+	const closeNow = async (): ReturnType<typeof closeSession> => {
+		await swapping?.catch(() => undefined);
+		await relaunches;
+		logins.endAll();
+		if (!between && !lost) await endLogins();
+		const ended = between ? { closed: await closeStray().then(() => true, () => false), left: checkFiles(session, view) } : await closeSession(session, view, lost ? closeLeft : undefined);
+		if (ended.closed) remove(spec.key);
+		return ended;
+	};
 	const close = (): ReturnType<typeof closeSession> => {
 		closing = true;
 		askClose();
-		return (cleanup ??= (async () => {
-			await swapping?.catch(() => undefined);
-			const ended = await closeSession(session, list, lost ? closeLeft : undefined);
-			if (ended.closed) remove(spec.key);
-			return ended;
-		})());
+		return (cleanup ??= closeNow());
 	};
 	const shutdown = async (code: number): Promise<never> => {
 		const { closed } = await close();
@@ -107,7 +139,64 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		return exitAfterDrain(closed ? code : code || 1);
 	};
 
-	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (lost || handle === leaving ? undefined : shutdown(0)));
+	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (lost || relaunching || handle === leaving || handle !== session.handle ? undefined : shutdown(0)));
+
+	const relaunchNow = async (): Promise<void> => {
+		if (cleanup || lost) return;
+		if (broken) throw new Error(NOT_CLOSED_ERROR);
+		relaunching = true;
+		try {
+			flow.relaunched();
+			await endLogins();
+			logins.retire();
+			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
+			const { closed, left } = await closeSession(session, view);
+			if (!closed) throw new Error(NOT_CLOSED_ERROR);
+			logins.closed();
+			between = true;
+			instance += 1;
+			const { replaced } = session;
+			const next = await deps.openSession(spec, view, logins, carried);
+			session = replaced ? takeOver(next, replaced, view) : next;
+			known = session;
+			between = false;
+			if (left) session.events.announce(`- [${left}]`);
+			watchClosed(session.handle);
+		} catch (error) {
+			broken = true;
+			if (error instanceof StillOpenError) closeStray = error.close;
+			void setImmediate().then(() => shutdown(1));
+			throw error;
+		} finally {
+			relaunching = false;
+		}
+	};
+
+	const relaunch = (): Promise<void> => {
+		const result = relaunches.then(relaunchNow, relaunchNow);
+		relaunches = result.catch(() => undefined);
+		return result;
+	};
+
+	/** Removes each login that ended. A browser that keeps one opens again; one that is already closing takes its logins with it. A browser with no guard, Blood Browser included, never gets a login. */
+	const flushLogins = async (): Promise<void> => {
+		if (session.unguarded) return;
+		const { context } = session.ctx;
+		await logins.flush(context).catch(() => (relaunching || session.ctx.context !== context ? undefined : relaunch()));
+	};
+
+	/** Runs each due relaunch and removes each login that ended, until none is left. It returns the count of ended accesses at that moment, and throws when the browser could not start again. */
+	const ready = async (agentSession?: string): Promise<number> => {
+		for (;;) {
+			const running = flow.settle() ? relaunch() : relaunches;
+			const seen = relaunches;
+			await running;
+			if (cleanup || lost) throw new Error("This browser is closing.");
+			if (broken) throw new Error(NOT_CLOSED_ERROR);
+			await flushLogins();
+			if (seen === relaunches && !flow.due() && !logins.ending()) return flow.ended(agentSession);
+		}
+	};
 
 	const swapNow = async (pick: LaunchPick, reason: string): Promise<boolean> => {
 		if (closing) return false;
@@ -117,9 +206,11 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 			if (closing || listChanged()) return false;
 			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
 			const next = chromiumSpec(spec, pick);
-			opening = deps.openSession(next, listDuringSwitch(list, session));
+			instance += 1;
+			opening = deps.openSession(next, listDuringSwitch(view, session), logins);
 			const started = withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
-			session = takeOver(await Promise.race([started, closeWait]), session, list);
+			session = takeOver(await Promise.race([started, closeWait]), session.events, view);
+			spec = next;
 			opening = undefined;
 			if (closing) return false;
 			leftFor = reason;
@@ -140,9 +231,40 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		return result;
 	};
 
+	const checks = createAliveChecks(flow.active, async () => {
+		if (await flow.sweep()) await relaunch();
+		else await flushLogins();
+	});
+	const watchAlive = setInterval(() => void checks.join().catch(() => undefined), ALIVE_MS);
+	watchAlive.unref();
+
+	const refused = (request: RunRequest, text: string): DaemonResponse => ({
+		id: request.id,
+		result: { text: render({ error: text }, { raw: request.params.raw, codegen: false }), exitCode: 1 },
+	});
+
+	const askable = (): boolean => spec.mode === "local" && !session.unguarded;
+
+	const preflight = async (request: RunRequest, caller: Caller): Promise<{ response?: DaemonResponse; plan?: Plan }> => {
+		let address: string | undefined;
+		try {
+			const argv = normalize(request.params.argv);
+			const entry = COMMANDS.find((candidate) => candidate.spec.name === commandName(argv));
+			if (!entry?.spec.opensAddress) return {};
+			address = parse(argv, entry.spec).positionals[0];
+		} catch {
+			return {};
+		}
+		if (address === undefined || !askable() || view.failure() !== undefined) return {};
+		const plan = await flow.plan(address, request.params.agentSession, true, caller.waiting);
+		return plan.kind === "refused" ? { response: refused(request, plan.text) } : { plan };
+	};
+
 	const run = async (
 		request: RunRequest,
 		from: Session,
+		plan?: Plan,
+		caller?: Caller,
 		secondRun?: boolean,
 	): Promise<{ id: string; result: VerbResult } | { id: string; error: string }> => {
 		if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
@@ -166,10 +288,22 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 				const ref = staleRef(entry.spec, args);
 				if (ref !== undefined) return { id: request.id, result: { text: staleRefLine(leftFor, entry.spec.name, ref), exitCode: 1, staleRef: true } };
 			}
+			await checks.recent();
+			await ready();
+			if (plan?.kind === "go") {
+				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
+				if (failed !== undefined) {
+					await ready();
+					return refused(request, failed);
+				}
+				if (plan.allow.length + plan.yes.length > 0) await checks.fresh();
+			}
+			const { agentSession } = request.params;
+			const handler = (await entry.load()).default as DaemonHandler;
+			const endedBefore = await ready(agentSession);
 			const { ctx, state } = session;
 			ctx.clientCwd = request.params.cwd;
-			const handler = (await entry.load()).default as DaemonHandler;
-			const gate = await prepareVerb(session, list);
+			const gate = await prepareVerb(session, view);
 			if (secondRun !== undefined && listChanged()) return { id: request.id, error: notOpenMessage(spec.name) };
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
@@ -177,6 +311,12 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
+				afterVerb: async () => {
+					await checks.fresh().catch(() => undefined);
+					return flow.ended(agentSession) !== endedBefore;
+				},
+				settled: checks.settled,
+				stillAllowed: () => (flow.due(), flow.ended(agentSession) === endedBefore),
 				secondRun: secondRun === true,
 				...gate,
 			});
@@ -190,12 +330,12 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		}
 	};
 
-	const runOrSwitch = async (request: RunRequest, from: Session): Promise<DaemonResponse> => {
+	const runOrSwitch = async (request: RunRequest, from: Session, plan?: Plan, caller?: Caller): Promise<DaemonResponse> => {
 		list.refresh();
 		changesBefore = list.changes();
 		const recorder = recordSaved();
 		try {
-			const response = await run(request, from);
+			const response = await run(request, from, plan, caller);
 			if ("error" in response) return response;
 			const { text, exitCode, fallback } = response.result;
 			if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
@@ -203,7 +343,7 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 				pickLaunch: deps.pickLaunch,
 				swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
 				run: async (again, secondRun) => {
-					const ran = await run(again, from, secondRun);
+					const ran = await run(again, from, undefined, undefined, secondRun);
 					return "result" in ran ? ran.result : { text: ran.error, exitCode: 1, ended: true };
 				},
 			});
@@ -219,21 +359,35 @@ export async function serveSession(spec: LaunchSpec, deps: ServeDeps = { openSes
 		}
 	};
 
-	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
+	const onRequest = async (request: DaemonRequest, caller: Caller): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
 			const { left } = await close();
 			void shutdown(0);
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
-		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, list), exitCode: 0 } };
+		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, view), exitCode: 0 } };
 		if (request.method === "ping") {
-			return enqueue(async () => (closing || lost ? { id: request.id, error: notOpenMessage(spec.name) } : { id: request.id, result: await ping(session, list) }));
+			return enqueue(async () => {
+				if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
+				await checks.fresh();
+				const endedBefore = await ready();
+				const stands = (): boolean => (flow.due(), flow.ended() === endedBefore);
+				const reply = await ping(session, view, async () => {
+					await checks.settled();
+					return stands();
+				});
+				await checks.fresh().catch(() => undefined);
+				return { id: request.id, result: stands() ? reply : ENDED_REPLY };
+			});
 		}
 		const from = known;
-		return enqueue(() => runOrSwitch(request, from));
+		if (request.method !== "run") return enqueue(() => runOrSwitch(request, from));
+		const asked = await preflight(request, caller);
+		if (asked.response) return asked.response;
+		return enqueue(() => runOrSwitch(request, from, asked.plan, caller));
 	};
 
-	await registerSession(session, list, async () => {
+	await registerSession(session, view, async () => {
 		await serve(spec.socketPath, onRequest);
 		publish(spec);
 	});
@@ -247,6 +401,8 @@ type Wire = Record<string, unknown>;
 
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
+const CLEAR_MS = 3_000;
+const NOT_CLOSED_ERROR = "This browser could not close or start again, so pw runs nothing in it. Next: run pw close, then pw open.";
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);

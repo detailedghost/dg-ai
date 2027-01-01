@@ -696,6 +696,373 @@
 			]
 		},
 		{
+			"name": "relay-dg-site-listed",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0",
+						"pwExtVerbs": [
+							"current",
+							"tabs",
+							"new",
+							"select",
+							"close",
+							"snapshot",
+							"click",
+							"fill",
+							"type",
+							"upload",
+							"dg-site"
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "dg-site",
+							"mode": "alive",
+							"session": "default"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-request",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"requestId": "p-1",
+						"request": {
+							"verb": "dg-site",
+							"mode": "alive",
+							"session": "default",
+							"step": "Asking the person"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "pw-ext-browser-result",
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"token": "@@token:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": true,
+						"data": {
+							"text": "### Page"
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "relay-dg-site-peer-without-the-verb",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0",
+						"pwExtVerbs": [
+							"current",
+							"tabs",
+							"new",
+							"select",
+							"close",
+							"snapshot",
+							"click",
+							"fill",
+							"type",
+							"upload"
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "dg-site",
+							"mode": "alive",
+							"session": "default"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext dg-site needs a newer dg-ai-extension; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
+			"name": "relay-dg-site-peer-with-no-verb-list",
+			"randomSeed": 1,
+			"clockStart": "2026-03-14T09:00:00.000Z",
+			"sessions": [
+				{
+					"name": "A",
+					"cwd": "@@cwd@@/a",
+					"agentIdentity": "alpha"
+				}
+			],
+			"steps": [
+				{
+					"op": "open",
+					"socket": "C",
+					"kind": "cli",
+					"origin": null,
+					"session": "A",
+					"token": {
+						"session": "A"
+					},
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "open",
+					"socket": "E",
+					"origin": "@@extension-origin@@",
+					"expect": {
+						"status": 101
+					}
+				},
+				{
+					"op": "send",
+					"socket": "E",
+					"frame": {
+						"type": "connect",
+						"sessionId": "@@id:A@@",
+						"token": "@@token:A@@",
+						"protocolVersion": 1,
+						"extensionVersion": "9.12.0"
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "session-list",
+						"sessions": [
+							{
+								"sessionId": "@@id:A@@",
+								"agentIdentity": "alpha",
+								"friendlyName": "@@friendly-name:A@@",
+								"role": "agent",
+								"presence": "cli"
+							}
+						]
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "E",
+					"frame": {
+						"sessionId": "@@id:A@@",
+						"protocolVersion": 1,
+						"type": "phi-sites",
+						"sites": [],
+						"readable": true
+					}
+				},
+				{
+					"op": "send",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-request",
+						"requestId": "p-1",
+						"request": {
+							"verb": "dg-site",
+							"mode": "alive",
+							"session": "default"
+						},
+						"timeoutMs": 60000
+					}
+				},
+				{
+					"op": "expect",
+					"socket": "C",
+					"frame": {
+						"type": "cli-pw-ext-result",
+						"sessionId": "@@id:A@@",
+						"requestId": "p-1",
+						"ok": false,
+						"error": "pw --ext dg-site needs a newer dg-ai-extension; update the extension, reload it, and reconnect this session."
+					}
+				},
+				{
+					"op": "expectNone",
+					"socket": "E"
+				}
+			]
+		},
+		{
 			"name": "relay-proto-duplicate-same-requester",
 			"randomSeed": 1,
 			"clockStart": "2026-03-14T09:00:00.000Z",

@@ -276,6 +276,8 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
 		purgeDownloads: () => undefined,
+		downloadMark: () => 0,
+		dropDownloads: () => [],
 		undeleted: () => [],
 		kept: () => [],
 		savesEnded: async () => undefined,
@@ -315,7 +317,7 @@ export function fakePhiList(sites: () => readonly string[], failure: () => strin
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
 export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 	const phiSites = overrides.phiSites ?? [];
-	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
+	return { raw: false, codegen: false, state: {}, phiSites, listedSites: overrides.listedSites ?? phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
 }
 
 export function fakeCtx(
@@ -346,6 +348,7 @@ export function fakeCtx(
 		outputDir,
 		clientCwd: "/work",
 		phiSites: [],
+		listedSites: [],
 		events: fakeEvents(events),
 		state: { routes: [], tracing: false },
 	};

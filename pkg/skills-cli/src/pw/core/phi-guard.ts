@@ -2,7 +2,8 @@ import type { BrowserContext, Dialog, Frame, Page, Route } from "playwright-core
 import type { PhiList } from "../../utils/phi-config";
 export { configPhiList, type PhiList } from "../../utils/phi-config";
 import type { Events } from "./events";
-import { clearSharedLogins } from "./cookies";
+import { clearSharedLogins, type SharedLogins } from "./cookies";
+import { sisterOrigin } from "../../utils/phi-block";
 import { BROWSER_PAGE_LABEL, blockedAddress, isNewTab, phiOrigin } from "./phi";
 
 const MOVE_MS = 3_000;
@@ -12,6 +13,9 @@ export const blockedNotice = (what: string): string =>
 	what === BROWSER_PAGE_LABEL
 		? "- [Blocked: a page of the browser itself; it stays closed while [pw] phi_sites is not empty]"
 		: `- [Blocked: ${what} is on the PHI site list in [pw] phi_sites; dg's own browser does not open it]`;
+
+export const sisterNotice = (what: string): string =>
+	`- [Blocked: ${what} can share a login with a site that the person allowed in this browser, so it stays closed here until that access ends. Only pw goto and pw tab-new ask the person to open it]`;
 
 export const SHARED_LOGIN_NOTICE =
 	"- [A shared login was withheld: a login that a site in [pw] phi_sites shares with other sites through a parent domain was removed from this browser. A sign-in that uses the parent domain does not stay in this browser while that site is listed]";
@@ -86,12 +90,25 @@ export async function installPhiGuard(
 	list: PhiList,
 	onHiddenPage: () => void = ignore,
 	onSharedLogin: () => Promise<void> | void = ignore,
+	logins?: SharedLogins,
 ): Promise<PhiGuard> {
-	const listed = (url: URL | string): boolean => phiOrigin(typeof url === "string" ? url : url.href, list.get()) !== undefined;
+	const wholeList = (): readonly string[] => list.all?.() ?? list.get();
+	const closedSister = (address: string): string | undefined => sisterOrigin(address, list.sisters?.());
+	const active = (): boolean => list.get().length > 0 || (list.sisters?.().parents.length ?? 0) > 0;
+	const listed = (url: URL | string): boolean => {
+		const address = typeof url === "string" ? url : url.href;
+		return phiOrigin(address, list.get()) !== undefined || closedSister(address) !== undefined;
+	};
+	const noticeFor = (address: string): string | undefined => {
+		const what = blockedAddress(address, list.get(), wholeList());
+		if (what !== undefined) return blockedNotice(what);
+		const sister = closedSister(address);
+		return sister === undefined ? undefined : sisterNotice(sister);
+	};
 
-	const note = (page: Page | undefined, what: string): void => {
+	const note = (page: Page | undefined, notice: string): void => {
 		const target = page && !page.isClosed() ? page : context.pages()[0];
-		if (target) events.note(target, blockedNotice(what));
+		if (target) events.note(target, notice);
 	};
 
 	let routing: Promise<void> | undefined;
@@ -103,7 +120,7 @@ export async function installPhiGuard(
 		try {
 			page = request.frame().page();
 		} catch {}
-		note(page, phiOrigin(request.url(), list.get()) ?? "an address");
+		note(page, noticeFor(request.url()) ?? blockedNotice("an address"));
 		await route.abort("blockedbyclient").catch(ignore);
 	};
 	const removeHttpRoute = async (): Promise<void> => {
@@ -122,7 +139,7 @@ export async function installPhiGuard(
 	};
 	const route = async (): Promise<void> => {
 		await routing?.catch(ignore);
-		const empty = list.get().length === 0;
+		const empty = !active();
 		if (empty ? !routedHttp : routedHttp && routedSocket) return;
 		routing ??= (empty ? removeHttpRoute() : installRoutes()).finally(() => {
 			routing = undefined;
@@ -130,7 +147,7 @@ export async function installPhiGuard(
 		await routing;
 	};
 
-	const blocked = (frame: Frame): boolean => !frame.isDetached() && blockedAddress(frame.url(), list.get()) !== undefined;
+	const blocked = (frame: Frame): boolean => !frame.isDetached() && noticeFor(frame.url()) !== undefined;
 
 	const blanked = async (frame: Frame): Promise<boolean> => {
 		const moved = await within(frame.goto("about:blank").then(() => true, () => false), MOVE_MS);
@@ -151,7 +168,7 @@ export async function installPhiGuard(
 		events.takeChooser(page);
 	};
 
-	const cut = async (page: Page, frame: Frame, what: string): Promise<void> => {
+	const cut = async (page: Page, frame: Frame, notice: string): Promise<void> => {
 		forget(page);
 		const open = events.takeDialog(page);
 		const onDialog = (dialog: Dialog): void => void release(dialog);
@@ -166,13 +183,13 @@ export async function installPhiGuard(
 			events.takeDialog(page);
 			forget(page);
 		}
-		note(page, what);
+		note(page, notice);
 	};
 
 	const inspect = (page: Page, frame: Frame): Promise<void> => {
-		const what = blockedAddress(frame.url(), list.get());
-		if (what !== undefined || (list.get().length > 0 && isNewTab(frame.url()))) onHiddenPage();
-		return what === undefined ? Promise.resolve() : cut(page, frame, what);
+		const notice = noticeFor(frame.url());
+		if (notice !== undefined || (wholeList().length > 0 && isNewTab(frame.url()))) onHiddenPage();
+		return notice === undefined ? Promise.resolve() : cut(page, frame, notice);
 	};
 
 	const watch = (page: Page): void => {
@@ -189,7 +206,7 @@ export async function installPhiGuard(
 		Promise.all(
 			context
 				.pages()
-				.filter((page) => page.frames().some((frame) => blockedAddress(frame.url(), list.get()) !== undefined))
+				.filter((page) => page.frames().some((frame) => noticeFor(frame.url()) !== undefined))
 				.map((page) => {
 					const open = events.takeDialog(page);
 					return open ? release(open) : undefined;
@@ -204,7 +221,7 @@ export async function installPhiGuard(
 	};
 	const withholdSharedLogins = async (): Promise<void> => {
 		try {
-			const cleared = await within(clearSharedLogins(context, list.get()), MOVE_MS);
+			const cleared = await within(clearSharedLogins(context, wholeList(), logins), MOVE_MS);
 			if (cleared === "timeout") throw new Error("it took too long");
 			const lateClear = clearFailure !== undefined;
 			clearFailure = undefined;
@@ -228,7 +245,7 @@ export async function installPhiGuard(
 		await withholdSharedLogins();
 		await within(route().catch(ignore), MOVE_MS);
 		await within(Promise.all(context.pages().flatMap((page) => page.frames().map((frame) => inspect(page, frame)))), ENFORCE_MS);
-		const routed = list.get().length === 0 || (routedHttp && routedSocket);
+		const routed = !active() || (routedHttp && routedSocket);
 		if (context.pages().some((page) => page.frames().some(blocked))) blockFailure = CUT_ERROR;
 		else blockFailure = routed ? undefined : ROUTE_ERROR;
 	};

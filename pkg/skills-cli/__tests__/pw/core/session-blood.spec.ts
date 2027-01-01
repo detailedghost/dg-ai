@@ -6,6 +6,7 @@ import type { LaunchSpec } from "../../../src/pw/core/browser";
 import { attach } from "../../../src/pw/core/events";
 import { phiOrigin } from "../../../src/pw/core/phi";
 import { BLOOD_RUNNING_ERROR, BLOOD_START_ERROR } from "../../../src/pw/core/blood";
+import { withAllowances } from "../../../src/pw/core/phi-allow";
 import { checkFiles, closeSession, openSession, ping, prepareVerb, type Session, takeOver } from "../../../src/pw/core/session";
 import { fakeEvents, fakePhiList, useTempScratch } from "../../../src/pw/test-support";
 
@@ -26,13 +27,19 @@ const sessionWith = (blood: Session["blood"]): Session =>
 	}) as unknown as Session;
 
 describe("openSession", () => {
+	const spec = { mode: "local", browser: "blood", executablePath: "/nope/blood-browser", headless: true, scratch: true, profileDir: null } as LaunchSpec;
+
 	test("starts no Blood Browser while the list holds a site", async () => {
-		const spec = { mode: "local", browser: "blood", executablePath: "/nope/blood-browser", headless: true, scratch: true, profileDir: null } as LaunchSpec;
 		await expect(openSession(spec, fakePhiList(() => ["https://ehr.test"]))).rejects.toThrow(BLOOD_START_ERROR);
 	});
 
+	test("starts no Blood Browser while the only site of the list is allowed", async () => {
+		const list = withAllowances(fakePhiList(() => ["https://ehr.test"]), Object.assign(new Set(["https://ehr.test"]), { removed: 0 }));
+		expect(list.get()).toEqual([]);
+		await expect(openSession(spec, list)).rejects.toThrow(BLOOD_START_ERROR);
+	});
+
 	test("starts no Blood Browser when the list cannot be read, also when the last list was empty", async () => {
-		const spec = { mode: "local", browser: "blood", executablePath: "/nope/blood-browser", headless: true, scratch: true, profileDir: null } as LaunchSpec;
 		const opening = openSession(spec, fakePhiList(() => [], () => "config.toml cannot be read: bad"));
 		await expect(opening).rejects.toThrow("config.toml cannot be read: bad. Blood Browser does not start when dg cannot read [pw] phi_sites. Next: ask the person to fix config.toml.");
 	});
@@ -59,9 +66,8 @@ describe("takeOver", () => {
 		let failure: string | undefined;
 		const live = fakePhiList(() => sites, () => failure);
 		const [blood, chromium] = [counting(["/out/blood.pdf"], ["/out/blood-kept.pdf"]), counting([], ["/out/kept.pdf"])];
-		const from = { ...sessionWith({ fallback: true }), events: blood.events };
 		const handle = { close: async () => undefined } as unknown as Session["handle"];
-		const next = takeOver({ ...sessionWith(undefined), unguarded: false, events: chromium.events, handle }, from, live);
+		const next = takeOver({ ...sessionWith(undefined), unguarded: false, events: chromium.events, handle }, blood.events, live);
 		sites = ["https://ehr.test"];
 		live.refresh();
 		expect([blood.calls.purged, chromium.calls.purged]).toEqual([1, 1]);

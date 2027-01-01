@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PW_EXT_READ_VERBS, PW_EXT_WEBMCP_VERBS, PW_EXT_WRITE_VERBS, type PwExtRequest, type PwExtVerb } from "@dg/common";
+import { PW_EXT_DG_VERBS, PW_EXT_READ_VERBS, PW_EXT_WEBMCP_VERBS, PW_EXT_WRITE_VERBS, type PwExtRequest, type PwExtVerb } from "@dg/common";
 import { createAgentTabs } from "@/lib/background/agent-tabs";
 import { createPhiGate } from "@/lib/background/phi-gate";
 import { createPwExtHandler } from "@/lib/background/pw-ext";
@@ -188,6 +188,7 @@ const VERBS: Record<PwExtVerb, { request: Omit<PwExtRequest, "verb"> } | { reaso
 	trusted: noPage("it ends approvals"),
 	"tab-select": noPage("it names only the tab id"),
 	resize: noPage("it answers with the size that the agent gave"),
+	"dg-site": noPage("it asks about dg's own browser and touches no tab"),
 };
 
 const TRUSTED: [string, PwExtRequest][] = [
@@ -206,7 +207,7 @@ const CASES: [string, PwExtRequest][] = [
 
 describe("every pw --ext verb passes the PHI gate", () => {
 	it("has a case for each verb", () => {
-		expect(Object.keys(VERBS).sort()).toEqual([...new Set<string>([...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS])].sort());
+		expect(Object.keys(VERBS).sort()).toEqual([...new Set<string>([...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS, ...PW_EXT_DG_VERBS])].sort());
 	});
 
 	it.each(CASES)("%s: a flag at any moment stops each later step on the page and drops the reply", async (_name, request) => {

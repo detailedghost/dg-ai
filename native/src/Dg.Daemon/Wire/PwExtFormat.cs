@@ -66,6 +66,7 @@ public static partial class PwExtFormat
         ["storage"] = ["tabId", "area", "key", "keysOnly", "values"],
         ["fetch"] = ["tabId", "url", "method", "body", "contentType", "headers", "auth", "values"],
         ["credential"] = ["tabId", "name", "source", "key", "path"],
+        ["dg-site"] = ["url", "session", "id", "instance", "mode", "site"],
     };
 
     public static bool IsSecretTooShort(string value)
@@ -157,6 +158,7 @@ public static partial class PwExtFormat
             "storage" => StorageVerbError(value, path),
             "fetch" => FetchError(value, path),
             "credential" => CredentialError(value, path),
+            "dg-site" => DgSiteError(value, path),
             _ => null,
         }
             ?? (verb == "open" || (verb == "new" && value.Has("url")) ? OpenError(value, path) : null)
@@ -259,6 +261,67 @@ public static partial class PwExtFormat
                 return $"{path}.headers[{i}] value is too long";
         }
         return null;
+    }
+
+    private static bool IsDgSiteSession(string value)
+    {
+        if (value.Length is 0 or > 48 || !char.IsAsciiLetterOrDigit(value[0]))
+            return false;
+        foreach (var c in value)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '-'))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool IsDgSiteId(string value)
+    {
+        if (value.Length is < 8 or > 64)
+            return false;
+        foreach (var c in value)
+        {
+            if (!char.IsAsciiDigit(c) && c is not (>= 'a' and <= 'f'))
+                return false;
+        }
+        return true;
+    }
+
+    private static string? DgSiteError(scoped RequestFields value, string path)
+    {
+        var mode = value["mode"].Value;
+        var modeText = mode is { Kind: JsKind.String } ? mode.AsString() : null;
+        if (modeText is not ("ask" or "login" or "alive"))
+            return $"{path}.mode must be ask, login or alive";
+        var session = value["session"].Value;
+        if (session is not { Kind: JsKind.String } || !IsDgSiteSession(session.AsString()))
+            return $"{path}.session must be a session name";
+        if (modeText == "alive")
+        {
+            foreach (var member in new[] { "url", "id", "instance", "site" })
+            {
+                if (value.Has(member))
+                    return $"{path}.{member} is not used with alive";
+            }
+            return null;
+        }
+        var url = value["url"].Value;
+        if (url is not { Kind: JsKind.String } || !PhiSites.IsSiteKey(url.AsString()))
+            return $"{path}.url must be a site key such as \"https://example.org\"";
+        var id = value["id"].Value;
+        if (id is not { Kind: JsKind.String } || !IsDgSiteId(id.AsString()))
+            return $"{path}.id must be 8 to 64 lower-case hex digits";
+        var instance = value["instance"];
+        if (!instance.IsSafeInteger || instance.Number < 0)
+            return $"{path}.instance must be a non-negative integer";
+        if (modeText == "login")
+        {
+            var site = value["site"].Value;
+            return site is not { Kind: JsKind.String } || !PhiSites.IsSiteKey(site.AsString())
+                ? $"{path}.site must be a site key such as \"https://example.org\""
+                : null;
+        }
+        return value.Has("site") ? $"{path}.site is used only with login" : null;
     }
 
     private static string? CredentialError(scoped RequestFields value, string path)

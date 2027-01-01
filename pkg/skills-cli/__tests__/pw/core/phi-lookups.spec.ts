@@ -673,7 +673,7 @@ describe("the tab list on a listed site", () => {
 
 	test("shows the tab number and the origin, and hides the title and the address", async () => {
 		const ctx = tabsOf(["https://example.test/patients/jane-doe?x=1#top", "Jane Doe chart"], ["https://other.org/home", "Home"]);
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 
 		const text = await listTabs(ctx);
 
@@ -682,7 +682,7 @@ describe("the tab list on a listed site", () => {
 
 	test.each([["https://example.test/patients/jane-doe", `[(${HIDDEN})](https://example.test)`], ["https://other.org/home", "[Jane Doe chart](about:blank)"]])("shows a blank popup by the page that opened it (%s)", async (opener, row) => {
 		const ctx = tabsOf([opener, "Home"], ["about:blank", "Jane Doe chart"]);
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 		const [first, popup] = ctx.context.pages();
 		Object.assign(popup as object, { opener: async () => first });
 
@@ -693,13 +693,13 @@ describe("the tab list on a listed site", () => {
 		const ctx = tabsOf(["https://example.test/patients/jane-doe", "Jane Doe chart"]);
 
 		expect(await listTabs(ctx)).toBe("- 0: (current) [Jane Doe chart](https://example.test/patients/jane-doe)");
-		ctx.phiSites = ["https://other.org"];
+		ctx.phiSites = ctx.listedSites = ["https://other.org"];
 		expect(await listTabs(ctx)).toBe("- 0: (current) [Jane Doe chart](https://example.test/patients/jane-doe)");
 	});
 
 	test("hides a tab that moves onto a listed site while its title is read", async () => {
 		const ctx = tabsOf(["https://other.org/home", "Home"]);
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 		const [page] = ctx.context.pages() as unknown as FakePage[];
 		if (page)
 			page.title = async () => {
@@ -712,7 +712,7 @@ describe("the tab list on a listed site", () => {
 
 	test("drops a title that was read while the tab moved through a listed site", async () => {
 		const ctx = tabsOf(["https://other.org/home", "Home"]);
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 		const [page] = ctx.context.pages() as unknown as FakePage[];
 		if (page)
 			page.title = async () => {
@@ -737,7 +737,7 @@ describe("the tab list on a listed site", () => {
 
 	test("drops a title that was read while the tab went to a listed site and came back", async () => {
 		const ctx = tabsOf(["https://other.org/home", "Home"], ["https://other.org/home", "Home"]);
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 		for (const page of ctx.context.pages() as unknown as FakePage[])
 			page.title = async () => {
 				page.navigated("https://example.test/patients/jane-doe");
@@ -775,7 +775,7 @@ describe("the reply of open and the session ping on a listed site", () => {
 	const totals = { errors: 0, warnings: 0 };
 
 	test("gives the origin only for a restored page on a listed site", async () => {
-		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites);
+		const text = await pingText(page("https://example.test/patients/jane-doe?x=1", "Jane Doe chart"), totals, phiSites, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://example.test");
 	});
@@ -788,11 +788,11 @@ describe("the reply of open and the session ping on a listed site", () => {
 			return "Jane Doe chart";
 		};
 
-		expect(await pingText(moving as never, totals, phiSites)).toBe("### Page\n- Page URL: https://other.org/after");
+		expect(await pingText(moving as never, totals, phiSites, phiSites)).toBe("### Page\n- Page URL: https://other.org/after");
 	});
 
 	test("gives the address and the title for a page that is not listed", async () => {
-		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites);
+		const text = await pingText(page("https://other.org/home", "Home"), totals, phiSites, phiSites);
 
 		expect(text).toBe("### Page\n- Page URL: https://other.org/home\n- Page Title: Home");
 	});

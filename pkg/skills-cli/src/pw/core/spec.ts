@@ -82,6 +82,12 @@ export type Ctx = {
 	state: DaemonState;
 	restricted?: boolean;
 	phiSites: readonly string[];
+	/** The whole configured list, also the entries that the person allowed in this browser; it keeps cookies and traces hidden. */
+	listedSites: readonly string[];
+	/** True for an address on a host that stays closed because an allowed entry can share a login with it. */
+	closedSister?: (address: string) => boolean;
+	/** True for a cookie that dg put back for a login that the person approved; no verb shows it. */
+	hiddenCookie?: (cookie: { name: string; domain: string; path: string }) => boolean;
 	/** The listed origin or the browser page label of a page that the command used since it began, or undefined. */
 	listedSince?(): string | undefined;
 	/** True when the list changed, or could not be read, since the command began. */
