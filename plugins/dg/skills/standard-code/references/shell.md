@@ -1,6 +1,6 @@
 # Shell
 
-**Lint:** `.shellcheckrc`, `.editorconfig`, and the project's lint task. Run `shellcheck <files>` and, where the project uses it, `shfmt -d <files>`.
+**Lint:** `.shellcheckrc`, `.editorconfig`, and the project's lint task. Run `shellcheck <files>` (sh and bash only; for zsh, `zsh -n <file>`) and, where the project uses it, `shfmt -d <files>`.
 
 **Target:** the shebang decides. In `#!/bin/sh`, use POSIX only: no `[[ ]]`, arrays, `source` or `<(...)`. macOS ships bash 3.2, so check before you use a bash 4 feature such as associative arrays. Do not change a shebang only to use a feature.
 

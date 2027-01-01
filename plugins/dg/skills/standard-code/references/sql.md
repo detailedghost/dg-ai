@@ -53,4 +53,4 @@ LEFT JOIN paid_orders
 
 **Slice:** keep a query beside the feature that uses it. Make a shared view only when a second feature needs it.
 
-To run a query, use `/dg:db`. For schema design and query plans, use the `dg:dba` agent.
+To run a query on PostgreSQL or Snowflake, use `/dg:db`. For schema design and query plans, use the `dg:dba` agent.
