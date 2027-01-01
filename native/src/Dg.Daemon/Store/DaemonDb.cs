@@ -128,8 +128,9 @@ public sealed partial class DaemonDb : IDisposable
             new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = BusySeconds(busyTimeoutMs) }.ToString()
         );
         connection.Open();
-        var version = ReadInt(connection, "PRAGMA user_version");
-        var cookie = ReadInt(connection, "PRAGMA schema_version");
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        var version = ReadInt(connection, "PRAGMA user_version", snapshot);
+        var cookie = ReadInt(connection, "PRAGMA schema_version", snapshot);
         return new FileState(version, version == 0 && cookie == 0);
     }
 
@@ -144,9 +145,10 @@ public sealed partial class DaemonDb : IDisposable
         return new FileState(version, version == 0 && cookie == 0);
     }
 
-    private static int ReadInt(SqliteConnection connection, string sql)
+    private static int ReadInt(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = sql;
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
