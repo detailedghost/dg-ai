@@ -37,10 +37,11 @@ with `with`.
 
 **More than 4 parameters:** pass one type.
 
-- `readonly record struct` passed with `in`, when the call is synchronous and nothing stores the value: no heap object, and no copy at any size.
-- `sealed record` when the method is `async` or an iterator (neither allows `in`), or when the value is stored or captured: one heap object, then only a
-  reference moves.
-- Below C# 10, use a `readonly struct` in place of the record struct. Below C# 9, use a sealed class with get-only properties in place of the record.
+- `readonly record struct` passed with `in`, when the call is synchronous, nothing stores the value, and `default` is
+  valid: no heap object, and no copy at any size.
+- `sealed record` when the method is `async` or an iterator (neither allows `in`), or when the value is stored, captured or not valid as
+  `default`: one heap object, then only a reference moves.
+- C# 7.2 to 9: a `readonly struct` in place of the record struct. Below C# 9: a sealed class with get-only properties in place of the record.
 - Services that a container injects, and a `CancellationToken`, stay as parameters and do not count.
 
 ## Flow

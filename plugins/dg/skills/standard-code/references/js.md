@@ -25,7 +25,7 @@ Also `for...of`, `?.`, `??`, `import type`, numeric separators, and native eleme
 
 **More than 4 parameters:** take one object and destructure it in the signature. In TypeScript, give it a named `readonly` type; in plain JavaScript, a
 JSDoc `@typedef` where the project uses JSDoc. The object is short-lived, so it is cheap.
-In a hot loop, build it once outside the loop, or keep the fields that change as parameters.
+In a hot loop, build it once outside the loop when no field changes, or keep the fields that change as parameters.
 
 ## Flow
 
