@@ -24,6 +24,7 @@ public sealed class CompositionRootTests
             { "plugin verify x", "plugin verify" },
             { "plugin enable x", "plugin enable" },
             { "plugin disable x", "plugin disable" },
+            { "track list", "track" },
             { "agent phone listen", "agent phone listen" },
             { "agent phone listen --on-message hook --on-message-timeout 5", "agent phone listen" },
         };

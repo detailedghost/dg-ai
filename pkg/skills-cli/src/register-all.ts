@@ -46,6 +46,7 @@ import { registerStash } from "./commands/stash";
 import { registerStat } from "./commands/stat";
 import { registerTestLive } from "./commands/test-live";
 import { registerThrash } from "./commands/thrash";
+import { registerTrack } from "./commands/track";
 import { registerVcsProvider } from "./commands/vcs-provider";
 import { registerVerify } from "./commands/verify";
 import { registerWorktree } from "./commands/worktree";
@@ -96,6 +97,7 @@ export function registerAll(program: Command): void {
 	registerPlugin(program);
 	registerSkill(program);
 	registerSsms(program);
+	registerTrack(program);
 	registerConfig(program);
 	registerDoctor(program);
 	registerClean(program);

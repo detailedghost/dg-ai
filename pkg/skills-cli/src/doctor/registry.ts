@@ -47,6 +47,7 @@ import { stashChecks } from "../stash/doctor";
 import { statChecks } from "../stat/doctor";
 import { testLiveChecks } from "../test-live/doctor";
 import { thrashChecks } from "../thrash/doctor";
+import { trackChecks } from "../track/doctor";
 import { vcsProviderChecks } from "../vcs-provider/doctor";
 import { worktreeChecks } from "../worktree/doctor";
 import type { DoctorRegistry } from "./runner";
@@ -104,6 +105,7 @@ export const DOCTOR_REGISTRY: DoctorRegistry = {
 	plugin: pluginChecks,
 	skill: skillChecks,
 	ssms: ssmsChecks,
+	track: trackChecks,
 	hooks: hooksChecks,
 	"require-extension": requireExtensionChecks,
 	polish: polishChecks,

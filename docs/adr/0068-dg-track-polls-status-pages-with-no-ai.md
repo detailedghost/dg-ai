@@ -5,7 +5,7 @@ Date: 2026-12-10
 Topic: Platform
 Level: technical
 
-This record is Proposed. No code is on master. It fixes the CLI, the state file, the adapters and the delivery path before anyone builds them.
+This record is Proposed. The native feed watcher is built and uses `check`, not `tick`. The status-page adapters below are not built yet. It fixes the CLI, the state file, the adapters and the delivery path.
 
 ## Context
 
@@ -58,6 +58,59 @@ prints one summary line on stderr. Errors are one line on stderr.
 | 3 | The pass finished but at least one notification was not accepted. The change stays pending and is retried on the next tick. |
 
 `tick --json` prints `{checked, due, changed:[{id, component, from, to, incident?}], unreachable:[id], sent, failed, skipped_not_due}`.
+
+### Feeds
+
+The built native command watches RSS 2.0 and Atom. Status pages stay specified
+in the rest of this record until those adapters ship. A feed has no component list and no confirm
+counter. An entry is new, or it is not. Sentinel, or any bot, subscribes with
+`--to` and hears about new entries through the daemon job feed (`feed: true`
+and `notify` in [ADR 0049](0049-jobs.md)).
+
+```text
+dg track add <https-url> [--name NAME] [--to IDENTITY] [--every 5m] [--state DIR] [--json]
+dg track list [--state DIR] [--json]
+dg track remove <id> [--to [IDENTITY]] [--state DIR] [--json]
+dg track check [<id>] [--dry-run] [--force] [--items] [--state DIR] [--json]
+```
+
+- The url is `https://` only. `add` of the same url keeps the id, the baseline and the seen set.
+- `--to IDENTITY` is one daemon notify identity, the same string as
+  `dg job add --notify`. `add` then writes a disabled job `track-<id>` with
+  `feed: true`. `dg job enable track-<id>` arms it. A later rewrite of that
+  job keeps its `enabled` value. The job runs
+  `dg track check <id> --items --state <stateDir>`.
+- `--items` prints one JSON object per new entry. `id` and `title` are always
+  present. `url` and `meta` are omitted when the entry has none. That is the
+  shape the job feed parser already accepts. The daemon stores an unseen
+  fingerprint and notifies the identity. There is no AI call.
+- The first successful fetch is a baseline. It records every entry and sends nothing.
+- The entry id is the Atom `id`, else the RSS `guid`, else the link, else
+  `sha256:` plus the lowercase hex SHA-256 of the title, the date and the
+  summary. An id or link longer than 512 characters is stored as that same
+  `sha256:` form. Seen ids live in `track.json`. Every id from the current
+  document is kept, then previously seen ids, and the set stays at 2000
+  unless the current document itself is larger.
+- The built feed file is `{"version":1,"feeds":[...]}`. `last_check_at` is
+  present after a check and omitted before that.
+  Each feed holds `id`, `name`, `url`, `every_s`, `failures`, `baselined` and
+  `seen`, plus `to`, `job` and `http` when those are set. The status-page
+  `entries` and `last_tick_at` shape below is not the file this command writes.
+- A response body is accepted on HTTP 200 through 299 except 204. Other statuses fail the check.
+- A conditional GET sends `If-None-Match` and `If-Modified-Since`. A 304 is a
+  success with no new entries.
+- The connect timeout is 10 s. The total timeout is 20 s across every redirect.
+  The body cap is 2 MiB. Redirects stop at 3 and must stay `https://`.
+  A private, loopback, link-local or shared (`100.64/10`) address is refused,
+  including a name that resolves to one. Feed fetches set `UseProxy` false,
+  so a proxy cannot skip that connect-time check.
+- `check` with no id skips a feed until `every` has passed. `every` is at least
+  300 s. `check <id>` and `check --force` fetch now.
+- `--dry-run` fetches and prints the diff and writes nothing.
+- A failed fetch increments `failures`, leaves the seen set alone, and does not
+  notify. `list` marks the feed unreachable at 3 failures.
+- Exit codes stay 0 for a finished pass, 1 for a usage or state error, and 2
+  when the lock is held. A fetch failure is exit 0.
 
 ### Scheduling
 
