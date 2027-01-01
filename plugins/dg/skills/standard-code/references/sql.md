@@ -54,7 +54,8 @@ LEFT JOIN paid_orders
 - Filter early: one CTE per step, in place of nested subqueries. Name it for what it holds.
 - List the columns. No `SELECT *` in saved code.
 - Use the newest syntax that the engine supports, such as `QUALIFY` in Snowflake. Check the engine's docs first; PostgreSQL and Snowflake differ.
-- The limit of 4 parameters does not apply to SQL: keep plain scalar parameters in a function or procedure, and call it with named arguments.
+- The limit of 4 parameters does not apply to SQL: keep plain scalar parameters in a function or procedure, and call it with named
+  arguments where the engine allows them for that kind of routine.
 - Bind values as parameters. Never join them into the SQL text.
 
 **Slice:** keep a query beside the feature that uses it. Make a shared view only when a second feature needs it.
