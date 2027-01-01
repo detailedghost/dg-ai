@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.16.0 (2027-01-01)
+
+### Features
+
+- feat(daemon): add a local settings page for the protected sites ([#375](https://github.com/detailedghost/dg-ai/pull/375))
+
 ## v10.15.0 (2027-01-01)
 
 ### Features
