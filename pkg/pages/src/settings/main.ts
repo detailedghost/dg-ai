@@ -64,6 +64,7 @@ export async function renderSettingsPage(
 	input.placeholder = "https://ehr.example.org";
 	input.autocomplete = "off";
 	input.spellcheck = false;
+	const retry = element(doc, "button", "Try again");
 	form.append(label, input, button);
 	section.append(
 		element(doc, "h2", "Sites with patient data"),
@@ -85,16 +86,31 @@ export async function renderSettingsPage(
 		if (!sites) {
 			section.remove();
 			fail(answer);
+			if (answer?.status === 401) retry.remove();
+			else page.append(retry);
 			return false;
 		}
 		list.replaceChildren(
 			...(sites.length ? sites.map((site) => element(doc, "li", site)) : [element(doc, "p", "No site is listed.")]),
 		);
+		retry.remove();
+		if (!section.isConnected) page.insertBefore(section, message);
 		return true;
 	};
 
-	if (!(await refresh())) return;
-	page.insertBefore(section, message);
+	let added = "";
+	const reload = async () => {
+		if (await refresh()) say(added, "status");
+		else if (added) say(`${added} ${message.textContent}`, "alert");
+	};
+
+	await refresh();
+	retry.addEventListener("click", async () => {
+		if (retry.disabled) return;
+		retry.disabled = true;
+		await reload();
+		retry.disabled = false;
+	});
 	form.addEventListener("submit", async (event) => {
 		event.preventDefault();
 		const site = input.value.trim();
@@ -104,9 +120,8 @@ export async function renderSettingsPage(
 		if (answer?.status !== 204) fail(answer);
 		else {
 			input.value = "";
-			const added = `Added ${site}. Restart each pw session that is open now.`;
-			if (await refresh()) say(added, "status");
-			else say(`${added} ${message.textContent}`, "alert");
+			added = `Added ${site}. Restart each pw session that is open now.`;
+			await reload();
 		}
 		button.disabled = input.readOnly = false;
 	});

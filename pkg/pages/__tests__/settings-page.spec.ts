@@ -45,6 +45,12 @@ function open(reply: Reply = () => undefined, hash = `#code=${CODE}`) {
 		text: () => win.document.body.textContent ?? "",
 		items: () => [...win.document.querySelectorAll("li")].map((item) => item.textContent),
 		alert: () => win.document.querySelector('[role="alert"]')?.textContent,
+		buttons: () => [...win.document.querySelectorAll("button")].map((button) => button.textContent),
+		async retry() {
+			const button = [...win.document.querySelectorAll("button")].find((item) => item.textContent === "Try again");
+			button?.click();
+			for (let i = 0; i < 5; i++) await new Promise((done) => setTimeout(done, 5));
+		},
 		async add(value: string) {
 			const input = win.document.querySelector("input") as unknown as HTMLInputElement;
 			input.value = value;
@@ -161,6 +167,47 @@ describe("settings page", () => {
 		expect(page.alert()).toBe(error);
 		expect(page.text()).not.toContain("No site is listed");
 		expect(page.document.querySelector("form")).toBeNull();
+	});
+
+	test("reads the list again with the same token after a passing error", async () => {
+		let lists = 0;
+		const page = open(({ url }) =>
+			url.endsWith("/settings/data") && ++lists < 3 ? Response.json({ error: "busy" }, { status: 500 }) : undefined,
+		);
+		await page.render();
+		await page.retry();
+		expect(page.alert()).toBe("busy");
+		await page.retry();
+
+		expect(page.items()).toEqual([SITE]);
+		expect(page.text()).not.toContain("busy");
+		expect(page.buttons()).toEqual(["Add"]);
+		expect(page.calls.filter(({ url }) => url.endsWith("/settings/session"))).toHaveLength(1);
+		await page.add(ADDED);
+		expect(page.items()).toEqual([SITE, ADDED]);
+	});
+
+	test("keeps the restart reminder through failed and good retries", async () => {
+		let lists = 0;
+		const page = open(({ url }) =>
+			url.endsWith("/settings/data") && [2, 3].includes(++lists) ? Response.json({ error: "busy" }, { status: 500 }) : undefined,
+		);
+		await page.render();
+		await page.add(ADDED);
+		await page.retry();
+		expect(page.alert()).toBe(`Added ${ADDED}. Restart each pw session that is open now. busy`);
+		await page.retry();
+
+		expect(page.items()).toEqual([SITE, ADDED]);
+		expect(page.document.querySelector('[role="status"]')?.textContent).toBe(`Added ${ADDED}. Restart each pw session that is open now.`);
+	});
+
+	test("offers no retry when the page session ended", async () => {
+		const page = open(({ url }) => (url.endsWith("/settings/data") ? Response.json({ error: "refused" }, { status: 401 }) : undefined));
+		await page.render();
+
+		expect(page.buttons()).toEqual([]);
+		expect(page.text()).toContain("dg daemon settings");
 	});
 
 	test("says so when no site is listed", async () => {
