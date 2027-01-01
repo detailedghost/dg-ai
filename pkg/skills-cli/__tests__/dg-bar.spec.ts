@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -52,6 +53,7 @@ const SETTINGS_URL = "http://127.0.0.1:47823/settings#code=fixture-code-1";
 
 const FAKE_OPEN = `#!/bin/sh
 printf '%s\\n' "$@" >>"$FAKE_DG/opened"
+[ ! -f "$FAKE_DG/open.sleep" ] || sleep "$(cat "$FAKE_DG/open.sleep")"
 [ ! -f "$FAKE_DG/open.rc" ] || exit "$(cat "$FAKE_DG/open.rc")"
 `;
 
@@ -75,6 +77,11 @@ type Rig = {
 };
 
 const roots: string[] = [];
+
+async function waitFor(ready: () => boolean): Promise<void> {
+	const end = performance.now() + 4000;
+	while (!ready() && performance.now() < end) await Bun.sleep(10);
+}
 
 function resolveTool(name: string): string | null {
 	return Bun.which(name);
@@ -501,19 +508,20 @@ posix("dg-bar.sh menu", () => {
 		expect(r.menus()[0]).toEqual(["dg bar: dg not found"]);
 	});
 
-	test("opens the settings address once for the Open settings pick", () => {
+	test("opens the settings address once for the Open settings pick", async () => {
 		const r = rig();
 		r.set("daemon_status.out", STATUS_JSON);
 		r.set("job_list.out", JOB_A);
 		r.set("pick", "Open settings\n");
 		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
 		r.run("menu");
+		await waitFor(() => r.opened().length > 0);
 		expect(r.calls()).toEqual(["daemon status", "job list", "daemon settings"]);
 		expect(r.opened()).toEqual([SETTINGS_URL]);
 		expect(r.menus()).toHaveLength(1);
 	});
 
-	test("opens the settings address with xdg-open when DG_BAR_OPEN is unset", () => {
+	test("opens the settings address with xdg-open when DG_BAR_OPEN is unset", async () => {
 		const r = rig();
 		delete r.env.DG_BAR_OPEN;
 		symlinkSync(join(r.root, "open"), join(r.bin, "xdg-open"));
@@ -521,16 +529,18 @@ posix("dg-bar.sh menu", () => {
 		r.set("pick", "Open settings\n");
 		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
 		r.run("menu");
+		await waitFor(() => r.opened().length > 0);
 		expect(r.opened()).toEqual([SETTINGS_URL]);
 	});
 
-	test("passes the words of DG_BAR_OPEN before the address", () => {
+	test("passes the words of DG_BAR_OPEN before the address", async () => {
 		const r = rig();
 		r.env.DG_BAR_OPEN = `${r.env.DG_BAR_OPEN} --new-window`;
 		r.set("daemon_status.out", STATUS_JSON);
 		r.set("pick", "Open settings\n");
 		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
 		r.run("menu");
+		await waitFor(() => r.opened().length > 1);
 		expect(r.opened()).toEqual(["--new-window", SETTINGS_URL]);
 	});
 
@@ -555,13 +565,24 @@ posix("dg-bar.sh menu", () => {
 		expect(r.opened()).toEqual([]);
 	});
 
-	test("says so when the open command fails", () => {
+	test("ends and removes its temporary folder while the browser still runs", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.set("open.sleep", "3");
+		expect(r.run("menu").ms).toBeLessThan(2500);
+		expect(readdirSync(r.root).filter((name) => name.startsWith("dg-bar."))).toEqual([]);
+	});
+
+	test("says so when the open command fails", async () => {
 		const r = rig();
 		r.set("daemon_status.out", STATUS_JSON);
 		r.set("pick", "Open settings\n");
 		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
 		r.set("open.rc", "3");
 		r.run("menu");
+		await waitFor(() => (r.menus()[1]?.length ?? 0) > 0);
 		expect(r.menus()[1]).toEqual(["dg bar: could not open the settings page"]);
 	});
 
