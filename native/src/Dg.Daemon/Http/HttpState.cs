@@ -29,6 +29,10 @@ public sealed record HttpState
 
     public PageCodes<string> Codes { get; init; } = PageCodes.Empty;
 
+    public PageCodes<string> SettingsCodes { get; init; } = PageCodes.Empty;
+
+    public PageCodes<string> SettingsTokens { get; init; } = PageCodes.Empty;
+
     public AttachLimiter AttachLimiter { get; init; } = AttachLimiter.Empty;
 
     public AttachLimiter ExchangeLimiter { get; init; } = AttachLimiter.Empty;

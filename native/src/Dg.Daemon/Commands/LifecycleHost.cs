@@ -60,4 +60,6 @@ public sealed record LifecycleTimeouts
     public TimeSpan ForceStopWait { get; init; } = TimeSpan.FromMilliseconds(5_000);
 
     public TimeSpan ListTimeout { get; init; } = TimeSpan.FromMilliseconds(3_000);
+
+    public TimeSpan SettingsTimeout { get; init; } = TimeSpan.FromMilliseconds(5_000);
 }

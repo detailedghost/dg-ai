@@ -36,7 +36,7 @@ describe("resolveRoute", () => {
 		expect(resolveRoute(word)).toEqual({ program, command: [...command] });
 	});
 
-	test.each(["start", "serve", "status", "stop", "restart", "sessions", "origin", "send", "recv", "progress", "spawn", "stage", "close", "manifest"])(
+	test.each(["start", "serve", "status", "stop", "restart", "sessions", "origin", "settings", "send", "recv", "progress", "spawn", "stage", "close", "manifest"])(
 		"grouped verb %s has no flat route",
 		(word) => {
 			expect(resolveRoute(word)).toBeUndefined();

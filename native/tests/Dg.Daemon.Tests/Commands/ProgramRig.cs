@@ -50,6 +50,7 @@ internal sealed class ProgramRig : IDisposable
         ["origin show"] = [],
         ["origin clear"] = [],
         ["sessions clear"] = [],
+        ["settings"] = [],
         ["completion"] = ["bash"],
     };
 

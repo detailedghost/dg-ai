@@ -123,6 +123,11 @@
 			"reason": "drives cmdStart and cmdStop with a login unit in process with Bun seams; the native proof is the lifecycle fixture replay and a C# test per case"
 		},
 		{
+			"path": "pkg/dg-daemon/__tests__/commands/settings.spec.ts",
+			"kind": "bun-runtime",
+			"reason": "proves the refusal of the Bun daemon; SettingsVerbTests is the native proof"
+		},
+		{
 			"path": "pkg/dg-daemon/__tests__/commands/start.spec.ts",
 			"kind": "bun-runtime",
 			"reason": "drives cmdStart in process with Bun seams; the native proof is a C# test per case"

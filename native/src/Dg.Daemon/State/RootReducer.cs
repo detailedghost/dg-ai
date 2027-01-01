@@ -8,6 +8,7 @@ using Dg.Daemon.Services;
 using Dg.Daemon.Relay;
 using Dg.Daemon.Serve;
 using Dg.Daemon.Sessions;
+using Dg.Daemon.Settings;
 using Dg.Daemon.Sockets;
 
 namespace Dg.Daemon.State;
@@ -28,6 +29,7 @@ public static class RootReducer
             new("Refresh", ServiceRefresh.Handles, ServiceRefresh.Reduce),
             new("Dispatch", DispatchReducer.Handles, DispatchReducer.Reduce),
             new("Overwatch", OverwatchReducer.Handles, OverwatchReducer.Reduce),
+            new("Settings", SettingsRoutes.Handles, SettingsRoutes.Reduce),
         ];
 
     public static ReduceResult Reduce(DaemonState state, IDaemonMessage message, MessageFacts facts) =>

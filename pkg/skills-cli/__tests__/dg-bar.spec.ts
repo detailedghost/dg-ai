@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -48,6 +49,14 @@ rc=0
 exit "$rc"
 `;
 
+const SETTINGS_URL = "http://127.0.0.1:47823/settings#code=fixture-code-1";
+
+const FAKE_OPEN = `#!/bin/sh
+printf '%s\\n' "$@" >>"$FAKE_DG/opened"
+[ ! -f "$FAKE_DG/open.sleep" ] || sleep "$(cat "$FAKE_DG/open.sleep")"
+[ ! -f "$FAKE_DG/open.rc" ] || exit "$(cat "$FAKE_DG/open.rc")"
+`;
+
 const FAKE_MENU = `#!/bin/sh
 { printf '@@ %s\\n' "$*"; cat; } >>"$FAKE_DG/menu.log"
 [ -f "$FAKE_DG/pick" ] && cat "$FAKE_DG/pick" && exit 0
@@ -63,10 +72,16 @@ type Rig = {
 	set: (key: string, body: string) => void;
 	calls: () => string[];
 	menus: () => string[][];
+	opened: () => string[];
 	run: (...args: string[]) => Result;
 };
 
 const roots: string[] = [];
+
+async function waitFor(ready: () => boolean): Promise<void> {
+	const end = performance.now() + 4000;
+	while (!ready() && performance.now() < end) await Bun.sleep(10);
+}
 
 function resolveTool(name: string): string | null {
 	return Bun.which(name);
@@ -90,6 +105,7 @@ function rig(options: { dg?: boolean; menu?: "env" | "dmenu" | "none" } = {}): R
 	const menu = options.menu ?? "env";
 	if (menu === "dmenu") put(join(bin, "dmenu"), FAKE_MENU);
 	if (menu === "env") put(join(root, "menu"), FAKE_MENU);
+	put(join(root, "open"), FAKE_OPEN);
 	const home = join(root, "home");
 	mkdirSync(home);
 	const env: Record<string, string> = {
@@ -98,6 +114,7 @@ function rig(options: { dg?: boolean; menu?: "env" | "dmenu" | "none" } = {}): R
 		TMPDIR: root,
 		FAKE_DG: dir,
 		DG_BAR_TIMEOUT: "1",
+		DG_BAR_OPEN: join(root, "open"),
 	};
 	if (menu === "env") env.DG_BAR_MENU = join(root, "menu");
 	const set = (key: string, body: string): void => writeFileSync(join(dir, key), body);
@@ -109,6 +126,7 @@ function rig(options: { dg?: boolean; menu?: "env" | "dmenu" | "none" } = {}): R
 		env,
 		set,
 		calls: () => read("calls").split("\n").filter(Boolean),
+		opened: () => read("opened").split("\n").filter(Boolean),
 		menus: () =>
 			read("menu.log")
 				.split("@@ ")
@@ -371,7 +389,7 @@ posix("dg-bar.sh menu", () => {
 		const out = r.run("menu");
 		expect(out.stdout).toBe("");
 		expect(out.code).toBe(0);
-		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", `  ${JOB_A.trim()}`, `  ${JOB_B.trim()}`]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "Open settings", "--- jobs ---", `  ${JOB_A.trim()}`, `  ${JOB_B.trim()}`]);
 	});
 
 	test("lists Start for a stopped daemon and runs it for that pick", () => {
@@ -428,6 +446,7 @@ posix("dg-bar.sh menu", () => {
 		expect(r.menus()[0]).toEqual([
 			"dg daemon: running",
 			"Stop daemon",
+			"Open settings",
 			"--- jobs ---",
 			`  ${JOB_A.trim()}  /srv/a`,
 			"  Stop daemon",
@@ -443,7 +462,7 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list_--json.rc", "1");
 		r.run("menu");
 		expect(r.calls()).toEqual(["daemon status", "job list"]);
-		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", `  ${JOB_A.trim()}`]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "Open settings", "--- jobs ---", `  ${JOB_A.trim()}`]);
 	});
 
 	test("runs nothing when the pick is a job line", () => {
@@ -480,13 +499,114 @@ posix("dg-bar.sh menu", () => {
 		r.set("job_list.rc", "1");
 		r.set("job_list.err", "dg home: default; daemon: x\ndg daemon: boom\n");
 		r.run("menu");
-		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "--- jobs ---", "  dg daemon: boom"]);
+		expect(r.menus()[0]).toEqual(["dg daemon: running", "Stop daemon", "Open settings", "--- jobs ---", "  dg daemon: boom"]);
 	});
 
 	test("shows the reason when dg is missing", () => {
 		const r = rig({ dg: false });
 		r.run("menu");
 		expect(r.menus()[0]).toEqual(["dg bar: dg not found"]);
+	});
+
+	test("opens the settings address once for the Open settings pick", async () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", JOB_A);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.run("menu");
+		await waitFor(() => r.opened().length > 0);
+		expect(r.calls()).toEqual(["daemon status", "job list", "daemon settings"]);
+		expect(r.opened()).toEqual([SETTINGS_URL]);
+		expect(r.menus()).toHaveLength(1);
+	});
+
+	test("opens the settings address with xdg-open when DG_BAR_OPEN is unset", async () => {
+		const r = rig();
+		delete r.env.DG_BAR_OPEN;
+		symlinkSync(join(r.root, "open"), join(r.bin, "xdg-open"));
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.run("menu");
+		await waitFor(() => r.opened().length > 0);
+		expect(r.opened()).toEqual([SETTINGS_URL]);
+	});
+
+	test("passes the words of DG_BAR_OPEN before the address", async () => {
+		const r = rig();
+		r.env.DG_BAR_OPEN = `${r.env.DG_BAR_OPEN} --new-window`;
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.run("menu");
+		await waitFor(() => r.opened().length > 1);
+		expect(r.opened()).toEqual(["--new-window", SETTINGS_URL]);
+	});
+
+	test("shows the refusal of the Bun daemon and opens nothing", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.rc", "1");
+		r.set("daemon_settings.err", "dg daemon: settings need the native daemon.\n");
+		r.run("menu");
+		expect(r.menus()[1]).toEqual(["dg daemon: settings need the native daemon."]);
+		expect(r.opened()).toEqual([]);
+	});
+
+	test.each(["", "https://evil.example/settings\n", "http://127.0.0.1:1@evil.example/settings#code=x\n", "http://127.0.0.1:47823/chat\n", "http://127.0.0.1:47823/settings#code=\n", "$(touch pwned)\n"])("opens nothing when dg prints %j in place of a local address", (text) => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", text);
+		r.run("menu");
+		expect(r.menus()[1]).toEqual(["dg daemon settings: no local address"]);
+		expect(r.opened()).toEqual([]);
+	});
+
+	test("ends and removes its temporary folder while the browser still runs", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.set("open.sleep", "3");
+		expect(r.run("menu").ms).toBeLessThan(2500);
+		expect(readdirSync(r.root).filter((name) => name.startsWith("dg-bar."))).toEqual([]);
+	});
+
+	test("says so when the open command fails", async () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("pick", "Open settings\n");
+		r.set("daemon_settings.out", `${SETTINGS_URL}\n`);
+		r.set("open.rc", "3");
+		r.run("menu");
+		await waitFor(() => (r.menus()[1]?.length ?? 0) > 0);
+		expect(r.menus()[1]).toEqual(["dg bar: could not open the settings page"]);
+	});
+
+	test.each([
+		["off", NO_DAEMON],
+		["stuck", HUNG],
+	])("shows no Open settings and ignores that pick in state %s", (_state, status) => {
+		const r = rig();
+		r.set("daemon_status.out", status);
+		r.set("job_list.out", NO_JOBS);
+		r.set("pick", "Open settings\n");
+		r.run("menu");
+		expect(r.menus()[0]).not.toContain("Open settings");
+		expect(r.calls()).not.toContain("daemon settings");
+	});
+
+	test("runs nothing when a job source path forges an Open settings line", () => {
+		const r = rig();
+		r.set("daemon_status.out", STATUS_JSON);
+		r.set("job_list.out", `${JOB_A.trim()}  /srv/a\nOpen settings\n`);
+		r.set("pick", "  Open settings\n");
+		r.run("menu");
+		expect(r.menus()[0]?.at(-1)).toBe("  Open settings");
+		expect(r.calls()).not.toContain("daemon settings");
 	});
 
 	test("uses dmenu with its default arguments when DG_BAR_MENU is unset", () => {

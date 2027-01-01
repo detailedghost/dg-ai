@@ -7,8 +7,8 @@ public sealed class LocalPagesTests
 {
     private const int Port = 4100;
 
-    private static readonly string[] Html = ["chat", "board", "secret"];
-    private static readonly string[] Scripts = ["chat.js", "board.js", "secret.js"];
+    private static readonly string[] Html = ["chat", "board", "secret", "settings"];
+    private static readonly string[] Scripts = ["chat.js", "board.js", "secret.js", "settings.js"];
 
     private static string DistFile(string name) => RepoPaths.Combine("pkg", "pages", "dist", name);
 
@@ -23,6 +23,7 @@ public sealed class LocalPagesTests
     [InlineData("chat")]
     [InlineData("board")]
     [InlineData("secret")]
+    [InlineData("settings")]
     public void Answer_HtmlPage_CarriesTheFiveHardeningHeadersAndTheDistBytes(string page)
     {
         var response = LocalPages.Answer($"/{page}", Port)!;
@@ -40,6 +41,7 @@ public sealed class LocalPagesTests
     [InlineData("chat.js")]
     [InlineData("board.js")]
     [InlineData("secret.js")]
+    [InlineData("settings.js")]
     public void Answer_ScriptPage_IsJavaScriptWithTheHardeningHeadersAndNoPolicy(string script)
     {
         var response = LocalPages.Answer($"/{script}", Port)!;
@@ -74,7 +76,7 @@ public sealed class LocalPagesTests
     }
 
     [Fact]
-    public void Embedded_SixPageFiles_AreTheDistFilesByLogicalName()
+    public void Embedded_EightPageFiles_AreTheDistFilesByLogicalName()
     {
         var names = typeof(LocalPages).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("pages/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
         var expected = Html.Select(page => $"pages/{page}.html").Concat(Scripts.Select(script => $"pages/{script}")).Order(StringComparer.Ordinal).ToList();
@@ -130,9 +132,11 @@ public sealed class LocalPagesTests
     [InlineData("/chat", "text/html; charset=utf-8", true)]
     [InlineData("/board", "text/html; charset=utf-8", true)]
     [InlineData("/secret", "text/html; charset=utf-8", true)]
+    [InlineData("/settings", "text/html; charset=utf-8", true)]
     [InlineData("/chat.js", "text/javascript; charset=utf-8", false)]
     [InlineData("/board.js", "text/javascript; charset=utf-8", false)]
     [InlineData("/secret.js", "text/javascript; charset=utf-8", false)]
+    [InlineData("/settings.js", "text/javascript; charset=utf-8", false)]
     public async Task Serve_PageOnTheRealSocket_WritesTheHardeningHeadersAndTheDistBytes(string path, string contentType, bool policy)
     {
         await using var run = ServeSessions.NewRun();

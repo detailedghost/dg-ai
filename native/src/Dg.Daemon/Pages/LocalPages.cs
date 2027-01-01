@@ -8,7 +8,7 @@ public static class LocalPages
     private const string HtmlType = "text/html; charset=utf-8";
     private const string ScriptType = "text/javascript; charset=utf-8";
 
-    private static readonly byte[]?[] Cache = new byte[6][];
+    private static readonly byte[]?[] Cache = new byte[8][];
 
     private static readonly KeyValuePair<string, string>[] Hardening =
     [
@@ -22,9 +22,11 @@ public static class LocalPages
             "/chat" => Html(0, "chat.html", port),
             "/board" => Html(1, "board.html", port),
             "/secret" => Html(2, "secret.html", port),
+            "/settings" => Html(6, "settings.html", port),
             "/chat.js" => Script(3, "chat.js"),
             "/board.js" => Script(4, "board.js"),
             "/secret.js" => Script(5, "secret.js"),
+            "/settings.js" => Script(7, "settings.js"),
             _ => null,
         };
 

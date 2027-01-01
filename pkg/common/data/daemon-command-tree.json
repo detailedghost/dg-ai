@@ -621,6 +621,15 @@
 			]
 		},
 		{
+			"name": "settings",
+			"aliases": [],
+			"description": "print a one-time address of the settings page",
+			"hidden": false,
+			"arguments": [],
+			"options": [],
+			"commands": []
+		},
+		{
 			"name": "completion",
 			"aliases": [],
 			"description": "print the bash, zsh or fish completion script for dg",

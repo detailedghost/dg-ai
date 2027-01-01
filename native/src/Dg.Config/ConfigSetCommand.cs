@@ -2,7 +2,6 @@ using Dg.Core.Abstractions;
 using Dg.Core.Config;
 using Dg.Core.Errors;
 using Dg.Core.Output;
-using Tomlyn.Model;
 
 namespace Dg.Config;
 
@@ -12,8 +11,6 @@ public sealed class ConfigSetCommand(
     OutputWriter error
 ) : AConfigCommand(env, output, error)
 {
-    private const int Tries = 3;
-
     public override string Name => "config set";
 
     protected override int Run(string[] args)
@@ -45,60 +42,7 @@ public sealed class ConfigSetCommand(
             return Fail(PlainSecret(file, 1, key));
         if (location.Value.WaitsForMigration)
             return ExitCodes.NotNative;
-        return Update(file, key, value);
-    }
-
-    private int Update(string file, string key, object value)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var text = File.Exists(file) ? File.ReadAllText(file) : "";
-            var current = DgConfig.Parse(text, file);
-            if (!current.IsOk)
-                return Fail(current.Error!);
-            var raw = RawToml.Parse(text);
-            if (ConfigRules.IsInvalid(key))
-                return Fail($"dg config: {key} is not a valid key. Next: use dotted names such as install.cli_only.");
-            if (Place(raw, key, value) is { } problem)
-                return Fail(problem);
-            var next = TomlWriter.Stringify(raw);
-            var checkedText = DgConfig.Parse(next, file);
-            if (!checkedText.IsOk)
-                return Fail(checkedText.Error!);
-            try
-            {
-                if (ConfigFileWriter.TryReplace(file, text, next))
-                    return 0;
-            }
-            catch (ConfigRefusedException refused)
-            {
-                return Fail(refused.Message);
-            }
-            if (attempt >= Tries)
-                return Fail($"dg config: {file} kept changing while dg wrote it. Next: run the command again.");
-        }
-    }
-
-    private static string? Place(TomlTable raw, string key, object value)
-    {
-        var parts = key.Split('.');
-        var node = raw;
-        for (var index = 0; index < parts.Length - 1; index++)
-        {
-            var part = parts[index];
-            if (!node.TryGetValue(part, out var next))
-            {
-                var created = new TomlTable();
-                node[part] = created;
-                node = created;
-            }
-            else if (next is TomlTable table && !Dg.Core.Credentials.SecretRef.TryRead(next, out _))
-                node = table;
-            else
-                return $"dg config: {key} is inside {part}, which is not a table. Next: run dg config edit.";
-        }
-        node[parts[^1]] = value;
-        return null;
+        return ConfigEditor.Set(file, key, _ => value) is { } refused ? Fail(refused) : 0;
     }
 
     private static DgError PlainSecret(string file, int line, string key) =>
