@@ -42,8 +42,9 @@ public sealed class ReadFixtureReplayTests
 
             var result = await rig.RunAsync(seams, Argv(run), Env(run));
 
-            var separator = JsonEncodedText.Encode(Path.DirectorySeparatorChar.ToString()).ToString();
-            var filesDir = JsonEncodedText.Encode(rig.Paths.PhoneRoot).ToString() + separator + "files" + separator;
+            var plain = run.GetProperty("args").TryGetProperty("text", out var text) && text.GetBoolean();
+            var separator = plain ? Path.DirectorySeparatorChar.ToString() : JsonEncodedText.Encode(Path.DirectorySeparatorChar.ToString()).ToString();
+            var filesDir = (plain ? rig.Paths.PhoneRoot : JsonEncodedText.Encode(rig.Paths.PhoneRoot).ToString()) + separator + "files" + separator;
             var bunStdout = run.Text("stdout").Replace($"{token}/files/", filesDir, StringComparison.Ordinal).Replace(token, rig.Paths.PhoneRoot, StringComparison.Ordinal);
             if (run.GetProperty("status").ValueKind == JsonValueKind.Object)
             {
@@ -131,6 +132,12 @@ public sealed class ReadFixtureReplayTests
         Flag(args, "meta", "--meta", argv);
         Flag(args, "new", "--new", argv);
         Flag(args, "untilMessage", "--until-message", argv);
+        Option(args, "from", "--from", argv);
+        Option(args, "since", "--since", argv);
+        Option(args, "grep", "--grep", argv);
+        Flag(args, "in", "--in", argv);
+        Flag(args, "out", "--out", argv);
+        Flag(args, "text", "--text", argv);
         if (args.TryGetProperty("handle", out var handle))
             argv.Add(handle.GetString()!);
         return argv;

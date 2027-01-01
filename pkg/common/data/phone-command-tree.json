@@ -594,6 +594,48 @@
 							"repeatable": false,
 							"negatable": false,
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						},
+						{
+							"long": "--from",
+							"valueName": "handle",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the sending agent"
+						},
+						{
+							"long": "--in",
+							"repeatable": false,
+							"negatable": false,
+							"description": "only incoming messages"
+						},
+						{
+							"long": "--out",
+							"repeatable": false,
+							"negatable": false,
+							"description": "only outgoing messages"
+						},
+						{
+							"long": "--since",
+							"valueName": "time",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m, 2h, 1d)"
+						},
+						{
+							"long": "--grep",
+							"valueName": "text",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "only messages whose text holds this text, ignoring ASCII case"
+						},
+						{
+							"long": "--text",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print readable blocks instead of JSON lines: time, direction, handle, then the indented text"
 						}
 					],
 					"commands": []
@@ -612,6 +654,12 @@
 							"repeatable": false,
 							"negatable": false,
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						},
+						{
+							"long": "--text",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print readable blocks instead of JSON lines"
 						}
 					],
 					"commands": []
@@ -651,6 +699,12 @@
 							"repeatable": false,
 							"negatable": false,
 							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						},
+						{
+							"long": "--text",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print readable blocks instead of JSON lines"
 						}
 					],
 					"commands": []

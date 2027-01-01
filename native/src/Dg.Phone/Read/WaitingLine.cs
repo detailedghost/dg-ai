@@ -8,7 +8,7 @@ internal static class WaitingLine
 {
     private const long MaxIndex = 4_294_967_294;
 
-    public static string? Build(IReadOnlyList<(string Ext, long Count)> waiting)
+    public static string? Build(IReadOnlyList<(string Ext, long Count)> waiting, bool text = false)
     {
         if (waiting.Count == 0)
             return null;
@@ -29,11 +29,11 @@ internal static class WaitingLine
             EventId.AppendString(map, ordered[i].Ext);
             map.Append(':').Append(ordered[i].Count.ToString(CultureInfo.InvariantCulture));
         }
+        var line = $"{total.ToString(CultureInfo.InvariantCulture)} unread for other agents: {counts}; read them with --as <ext>";
+        if (text)
+            return line;
         map.Append("},\"line\":");
-        EventId.AppendString(
-            map,
-            $"{total.ToString(CultureInfo.InvariantCulture)} unread for other agents: {counts}; read them with --as <ext>"
-        );
+        EventId.AppendString(map, line);
         return map.Append('}').ToString();
     }
 

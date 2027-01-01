@@ -11,14 +11,15 @@ internal sealed class WatchLoop(
     Func<StoredLine> lines,
     Action<string> write,
     bool onlyNew,
-    bool untilMessage
+    bool untilMessage,
+    bool text = false
 )
 {
     public const double TickMs = 250;
     public const double MinDelayMs = 2_000;
     public const double MaxDelayMs = 8_000;
 
-    private static readonly LineFields Fields = new(false, false, false);
+    private readonly LineFields _fields = text ? new(true, false, false, true) : new(false, false, false);
 
     private readonly HashSet<string>? _skip = onlyNew ? [.. db.UnreadFor(ext).Select(static row => row.Id)] : null;
 
@@ -144,7 +145,7 @@ internal sealed class WatchLoop(
         var taken = db.TakeUnreadFor(
             ext,
             _skip,
-            row => line.Build(row, Fields) + "\n",
+            row => line.Build(row, _fields) + "\n",
             leftWait > TimeSpan.Zero ? leftWait : TimeSpan.Zero
         );
         var printed = ReadHost.PrintTaken(write, db, ext, taken, seams, _outputEnd);

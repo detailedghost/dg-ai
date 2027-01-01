@@ -57,6 +57,8 @@ public sealed record MessageRow(
     string? PeerExt
 );
 
+public sealed record MessageFilter(string? Sender = null, string? PeerExt = null, string? Direction = null, long? Since = null, string? Grep = null);
+
 public sealed record MessageWrite(
     string Id,
     string Direction,

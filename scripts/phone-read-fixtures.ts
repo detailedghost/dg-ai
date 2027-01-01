@@ -40,7 +40,21 @@ type Seed = {
 	fileKeys?: string[];
 	selfName?: string;
 };
-type Args = { handle?: string; count?: string; meta?: boolean; as?: string; for?: string; new?: boolean; untilMessage?: boolean };
+type Args = {
+	handle?: string;
+	count?: string;
+	meta?: boolean;
+	as?: string;
+	for?: string;
+	new?: boolean;
+	untilMessage?: boolean;
+	from?: string;
+	in?: boolean;
+	out?: boolean;
+	since?: string;
+	grep?: string;
+	text?: boolean;
+};
 type Status = "same" | { differs: string };
 type Run = {
 	name: string;
@@ -125,6 +139,43 @@ const messagesRuns: Run[] = [
 	run("count-fraction", "messages", { count: "1.5" }),
 	run("count-empty", "messages", { count: "" }),
 	run("count-infinity", "messages", { count: "Infinity" }),
+];
+
+const filterRuns: Run[] = [
+	run("from-contact", "messages", { from: "+alice" }),
+	run("from-bare", "messages", { from: "alice" }),
+	run("from-with-ext", "messages", { from: "+alice/ci", as: "build" }),
+	run("from-group-sender", "messages", { from: "+bob" }),
+	run("from-count-counts-matches", "messages", { from: "+alice", count: "2" }),
+	run("from-in-group", "messages", { from: "+bob", handle: "#crew" }),
+	run("from-group-handle", "messages", { from: "#crew" }),
+	run("from-missing", "messages", { from: "+ghost" }),
+	run("from-bad-ext", "messages", { from: "+alice/BAD" }),
+	run("from-with-out", "messages", { from: "+alice", out: true }),
+	run("from-checked-before-handle", "messages", { from: "+ghost", handle: "+nobody" }),
+	run("in", "messages", { in: true }),
+	run("out", "messages", { out: true }),
+	run("in-and-out", "messages", { in: true, out: true }),
+	run("since-duration", "messages", { since: "150s" }),
+	run("since-boundary-utc", "messages", { since: "2027-01-15T07:57:30Z" }),
+	run("since-offset", "messages", { since: "2027-01-15 08:57:30+01:00" }),
+	run("since-no-zone-is-utc", "messages", { since: "2027-01-15T07:57:30" }),
+	run("since-date-only", "messages", { since: "2027-01-15", count: "1" }),
+	run("since-fraction-rounds-up", "messages", { since: "2027-01-15T07:57:29.25Z" }),
+	run("since-days", "messages", { since: "1d", count: "2" }),
+	run("since-bad-date", "messages", { since: "2027-02-29T00:00Z" }),
+	run("since-bad-offset", "messages", { since: "2027-01-15T07:00-14:30" }),
+	run("since-bad-unit", "messages", { since: "2w" }),
+	run("since-trailing-newline", "messages", { since: "5m\n" }),
+	run("count-checked-before-since", "messages", { count: "0", since: "x" }),
+	run("grep", "messages", { grep: "CREW" }),
+	run("grep-folds-ascii-only", "messages", { grep: "É" }),
+	run("grep-in-group", "messages", { grep: "hi", handle: "#crew" }),
+	run("grep-meta", "messages", { grep: "alice", meta: true }),
+	run("text", "messages", { text: true }),
+	run("text-meta", "messages", { text: true, meta: true }),
+	run("text-as-build", "messages", { text: true, as: "build" }),
+	run("text-filtered", "messages", { text: true, from: "+bob" }),
 ];
 
 const unreadRuns: Run[] = [
@@ -224,7 +275,32 @@ const TIES: Seed = {
 
 const CASES: Case[] = [
 	{ name: "messages-views", seed: RICH, runs: messagesRuns },
+	{ name: "messages-filters", seed: RICH, runs: filterRuns },
 	{ name: "unread-views", seed: RICH, runs: unreadRuns },
+	{
+		name: "unread-text",
+		seed: RICH,
+		runs: [run("shared", "unread", { text: true }), run("as-build", "unread", { text: true, as: "build" }), run("messages-after", "messages")],
+	},
+	{
+		name: "text-time-out-of-range",
+		seed: {
+			...PEOPLE,
+			fileKeys: ["me"],
+			messages: [msg("t01", { ts: -1, text: "before 1970" }), msg("t02", { ts: 253402300799, text: "last" }), msg("t03", { ts: 253402300800, text: "past" }), msg("t04", { ts: 9007199254740991, text: "far" })],
+		},
+		runs: [run("text", "messages", { text: true }), run("unread", "unread", { text: true })],
+	},
+	{
+		name: "text-sent-to-a-removed-contact",
+		seed: { ...PEOPLE, fileKeys: ["me"], messages: [msg("s01", { direction: "out", sender: ME, contact: STRANGER, text: "to a stranger" })] },
+		runs: [run("text", "messages", { text: true })],
+	},
+	{
+		name: "watch-text",
+		seed: BACKLOG,
+		runs: [run("backlog-then-live", "watch", { text: true, for: "2" }, { inserts: [{ atMs: 600, messages: [msg("b02", { ts: START, text: "two\nlines" })] }] })],
+	},
 	{ name: "unread-waiting-key-order", seed: WAITING, runs: [run("shared", "unread"), run("messages", "messages")] },
 	{ name: "watch-backlog-and-live", seed: BACKLOG, runs: watchRuns },
 	...WATCH_NEW,
@@ -330,9 +406,10 @@ function dumpTables(db: PhoneDb): Record<string, Json[]> {
 
 async function execute(spec: Run, deps: PhoneDeps): Promise<{ error: string | null; exit: number }> {
 	try {
-		if (spec.verb === "messages") phoneInbox({ n: spec.args.count, handle: spec.args.handle, meta: spec.args.meta, as: spec.args.as }, deps);
-		else if (spec.verb === "unread") await phoneVoicemail(deps, { as: spec.args.as });
-		else await phoneWatch({ for: spec.args.for, new: spec.args.new, as: spec.args.as, untilMessage: spec.args.untilMessage }, deps, () => RANDOM);
+		const { count, handle, meta, as, from, since, grep, text } = spec.args;
+		if (spec.verb === "messages") phoneInbox({ n: count, handle, meta, as, from, in: spec.args.in, out: spec.args.out, since, grep, text }, deps);
+		else if (spec.verb === "unread") await phoneVoicemail(deps, { as, text });
+		else await phoneWatch({ for: spec.args.for, new: spec.args.new, as, untilMessage: spec.args.untilMessage, text }, deps, () => RANDOM);
 		return { error: null, exit: 0 };
 	} catch (error) {
 		if (!(error instanceof DgCliError)) throw error;

@@ -273,18 +273,28 @@ function attachPhoneVerbs(group: Command, load: PhoneLoader, getSession: () => s
 			.option("-n, --count <count>", "how many messages to print", "50")
 			.option("--meta", "print metadata only, omitting message text")
 			.option("--as <ext>", "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)")
+			.option("--from <handle>", "only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the sending agent")
+			.option("--in", "only incoming messages")
+			.option("--out", "only outgoing messages")
+			.option("--since <time>", "only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m, 2h, 1d)")
+			.option("--grep <text>", "only messages whose text holds this text, ignoring ASCII case")
+			.option("--text", "print readable blocks instead of JSON lines: time, direction, handle, then the indented text")
 			.argument("[handle]", "limit to one contact's messages")
-			.action(async (handle: string | undefined, opts: { count?: string; meta?: boolean; as?: string }) => {
+			.action(async (handle: string | undefined, opts: Omit<Commands.InboxOpts, "n" | "handle"> & { count?: string }) => {
 				const phone = await load();
-				phone.phoneInbox({ n: opts.count, handle, meta: opts.meta, as: opts.as }, phone.deps(getSession()));
+				const { count, ...rest } = opts;
+				phone.phoneInbox({ ...rest, n: count, handle }, phone.deps(getSession()));
 			});
 	printMessages(group.command("messages").description("print stored messages, oldest first; never marks anything read"));
 
 	const printUnread = (command: Command): Command =>
-		command.option("--as <ext>", "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)").action(async (opts: { as?: string }) => {
-			const phone = await load();
-			await phone.phoneVoicemail(phone.deps(getSession()), opts);
-		});
+		command
+			.option("--as <ext>", "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)")
+			.option("--text", "print readable blocks instead of JSON lines")
+			.action(async (opts: { as?: string; text?: boolean }) => {
+				const phone = await load();
+				await phone.phoneVoicemail(phone.deps(getSession()), opts);
+			});
 	printUnread(group.command("unread").description("print unread messages, oldest first, and mark them read"));
 
 	group
@@ -294,7 +304,8 @@ function attachPhoneVerbs(group: Command, load: PhoneLoader, getSession: () => s
 		.option("--new", "print only messages that arrive after watch starts; the default also prints the unread backlog")
 		.option("--until-message", "exit as soon as at least one message was printed")
 		.option("--as <ext>", "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)")
-		.action(async (opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean }) => {
+		.option("--text", "print readable blocks instead of JSON lines")
+		.action(async (opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean; text?: boolean }) => {
 			const phone = await load();
 			await phone.phoneWatch(opts, phone.deps(getSession()));
 		});

@@ -63,6 +63,28 @@ describe("a reader that closes the output of dg", () => {
 		expect(unread(null)).toEqual(["m2", "m3"]);
 	});
 
+	it.each([false, true])("stops when the reader does not drain the waiting line (text %p)", async (text) => {
+		open(3);
+		deps.db.takeUnreadFor(null);
+		deps.db.addMessage({ id: "k1", direction: "in", ts: NOW, sender: "npub1peer", contact: "npub1peer", text: "k1", call: 0, ext: "kit" });
+		deps.write = () => new Promise<void>(() => {});
+		deps.printWaitMs = 20;
+
+		await expect(phoneVoicemail(deps, { text })).rejects.toThrow(CLOSED);
+	});
+
+	it("names a database failure of the waiting line, not the output", async () => {
+		open(3);
+		const broken = spyOn(deps.db, "waitingByExtension").mockImplementation(() => {
+			throw new Error("database is locked");
+		});
+		try {
+			await expect(phoneVoicemail(deps)).rejects.toThrow("database is locked");
+		} finally {
+			broken.mockRestore();
+		}
+	});
+
 	it("removes the read marks of one agent and leaves the marks of another", async () => {
 		open(1);
 		deps.db.takeUnreadFor("kit");

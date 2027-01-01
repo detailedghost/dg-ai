@@ -79,7 +79,8 @@ internal sealed partial class WatchCommand(ReadSeams seams) : IPhoneVerb
                     : throw new ReadFailure($"the phone database does not hold a valid nsec for key \"{invalid}\""),
             text => ReadHost.Write(run, text),
             onlyNew,
-            ReadArgs.Flag(parsed, "untilMessage")
+            ReadArgs.Flag(parsed, "untilMessage"),
+            ReadArgs.Flag(parsed, "text")
         );
         if (await ReadHost.IsStaleAsync(seams, run, db, ct).ConfigureAwait(false) || SelfNames.Load(db, out _) is null)
         {

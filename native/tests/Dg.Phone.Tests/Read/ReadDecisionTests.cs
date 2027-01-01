@@ -450,6 +450,24 @@ public sealed class ReadDecisionTests : IDisposable
     }
 
     [Fact]
+    public async Task Unread_StdoutStopsDrainingAtTheWaitingLine_ExitsOne()
+    {
+        _rig.Db.AddMessage(new MessageWrite("k1", "in", PhoneDbHarness.Start - 10, Bob, Bob, "k1", 0, Ext: "kit"));
+        using var gate = new ManualResetEventSlim();
+
+        try
+        {
+            var run = Task.Run(() => _rig.RunAsync(_rig.Seams() with { PrintWait = TimeSpan.FromMilliseconds(50) }, ["unread"], null, s => new StuckPipe(s, gate)));
+            var stuck = await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(1, stuck.Exit);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
     public async Task Unread_StdoutClosedForAnAgent_RemovesTheExtReadsItSet()
     {
         SeedRoom();

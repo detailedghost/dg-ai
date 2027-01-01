@@ -1323,7 +1323,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1336,7 +1336,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first;\nnever marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first;\nnever marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII case\n  --text               print readable blocks instead of JSON lines: time, direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1349,7 +1349,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the\n                       sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m,\n                       2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII case\n  --text               print readable blocks instead of JSON lines: time, direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1362,7 +1362,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1375,7 +1375,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first;\nnever marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first;\nnever marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII case\n  --text               print readable blocks instead of JSON lines: time, direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1388,7 +1388,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stdout": "Usage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and in groups; +handle/ext also matches the\n                       sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z; no zone is UTC) or a duration ago (30m,\n                       2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII case\n  --text               print readable blocks instead of JSON lines: time, direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1402,7 +1402,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1415,7 +1415,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1428,7 +1428,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--coun'\n(Did you mean --count?)\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: unknown option '--coun'\n(Did you mean --count?)\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1442,7 +1442,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: too many arguments for 'messages'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: too many arguments for 'messages'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1455,7 +1455,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '-n, --count <count>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: option '-n, --count <count>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1468,7 +1468,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '-n, --count <count>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: option '-n, --count <count>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1481,7 +1481,46 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  -h, --help           display help for command\n",
+			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone messages option --from with no value",
+			"argv": [
+				"phone",
+				"messages",
+				"--from"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--from <handle>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone messages option --since with no value",
+			"argv": [
+				"phone",
+				"messages",
+				"--since"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--since <time>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone messages option --grep with no value",
+			"argv": [
+				"phone",
+				"messages",
+				"--grep"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--grep <text>' argument missing\n\nUsage: dg agent phone messages [options] [handle]\n\nprint stored messages, oldest first; never marks anything read\n\nArguments:\n  handle               limit to one contact's messages\n\nOptions:\n  -n, --count <count>  how many messages to print (default: \"50\")\n  --meta               print metadata only, omitting message text\n  --as <ext>           read as this extension: its messages plus the shared ones\n                       (default DG_PHONE_AS)\n  --from <handle>      only incoming messages from this contact, one-to-one and\n                       in groups; +handle/ext also matches the sending agent\n  --in                 only incoming messages\n  --out                only outgoing messages\n  --since <time>       only messages at or after an ISO time (2026-12-30T09:00Z;\n                       no zone is UTC) or a duration ago (30m, 2h, 1d)\n  --grep <text>        only messages whose text holds this text, ignoring ASCII\n                       case\n  --text               print readable blocks instead of JSON lines: time,\n                       direction, handle, then the indented text\n  -h, --help           display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1493,7 +1532,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1506,7 +1545,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and\nmark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and\nmark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1519,7 +1558,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1532,7 +1571,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1545,7 +1584,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and\nmark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and\nmark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1558,7 +1597,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stdout": "Usage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1572,7 +1611,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1585,7 +1624,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1598,7 +1637,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--a'\n(Did you mean --as?)\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "error: unknown option '--a'\n(Did you mean --as?)\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1611,7 +1650,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: too many arguments for 'unread'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "error: too many arguments for 'unread'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1624,7 +1663,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  -h, --help  display help for command\n",
+			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone unread [options]\n\nprint unread messages, oldest first, and mark them read\n\nOptions:\n  --as <ext>  read as this extension: its messages plus the shared ones (default\n              DG_PHONE_AS)\n  --text      print readable blocks instead of JSON lines\n  -h, --help  display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1636,7 +1675,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1649,7 +1688,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for\nseconds elapse; new rows print within\nabout 250 ms of the listener storing\nthem\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for\nseconds elapse; new rows print within\nabout 250 ms of the listener storing\nthem\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1662,7 +1701,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1675,7 +1714,7 @@
 			],
 			"stdoutColumns": null,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1688,7 +1727,7 @@
 			],
 			"stdoutColumns": 40,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for\nseconds elapse; new rows print within\nabout 250 ms of the listener storing\nthem\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for\nseconds elapse; new rows print within\nabout 250 ms of the listener storing\nthem\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1701,7 +1740,7 @@
 			],
 			"stdoutColumns": 120,
 			"stderrColumns": null,
-			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stdout": "Usage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"stderr": "",
 			"exit": 0
 		},
@@ -1715,7 +1754,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1728,7 +1767,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1741,7 +1780,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: unknown option '--fo'\n(Did you mean --for?)\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: unknown option '--fo'\n(Did you mean --for?)\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1754,7 +1793,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: too many arguments for 'watch'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: too many arguments for 'watch'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1767,7 +1806,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '--for <seconds>' argument missing\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: option '--for <seconds>' argument missing\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{
@@ -1780,7 +1819,7 @@
 			"stdoutColumns": null,
 			"stderrColumns": null,
 			"stdout": "",
-			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  -h, --help       display help for command\n",
+			"stderr": "error: option '--as <ext>' argument missing\n\nUsage: dg agent phone watch [options]\n\nprint unread messages until --for seconds elapse; new rows print within about\n250 ms of the listener storing them\n\nOptions:\n  --for <seconds>  seconds to keep checking (default: \"120\")\n  --new            print only messages that arrive after watch starts; the\n                   default also prints the unread backlog\n  --until-message  exit as soon as at least one message was printed\n  --as <ext>       read as this extension: its messages plus the shared ones\n                   (default DG_PHONE_AS)\n  --text           print readable blocks instead of JSON lines\n  -h, --help       display help for command\n",
 			"exit": 1
 		},
 		{

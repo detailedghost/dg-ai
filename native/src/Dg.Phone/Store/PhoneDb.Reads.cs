@@ -94,7 +94,7 @@ public sealed partial class PhoneDb
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public List<MessageRow> RecentMessages(long limit, string? contactNpub, string? threadId, string? ext)
+    public List<MessageRow> RecentMessages(long limit, string? contactNpub, string? threadId, string? ext, MessageFilter? filter = null)
     {
         List<string> where = [];
         List<(string Name, object? Value)> args = [("$limit", limit)];
@@ -116,6 +116,8 @@ public sealed partial class PhoneDb
             where.Add("(ext IS NULL OR ext = $ext)");
             args.Add(("$ext", ext));
         }
+        if (filter is not null)
+            AddFilter(filter, where, args);
         where.Add(Live);
         args.Add(("$cutoff", Now - MessageTtlSeconds));
         args.Add(("$phiCutoff", Now - PhiTtlSeconds));
@@ -141,6 +143,35 @@ public sealed partial class PhoneDb
             rows[i] = rows[i] with { ReadAt = value is long at ? at : null };
         }
         return rows;
+    }
+
+    private static void AddFilter(MessageFilter filter, List<string> where, List<(string Name, object? Value)> args)
+    {
+        if (filter.Sender is not null)
+        {
+            where.Add("sender = $sender");
+            args.Add(("$sender", filter.Sender));
+        }
+        if (filter.PeerExt is not null)
+        {
+            where.Add("peer_ext = $peerExt");
+            args.Add(("$peerExt", filter.PeerExt));
+        }
+        if (filter.Direction is not null)
+        {
+            where.Add("direction = $direction");
+            args.Add(("$direction", filter.Direction));
+        }
+        if (filter.Since is { } since)
+        {
+            where.Add("ts >= $since");
+            args.Add(("$since", since));
+        }
+        if (filter.Grep is not null)
+        {
+            where.Add("instr(lower(text), lower($grep)) > 0");
+            args.Add(("$grep", filter.Grep));
+        }
     }
 
     private static bool IsRoomRowOfAnother(MessageRow row, string ext) =>

@@ -39,6 +39,7 @@ import {
 } from "./delivery";
 import { type ContactExtRow, type MessageRow, type NewMessage, OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb, readClaim } from "./db";
 import { IMAGE_TEXT, MAX_IMAGE_BYTES, prepareImage, type PreparedImage, storedFile } from "./image";
+import { type FilterOpts, matchesFilter, type MessageFilter, readFilter, textBlock } from "./read-view";
 import type { WormholeDeps } from "./wormhole";
 import { defaultVaultClient, PHI_NOT_STORED_TEXT, type VaultClient, vaultPlaceholder } from "./vault";
 import { defaultTerminal, type ExecOpts, phoneVaultAdd, phoneVaultExec, phoneVaultList, phoneVaultOpen, phoneVaultRm, readVaultForSend, type Terminal } from "./vault-commands";
@@ -604,7 +605,7 @@ function storedRow(
 	row: MessageRow,
 	self: Map<string, string>,
 	fields: { direction: boolean; read: boolean; meta: boolean },
-): Record<string, unknown> {
+): Record<string, unknown> & { ts: number } {
 	const file = fields.meta ? undefined : storedFile(row, deps.paths.phoneRoot);
 	if (row.thread_id) {
 		const thread = deps.db.getThread(row.thread_id);
@@ -1112,33 +1113,60 @@ export async function phonePing(handleArg: string, opts: { timeout?: string }, d
 }
 
 /** One line naming how many unread rows wait for each agent, so the shared view never hides them silently. */
-function printWaiting(deps: PhoneDeps): void {
+function waitingLine(deps: PhoneDeps, text = false): string | undefined {
 	const waiting = deps.db.waitingByExtension();
 	const names = Object.keys(waiting);
 	if (names.length === 0) return;
 	const total = names.reduce((sum, name) => sum + (waiting[name] ?? 0), 0);
 	const counts = names.map((name) => `${name} ${waiting[name]}`).join(", ");
-	printJson(deps, { waiting, line: `${total} unread for other agents: ${counts}; read them with --as <ext>` });
+	const line = `${total} unread for other agents: ${counts}; read them with --as <ext>`;
+	if (text) return `${line}\n`;
+	return `${JSON.stringify({ waiting, line })}\n`;
 }
 
-export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; as?: string }, deps: PhoneDeps): void {
+export type InboxOpts = FilterOpts & { n?: string; handle?: string; meta?: boolean; as?: string; text?: boolean };
+
+type Sender = { readonly handle: string; readonly ext?: string };
+
+/** The contact handle and optional sender `/ext` that `--from` names. */
+function parseSender(from: string): Sender {
+	if (from.startsWith("#")) throw new DgCliError(`--from takes a contact, got "${from}"`);
+	const { target, ext } = splitTarget(from);
+	return { handle: normalizeHandle(target), ext };
+}
+
+function fromFilter(db: PhoneDb, { handle, ext }: Sender): Pick<MessageFilter, "sender" | "peerExt"> {
+	const contact = findContactByHandle(db, handle);
+	if (!contact) throw new DgCliError(`no contact +${handle}`);
+	return { sender: contact.npub, ...(ext !== undefined ? { peerExt: ext } : {}) };
+}
+
+export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	const view = { ext: ext ?? null };
 	const limit = opts.n === undefined ? 50 : Number(opts.n);
 	if (!Number.isInteger(limit) || limit <= 0) throw new DgCliError(`-n must be a positive integer, got "${opts.n}"`);
+	const filter = readFilter(opts, deps.now());
+	const sender = opts.from === undefined ? undefined : parseSender(opts.from);
+	const print = (row: Record<string, unknown> & { ts: number }, peer?: string) => (opts.text === true ? deps.write(textBlock(row, peer)) : printJson(deps, row));
 	if (!existsSync(PhoneDb.path(deps.paths))) {
 		const view = readOnlyLegacyView(deps.paths);
 		if (!view.migrationPending) return;
 		warnMigrationPending(deps);
-		let rows = view.messages;
+		let rows = view.messages.filter((row) => matchesFilter(row, filter));
 		if (opts.handle !== undefined) {
 			if (opts.handle.startsWith("#")) throw new DgCliError(`no group ${opts.handle}`);
 			const handle = normalizeHandle(opts.handle);
 			if (!view.contactRows.some((contact) => contact.handle === handle)) throw new DgCliError(`no contact +${handle}`);
 			rows = rows.filter((row) => row.handle === `+${handle}`);
 		}
+		if (sender) {
+			const npubs = new Set(view.contactRows.filter((row) => row.handle === sender.handle).map((row) => row.npub));
+			if (npubs.size === 0) throw new DgCliError(`no contact +${sender.handle}`);
+			rows = sender.ext === undefined ? rows.filter((row) => npubs.has(row.from)) : [];
+		}
 		for (const row of rows.slice(Math.max(0, rows.length - limit))) {
-			printJson(deps, {
+			print({
 				id: row.id,
 				ts: row.ts,
 				direction: row.direction,
@@ -1151,14 +1179,14 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		}
 		return;
 	}
+	if (sender) Object.assign(filter, fromFilter(deps.db, sender));
 	const self = selfNames(deps);
+	const fields = { direction: true, read: true, meta: opts.meta === true };
 	if (opts.handle?.startsWith("#")) {
 		const handle = parseThreadHandle(opts.handle);
 		const thread = deps.db.getThreadByHandle(handle);
 		if (!thread) throw new DgCliError(`no group ${handle}`);
-		for (const row of deps.db.recentMessages(limit, undefined, thread.id, view)) {
-			printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
-		}
+		for (const row of deps.db.recentMessages(limit, undefined, thread.id, view, filter)) print(storedRow(deps, row, self, fields), row.contact);
 		return;
 	}
 	let contactNpub: string | undefined;
@@ -1168,20 +1196,30 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		if (!contact) throw new DgCliError(`no contact +${handle}`);
 		contactNpub = contact.npub;
 	}
-	for (const row of deps.db.recentMessages(limit, contactNpub, undefined, view)) {
-		printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
-	}
-	if (!ext) printWaiting(deps);
+	for (const row of deps.db.recentMessages(limit, contactNpub, undefined, view, filter)) print(storedRow(deps, row, self, fields), row.contact);
+	const waiting = ext ? undefined : waitingLine(deps, opts.text === true);
+	if (waiting) deps.write(waiting);
 }
 
 const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
+
+/** Waits a bounded time for one write, and fails when the reader closed the output or stopped draining it. */
+async function writeDrained(deps: PhoneDeps, write: () => unknown): Promise<void> {
+	try {
+		const drained = await withTimeout(Promise.resolve(write()).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+		if (drained) return;
+	} catch {
+		throw new DgCliError(STDOUT_CLOSED);
+	}
+	throw new DgCliError(STDOUT_CLOSED);
+}
 
 /** Marks the rows read, then prints them; a failed write or a passed `outputEnd` gives back the marks of the rows that were not printed. */
 async function emitUnread(
 	deps: PhoneDeps,
 	ext: string | undefined,
 	skip?: ReadonlySet<string>,
-	outputEnd = Number.POSITIVE_INFINITY,
+	{ outputEnd = Number.POSITIVE_INFINITY, text = false }: { outputEnd?: number; text?: boolean } = {},
 ): Promise<{ printed: MessageRow[]; cut: boolean }> {
 	const self = selfNames(deps);
 	const claim = readClaim(deps.now());
@@ -1197,13 +1235,8 @@ async function emitUnread(
 	};
 	try {
 		for (; printed < rows.length && performance.now() < outputEnd; printed += 1) {
-			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
-			try {
-				const drained = await withTimeout(Promise.resolve(printJson(deps, row)).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
-				if (!drained) throw new Error("the output did not drain");
-			} catch {
-				throw new DgCliError(STDOUT_CLOSED);
-			}
+			const row = storedRow(deps, rows[printed]!, self, { direction: text, read: false, meta: false });
+			await writeDrained(deps, () => (text ? deps.write(textBlock(row, rows[printed]?.contact)) : printJson(deps, row)));
 		}
 	} catch (error) {
 		giveBack(error instanceof DgCliError ? "cannot write to stdout" : describeError(error));
@@ -1214,11 +1247,12 @@ async function emitUnread(
 	return { printed: rows.slice(0, printed), cut };
 }
 
-export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
+export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string; text?: boolean } = {}): Promise<void> {
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	await restartStaleListener(deps, { spawn: true });
-	await emitUnread(deps, ext);
-	if (!ext) printWaiting(deps);
+	await emitUnread(deps, ext, undefined, { text: opts.text === true });
+	const waiting = ext ? undefined : waitingLine(deps, opts.text === true);
+	if (waiting) await writeDrained(deps, () => deps.write(waiting));
 }
 
 /** Gap between cheap `watch` checks. Each tick reads SQLite's `data_version` and reads rows only when the listener committed. */
@@ -1237,7 +1271,7 @@ export function watchDelayMs(random: () => number): number {
  * The backlog is printed unless `--new` is set, so a message that arrived between two checks is not skipped.
  * `--until-message` returns as soon as one check printed at least one row. */
 export async function phoneWatch(
-	opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean },
+	opts: { for?: string; new?: boolean; as?: string; untilMessage?: boolean; text?: boolean },
 	deps: PhoneDeps,
 	random: () => number = Math.random,
 ): Promise<void> {
@@ -1271,7 +1305,7 @@ export async function phoneWatch(
 		const remainingMs = Math.min(boundMs - sleptMs, (wallDeadline - deps.now()) * 1000);
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
-			const { printed, cut } = await emitUnread(deps, ext, skip, outputEnd);
+			const { printed, cut } = await emitUnread(deps, ext, skip, { outputEnd, text: opts.text === true });
 			// A local notice and a room row of another agent here print but do not count as the message being waited for.
 			if (opts.untilMessage === true && printed.some((row) => row.direction === "in" && row.sender !== PHONE_SYSTEM_SENDER)) return;
 			if (cut) return;

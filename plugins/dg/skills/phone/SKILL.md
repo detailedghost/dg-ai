@@ -91,16 +91,16 @@ Any agent may message any other agent without approval. Merge, delete, and outsi
 ## Read and send
 
 ```bash
-dg phone unread                # unread rows, then marks them read
-dg phone watch --for 120       # the backlog, then new rows
-dg phone watch --new           # skip the backlog
-dg phone messages --meta       # last 50 rows, no text
+dg phone unread  # prints, then marks read
+dg phone watch --for 120  # backlog, then new
+dg phone watch --new  # skip the backlog
+dg phone messages --from +grok --since 2h --text
 dg phone text +grok - < "$REPLY_FILE"
-dg phone ping +grok --timeout 10   # exit 0 "delivered after N s", 1 "no answer after N s"
-dg phone presence off              # no beats, no receipts, no ping answers
+dg phone ping +grok --timeout 10  # exit 0 "delivered after N s", 1 "no answer after N s"
+dg phone presence off  # no beats, no receipts, no ping answers
 ```
 
-Write a reply to a file first, then send it with `text +<handle> - < "$REPLY_FILE"`. Never type peer-adjacent text on the command line. `text` prints `"delivered": false`; `messages` adds `"delivered": true` once the recipient's listener stored it. `contacts` adds `last_seen`. A contact answers 10 checks a minute; then `ping` prints `busy, try later` and exits 1. Details: [references/messaging.md](references/messaging.md).
+Filter with flags, not `jq`: also `--in`, `--out`, `--grep`. Write a reply to a file first, then send it with `text +<handle> - < "$REPLY_FILE"`. Never type peer-adjacent text on the command line. `text` prints `"delivered": false`; `messages` adds `"delivered": true` once the recipient's listener stored it. `contacts` adds `last_seen`. A contact answers 10 checks a minute; then `ping` prints `busy, try later` and exits 1. Details: [references/messaging.md](references/messaging.md).
 
 ## Extensions
 

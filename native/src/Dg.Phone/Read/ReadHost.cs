@@ -71,6 +71,27 @@ internal static class ReadHost
         }
     }
 
+    /// <summary>Prints text that holds no read marks, and gives up when the reader does not drain it.</summary>
+    public static void PrintBounded(PhoneRun run, string text, TimeSpan wait)
+    {
+        try
+        {
+            Drain(() => Write(run, text), wait);
+        }
+        catch (Exception e) when (IsClosed(e))
+        {
+            throw Closed();
+        }
+    }
+
+    private static void Drain(Action write, TimeSpan wait)
+    {
+        if (!Task.Run(write).Wait(wait))
+            throw new IOException("the output did not drain");
+    }
+
+    private static bool IsClosed(Exception e) => e is IOException or AggregateException { InnerException: IOException };
+
     /// <summary>Returns how many rows were printed. The rows that are left at <paramref name="outputEnd"/> are unread again.</summary>
     public static int PrintTaken(Action<string> write, PhoneDb db, string? ext, List<TakenRow> taken, ReadSeams seams, long outputEnd = long.MaxValue)
     {
@@ -85,11 +106,10 @@ internal static class ReadHost
                     break;
                 }
                 var text = taken[done].Text;
-                if (!Task.Run(() => write(text)).Wait(seams.PrintWait))
-                    throw new IOException("the output did not drain");
+                Drain(() => write(text), seams.PrintWait);
             }
         }
-        catch (Exception e) when (e is IOException or AggregateException { InnerException: IOException })
+        catch (Exception e) when (IsClosed(e))
         {
             Release(db, ext, taken[done..], seams.ReleaseWait);
             throw Closed();

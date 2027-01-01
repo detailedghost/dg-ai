@@ -30,8 +30,8 @@ internal sealed class LocalClient : IAsyncDisposable
     internal static async ValueTask<LocalClient?> ConnectAsync(string phoneRoot, TimeProvider time, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(phoneRoot);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(LocalProtocol.ConnectLimit);
+        using var late = new CancellationTokenSource(LocalProtocol.ConnectLimit, time);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct, late.Token);
         LocalConnection? connection = null;
         var handedOver = false;
         try

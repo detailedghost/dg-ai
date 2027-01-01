@@ -294,7 +294,12 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
 
     private void Print(PhoneRun run, string json)
     {
-        var written = Task.Run(() => ReadHost.Write(run, json + "\n"));
+        var written = Task.Factory.StartNew(
+            () => ReadHost.Write(run, json + "\n"),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default
+        );
         try
         {
             if (written.Wait(seams.PrintWait))

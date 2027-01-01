@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { FILE_NAME_PATTERN, FILES_DIR, imageFileName, parseImageFile } from "./image";
+import type { MessageFilter } from "./read-view";
 import { migrateThreadSchema } from "./thread-schema";
 
 export type Direction = "in" | "out";
@@ -1135,16 +1136,27 @@ export class PhoneDb {
 	 * The most recent `limit` messages, oldest first.
 	 * A contact filter is one-to-one only (`thread_id` null). A thread filter is that room.
 	 * With neither, every row is returned, thread rows included.
+	 * The filter applies before the limit, so `limit` counts matching rows.
 	 */
-	recentMessages(limit: number, contactNpub?: string, threadId?: string, view?: ExtView): MessageRow[] {
+	recentMessages(limit: number, contactNpub?: string, threadId?: string, view?: ExtView, filter: MessageFilter = {}): MessageRow[] {
 		const where = [
 			...(threadId !== undefined ? ["thread_id = $thread"] : contactNpub !== undefined ? ["contact = $contact", "thread_id IS NULL"] : []),
 			...(view === undefined ? [] : view.ext === null ? ["ext IS NULL"] : ["(ext IS NULL OR ext = $ext)"]),
+			...(filter.sender !== undefined ? ["sender = $sender"] : []),
+			...(filter.peerExt !== undefined ? ["peer_ext = $peerExt"] : []),
+			...(filter.direction !== undefined ? ["direction = $direction"] : []),
+			...(filter.since !== undefined ? ["ts >= $since"] : []),
+			...(filter.grep !== undefined ? ["instr(lower(text), lower($grep)) > 0"] : []),
 		];
 		const params = {
 			limit,
 			...(threadId !== undefined ? { thread: threadId } : contactNpub !== undefined ? { contact: contactNpub } : {}),
 			...(view?.ext ? { ext: view.ext } : {}),
+			...(filter.sender !== undefined ? { sender: filter.sender } : {}),
+			...(filter.peerExt !== undefined ? { peerExt: filter.peerExt } : {}),
+			...(filter.direction !== undefined ? { direction: filter.direction } : {}),
+			...(filter.since !== undefined ? { since: filter.since } : {}),
+			...(filter.grep !== undefined ? { grep: filter.grep } : {}),
 		};
 		const clause = `WHERE ${[...where, LIVE].join(" AND ")}`;
 		const rows = this.db.query(`SELECT * FROM messages ${clause} ORDER BY ts DESC, id DESC LIMIT $limit`).all({ ...params, ...this.live() }) as MessageRow[];
