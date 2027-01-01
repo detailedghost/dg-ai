@@ -115,6 +115,8 @@ export function ratchet(input: {
 		const step = memoryStep(budget);
 		if (step !== undefined && limit % step !== 0)
 			failures.push(`${budget}: a memory limit must be a multiple of 10 MB, not ${limit}`);
+		if (step !== undefined && base !== undefined && limit > (Math.floor(base / step) + 1) * step)
+			failures.push(`${budget}: raise a memory limit one 10 MB step at a time, not ${base} -> ${limit}`);
 
 		const value = input.measured[budget];
 		if (value === undefined) {
