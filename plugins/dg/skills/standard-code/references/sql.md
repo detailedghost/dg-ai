@@ -12,10 +12,12 @@ from the project root. A `dbt` project can also use `sqlfmt`; its output wins.
 
 ## Fallback style
 
+Use this only for what the config and the existing SQL of the project leave open.
+
 | Item | Rule |
 | --- | --- |
 | Keywords, functions | upper case |
-| Names | `snake_case`, unquoted, one case in the file |
+| Names of tables, columns, CTEs, aliases | `snake_case`, lower case, unquoted |
 | Quoted names | keep the quotes and the exact case |
 | Indent | spaces: 2 for Snowflake, 4 for PostgreSQL |
 | Line length | 120 |
