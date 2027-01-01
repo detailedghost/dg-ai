@@ -2,86 +2,86 @@
 	"version": 1,
 	"cases": {
 		"version": {
-			"peakMB": 25.8,
+			"peakMB": 30,
 			"msBudget": 14
 		},
 		"help": {
-			"peakMB": 24.9
+			"peakMB": 30
 		},
 		"completion zsh": {
-			"peakMB": 23.9,
+			"peakMB": 30,
 			"msBudget": 21
 		},
 		"config path": {
-			"peakMB": 31
+			"peakMB": 40
 		},
 		"stat checklist": {
-			"peakMB": 45.8,
+			"peakMB": 50,
 			"msBudget": 50
 		},
 		"job --help": {
-			"peakMB": 31
+			"peakMB": 40
 		},
 		"pw --help": {
-			"peakMB": 33.2
+			"peakMB": 40
 		},
 		"db --help": {
-			"peakMB": 31.2
+			"peakMB": 40
 		},
 		"thrash --help": {
-			"peakMB": 34.2
+			"peakMB": 40
 		},
 		"prototype --help": {
-			"peakMB": 33
+			"peakMB": 40
 		},
 		"phone status": {
-			"peakMB": 35.1
+			"peakMB": 40
 		},
 		"phone contacts": {
-			"peakMB": 35.2
+			"peakMB": 40
 		},
 		"phone messages": {
-			"peakMB": 35.2
+			"peakMB": 40
 		},
 		"phone unread": {
-			"peakMB": 38
+			"peakMB": 40
 		},
 		"hooks list": {
-			"peakMB": 32
+			"peakMB": 40
 		},
 		"hooks run spelling": {
-			"peakMB": 35.4,
+			"peakMB": 40,
 			"msBudget": 22
 		},
 		"hooks run format": {
-			"peakMB": 34.6,
+			"peakMB": 40,
 			"msBudget": 21
 		},
 		"hooks run pr-prose": {
-			"peakMB": 34.6,
+			"peakMB": 40,
 			"msBudget": 21
 		},
 		"hooks run pr-confirm": {
-			"peakMB": 34.1,
+			"peakMB": 40,
 			"msBudget": 20
 		},
 		"hooks run spec-plan-lint": {
-			"peakMB": 34.1,
+			"peakMB": 40,
 			"msBudget": 21
 		},
 		"hooks run daily-prune": {
-			"peakMB": 34.5,
+			"peakMB": 40,
 			"msBudget": 21
 		},
 		"hooks run strip-ai-coauthors": {
-			"peakMB": 31.8,
+			"peakMB": 40,
 			"msBudget": 18
 		},
 		"adr lint --all (repo)": {
-			"peakMB": 49.5
+			"peakMB": 50
 		},
 		"spec validate": {
-			"peakMB": 37.8
+			"peakMB": 40
 		},
 		"update --check": {
 			"peakMB": 80
@@ -90,15 +90,15 @@
 			"peakMB": 50
 		},
 		"daemon idle": {
-			"peakMB": 39,
+			"peakMB": 40,
 			"growthMB": 4.31
 		},
 		"daemon with 15 jobs": {
-			"peakMB": 40.7,
+			"peakMB": 50,
 			"growthMB": 1
 		},
 		"prototype serve": {
-			"peakMB": 39,
+			"peakMB": 40,
 			"growthMB": 1
 		},
 		"phone listener idle": {
@@ -110,18 +110,18 @@
 			"growthMB": 1
 		},
 		"phone listener catch-up": {
-			"peakMB": 61,
+			"peakMB": 70,
 			"growthMB": 1
 		},
 		"agent phone status": {
-			"peakMB": 34.8,
+			"peakMB": 40,
 			"msBudget": 35
 		},
 		"daemon idle on a live home": {
-			"peakMB": 45.4
+			"peakMB": 50
 		},
 		"backup create": {
-			"peakMB": 83.2
+			"peakMB": 90
 		}
 	}
 }

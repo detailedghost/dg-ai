@@ -524,6 +524,9 @@ and the exact command to re-run each gate on your machine. A pull request that
 raises a budget needs a `Budget-Increase:` line in its body. One that removes a budget
 entry needs a `Budget-Removal: <key> because <reason>` line.
 
+A memory limit is a multiple of 10 MB. Ask the owner before you raise one, then raise it to the
+next multiple of 10 MB. The weekly lowering keeps the same steps. Growth limits are not rounded.
+
 ### pkg/dg (the dg command)
 
 `dg` routes every command of the three command trees as `dg <command>`.

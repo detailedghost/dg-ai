@@ -45,6 +45,33 @@ describe("parseIncreases", () => {
 	});
 });
 
+describe("memory limits", () => {
+	const peak = "ram-budgets:cases/doctor/peakMB";
+	const rss = "native-ram-linux-x64:hooks/peakRssBytes";
+
+	test("a raise to a multiple of 10 MB passes and any other raise fails", () => {
+		const raise = (name: string, old: number, next: number) =>
+			ratchet({ budgets: { [name]: next }, baseBudgets: { [name]: old }, measured: {}, prBody: line(name, old, next) }).failures;
+		expect(raise(peak, 31, 40)).toEqual([]);
+		expect(raise(rss, 15_800_000, 20_000_000)).toEqual([]);
+		expect(raise(peak, 31, 33)).toEqual([expect.stringContaining("multiple of 10 MB")]);
+		expect(raise(rss, 15_800_000, 16_500_000)).toEqual([expect.stringContaining("multiple of 10 MB")]);
+	});
+
+	test.each([
+		{ measured: 15.6, limit: 20, next: 20 },
+		{ measured: 15.6, limit: 40, next: 20 },
+		{ measured: 19.5, limit: 40, next: 30 },
+	])("lowers $limit MB with $measured MB measured to $next MB", ({ measured, limit, next }) => {
+		const { tree } = lowerTree({
+			prefix: "ram-budgets",
+			tree: { cases: { doctor: { peakMB: limit } } },
+			measured: { [peak]: measured },
+		});
+		expect(tree).toEqual({ cases: { doctor: { peakMB: next } } });
+	});
+});
+
 describe("parseRemovals", () => {
 	test("reads the budget names of well-formed lines only", () => {
 		const body = ["Budget-Removal: a:b/c because gone", "Budget-Removal: x because ", "Budget-Removal: broken"].join("\n");
@@ -465,14 +492,14 @@ describe("budget names with spaces", () => {
 	const name = "ram-budgets:cases/phone listener catch-up/peakMB";
 
 	test("a Budget-Increase line matches a budget whose name holds spaces", () => {
-		expect(parseIncreases(`Budget-Increase: ${name} 59.3 -> 61 because noise`)).toEqual([
-			{ budget: name, old: 59.3, next: 61, reason: "noise" },
+		expect(parseIncreases(`Budget-Increase: ${name} 59.3 -> 70 because noise`)).toEqual([
+			{ budget: name, old: 59.3, next: 70, reason: "noise" },
 		]);
 		const r = ratchet({
-			budgets: { [name]: 61 },
+			budgets: { [name]: 70 },
 			baseBudgets: { [name]: 59.3 },
 			measured: { [name]: 59.6 },
-			prBody: `Budget-Increase: ${name} 59.3 -> 61 because noise`,
+			prBody: `Budget-Increase: ${name} 59.3 -> 70 because noise`,
 		});
 		expect(r.failures).toEqual([]);
 	});

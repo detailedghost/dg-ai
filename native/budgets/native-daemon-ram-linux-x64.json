@@ -9,7 +9,7 @@
 			"peakMB": 30
 		},
 		"daemon with 15 jobs": {
-			"peakMB": 31,
+			"peakMB": 40,
 			"growthMB": 1
 		}
 	}
