@@ -37,5 +37,7 @@ Do not add a lint config, install a tool, or reformat code you did not change, u
    general helper (dates, parsing, formatting) goes in the project's shared module; search there first.
 3. **Use the newest feature the target supports.** Read the target version first. Never raise a target only to use a feature.
 4. **Use light, immutable records for data.** Not a mutable class, not a loose map.
+5. **Take at most 4 parameters.** With 5 or more, pass one object, in the cheapest type the language has for it; the reference names it. The fields of
+   that type do not count, and neither does a signature that a framework or interface sets.
 
 For tests, use `/dg:standard-test`.

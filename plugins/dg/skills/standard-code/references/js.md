@@ -23,6 +23,10 @@ Also `for...of`, `?.`, `??`, `import type`, numeric separators, and native eleme
 - Data from outside: parse it at the edge. Where the project already has `zod`, write the schema and take the type from `z.infer`. Do not add `zod` for this.
 - There is no struct. `readonly` is a compile-time check; it does not save memory. In a hot loop, do not copy an object with spread on each pass.
 
+**More than 4 parameters:** take one object and destructure it in the signature. In TypeScript, give it a named `readonly` type; in plain JavaScript, a
+JSDoc `@typedef` where the project uses JSDoc. The object is short-lived, so it is cheap.
+In a hot loop, build it once outside the loop when no field changes, or keep the fields that change as parameters.
+
 ## Flow
 
 One condition per line, each with its own return. In a callback that branches on a status, use `if` blocks that return, in sequence.

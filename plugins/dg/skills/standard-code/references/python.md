@@ -22,6 +22,9 @@ and `ruff format --check <paths>`. Then the project's type checker.
   reference needs `weakref_slot=True` (3.11).
 - Keep the framework's own model type at its edge.
 
+**More than 4 parameters:** take one `@dataclass(frozen=True, slots=True, kw_only=True)`; below 3.10, only `frozen=True`. In a hot loop, build it once
+outside the loop when no field changes. `self` and `cls` do not count.
+
 ## Flow
 
 ```python

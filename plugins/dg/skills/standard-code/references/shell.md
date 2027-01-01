@@ -31,6 +31,8 @@ done
 - Quote each expansion, and put `--` before a file name that can start with `-`. Use `printf`, `$(...)` and `command -v`.
 - Put cleanup in a `trap`, so an early exit is safe.
 
+**More than 4 arguments:** shell has no objects. Give a script named options, read with `getopts` or a `case` loop. Split a function that needs more.
+
 **Data:** shell has no records. When a script needs structured data, use `jq`, or write it in the project's main language.
 
 **Slice:** keep a script beside the feature it serves. Share a function file only when a second script needs it.
