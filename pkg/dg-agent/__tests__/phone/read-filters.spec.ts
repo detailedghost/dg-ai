@@ -217,6 +217,12 @@ describe("textBlock", () => {
 	});
 });
 
+describe("textBlock time", () => {
+	it.each([-1, 253_402_300_800, Number.MAX_SAFE_INTEGER])("prints the raw number for %p, a time with no four-digit year since 1970", (ts) => {
+		expect(textBlock({ ts, direction: "in", handle: "+mary", text: "x" })).toBe(`${ts} in +mary\n  x\n\n`);
+	});
+});
+
 describe("parseSince", () => {
 	it("reads a time with no zone as UTC, the zone --text prints", () => {
 		expect(parseSince("2027-01-15", NOW)).toBe(NOW - 8 * 3_600);

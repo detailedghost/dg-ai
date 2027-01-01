@@ -283,6 +283,15 @@ const CASES: Case[] = [
 		runs: [run("shared", "unread", { text: true }), run("as-build", "unread", { text: true, as: "build" }), run("messages-after", "messages")],
 	},
 	{
+		name: "text-time-out-of-range",
+		seed: {
+			...PEOPLE,
+			fileKeys: ["me"],
+			messages: [msg("t01", { ts: -1, text: "before 1970" }), msg("t02", { ts: 253402300799, text: "last" }), msg("t03", { ts: 253402300800, text: "past" }), msg("t04", { ts: 9007199254740991, text: "far" })],
+		},
+		runs: [run("text", "messages", { text: true }), run("unread", "unread", { text: true })],
+	},
+	{
 		name: "text-sent-to-a-removed-contact",
 		seed: { ...PEOPLE, fileKeys: ["me"], messages: [msg("s01", { direction: "out", sender: ME, contact: STRANGER, text: "to a stranger" })] },
 		runs: [run("text", "messages", { text: true })],

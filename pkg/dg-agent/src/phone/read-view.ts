@@ -59,8 +59,15 @@ export function matchesFilter(row: { direction: string; ts: number; text: string
 const UNSAFE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
 const BREAK = /\r\n|[\n\r\u2028\u2029]/;
 const BODY_INDENT = "  ";
+const MAX_TIME = 253_402_300_799;
 
 const clean = (text: string): string => text.replace(UNSAFE, " ");
+
+/** UTC time, or the raw number for a stored time outside 1970 to 9999. */
+function utcTime(ts: number): string {
+	if (ts < 0 || ts > MAX_TIME) return String(ts);
+	return new Date(ts * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
 
 /** The printed fields of one stored row, as the JSON line carries them. */
 export type TextRow = {
@@ -79,8 +86,7 @@ export type TextRow = {
 export function textBlock(row: TextRow, peer?: string): string {
 	const who = typeof row.thread === "string" ? `${row.thread} ${String(row.handle)}` : String(row.handle ?? peer ?? row.from);
 	const tags = [row.call === true ? "(call)" : "", row.system === true ? "(system)" : ""].filter((tag) => tag !== "");
-	const time = new Date(row.ts * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
-	const header = [time, String(row.direction), who, ...tags].join(" ");
+	const header = [utcTime(row.ts), String(row.direction), who, ...tags].join(" ");
 	const body = typeof row.text === "string" ? row.text.split(BREAK) : [];
 	const file = row.file as { path?: string; type?: string } | undefined;
 	if (file?.path !== undefined) body.push(`file: ${file.path} (${file.type}, untrusted)`);

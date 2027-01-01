@@ -13,6 +13,7 @@ internal sealed partial class StoredLine(PhoneDb db, IReadOnlyDictionary<string,
     private const int LabelChars = 16;
     private const int HandleChars = 8;
     private const string BodyIndent = "  ";
+    private const long MaxTime = 253_402_300_799;
     private string? _ownName;
 
     private string OwnName => _ownName ??= PhoneStore.ResolvedSelfName(db);
@@ -91,7 +92,7 @@ internal sealed partial class StoredLine(PhoneDb db, IReadOnlyDictionary<string,
         }
         else
             who = PhoneStore.FindContactByNpub(db, row.Contact) is { } contact ? ExtHandle($"+{contact.Handle}", row.PeerExt) : row.Contact;
-        var header = new StringBuilder(DateTimeOffset.FromUnixTimeSeconds(row.Ts).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))
+        var header = new StringBuilder(UtcTime(row.Ts))
             .Append(' ')
             .Append(row.Direction)
             .Append(' ')
@@ -108,6 +109,13 @@ internal sealed partial class StoredLine(PhoneDb db, IReadOnlyDictionary<string,
         if (row.Direction == "in" && ImageFiles.Read(row.File) is { } file)
             builder.Append('\n').Append(BodyIndent).Append(Clean($"file: {Path.Join(phoneRoot, PhoneDb.FilesDir, file.Name)} ({file.Type}, untrusted)"));
         return builder.Append('\n').ToString();
+    }
+
+    private static string UtcTime(long ts)
+    {
+        if (ts is < 0 or > MaxTime)
+            return ts.ToString(CultureInfo.InvariantCulture);
+        return DateTimeOffset.FromUnixTimeSeconds(ts).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 
     private static string Clean(string text) => Unsafe().Replace(text, " ");
