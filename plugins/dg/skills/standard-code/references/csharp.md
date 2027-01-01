@@ -35,6 +35,13 @@ A struct is the wrong choice when it:
 Expose lists as `IReadOnlyList<T>`. It is only a read-only view, so copy a list that the caller can still change: `[.. items]` (C# 12). Change data
 with `with`.
 
+**More than 4 parameters:** pass one type.
+
+- `readonly record struct` passed with `in`, when the call is synchronous and nothing stores the value: no heap object, and no copy at any size.
+- `sealed record` when the method is `async` or an iterator (neither allows `in`), or when the value is stored or captured: one heap object, then only a
+  reference moves.
+- Services that a container injects, and a `CancellationToken`, stay as parameters and do not count.
+
 ## Flow
 
 ```csharp
