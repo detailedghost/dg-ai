@@ -1113,15 +1113,15 @@ export async function phonePing(handleArg: string, opts: { timeout?: string }, d
 }
 
 /** One line naming how many unread rows wait for each agent, so the shared view never hides them silently. */
-function printWaiting(deps: PhoneDeps, text = false): void {
+function printWaiting(deps: PhoneDeps, text = false): unknown {
 	const waiting = deps.db.waitingByExtension();
 	const names = Object.keys(waiting);
 	if (names.length === 0) return;
 	const total = names.reduce((sum, name) => sum + (waiting[name] ?? 0), 0);
 	const counts = names.map((name) => `${name} ${waiting[name]}`).join(", ");
 	const line = `${total} unread for other agents: ${counts}; read them with --as <ext>`;
-	if (text) deps.write(`${line}\n`);
-	else printJson(deps, { waiting, line });
+	if (text) return deps.write(`${line}\n`);
+	return printJson(deps, { waiting, line });
 }
 
 export type InboxOpts = FilterOpts & { n?: string; handle?: string; meta?: boolean; as?: string; text?: boolean };
@@ -1199,6 +1199,17 @@ export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 
 const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
 
+/** Waits a bounded time for one write, and fails when the reader closed the output or stopped draining it. */
+async function writeDrained(deps: PhoneDeps, write: () => unknown): Promise<void> {
+	try {
+		const drained = await withTimeout(Promise.resolve(write()).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+		if (drained) return;
+	} catch {
+		throw new DgCliError(STDOUT_CLOSED);
+	}
+	throw new DgCliError(STDOUT_CLOSED);
+}
+
 /** Marks the rows read, then prints them; a failed write or a passed `outputEnd` gives back the marks of the rows that were not printed. */
 async function emitUnread(
 	deps: PhoneDeps,
@@ -1221,13 +1232,7 @@ async function emitUnread(
 	try {
 		for (; printed < rows.length && performance.now() < outputEnd; printed += 1) {
 			const row = storedRow(deps, rows[printed]!, self, { direction: text, read: false, meta: false });
-			try {
-				const written = text ? deps.write(textBlock(row, rows[printed]?.contact)) : printJson(deps, row);
-				const drained = await withTimeout(Promise.resolve(written).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
-				if (!drained) throw new Error("the output did not drain");
-			} catch {
-				throw new DgCliError(STDOUT_CLOSED);
-			}
+			await writeDrained(deps, () => (text ? deps.write(textBlock(row, rows[printed]?.contact)) : printJson(deps, row)));
 		}
 	} catch (error) {
 		giveBack(error instanceof DgCliError ? "cannot write to stdout" : describeError(error));
@@ -1242,7 +1247,7 @@ export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string; text?
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	await restartStaleListener(deps, { spawn: true });
 	await emitUnread(deps, ext, undefined, { text: opts.text === true });
-	if (!ext) printWaiting(deps, opts.text === true);
+	if (!ext) await writeDrained(deps, () => printWaiting(deps, opts.text === true));
 }
 
 /** Gap between cheap `watch` checks. Each tick reads SQLite's `data_version` and reads rows only when the listener committed. */

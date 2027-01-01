@@ -19,7 +19,7 @@ internal sealed class UnreadCommand(ReadSeams seams) : IPhoneVerb
         var taken = db.TakeUnreadFor(ext, null, row => line.Build(row, fields) + "\n");
         ReadHost.PrintTaken(output => ReadHost.Write(run, output), db, ext, taken, seams);
         if (ext is null && WaitingLine.Build(db.WaitingByExtension(), text) is { } waiting)
-            ReadHost.Print(run, waiting + "\n");
+            ReadHost.PrintBounded(run, waiting + "\n", seams.PrintWait);
         return 0;
     }
 }
