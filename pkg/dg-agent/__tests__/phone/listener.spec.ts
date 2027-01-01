@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { Database } from "bun:sqlite";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -455,6 +456,46 @@ describe("runListener", () => {
 		await run;
 
 		expect(findContactByHandle(db, "barron")).toMatchObject({ via: "invite" });
+	});
+
+	it("reports once that the old key copy cannot leave the WAL file", async () => {
+		setUpNumber("ee".repeat(32));
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const { onSignal, ready, stop } = captureShutdown();
+		const run = runListener(
+			deps({
+				onSignal,
+				schedule: (delay, work) => {
+					scheduled.push({ delay, run: work });
+					return () => {};
+				},
+			}),
+		);
+		await ready;
+		const reader = new Database(PhoneDb.path(paths), { readonly: true });
+		reader.run("BEGIN");
+		reader.query("SELECT COUNT(*) FROM keys").get();
+		db.set("key_checkpoint_pending", "first");
+		const lines: string[] = [];
+		const stderr = spyOn(process.stderr, "write").mockImplementation((text) => {
+			lines.push(String(text));
+			return true;
+		});
+		try {
+			for (let tick = 0; tick < 3; tick += 1) {
+				scheduled.splice(0).find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
+				await Bun.sleep(50);
+			}
+		} finally {
+			stderr.mockRestore();
+			reader.close();
+		}
+		stop();
+		await run;
+
+		expect(lines.filter((line) => line.includes("phone.db-wal"))).toEqual([
+			"phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n",
+		]);
 	});
 
 	it("stores a ring that missed its invite even when another event reaches the gate before the next tick", async () => {

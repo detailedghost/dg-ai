@@ -11,10 +11,10 @@ const TREE_PATH = join(ROOT, "pkg", "common", "data", "daemon-command-tree.json"
 const COMPLETION_TREE_PATH = join(ROOT, "pkg", "dg-daemon", "src", "completion-tree.json");
 const HELP_DIR = join(DAEMON_FIXTURE_DIR, "help");
 const FIXTURE_VERSION = "9.9.9-fixture";
-const WIDTHS = [40, 120] as const;
+export const WIDTHS = [40, 120] as const;
 const CONCURRENCY = 8;
 
-type TreeArgument = { name: string; required: boolean; variadic: boolean; choices?: string[]; description?: string };
+type TreeArgument = { name: string; required: boolean; variadic: boolean; choices?: string[]; description?: string; default?: string };
 type TreeOption = {
 	short?: string;
 	long: string;
@@ -25,7 +25,7 @@ type TreeOption = {
 	description: string;
 	default?: string;
 };
-type TreeNode = {
+export type TreeNode = {
 	name: string;
 	aliases: string[];
 	description: string;
@@ -33,14 +33,16 @@ type TreeNode = {
 	arguments: TreeArgument[];
 	options: TreeOption[];
 	commands: TreeNode[];
+	action?: true;
 };
-type Spec = { name: string; argv: string[]; stdoutColumns: number | null; stderrColumns: number | null };
-type Case = Spec & { stdout: string; stderr: string; exit: number };
+export type Spec = { name: string; argv: string[]; stdoutColumns: number | null; stderrColumns: number | null };
+export type Case = Spec & { stdout: string; stderr: string; exit: number };
 type Walked = Command & {
 	_hidden: boolean;
 	_aliases: string[];
 	_lifeCycleHooks: Record<string, unknown[]>;
 	_getHelpCommand(): Command | null;
+	_actionHandler: unknown;
 	registeredArguments: readonly Argument[];
 	options: readonly Option[];
 	rawArgs: string[];
@@ -56,7 +58,7 @@ export type HelpFixtureOptions = {
 	program?: () => Promise<Command>;
 };
 
-const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
+export const render = (value: unknown): string => `${JSON.stringify(value, null, "\t")}\n`;
 
 const unsupported = (where: string, what: string): never => {
 	throw new Error(`daemon-help-fixtures: ${where} uses ${what}, which the native parser does not support`);
@@ -68,10 +70,9 @@ function collects(option: WalkedOption): boolean {
 	return JSON.stringify(parse("a", undefined)) === '["a"]' && JSON.stringify(parse("b", ["a"])) === '["a","b"]';
 }
 
-function optionOf(option: WalkedOption, where: string): TreeOption {
+export function optionOf(option: WalkedOption, where: string): TreeOption {
 	if (!option.long) unsupported(where, `the short-only option ${option.flags}`);
 	if (option.optional && !option.required) unsupported(where, `the optional value of ${option.flags}`);
-	if (option.variadic) unsupported(where, `the variadic option ${option.flags}`);
 	if (option.negate) unsupported(where, `the negatable option ${option.flags}`);
 	if (option.mandatory) unsupported(where, `the mandatory option ${option.flags}`);
 	if (option.argChoices) unsupported(where, `the choices of ${option.flags}`);
@@ -83,7 +84,7 @@ function optionOf(option: WalkedOption, where: string): TreeOption {
 		...(option.short ? { short: option.short } : {}),
 		long: option.long as string,
 		...(valueName !== undefined ? { valueName, valueRequired: true } : {}),
-		repeatable: collects(option),
+		repeatable: collects(option) || Boolean(option.variadic),
 		negatable: false,
 		description: option.description,
 		...(option.defaultValue !== undefined ? { default: option.defaultValue as string } : {}),
@@ -94,7 +95,8 @@ function optionOf(option: WalkedOption, where: string): TreeOption {
 }
 
 function argumentOf(argument: WalkedArgument, where: string): TreeArgument {
-	if (argument.defaultValue !== undefined) unsupported(where, `a default of argument ${argument.name()}`);
+	if (argument.defaultValue !== undefined && typeof argument.defaultValue !== "string") unsupported(where, `a non-string default of argument ${argument.name()}`);
+	if (argument.defaultValueDescription) unsupported(where, `a default description of argument ${argument.name()}`);
 	if (argument.parseArg !== undefined && !argument.argChoices) unsupported(where, `a custom parser of argument ${argument.name()}`);
 	return {
 		name: argument.name(),
@@ -102,10 +104,11 @@ function argumentOf(argument: WalkedArgument, where: string): TreeArgument {
 		variadic: argument.variadic,
 		...(argument.argChoices ? { choices: [...argument.argChoices] } : {}),
 		...(argument.description ? { description: argument.description } : {}),
+		...(argument.defaultValue !== undefined ? { default: argument.defaultValue as string } : {}),
 	};
 }
 
-function nodeOf(command: Command, where: string): TreeNode {
+export function nodeOf(command: Command, where: string): TreeNode {
 	const walked = command as Walked;
 	if (walked.summary()) unsupported(where, "a summary");
 	if ((walked as unknown as { _usage?: string })._usage) unsupported(where, "a custom usage");
@@ -120,6 +123,7 @@ function nodeOf(command: Command, where: string): TreeNode {
 		arguments: walked.registeredArguments.map((argument) => argumentOf(argument as WalkedArgument, where)),
 		options: walked.options.map((option) => optionOf(option as WalkedOption, where)),
 		commands,
+		...(commands.length > 0 && walked._actionHandler ? { action: true as const } : {}),
 	};
 }
 
@@ -142,17 +146,17 @@ const completionShape = (node: CompletionNode): Shape => ({
 	commands: (node.commands ?? []).map(completionShape).sort(byName),
 });
 
-function nodes(node: TreeNode, path: string[] = []): { path: string[]; node: TreeNode }[] {
+export function nodes(node: TreeNode, path: string[] = []): { path: string[]; node: TreeNode }[] {
 	return [{ path, node }, ...node.commands.flatMap((child) => nodes(child, [...path, child.name]))];
 }
 
-const isGroup = (node: TreeNode): boolean => node.commands.length > 0;
+export const isGroup = (node: TreeNode): boolean => node.commands.length > 0;
 
 function nearMiss(word: string): string {
 	return word.length > 3 ? word.slice(0, -1) : `${word}${word.at(-1)}`;
 }
 
-function verbCases(path: string[], node: TreeNode): Spec[] {
+export function verbCases(path: string[], node: TreeNode): Spec[] {
 	const at = (suffix: string[], label: string): Spec => ({
 		name: `${path.join(" ")} ${label}`,
 		argv: [...path, ...suffix],
@@ -175,7 +179,7 @@ function verbCases(path: string[], node: TreeNode): Spec[] {
 	return cases;
 }
 
-function groupCases(path: string[], node: TreeNode): Spec[] {
+export function groupCases(path: string[], node: TreeNode): Spec[] {
 	const label = path.length === 0 ? "root" : path.join(" ");
 	const first = node.commands.find((child) => !child.hidden && child.name !== "help" && child.name.length >= 3) as TreeNode;
 	return [
@@ -253,7 +257,7 @@ terminal(process.stdout, width("DG_HELP_STDOUT_COLUMNS"));
 terminal(process.stderr, width("DG_HELP_STDERR_COLUMNS"));
 `;
 
-async function record(spec: Spec, scratch: string, preload: string): Promise<Case> {
+async function record(spec: Spec, scratch: string, preload: string, entry: string): Promise<Case> {
 	const home = mkdtempSync(join(scratch, "home-"));
 	const env: Record<string, string> = {
 		PATH: process.env.PATH ?? "",
@@ -265,7 +269,7 @@ async function record(spec: Spec, scratch: string, preload: string): Promise<Cas
 		...(spec.stdoutColumns !== null ? { DG_HELP_STDOUT_COLUMNS: String(spec.stdoutColumns) } : {}),
 		...(spec.stderrColumns !== null ? { DG_HELP_STDERR_COLUMNS: String(spec.stderrColumns) } : {}),
 	};
-	const proc = Bun.spawn([process.execPath, "--preload", preload, ENTRY, ...spec.argv], {
+	const proc = Bun.spawn([process.execPath, "--preload", preload, entry, ...spec.argv], {
 		env,
 		cwd: ROOT,
 		stdin: "ignore",
@@ -279,7 +283,7 @@ async function record(spec: Spec, scratch: string, preload: string): Promise<Cas
 	return { ...spec, stdout, stderr, exit };
 }
 
-async function recordAll(specs: Spec[]): Promise<Case[]> {
+export async function recordAll(specs: Spec[], entry: string = ENTRY): Promise<Case[]> {
 	const scratch = mkdtempSync(join(tmpdir(), "dg-help-fixtures-"));
 	try {
 		const preload = join(scratch, "terminal-preload.js");
@@ -289,7 +293,7 @@ async function recordAll(specs: Spec[]): Promise<Case[]> {
 		const worker = async () => {
 			while (next < specs.length) {
 				const index = next++;
-				results[index] = await record(specs[index] as Spec, scratch, preload);
+				results[index] = await record(specs[index] as Spec, scratch, preload, entry);
 			}
 		};
 		await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -338,7 +342,7 @@ async function parseGolden(program: () => Promise<Command>, name: string, argv: 
 	return { name, argv, path, args: [...captured.args], options, rawArgs: [...built.rawArgs], dashDashIndex: argv.indexOf("--") };
 }
 
-function compareDir(dir: string, files: Record<string, string>, check: boolean): string[] {
+export function compareDir(dir: string, files: Record<string, string>, check: boolean): string[] {
 	if (!check) {
 		mkdirSync(dir, { recursive: true });
 		for (const name of readdirSync(dir).filter((entry) => entry.endsWith(".json") && !(entry in files))) rmSync(join(dir, name));

@@ -1,5 +1,6 @@
 using Dg.Phone.Crypto;
 using Dg.Phone.Store;
+using Dg.Phone.Tests.Receive;
 
 namespace Dg.Phone.Tests.Store;
 
@@ -329,5 +330,153 @@ public sealed class PhoneStoreTests : IDisposable
         while (reader.Read())
             rows.Add(_db.GetMessage(reader.GetString(0))!);
         return rows;
+    }
+
+    [Fact]
+    public void MarkKeyInStore_FileKey_LeavesTheNsecInNeitherTheDatabaseNorTheWal()
+    {
+        var secret = Person.New().Secret;
+        var nsec = Nip19.EncodeNsec(secret);
+        _db.PutKey(new KeyWrite("moved", nsec, 0));
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        AssertNoBytes(nsec);
+    }
+
+    private void AssertNoBytes(string text)
+    {
+        foreach (var path in new[] { _harness.DbPath, _harness.DbPath + "-wal" })
+        {
+            if (!File.Exists(path))
+                continue;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            Assert.Equal(-1, copy.GetBuffer().AsSpan(0, (int)copy.Length).IndexOf(System.Text.Encoding.ASCII.GetBytes(text)));
+        }
+    }
+
+    [Fact]
+    public void CheckpointTruncate_ReaderHoldsASnapshot_ReportsItDidNotFinishAndSucceedsAfterwards()
+    {
+        _db.SetJson("k", "1");
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM settings";
+            read.ExecuteScalar();
+        }
+        _db.SetJson("k", "2");
+
+        Assert.False(_db.CheckpointTruncate());
+
+        PhoneDbHarness.Execute(reader, "COMMIT");
+        Assert.True(_db.CheckpointTruncate());
+    }
+
+    [Fact]
+    public void MarkKeyInStore_CheckpointIsBusy_SavesAPendingMarkAndTheRetryClearsTheWal()
+    {
+        var secret = Person.New().Secret;
+        var nsec = Nip19.EncodeNsec(secret);
+        _db.PutKey(new KeyWrite("moved", nsec, 0));
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        Assert.Null(_db.GetKey("moved")!.Nsec);
+        Assert.False(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(reader, "COMMIT");
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+        AssertNoBytes(nsec);
+    }
+
+    [Fact]
+    public void RetryPendingCheckpoint_AnotherProcessWritesBeforeTheEnd_ReturnsAtOnceAndKeepsTheMark()
+    {
+        _db.SetJson("key_checkpoint_pending", "\"first\"");
+        using var writer = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        writer.Open();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        var done = PhoneStore.RetryPendingCheckpoint(
+            _db,
+            wait: false,
+            afterCheckpoint: () => PhoneDbHarness.Execute(writer, "BEGIN IMMEDIATE")
+        );
+
+        Assert.False(done);
+        Assert.InRange(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, 0, 1_000);
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(writer, "ROLLBACK");
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+    }
+
+    [Fact]
+    public void DeleteJson_ValueDiffers_KeepsTheRow()
+    {
+        _db.SetJson("key_checkpoint_pending", "\"b\"");
+
+        _db.DeleteJson("key_checkpoint_pending", "\"a\"");
+
+        Assert.Equal("\"b\"", _db.GetJson("key_checkpoint_pending"));
+        _db.DeleteJson("key_checkpoint_pending", "\"b\"");
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
+    }
+
+    [Fact]
+    public void MarkKeyInStore_TwoMoves_SaveDifferentGenerations()
+    {
+        var first = Person.New().Secret;
+        var second = Person.New().Secret;
+        _db.PutKey(new KeyWrite("one", Nip19.EncodeNsec(first), 0));
+        _db.PutKey(new KeyWrite("two", Nip19.EncodeNsec(second), 0));
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+
+        PhoneStore.MarkKeyInStore(_db, "one", first);
+        var generation = _db.GetJson("key_checkpoint_pending");
+        PhoneStore.MarkKeyInStore(_db, "two", second);
+
+        Assert.NotEqual(generation, _db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(reader, "COMMIT");
+    }
+
+    [Fact]
+    public void MarkKeyInStore_FileKeyInUpperCaseBech32_ClearsTheFileCopy()
+    {
+        var secret = Person.New().Secret;
+        _db.PutKey(new KeyWrite("moved", Nip19.EncodeNsec(secret).ToUpperInvariant(), 0));
+
+        Assert.True(PhoneStore.MarkKeyInStore(_db, "moved", secret));
+
+        Assert.Null(_db.GetKey("moved")!.Nsec);
+    }
+
+    [Fact]
+    public void RetryPendingCheckpoint_NothingPending_ReportsTrueAndDoesNotTouchTheWal()
+    {
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.Null(_db.GetJson("key_checkpoint_pending"));
     }
 }

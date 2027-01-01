@@ -276,7 +276,13 @@ export function runCaptureBytes(
 }
 
 /** Wait for stdout to accept the text, propagating write errors. */
+let stdoutErrorsHandled = false;
+
 export function writeStdout(value: string | Uint8Array): Promise<void> {
+	if (!stdoutErrorsHandled) {
+		stdoutErrorsHandled = true;
+		process.stdout.on("error", () => {});
+	}
 	return new Promise((resolve, reject) => {
 		process.stdout.write(value, (error) => {
 			if (error) reject(error);

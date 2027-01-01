@@ -1,4 +1,5 @@
-using Dg.Daemon.Commands.Cli;
+using Dg.Tests.Shared;
+using Dg.Core.Cli;
 
 namespace Dg.Daemon.Tests.Commands;
 

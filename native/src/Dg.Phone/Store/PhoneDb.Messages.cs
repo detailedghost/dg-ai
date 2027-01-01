@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Store;
 
+public readonly record struct MessageInserted(string Id, string? Ext, string? PeerExt);
+
 public sealed partial class PhoneDb
 {
     private const long EarlyReceiptSeconds = 10 * 60;
@@ -14,7 +16,16 @@ public sealed partial class PhoneDb
     public bool AddMessage(MessageWrite message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        PruneMessagesThrottled();
+        if (message.Direction != "out")
+            PruneMessagesThrottled();
+        var changes = Insert(message);
+        if (message.Direction == "out")
+            TryPruneMessages();
+        return changes;
+    }
+
+    private bool Insert(MessageWrite message)
+    {
         if (message.Ts < Now - MessageTtlSeconds || ExpiredId(message.Id))
             return false;
         var changes = Run(
@@ -39,7 +50,37 @@ public sealed partial class PhoneDb
         );
         if (changes > 0 && message.Direction == "out")
             ApplyEarlyReceipts(message.Id);
+        if (changes > 0)
+            NoteInserted(new MessageInserted(message.Id, message.Ext, message.PeerExt));
         return changes > 0;
+    }
+
+    public event Action<MessageInserted>? MessageCommitted;
+
+    private void NoteInserted(MessageInserted row)
+    {
+        _inserted.Add(row);
+        if (_depth == 0)
+            FlushInserted();
+    }
+
+    private void FlushInserted()
+    {
+        if (_inserted.Count == 0)
+            return;
+        var batch = _inserted.ToArray();
+        _inserted.Clear();
+        var handler = MessageCommitted;
+        if (handler is null)
+            return;
+        foreach (var item in batch)
+        {
+            try
+            {
+                handler(item);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
+        }
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
@@ -182,8 +223,9 @@ public sealed partial class PhoneDb
         List<(string Signer, string Recipient, long At)> held = [];
         using (
             var command = Command(
-                "SELECT signer, recipient, at FROM early_receipts WHERE id = $id ORDER BY at",
-                ("$id", id)
+                "SELECT signer, recipient, at FROM early_receipts WHERE id = $id AND at >= $oldest ORDER BY at",
+                ("$id", id),
+                ("$oldest", Now - EarlyReceiptSeconds)
             )
         )
         using (var reader = command.ExecuteReader())
@@ -203,9 +245,14 @@ public sealed partial class PhoneDb
         || Exists("SELECT 1 FROM messages WHERE id = $id", ("$id", id))
         || ExpiredId(id);
 
+    /// <summary>True also for an expired PHI row that no prune has removed yet.</summary>
     private bool ExpiredId(string id) =>
         Exists(
-            "SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff UNION ALL SELECT 1 FROM messages WHERE id = $id AND phi = 1 AND received_at < $phiCutoff",
+            """
+            SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now
+            UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff
+            UNION ALL SELECT 1 FROM messages WHERE id = $id AND phi = 1 AND received_at < $phiCutoff
+            """,
             ("$id", id),
             ("$now", Now),
             ("$phiCutoff", Now - PhiTtlSeconds)

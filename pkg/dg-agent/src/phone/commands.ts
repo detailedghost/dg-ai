@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { DgCliError } from "@dg/common";
+import { describeError, DgCliError } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import {
 	type AutostartDeps,
 	defaultAutostartDeps,
@@ -26,15 +27,17 @@ import { type AcceptOpts, resolveAcceptHandle, signingKeyForAccept } from "./acc
 import { decodeCard, encodeCard, isCardRelays, MAX_CARD_RELAYS, NO_EXPIRY, SECRET_BYTES } from "./card";
 import { ACK_TAG, type ControlRumor, FIRST_OK_GRACE_MS, npubOf, PHI_TAG, type PhonePool, PRESENCE_KIND, type PublishReport, publish, RECEIPT_KIND, ring, shouldSaveOutgoing, subscribe, wrap, wrapTagged } from "./chat";
 import {
-	INBOX_RELAY_CACHE_SECONDS,
+	inboxLookupCache,
 	createPhonePool,
+	addOutdatedRelays,
 	lookupInboxRelays,
 	INBOX_RELAY_LOOKUP_MS,
 	publishRelaySet,
+	recipientRelaySet,
 	resolvePublishConfirmMs,
 	PUBLISH_CONFIRM_ENV,
 } from "./delivery";
-import { type ContactExtRow, type MessageRow, OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "./db";
+import { type ContactExtRow, type MessageRow, type NewMessage, OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb, readClaim } from "./db";
 import { IMAGE_TEXT, MAX_IMAGE_BYTES, prepareImage, type PreparedImage, storedFile } from "./image";
 import type { WormholeDeps } from "./wormhole";
 import { defaultVaultClient, PHI_NOT_STORED_TEXT, type VaultClient, vaultPlaceholder } from "./vault";
@@ -70,7 +73,7 @@ import {
 import { acceptControl, applyReceipt, replayGuard } from "./presence";
 import { legacyRoot, legacyRootPresent, linesAwaitConversion, readOnlyLegacyView } from "./migrate";
 import { DG_AGENT_PACKAGE_VERSION } from "../version";
-import { watchSkipIds } from "./watch";
+import { takeWatchCutoff, watchSkipIds } from "./watch";
 import {
 	behindHandles,
 	EXT_TAG,
@@ -110,7 +113,6 @@ import {
 	readListener,
 	readNumber,
 	readRelays,
-	readInboxRelayCache,
 	readFilesOn,
 	readPresenceOn,
 	readRosterOn,
@@ -127,7 +129,6 @@ import {
 	selfExtension,
 	splitTarget,
 	writeFilesOn,
-	writeInboxRelayCache,
 	writeListener,
 	writeNumber,
 	writeRelays,
@@ -140,8 +141,10 @@ export { defaultListenerArgv, type ExecOpts, phoneVaultAdd, phoneVaultExec, phon
 
 export type PhoneDeps = KeyDeps & {
 	createPool: () => PhonePool & { close(relays: string[]): void };
-	write: (text: string) => void;
+	/** The returned promise, when there is one, rejects once stdout is closed. */
+	write: (text: string) => unknown;
 	writeErr?: (text: string) => void;
+	printWaitMs?: number;
 	readStdin: () => Promise<string | undefined>;
 	now: () => number;
 	/** Present on the real CLI so a writing command can restart a listener whose version or keys drifted. */
@@ -233,6 +236,13 @@ async function restartStaleListener(deps: PhoneDeps, opts: { spawn: boolean }): 
 	deps.spawnListener(deps.listenerArgv(onMessageArgvFor(saved?.onMessage)), listenerLogPath(deps.paths));
 }
 
+/** Restarts a stale listener beside steps that already run, so a blocked or failed print does not stop the restart. */
+async function finishWithRestart(deps: PhoneDeps, saved: boolean, steps: Promise<unknown>[]): Promise<void> {
+	const done = await Promise.allSettled(saved ? [...steps, restartStaleListener(deps, { spawn: true })] : steps);
+	const failed = done.find((step) => step.status === "rejected");
+	if (failed) throw failed.reason;
+}
+
 /** The CLI entry point. `db` opens on first use, so a read-only command can look at `paths` without creating `phone.db`. */
 function defaultDeps(session?: string): PhoneDeps {
 	const paths = resolveDgPaths();
@@ -285,8 +295,37 @@ function defaultOpenCloseDeps(session?: string): OpenCloseDeps {
 	return Object.defineProperties(defaultDeps(session), Object.getOwnPropertyDescriptors(overrides)) as OpenCloseDeps;
 }
 
-function printJson(deps: PhoneDeps, value: unknown): void {
-	deps.write(`${JSON.stringify(value)}\n`);
+function printJson(deps: PhoneDeps, value: unknown): unknown {
+	return deps.write(`${JSON.stringify(value)}\n`);
+}
+
+/** A write that throws at once becomes a rejected promise, as a write that fails later. */
+async function printResult(deps: PhoneDeps, value: unknown): Promise<void> {
+	await printJson(deps, value);
+}
+
+const PRINT_WAIT_MS = 5_000;
+const PRINT_FAILED = "the message was sent but its result could not be printed; do not send it again";
+
+/** A failed print after a send is only a warning, so that no caller sends the message again. */
+async function printSent(deps: PhoneDeps, value: unknown): Promise<void> {
+	try {
+		const printed = await withTimeout(printResult(deps, value).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+		if (!printed) throw new Error("the output did not drain");
+	} catch {
+		const line = `dg agent: ${PRINT_FAILED}\n`;
+		if (deps.writeErr) deps.writeErr(line);
+		else process.stderr.write(line);
+	}
+}
+
+/** Waits a bounded time for a print whose side effect is already saved; a failed write still rejects. */
+async function printBounded(deps: PhoneDeps, value: unknown, warning: string): Promise<void> {
+	const printed = await withTimeout(printResult(deps, value).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+	if (printed) return;
+	const line = `dg agent: ${warning}\n`;
+	if (deps.writeErr) deps.writeErr(line);
+	else process.stderr.write(line);
 }
 
 function confirmMsFor(deps: PhoneDeps): number {
@@ -318,15 +357,12 @@ async function outgoingRelays(
 		pool,
 		queried,
 		pubkey,
-		{
-			read: () => readInboxRelayCache(deps.db, pubkey, deps.now(), INBOX_RELAY_CACHE_SECONDS),
-			write: (relays) => writeInboxRelayCache(deps.db, pubkey, relays, deps.now()),
-		},
+		inboxLookupCache(deps.db, pubkey, deps.now),
 		timeoutMs,
 	);
-	const relays = publishRelaySet({ inbox, card: cardRelays, own });
-	// Relays the recipient reads: its inbox list and its card. Only their OK may end a first-OK send early.
-	const theirs = new Set(publishRelaySet({ inbox, card: cardRelays, own: [] }));
+	const relays = inbox.current ? publishRelaySet({ inbox: inbox.relays, card: cardRelays, own }) : addOutdatedRelays(queried, inbox.relays);
+	// Relays the recipient reads: its current inbox list and its card. Only their OK may end a first-OK send early.
+	const theirs = recipientRelaySet({ inbox: inbox.current ? inbox.relays : [], card: cardRelays });
 	return { relays, queried, recipient: relays.filter((relay) => theirs.has(relay)) };
 }
 
@@ -412,14 +448,23 @@ export async function phoneInvite(
 	const expiresAt = deps.now() + Math.round(hours * 3600);
 	addInvite(deps.db, { secret, expiresAt, asName: selfName, name: opts.name, keyId: numberKeyId(deps.db), relays });
 	const card = encodeCard({ npub: npubOf(sk), relays, secret, exp: expiresAt, handle: selfName });
-	printJson(deps, {
+	const printed = printBounded(deps, {
 		card,
 		expires_at: isoOf(expiresAt),
 		as: selfName,
 		handle: opts.name === undefined ? null : `+${opts.name}`,
 		safety: PHONE_SAFETY_REF,
-	});
-	await restartStaleListener(deps, { spawn: true });
+	}, "the invite was saved but its card could not be printed; run the command again");
+	await finishWithRestart(deps, true, [printed]);
+}
+
+/** The call already left, so a failed local notice is only a warning. */
+function noteAccepted(deps: PhoneDeps, handle: string): void {
+	try {
+		addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
+	} catch (err) {
+		process.stderr.write(`phone: could not save the notice "accepted +${handle}": ${describeError(err)}\n`);
+	}
 }
 
 export async function phoneAccept(
@@ -460,8 +505,7 @@ export async function phoneAccept(
 			if (!existing) removeContact(deps.db, handle);
 			throw new DgCliError(rejectedSend("call", report));
 		}
-		if (existing) addContact(deps.db, { ...existing, relays: card.relays });
-		deps.db.addMessage({
+		const saved = trySaveSent(deps, {
 			id: event.id,
 			direction: "out",
 			ts: deps.now(),
@@ -470,10 +514,14 @@ export async function phoneAccept(
 			text: words,
 			call: 1,
 		});
-		if (!existing) addPhoneNotice(deps.db, `accepted +${handle}`, deps.now());
-		await announceRoster(deps, card.npub).catch(() => undefined);
-		await restartStaleListener(deps, { spawn: true });
-		printJson(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) });
+		const printed = printBounded(deps, { handle: `+${handle}`, npub: card.npub, id: event.id, ...relayFields(report) }, PRINT_FAILED);
+		const keep = async () => {
+			if (existing) addContact(deps.db, { ...existing, relays: card.relays });
+			else if (saved) noteAccepted(deps, handle);
+		};
+		const share = async () => announceRoster(deps, card.npub).catch(() => undefined);
+		await finishWithRestart(deps, saved, [printed, keep(), share()]);
+		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
 	}
@@ -551,19 +599,19 @@ function extFields(row: Pick<MessageRow, "direction" | "ext" | "peer_ext">): { e
 	return { ...(row.ext ? { ext: row.ext } : {}), ...(row.direction === "in" && row.peer_ext ? { from_ext: row.peer_ext } : {}) };
 }
 
-function emitStored(
+function storedRow(
 	deps: PhoneDeps,
 	row: MessageRow,
 	self: Map<string, string>,
 	fields: { direction: boolean; read: boolean; meta: boolean },
-): void {
+): Record<string, unknown> {
 	const file = fields.meta ? undefined : storedFile(row, deps.paths.phoneRoot);
 	if (row.thread_id) {
 		const thread = deps.db.getThread(row.thread_id);
 		const threadHandle = thread?.handle ?? `#${row.thread_id.slice(0, 8)}`;
 		const contact = findContactByNpub(deps.db, row.sender);
-		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender)), row.peer_ext);
-		printJson(deps, {
+		const label = extHandle(senderLabel(row.sender, contact?.handle, self.get(row.sender) ?? (row.direction === "out" ? resolvedSelfName(deps.db) : undefined)), row.peer_ext);
+		return {
 			id: row.id,
 			ts: row.ts,
 			...(fields.direction ? { direction: row.direction } : {}),
@@ -577,11 +625,10 @@ function emitStored(
 			...(row.direction === "out" ? { delivered: row.delivered_at !== null } : {}),
 			...(row.call ? { call: true } : {}),
 			...(row.sender === PHONE_SYSTEM_SENDER ? { system: true } : {}),
-		});
-		return;
+		};
 	}
 	const contact = findContactByNpub(deps.db, row.contact);
-	printJson(deps, {
+	return {
 		id: row.id,
 		ts: row.ts,
 		...(fields.direction ? { direction: row.direction } : {}),
@@ -594,7 +641,7 @@ function emitStored(
 		...(row.direction === "out" ? { delivered: row.delivered_at !== null } : {}),
 		...(row.call ? { call: true } : {}),
 		...(row.sender === PHONE_SYSTEM_SENDER ? { system: true } : {}),
-	});
+	};
 }
 
 export function phoneThreadNew(
@@ -722,9 +769,13 @@ function stageOutbox(deps: PhoneDeps, image: PreparedImage, keyId: string, recip
 	};
 }
 
+/** For a message that already left: a failed cleanup must not lose its report. These members never got the file key. */
 function dropMissedRecipients(deps: PhoneDeps, x: string, members: readonly MemberReport[]): void {
 	for (const member of members) {
-		if (!member.self && member.relays_ok.length === 0 && member.relays_unconfirmed.length === 0) deps.db.removeOutboxRecipient(x, pubkeyHex(member.npub));
+		if (member.self || member.relays_ok.length > 0 || member.relays_unconfirmed.length > 0) continue;
+		try {
+			deps.db.removeOutboxRecipient(x, pubkeyHex(member.npub));
+		} catch {}
 	}
 }
 
@@ -765,17 +816,31 @@ async function prepareOutgoing(textArg: string | undefined, opts: SayOpts, deps:
 	return { image: prepareImage(item.plain), phi: true, vault: opts.vault };
 }
 
+const SAVE_FAILED = "the message was sent but could not be saved";
+
+/** False when the insert added nothing and the database shows no row. The message already left, so the caller still reports it. */
+function trySaveSent(deps: PhoneDeps, row: NewMessage): boolean {
+	try {
+		if (deps.db.addMessage(row)) return true;
+	} catch {}
+	try {
+		return deps.db.getMessage(row.id) !== undefined;
+	} catch {
+		return false;
+	}
+}
+
 function saveOutgoing(
 	deps: PhoneDeps,
 	row: { id: string; ts: number; sender: string; contact: string; text: string; thread_id?: string; ext?: string; peer_ext?: string },
 	sent: Outgoing,
-): void {
+): boolean {
 	const stored = sent.vault !== undefined
 		? { text: vaultPlaceholder(sent.vault), file: null }
 		: sent.image
 			? { text: IMAGE_TEXT, file: JSON.stringify(sent.image.file) }
 			: { text: sent.phi ? PHI_NOT_STORED_TEXT : row.text, file: null };
-	deps.db.addMessage({ ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
+	return trySaveSent(deps, { ...row, direction: "out", call: 0, ...stored, phi: sent.phi });
 }
 
 export function phonePresence(state: string | undefined, deps: PhoneDeps): void {
@@ -853,14 +918,14 @@ async function phoneSayThread(
 		});
 		const behind = behindHandles(delivered.members);
 		const kept = threadSendKept(delivered.members);
+		let saved = true;
 		if (kept) {
 			if (image) dropMissedRecipients(deps, image.x, delivered.members);
-			saveOutgoing(
+			saved = saveOutgoing(
 				deps,
 				{ id: delivered.rumorId, ts: createdAt, sender: selfNpub, contact: selfNpub, text: body, thread_id: thread.id, ...(fromExt ? { peer_ext: fromExt } : {}) },
 				sent,
 			);
-			await restartStaleListener(deps, { spawn: true });
 		} else {
 			unstage?.();
 		}
@@ -879,10 +944,12 @@ async function phoneSayThread(
 			delivered: false,
 		};
 		if (!threadSendSucceeded(delivered.members)) {
-			if (kept) printJson(deps, payload);
+			if (kept) await finishWithRestart(deps, saved, [printSent(deps, payload)]);
+			if (!saved) process.stderr.write(`dg agent: ${SAVE_FAILED}\n`);
 			throw new DgCliError(behind.length > 0 ? `members behind: ${behind.join(", ")}` : formatBehind(delivered.members));
 		}
-		printJson(deps, payload);
+		await finishWithRestart(deps, saved, [printSent(deps, payload)]);
+		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, relaysUsed);
 	}
@@ -919,9 +986,9 @@ export async function phoneSay(handleArg: string, textArg: string | undefined, d
 			unstage?.();
 			throw err;
 		}
-		saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
-		await restartStaleListener(deps, { spawn: true });
-		printJson(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false });
+		const saved = saveOutgoing(deps, { id: event.id, ts: deps.now(), sender: npubOf(sk), contact: contact.npub, text: body, ext: fromExt, peer_ext: ext }, sent);
+		await finishWithRestart(deps, saved, [printSent(deps, { handle: extHandle(`+${handle}`, ext), id: event.id, ...relayFields(report), delivered: false })]);
+		if (!saved) throw new DgCliError(SAVE_FAILED);
 	} finally {
 		closeRelayPool(pool, [...queried, ...relays]);
 	}
@@ -1090,7 +1157,7 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		const thread = deps.db.getThreadByHandle(handle);
 		if (!thread) throw new DgCliError(`no group ${handle}`);
 		for (const row of deps.db.recentMessages(limit, undefined, thread.id, view)) {
-			emitStored(deps, row, self, { direction: true, read: true, meta: opts.meta === true });
+			printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
 		}
 		return;
 	}
@@ -1102,24 +1169,55 @@ export function phoneInbox(opts: { n?: string; handle?: string; meta?: boolean; 
 		contactNpub = contact.npub;
 	}
 	for (const row of deps.db.recentMessages(limit, contactNpub, undefined, view)) {
-		emitStored(deps, row, self, { direction: true, read: true, meta: opts.meta === true });
+		printJson(deps, storedRow(deps, row, self, { direction: true, read: true, meta: opts.meta === true }));
 	}
 	if (!ext) printWaiting(deps);
 }
 
-function emitUnread(deps: PhoneDeps, ext: string | undefined, skip?: ReadonlySet<string>): MessageRow[] {
+const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
+
+/** Marks the rows read, then prints them; a failed write or a passed `outputEnd` gives back the marks of the rows that were not printed. */
+async function emitUnread(
+	deps: PhoneDeps,
+	ext: string | undefined,
+	skip?: ReadonlySet<string>,
+	outputEnd = Number.POSITIVE_INFINITY,
+): Promise<{ printed: MessageRow[]; cut: boolean }> {
 	const self = selfNames(deps);
-	const rows = deps.db.takeUnreadFor(ext ?? null, skip);
-	for (const row of rows) {
-		emitStored(deps, row, self, { direction: false, read: false, meta: false });
+	const claim = readClaim(deps.now());
+	const rows = deps.db.takeUnreadFor(ext ?? null, skip, claim);
+	let printed = 0;
+	const giveBack = (cause: string): void => {
+		const left = rows.slice(printed).map((row) => row.id);
+		try {
+			deps.db.releaseUnread(ext ?? null, left, claim);
+		} catch (fault) {
+			throw new DgCliError(`${cause}; ${left.length} not printed and could not be marked unread again: ${describeError(fault)}`);
+		}
+	};
+	try {
+		for (; printed < rows.length && performance.now() < outputEnd; printed += 1) {
+			const row = storedRow(deps, rows[printed]!, self, { direction: false, read: false, meta: false });
+			try {
+				const drained = await withTimeout(Promise.resolve(printJson(deps, row)).then(() => true), deps.printWaitMs ?? PRINT_WAIT_MS, () => false);
+				if (!drained) throw new Error("the output did not drain");
+			} catch {
+				throw new DgCliError(STDOUT_CLOSED);
+			}
+		}
+	} catch (error) {
+		giveBack(error instanceof DgCliError ? "cannot write to stdout" : describeError(error));
+		throw error;
 	}
-	return rows;
+	const cut = printed < rows.length;
+	if (cut) giveBack("the output time ended");
+	return { printed: rows.slice(0, printed), cut };
 }
 
 export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string } = {}): Promise<void> {
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	await restartStaleListener(deps, { spawn: true });
-	emitUnread(deps, ext);
+	await emitUnread(deps, ext);
 	if (!ext) printWaiting(deps);
 }
 
@@ -1148,15 +1246,20 @@ export async function phoneWatch(
 	if (!Number.isFinite(seconds) || seconds <= 0) {
 		throw new DgCliError(`--for must be a positive number of seconds, got "${opts.for}"`);
 	}
+	const handedOver = takeWatchCutoff(deps.env, deps.paths.phoneRoot);
+	const skip =
+		opts.new === true && handedOver
+			? handedOver
+			: watchSkipIds(
+					deps.db.unreadFor(ext ?? null).map((row) => row.id),
+					opts.new === true,
+				);
 	await restartStaleListener(deps, { spawn: true });
-	const skip = watchSkipIds(
-		deps.db.unreadFor(ext ?? null).map((row) => row.id),
-		opts.new === true,
-	);
 	// The bound counts time slept, not `deps.now()`: that clock is whole seconds, and re-reading it every
 	// 250 ms tick would end the watch up to a second early. The wall clock still caps it, one second late at most,
 	// so a suspended machine or slow reads cannot stretch the watch.
 	const boundMs = seconds * 1000;
+	const outputEnd = performance.now() + boundMs + (deps.printWaitMs ?? PRINT_WAIT_MS);
 	const wallDeadline = deps.now() + Math.ceil(seconds) + 1;
 	let sleptMs = 0;
 	const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
@@ -1168,9 +1271,10 @@ export async function phoneWatch(
 		const remainingMs = Math.min(boundMs - sleptMs, (wallDeadline - deps.now()) * 1000);
 		// A read-only check first, so a commit that stored no new row (a presence beat, a cache write) never takes the write lock.
 		if ((read || remainingMs <= 0) && deps.db.unreadFor(ext ?? null).some((row) => !skip?.has(row.id))) {
-			const printed = emitUnread(deps, ext, skip);
-			// A local notice from sender `phone` prints but does not count as the message being waited for.
-			if (opts.untilMessage === true && printed.some((row) => row.sender !== PHONE_SYSTEM_SENDER)) return;
+			const { printed, cut } = await emitUnread(deps, ext, skip, outputEnd);
+			// A local notice and a room row of another agent here print but do not count as the message being waited for.
+			if (opts.untilMessage === true && printed.some((row) => row.direction === "in" && row.sender !== PHONE_SYSTEM_SENDER)) return;
+			if (cut) return;
 		}
 		if (remainingMs <= 0) return;
 		const waitMs = Math.min(WATCH_TICK_MS, remainingMs);

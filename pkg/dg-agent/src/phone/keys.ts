@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DgCliError, describeError } from "@dg/common";
 import { type CredentialClient, createCredentialClient, type DgPaths, resolveCliSession } from "@dg/common/node";
 import * as nip19 from "nostr-tools/nip19";
@@ -25,6 +26,9 @@ export function keyName(id: string): string {
 }
 export const GRANT_PREFIX = "phone-friend";
 const KEY_LOCK_FILE = "number-key.lock";
+const KEY_CONFLICT_WARNED = "key_conflict_warned";
+const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
+const keyStorePending = (id: string): string => `key_store_pending:${id}`;
 
 export function defaultKeyClients(paths: DgPaths, session?: string): Omit<KeyDeps, "paths" | "db"> {
 	return {
@@ -90,13 +94,40 @@ export function createFileKey(db: PhoneDb, id: string, sk = generateSecretKey())
 
 /** Marks the key as moved to the store and drops the file copy; refuses when a different file key exists. */
 export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean {
-	const nsec = nip19.nsecEncode(sk);
-	return db.transaction(() => {
+	let cleared = false;
+	const moved = db.transaction(() => {
 		const existing = db.getKey(id);
-		if (existing && existing.nsec !== null && existing.nsec !== nsec) return false;
+		if (existing && existing.nsec !== null && !holdsSameKey(existing.nsec, sk)) return false;
+		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
+		db.unset(keyStorePending(id));
+		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());
 		return true;
 	});
+	if (moved && cleared) retryPendingCheckpoint(db, true);
+	return moved;
+}
+
+/** Retries the WAL truncate that a blocked key move left pending, so the old plaintext key leaves the WAL file. */
+export function retryPendingCheckpoint(db: PhoneDb, wait = false): boolean {
+	const release = () => {
+		const generation = db.get<string>(KEY_CHECKPOINT_PENDING);
+		if (generation === undefined) return true;
+		if (!db.checkpointTruncate()) return false;
+		db.unset(KEY_CHECKPOINT_PENDING, generation);
+		return true;
+	};
+	try {
+		return wait ? release() : db.withoutWaiting(release);
+	} catch {
+		return false;
+	}
+}
+
+function takeKeyConflictWarning(db: PhoneDb, id: string): boolean {
+	if (db.get(KEY_CONFLICT_WARNED) !== undefined) return false;
+	db.set(KEY_CONFLICT_WARNED, id);
+	return true;
 }
 
 /** Reads the key without making one; store mode never falls back to a new file key. */
@@ -113,6 +144,26 @@ export async function cleanUpOrphan(client: KeyClient, name: string, ownValue: s
 		const record = await client.get(name);
 		if (record?.value === ownValue) await client.delete(name);
 	} catch {}
+}
+
+/** The held secret when an earlier run made it and stopped before it saved a key row; its public key is in `settings`. */
+async function resumeKey(deps: KeyDeps, id: string, client: KeyClient): Promise<Uint8Array | undefined> {
+	const pending = deps.db.get<string>(keyStorePending(id));
+	if (pending === undefined) return undefined;
+	const held = await client.get(keyName(id));
+	if (!held) return undefined;
+	try {
+		const decoded = nip19.decode(held.value.trim());
+		return decoded.type === "nsec" && getPublicKey(decoded.data) === pending ? decoded.data : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function reportNotTaken(err: unknown): void {
+	process.stderr.write(
+		`phone: the dg credential store did not take the key, so it stays in the phone database: ${describeError(err)}\n`,
+	);
 }
 
 function holdsSameKey(value: string, sk: Uint8Array): boolean {
@@ -140,12 +191,15 @@ async function putInStore(
 	try {
 		const held = await client.get(name);
 		if (held && !holdsSameKey(held.value, sk)) {
-			process.stderr.write(
-				"phone: the dg credential store already holds a different key for this number, so the key stays in the phone database\n",
-			);
+			if (takeKeyConflictWarning(deps.db, id)) {
+				process.stderr.write(
+					"phone: the dg credential store already holds a different key for this number, so the key stays in the phone database\n",
+				);
+			}
 			return false;
 		}
 		if (!held) {
+			if (created) deps.db.set(keyStorePending(id), getPublicKey(sk));
 			wrote = true;
 			await client.set(name, nsec, { createdBy: "dg phone" });
 		}
@@ -156,9 +210,7 @@ async function putInStore(
 		return false;
 	} catch (err) {
 		if (wrote && created) await cleanUpOrphan(client, name, nsec);
-		process.stderr.write(
-			`phone: the dg credential store did not take the key, so it stays in the phone database: ${describeError(err)}\n`,
-		);
+		reportNotTaken(err);
 		return false;
 	}
 }
@@ -170,7 +222,14 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 		if (client && (await putInStore(deps, id, client, existing.sk, false))) return { sk: existing.sk, mode: "store" };
 		return existing;
 	}
-	const sk = generateSecretKey();
+	let unfinished: Uint8Array | undefined;
+	try {
+		if (client) unfinished = await resumeKey(deps, id, client);
+	} catch (err) {
+		reportNotTaken(err);
+		client = undefined;
+	}
+	const sk = unfinished ?? generateSecretKey();
 	if (client && (await putInStore(deps, id, client, sk, true))) return { sk, mode: "store" };
 	const created = createFileKey(deps.db, id, sk);
 	if (created) return { sk: created, mode: "file" };
@@ -179,6 +238,7 @@ async function makeOrMoveKey(deps: KeyDeps, id: string, client: KeyClient | unde
 
 /** Loads the key, makes it on first use, and moves a file key into the store when a session allows. */
 export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
+	retryPendingCheckpoint(deps.db);
 	const existing = await loadKey(deps, id);
 	if (existing?.mode === "store") return existing;
 	const client = await deps.sessionClient();

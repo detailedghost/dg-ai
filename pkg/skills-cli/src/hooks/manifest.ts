@@ -1,6 +1,23 @@
+import type { RemoteApproveOutput } from "./defs/pw-remote-approve";
 import type { HookDefinition } from "./types";
 
 export const EDIT_TOOLS = "Edit|Write|MultiEdit";
+
+const appPromptRow = (
+	app: string,
+	matcher: string,
+	output: RemoteApproveOutput,
+): HookDefinition => ({
+	id: `pw-remote-approve-${app}`,
+	summary: `Ask the person before dg pw --ext remote-approve runs (${app})`,
+	event: "PreToolUse",
+	matcher,
+	runtimes: [],
+	load: async () => {
+		const { remoteApproveHook } = await import("./defs/pw-remote-approve");
+		return { default: remoteApproveHook(app, output) };
+	},
+});
 
 export const HOOKS: readonly HookDefinition[] = [
 	{
@@ -61,4 +78,10 @@ export const HOOKS: readonly HookDefinition[] = [
 		runtimes: [],
 		settings: { enabled: { values: ["on", "off"], default: "off" } },
 	},
+	appPromptRow("claude", "Bash", "none"),
+	appPromptRow("codex", "Bash", "none"),
+	appPromptRow("qwen", "run_shell_command", "permission"),
 ];
+
+export const isAppPromptHook = (def: HookDefinition): boolean =>
+	def.id.startsWith("pw-remote-approve-");

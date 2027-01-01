@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using Dg.Phone.Crypto;
 
@@ -32,6 +33,10 @@ public static class PhoneStore
     public const string DefaultNumberKeyId = "default";
     public const string PublishConfirmSetting = "publish_confirm_ms";
 
+    internal const string DirectLinksSetting = "direct_links";
+    private const string KeyConflictWarnedSetting = "key_conflict_warned";
+    private const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
+    private const string KeyStorePendingPrefix = "key_store_pending:";
     private const string NumberSetting = "number";
     private const string RelaysSetting = "relays";
     private const string NumberKeySetting = "number_key";
@@ -52,6 +57,8 @@ public static class PhoneStore
             return null;
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var root = document.RootElement;
+        if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+            return null;
         return new NumberRecord(
             Property(root, "secret"),
             Property(root, "as") ?? FallbackSelfName,
@@ -116,14 +123,80 @@ public static class PhoneStore
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(id);
-        var nsec = Nip19.EncodeNsec(secret);
-        return db.Transaction(() =>
+        var key = secret.ToArray();
+        var cleared = false;
+        var moved = db.Transaction(() =>
         {
-            if (db.GetKey(id) is { Nsec: { } held } && held != nsec)
+            var existing = db.GetKey(id);
+            if (existing is { Nsec: { } held } && !SameKey(held, key))
                 return false;
+            cleared = existing?.Nsec is not null;
             db.PutKey(new KeyWrite(id, null, 1));
+            db.DeleteJson(KeyStorePendingPrefix + id);
+            if (cleared)
+                db.SetJson(KeyCheckpointPendingSetting, SettingsJson.Quote(Guid.NewGuid().ToString("N")));
             return true;
         });
+        if (moved && cleared)
+            RetryPendingCheckpoint(db, wait: true);
+        return moved;
+    }
+
+    private static bool SameKey(string held, ReadOnlySpan<byte> secret)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(Nip19.DecodeNsec(held.Trim()), secret);
+        }
+        catch (NostrCryptoException)
+        {
+            return false;
+        }
+    }
+
+    public static bool RetryPendingCheckpoint(PhoneDb db, bool wait = false) => RetryPendingCheckpoint(db, wait, null);
+
+    internal static bool RetryPendingCheckpoint(PhoneDb db, bool wait, Action? afterCheckpoint)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        try
+        {
+            if (db.GetJson(KeyCheckpointPendingSetting) is not { } generation)
+                return true;
+            if (!db.CheckpointTruncate(wait))
+                return false;
+            afterCheckpoint?.Invoke();
+            if (!wait)
+                return db.TryDeleteJson(KeyCheckpointPendingSetting, generation);
+            db.DeleteJson(KeyCheckpointPendingSetting, generation);
+            return true;
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
+    }
+
+    public static string? ReadUnfinishedKey(PhoneDb db, string id)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return SettingsJson.ReadString(db.GetJson(KeyStorePendingPrefix + id));
+    }
+
+    public static void SaveUnfinishedKey(PhoneDb db, string id, string pubkey)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        db.SetJson(KeyStorePendingPrefix + id, SettingsJson.Quote(pubkey));
+    }
+
+    public static bool TakeKeyConflictWarning(PhoneDb db, string id)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(id);
+        if (db.GetJson(KeyConflictWarnedSetting) is not null)
+            return false;
+        db.SetJson(KeyConflictWarnedSetting, SettingsJson.Quote(id));
+        return true;
     }
 
     public static long ReadCursor(PhoneDb db) =>

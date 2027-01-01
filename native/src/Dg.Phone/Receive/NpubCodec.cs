@@ -12,6 +12,8 @@ internal static class NpubCodec
 
     public static string ToHex(string npub) => PhoneStore.PubkeyHex(npub);
 
+    public static bool IsNpub(string value) => Canonical(value) is not null;
+
     public static string? Canonical(string value)
     {
         try

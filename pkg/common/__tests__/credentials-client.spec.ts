@@ -9,11 +9,15 @@ import {
 	CLI_GRANT_TOKEN_HEADER,
 	CLI_SESSION_ID_HEADER,
 	CLI_SESSION_TOKEN_HEADER,
+	OWNER_TOKEN_HEADER,
 	validateCredentialsCliRequest,
 } from "@dg/common";
 import {
 	createCredentialClient,
 	type DgPaths,
+	ensureOwnerToken,
+	readPidFile,
+	resolveCliSession,
 	resolveDgPaths,
 	writeCredentialGrantToken,
 	writePidFileAtomic,
@@ -41,12 +45,15 @@ afterEach(() => {
 
 function fixtureDaemon(store: Map<string, string>) {
 	const requests: Record<string, unknown>[] = [];
+	let healthChecks = 0;
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		fetch(request, server) {
-			if (new URL(request.url).pathname === CHAT_HEALTH_PATH)
+			if (new URL(request.url).pathname === CHAT_HEALTH_PATH) {
+				healthChecks += 1;
 				return Response.json({ instanceId: "fixture-credentials-daemon" });
+			}
 			const sessionOk =
 				request.headers.get(CLI_SESSION_ID_HEADER) === sessionId &&
 				request.headers.get(CLI_SESSION_TOKEN_HEADER) === token;
@@ -113,8 +120,148 @@ function fixtureDaemon(store: Map<string, string>) {
 		cwd: dgHome,
 		agentIdentity: "fixture-model",
 	});
-	return { requests, stop: () => server.stop(true) };
+	return { requests, healthChecks: () => healthChecks, stop: () => server.stop(true) };
 }
+
+describe("the identity check of a daemon", () => {
+	const claim = (pid: number, instanceId: string) => {
+		const handle = readPidFile(paths)!;
+		writePidFileAtomic(paths, { ...handle, pid, instanceId });
+	};
+
+	it.each([1, process.pid])("serves a grant when the health answer of process id %d names the recorded instance", async (pid) => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		claim(pid, "fixture-credentials-daemon");
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			expect((await client.get("consumer/key"))?.value).toBe("value");
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it.each([1, process.pid])("gives process id %d no grant token and no session when its health answer names another instance", async (pid) => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		claim(pid, "another-instance");
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow("no live dg daemon pid file was found");
+			expect(daemon.requests).toEqual([]);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("asks a daemon for its identity once when a session connects", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		const client = createCredentialClient({ paths, session: sessionId });
+		try {
+			expect((await client.get("consumer/key"))?.value).toBe("value");
+			expect(daemon.healthChecks()).toBe(1);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("connects a session to the daemon whose identity it confirmed, even if the pid file changes meanwhile", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		const confirmed = readPidFile(paths)!;
+		writePidFileAtomic(paths, { ...confirmed, port: 1, instanceId: "swapped-in-later" });
+
+		const resolved = await resolveCliSession(sessionId, paths, {}, { verifiedHandle: confirmed });
+
+		expect(resolved.port).toBe(confirmed.port);
+		daemon.stop();
+	});
+
+	it("gives a session no connection when the health answer names another instance", async () => {
+		const daemon = fixtureDaemon(new Map([["consumer/key", "value"]]));
+		claim(process.pid, "another-instance");
+		const client = createCredentialClient({ paths, session: sessionId });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
+			expect(daemon.requests).toEqual([]);
+		} finally {
+			client.close();
+			daemon.stop();
+		}
+	});
+
+	it("gets no grant token when only the target of a redirect names the recorded instance", async () => {
+		const dg = fixtureDaemon(new Map());
+		const target = readPidFile(paths)!.port;
+		const seen: string[] = [];
+		const other = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				const { pathname } = new URL(request.url);
+				seen.push(pathname);
+				return pathname === CHAT_HEALTH_PATH
+					? Response.redirect(`http://127.0.0.1:${target}${CHAT_HEALTH_PATH}`, 307)
+					: new Response("", { status: 401 });
+			},
+		});
+		writeCredentialGrantToken(paths, "consumer", grantToken);
+		writePidFileAtomic(paths, { ...readPidFile(paths)!, pid: 1, port: other.port! });
+		const client = createCredentialClient({ paths, grant: { prefix: "consumer" } });
+		try {
+			await expect(client.get("consumer/key")).rejects.toThrow("dg daemon is not running");
+			expect(seen).toEqual([CHAT_HEALTH_PATH]);
+		} finally {
+			client.close();
+			other.stop(true);
+			dg.stop();
+		}
+	});
+
+	it("does not take the owner token to the target of a redirect", async () => {
+		const seen: (string | null)[] = [];
+		const target = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				seen.push(request.headers.get(OWNER_TOKEN_HEADER));
+				return Response.json({ sessions: [] });
+			},
+		});
+		const source = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: () => Response.redirect(`http://127.0.0.1:${target.port}/`, 307),
+		});
+		ensureOwnerToken(paths);
+		writePidFileAtomic(paths, {
+			pid: process.pid,
+			port: source.port!,
+			instanceId: "fixture-credentials-daemon",
+			versions: { package: "1.0.0", protocol: CHAT_PROTOCOL_VERSION },
+		});
+		try {
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow();
+			expect(seen).toEqual([]);
+		} finally {
+			source.stop(true);
+			target.stop(true);
+		}
+	});
+
+	it("counts process id 0 as no daemon", async () => {
+		const daemon = fixtureDaemon(new Map());
+		writePidFileAtomic(paths, { ...readPidFile(paths)!, pid: 0 });
+		try {
+			await expect(resolveCliSession(sessionId, paths)).rejects.toThrow("no live dg daemon pid file was found");
+		} finally {
+			daemon.stop();
+		}
+	});
+});
 
 describe("createCredentialClient", () => {
 	it("sets, gets, lists and deletes over the authenticated CLI socket", async () => {

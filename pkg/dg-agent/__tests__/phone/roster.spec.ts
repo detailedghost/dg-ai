@@ -437,10 +437,12 @@ describe("applying a roster", () => {
 			via: "accept",
 			originNpub: sender,
 		});
+		d.db.set("direct_links", [sender, kit.npub, merc.npub]);
 		const again = applyRoster(d.db, sender, [kit, merc], NOW, new Set());
 		expect(again).toMatchObject({ ok: true, added: [], removed: [] });
 		expect(readAdmissionEpoch(d.db)).toBe(epoch + 2);
 		expect(applyRoster(d.db, sender, [kit], NOW, new Set())).toMatchObject({ removed: ["merc"] });
+		expect(d.db.get<string[]>("direct_links")).toEqual([sender, kit.npub]);
 		expect(findContactByHandle(d.db, "pal")?.via).toBe("accept");
 		expect(readAdmissionEpoch(d.db)).toBe(epoch + 3);
 		applyRoster(d.db, sender, [{ handle: "kite", npub: kit.npub, runtime: "claude" }], NOW, new Set());
@@ -450,6 +452,22 @@ describe("applying a roster", () => {
 		expect(findContactByHandle(d.db, "ada")?.originNpub).toBe(other);
 		expect(findContactByHandle(d.db, "manual")).toBeDefined();
 		expect(findContactByHandle(d.db, "box")).toBeDefined();
+	});
+
+	it("ends the direct link opt-in of each contact that a machine clear removes", () => {
+		pool = createFakePool();
+		out = [];
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const sender = freshNpub();
+		pairContact(d.db, sender, "box");
+		const kit = agent("kit", "claude");
+		applyRoster(d.db, sender, [kit], NOW, new Set());
+		d.db.set("direct_links", [sender, kit.npub]);
+
+		clearMachineContacts(d.db, "box");
+
+		expect(d.db.get<string[]>("direct_links")).toEqual([sender]);
 	});
 
 	it("does not apply a roster signed by a contact that arrived via roster", async () => {

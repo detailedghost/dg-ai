@@ -4,6 +4,7 @@ using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Receive;
+using Dg.Phone.Tests.Relay;
 using Dg.Phone.Tests.Store;
 
 namespace Dg.Phone.Tests.Listener;
@@ -51,6 +52,24 @@ public sealed class ListenerRunnerTests : IDisposable
         Assert.False(File.Exists(PidPath));
         Assert.False(File.Exists(LockPath));
         Assert.Equal(0, _rig.Pool.LiveListeners);
+    }
+
+    [Fact]
+    public async Task RunAsync_FirstFetchFails_ClosesThePublishPoolAndTheRelays()
+    {
+        var pools = 0;
+        await using var publish = new FakePool();
+        _rig.Pool.OnQuery = static (_, _, _) => throw new IOException("relay down");
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            new ListenerRunner(
+                _rig.Options() with { CreatePool = () => pools++ == 0 ? _rig.Pool : publish }
+            ).RunAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(2, pools);
+        Assert.True(publish.IsDisposed);
+        Assert.NotEmpty(_rig.Pool.Closed);
     }
 
     [Fact]
@@ -127,6 +146,30 @@ public sealed class ListenerRunnerTests : IDisposable
         using var pid = JsonDocument.Parse(await File.ReadAllTextAsync(PidPath, TestContext.Current.CancellationToken));
         Assert.Equal(2, pid.RootElement.GetProperty("keyPubs").GetArrayLength());
         Assert.Contains(_rig.Notices(), static text => text.Contains("key changed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RunAsync_OldKeyCopyCannotLeaveTheWal_ReportsItOnce()
+    {
+        await StartedAsync();
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={PhoneDb.PathIn(_rig.Paths)};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+        _rig.Db.SetJson("key_checkpoint_pending", "\"first\"");
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            var before = _rig.Keys.LoadAllCalls;
+            _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            await _rig.WaitUntilAsync(() => _rig.Keys.LoadAllCalls > before);
+        }
+
+        Assert.Equal(1, _rig.CountLogs(static line => line == "phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check"));
     }
 
     [Fact]

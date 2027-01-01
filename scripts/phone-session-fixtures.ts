@@ -48,6 +48,7 @@ async function capture(entry: Case) {
 		port: 0,
 		hostname: "127.0.0.1",
 		fetch(request, srv) {
+			if (new URL(request.url).pathname === "/healthz") return Response.json({ instanceId: "fixture" });
 			headers = Object.fromEntries(
 				SESSION_HEADERS.flatMap((name) => {
 					const value = request.headers.get(name);

@@ -37,6 +37,29 @@ internal static partial class PeerCredentials
             );
     }
 
+    public static bool IsCurrentUser(Socket socket)
+    {
+        Span<byte> buffer = stackalloc byte[128];
+        uint peer;
+        if (OperatingSystem.IsLinux())
+        {
+            if (socket.GetRawSocketOption(LinuxSolSocket, LinuxSoPeerCred, buffer) < 12)
+                return false;
+            peer = BitConverter.ToUInt32(buffer[4..8]);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            if (socket.GetRawSocketOption(MacSolLocal, MacLocalPeerCred, buffer) < 8)
+                return false;
+            peer = BitConverter.ToUInt32(buffer[4..8]);
+        }
+        else
+        {
+            return false;
+        }
+        return peer == GetEffectiveUserId();
+    }
+
     public static void VerifyPeer(Socket socket, string path)
     {
         Span<byte> buffer = stackalloc byte[128];

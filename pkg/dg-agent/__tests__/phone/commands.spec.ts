@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
@@ -29,6 +29,7 @@ import {
 	WATCH_MIN_DELAY_MS,
 	WATCH_TICK_MS,
 } from "../../src/phone/commands";
+import { WATCH_CUTOFF_ENV } from "../../src/phone/watch";
 import { OUTBOX_DIR, PHONE_SYSTEM_SENDER, PhoneDb } from "../../src/phone/db";
 import { MAX_IMAGE_BYTES } from "../../src/phone/image";
 import { keyPeriod, storeVaultItem, VAULT_TTL_SECONDS, vaultKeyName } from "../../src/phone/vault";
@@ -122,6 +123,12 @@ function addTestContact(db: PhoneDb, overrides: Partial<ContactRecord> = {}): Co
 	};
 	addContact(db, record);
 	return record;
+}
+
+function blockMessageRows(db: PhoneDb, raise = "ABORT, 'no'"): void {
+	(db as unknown as { db: Database }).db.run(
+		`CREATE TRIGGER no_rows BEFORE INSERT ON messages BEGIN SELECT RAISE(${raise}); END`,
+	);
 }
 
 beforeEach(() => {
@@ -313,6 +320,129 @@ describe("accept", () => {
 
 		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("no relay accepted the call");
 		expect(listContacts(peer.db)).toEqual([]);
+	});
+
+	it("prints the result and keeps the contact when the sent call cannot be saved", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		blockMessageRows(peer.db);
+		out = [];
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("the message was sent but could not be saved");
+
+		expect(lines()).toMatchObject([{ handle: "+dg", id: expect.any(String) }]);
+		expect(listContacts(peer.db)).toHaveLength(1);
+	});
+
+	it("stops waiting for a blocked output after a call is sent and warns not to send it again", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		const warnings: string[] = [];
+		const stuck = { ...peer, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneAccept(card, "hi", stuck);
+
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
+		expect(peer.db.recentMessages(5).map((row) => row.text)).toContain("hi");
+	});
+
+	it("stops waiting for a blocked output after an invite is saved and warns that its card was not shown", async () => {
+		const d = deps(freshHome());
+		const warnings: string[] = [];
+		const stuck = { ...d, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneInvite({ name: "barron" }, stuck);
+
+		expect(warnings).toContain("dg agent: the invite was saved but its card could not be printed; run the command again\n");
+	});
+
+	it("keeps the call and the new relays of a contact when the reader of the output is gone", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const { npub, relays } = decodeCard(card, NOW);
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		addTestContact(peer.db, { npub, relays: ["wss://old.example"] });
+		peer.write = () => Promise.reject(new Error("broken pipe"));
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("broken pipe");
+
+		expect(listContacts(peer.db).map((contact) => contact.relays)).toEqual([relays]);
+		expect(peer.db.recentMessages(5).map((row) => row.text)).toContain("hi");
+	});
+
+	it.each([true, false])("saves the contact and shares the roster while the output is blocked (existing contact: %p)", async (existing) => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const { npub, relays } = decodeCard(card, NOW);
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		if (existing) addTestContact(peer.db, { npub, relays: ["wss://old.example"] });
+		const blocked = Promise.withResolvers<void>();
+		peer.write = () => blocked.promise;
+		const sent = () => new Set(pool.events.map((event) => event.id)).size;
+
+		const accepting = phoneAccept(card, "hi", peer);
+		try {
+			const deadline = Date.now() + 2_000;
+			while (sent() < 2 && Date.now() < deadline) await Bun.sleep(5);
+
+			expect(sent()).toBe(2);
+			expect(listContacts(peer.db).map((contact) => contact.relays)).toEqual([relays]);
+			expect(peer.db.unreadMessages().map((row) => row.text)).toEqual(existing ? [] : ["accepted +dg"]);
+		} finally {
+			blocked.resolve();
+			await accepting;
+		}
+	});
+
+	it("shares the roster when an old file stops the local notice", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		out = [];
+		const broken = spyOn(peer.db as unknown as { pruneMessages(): void }, "pruneMessages").mockImplementation(() => {
+			throw new Error("permission denied");
+		});
+		try {
+			await phoneAccept(card, "hi", peer);
+		} finally {
+			broken.mockRestore();
+		}
+
+		expect(lines()).toMatchObject([{ handle: "+dg" }]);
+		expect(new Set(pool.events.map((event) => event.id)).size).toBe(2);
+	});
+
+	it("shares the roster when the new relays of a contact cannot be saved", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		addTestContact(peer.db, { npub: decodeCard(card, NOW).npub, relays: ["wss://old.example"] });
+		(peer.db as unknown as { db: Database }).db.run("CREATE TRIGGER no_contact BEFORE UPDATE ON contacts BEGIN SELECT RAISE(ABORT, 'no contact'); END");
+
+		await expect(phoneAccept(card, "hi", peer)).rejects.toThrow("no contact");
+
+		expect(new Set(pool.events.map((event) => event.id)).size).toBe(2);
+	});
+
+	it("restarts a stale listener after an accept when the reader of the output is gone", async () => {
+		await phoneNumber({}, deps(freshHome()));
+		const card = (lines()[0] as { card: string }).card;
+		const peer = deps(freshHome(), pool);
+		await phoneNumber({}, peer);
+		writeFileSync(listenerPidPath(peer.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const closed = { ...peer, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await expect(phoneAccept(card, "hi", closed)).rejects.toThrow("broken pipe");
+
+		expect(killed).toEqual([process.ppid]);
 	});
 
 	it("re-accepting a contact it already holds upserts relays and keeps the handle", async () => {
@@ -720,6 +850,199 @@ describe("text", () => {
 		expect(rumor.pubkey).not.toBe(getPublicKey(numberKey.sk));
 	});
 
+	it.skipIf(process.platform === "win32")("saves a sent message when an old file cannot be removed", async () => {
+		const home = freshHome();
+		const d = deps(home);
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const folder = join(d.paths.phoneRoot, OUTBOX_DIR);
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, "a".repeat(64)), "old");
+		utimesSync(join(folder, "a".repeat(64)), NOW - 3 * 86_400, NOW - 3 * 86_400);
+		chmodSync(folder, 0o500);
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			chmodSync(folder, 0o700);
+		}
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("counts a sent message as saved when the listener saved it first", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const add = d.db.addMessage.bind(d.db);
+		const twice = spyOn(d.db, "addMessage").mockImplementation((message) => {
+			add(message);
+			return add(message);
+		});
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			twice.mockRestore();
+		}
+
+		expect(lines()).toHaveLength(1);
+	});
+
+	it("counts a sent message as saved when a held receipt fails after the row is saved", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		(d.db as unknown as { db: Database }).db.run(
+			`CREATE TRIGGER early AFTER INSERT ON messages BEGIN
+				INSERT INTO early_receipts (id, signer, recipient, at) VALUES (NEW.id, 'npub1other', NEW.sender, NEW.received_at);
+			END;
+			CREATE TRIGGER keep_early BEFORE DELETE ON early_receipts BEGIN SELECT RAISE(ABORT, 'busy'); END;`,
+		);
+		out = [];
+
+		await phoneSay("+velora", "hello", d);
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("counts a sent message as saved when the database fails right after the insert", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const broken = spyOn(d.db, "getMessage").mockImplementation(() => {
+			throw new Error("disk I/O error");
+		});
+		out = [];
+		try {
+			await phoneSay("+velora", "hello", d);
+		} finally {
+			broken.mockRestore();
+		}
+
+		expect(lines()).toHaveLength(1);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it.each(["ABORT, 'no'", "IGNORE"])("prints the result and exits 1 when a sent message cannot be saved (%s)", async (raise) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		blockMessageRows(d.db, raise);
+		out = [];
+
+		const thrown = await phoneSay("+velora", "hello", d).then(
+			() => undefined,
+			(err: unknown) => err,
+		);
+
+		expect(thrown).toBeInstanceOf(DgCliError);
+		expect(thrown).toMatchObject({ message: "the message was sent but could not be saved", exitCode: 1 });
+		expect(lines()).toMatchObject([{ handle: "+velora", delivered: false }]);
+	});
+
+	it("prints the result and exits 1 when a sent group message cannot be saved", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		blockMessageRows(d.db);
+		out = [];
+
+		await expect(phoneSay("#all", "hello", d)).rejects.toThrow("the message was sent but could not be saved");
+
+		expect(lines()).toMatchObject([{ handle: "#all", behind: [] }]);
+	});
+
+	it.each(["+velora", "#all"])("reports a sent message that cannot be saved when a stale listener runs too (%s)", async (target) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		blockMessageRows(d.db);
+		out = [];
+
+		await expect(phoneSay(target, "hello", { ...d, kill: () => {}, isOurListener: () => true })).rejects.toThrow(
+			"the message was sent but could not be saved",
+		);
+
+		expect(lines()).toMatchObject([{ handle: target, delivered: false }]);
+	});
+
+	it("stops waiting for a blocked output after the message is sent and warns not to send it again", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		const warnings: string[] = [];
+		const stuck = { ...d, write: () => new Promise<void>(() => {}), writeErr: (text: string) => void warnings.push(text), printWaitMs: 20 };
+
+		await phoneSay("+velora", "hello", stuck);
+
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it.each(["+velora", "#all"])("warns and restarts a stale listener when the reader of the output is gone (%s)", async (target) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		await phoneThreadNew("#all", ["+velora"], {}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const warnings: string[] = [];
+		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), writeErr: (text: string) => void warnings.push(text), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await phoneSay(target, "hello", closed);
+
+		expect(warnings).toContain("dg agent: the message was sent but its result could not be printed; do not send it again\n");
+		expect(killed).toEqual([process.ppid]);
+		expect(d.db.recentMessages(5).map((row) => row.text)).toContain("hello");
+	});
+
+	it("restarts a stale listener while the output is blocked, after the print starts", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		addTestContact(d.db);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const steps: string[] = [];
+		const blocked = Promise.withResolvers<void>();
+		const slow = {
+			...d,
+			write: () => {
+				steps.push("print");
+				return blocked.promise;
+			},
+			kill: () => void steps.push("stop"),
+			isOurListener: () => true,
+		};
+
+		const sending = phoneSay("+velora", "hello", slow);
+		try {
+			const deadline = Date.now() + 2_000;
+			while (steps.length < 2 && Date.now() < deadline) await Bun.sleep(5);
+
+			expect(steps).toEqual(["print", "stop"]);
+		} finally {
+			blocked.resolve();
+			await sending;
+		}
+	});
+
+	it("restarts a stale listener after an invite when the reader of the output is gone", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		const killed: number[] = [];
+		const closed = { ...d, write: () => Promise.reject(new Error("broken pipe")), kill: (pid: number) => void killed.push(pid), isOurListener: () => true };
+
+		await expect(phoneInvite({}, closed)).rejects.toThrow("broken pipe");
+
+		expect(killed).toEqual([process.ppid]);
+	});
+
 	it("fails on an unknown handle", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
@@ -1109,6 +1432,34 @@ describe("text --image", () => {
 		const thread = d.db.getThreadByHandle("#room");
 		expect(d.db.recentMessages(20, undefined, thread?.id)).toMatchObject([{ text: "[image]" }]);
 		expect(lines().at(-1)).toMatchObject({ handle: "#room", behind: ["+grok"] });
+	});
+
+	it("keeps the row and the report when one missed member cannot be removed, and removes the other", async () => {
+		const { d, home, contactSk } = await ready();
+		const stuck = getPublicKey(generateSecretKey());
+		const missed = getPublicKey(generateSecretKey());
+		addTestContact(d.db, { npub: nip19.npubEncode(stuck), handle: "grok" });
+		addTestContact(d.db, { npub: nip19.npubEncode(missed), handle: "kit" });
+		await phoneThreadNew("#room", ["+velora", "+grok", "+kit"], { subject: "room" }, d);
+		out = [];
+		const image = writeImage(home);
+		(d.db as unknown as { db: Database }).db.run(
+			`CREATE TRIGGER keep_recipient BEFORE DELETE ON outbox_recipients WHEN OLD.pubkey = '${stuck}' BEGIN SELECT RAISE(ABORT, 'busy'); END`,
+		);
+		const publish = pool.publish;
+		pool.publish = (relays, event) => {
+			if (event.tags.some(([name, value]) => name === "p" && (value === stuck || value === missed))) throw new Error("socket closed");
+			return publish(relays, event);
+		};
+		try {
+			await expect(phoneSay("#room", undefined, d, { image })).rejects.toThrow("members behind: ");
+		} finally {
+			pool.publish = publish;
+		}
+
+		expect(d.db.outboxRecipients(outboxFiles(d)[0]!)).toEqual([stuck, getPublicKey(contactSk)].sort());
+		expect(d.db.recentMessages(20, undefined, d.db.getThreadByHandle("#room")?.id)).toMatchObject([{ text: "[image]" }]);
+		expect((lines().at(-1) as { behind: string[] }).behind.sort()).toEqual(["+grok", "+kit"]);
 	});
 
 	it("wires --phi on text and image says, and on and off on files", async () => {
@@ -1516,6 +1867,20 @@ describe("watch", () => {
 		await expect(phoneWatch({ for: "0" }, d, () => 0)).rejects.toThrow("--for must be a positive number of seconds");
 	});
 
+	it("prints a message that arrives during the listener check when --new is set", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
+		add("old");
+		writeFileSync(listenerPidPath(d.paths), JSON.stringify({ pid: process.ppid, since: 1, hook: null, version: "0.0.0" }));
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, sleep: async () => {}, kill: () => void add("reply"), isOurListener: () => true }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual([expect.stringContaining("listener binary changed"), "reply"]);
+		expect(d.db.unreadMessages().map((row) => row.id)).toEqual(["old"]);
+	});
+
 	it("prints the unread backlog by default and skips it when --new is set", async () => {
 		const d = deps(freshHome());
 		await phoneNumber({}, d);
@@ -1536,6 +1901,74 @@ describe("watch", () => {
 		await phoneWatch({ for: "3" }, d, () => 0);
 		expect((lines() as { id?: string }[]).some((row) => row.id === "old")).toBe(true);
 		expect(d.db.unreadMessages()).toEqual([]);
+	});
+
+	const handOver = (d: PhoneDeps, token: string, body: string): Record<string, string | undefined> => {
+		mkdirSync(d.paths.phoneRoot, { recursive: true });
+		writeFileSync(join(d.paths.phoneRoot, `watch-cutoff-${token}`), body);
+		return { [WATCH_CUTOFF_ENV]: `v2:${token}` };
+	};
+	const TOKEN = "0123456789abcdef0123456789abcdef";
+
+	it("takes the --new backlog that the native watch handed over, and removes the value and the file", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: id, call: 0 });
+		add("seen");
+		add("arrived-during-the-native-check");
+		const env = handOver(d, TOKEN, "seen\n");
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["arrived-during-the-native-check"]);
+		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
+		expect(existsSync(join(d.paths.phoneRoot, `watch-cutoff-${TOKEN}`))).toBe(false);
+	});
+
+	it("takes a handed over id of any text, as a migrated message can hold", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		const add = (id: string, text: string) => d.db.addMessage({ id, direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text, call: 0 });
+		add("legacy id/1", "old");
+		add("arrived", "arrived-during-the-native-check");
+		const env = handOver(d, TOKEN, "legacy id/1\n");
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).map((row) => row.text)).toEqual(["arrived-during-the-native-check"]);
+	});
+
+	it("takes a handed over backlog of more than a thousand ids", async () => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "i1500", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "old", call: 0 });
+		const env = handOver(d, TOKEN, `${Array.from({ length: 1501 }, (_, n) => `i${n}`).join("\n")}\n`);
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).some((row) => row.text === "old")).toBe(false);
+	});
+
+	it.each([
+		["a value of another form", "x", "seen\n"],
+		["a token of the wrong length", "v2:abc", "seen\n"],
+		["a file that holds a bad id", `v2:${TOKEN}`, "se\ren\n"],
+		["a missing file", `v2:${"f".repeat(32)}`, undefined],
+	])("ignores %s and takes its own", async (_name, value, body) => {
+		const d = deps(freshHome());
+		await phoneNumber({}, d);
+		d.db.addMessage({ id: "old", direction: "in", ts: NOW, sender: "npub1w", contact: "npub1w", text: "already-there", call: 0 });
+		const env: Record<string, string | undefined> = { [WATCH_CUTOFF_ENV]: value };
+		if (body !== undefined) handOver(d, TOKEN, body);
+		out = [];
+
+		await phoneWatch({ for: "1", new: true }, { ...d, env, sleep: async () => {} }, () => 0);
+
+		expect((lines() as { text?: string }[]).some((row) => row.text === "already-there")).toBe(false);
+		expect(env[WATCH_CUTOFF_ENV]).toBeUndefined();
 	});
 });
 

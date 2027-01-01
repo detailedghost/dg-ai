@@ -142,6 +142,23 @@ public sealed class IpcTransportTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ConnectAsync_PathOverTheSocketLimit_IsRefusedWithNextStep()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix sockets");
+        await using var server = new EchoPluginServer();
+        var path = Path.Combine(server.Directory, new string('n', 120));
+        await File.WriteAllTextAsync(path, "", CancellationToken.None);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var connector = new IpcConnector(new FixedResolver(path));
+
+        var ex = await Assert.ThrowsAsync<DgException>(async () => await connector.ConnectAsync("echo", CancellationToken.None));
+
+        Assert.Contains("too long", ex.Error.Message);
+        Assert.Contains("shorter", ex.Error.NextStep);
+    }
+
+    [Fact]
     public async Task ConnectAsync_SymbolicLinkToSocket_IsRefused()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket modes");
@@ -218,6 +235,23 @@ public sealed class IpcTransportTests
         await accept;
 
         Assert.Equal(PipeAclPolicy.ServerRules(CurrentUserSid()), ReadRules(server));
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task IpcPipeServer_CreateNamed_UsesTheFullNameAndAUserOnlyAcl()
+    {
+        Assert.SkipWhen(!OperatingSystem.IsWindows(), "named pipes with ACLs");
+        var name = $"dg-full-{Guid.NewGuid():N}";
+        await using var server = IpcPipeServer.CreateNamed(name);
+        var accept = server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+
+        await using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(1000, TestContext.Current.CancellationToken);
+        await accept;
+
+        var rules = ReadRules(server).Select(rule => (rule.Sid, rule.Allow));
+        Assert.True(PipeAclPolicy.IsUserOnly(CurrentUserSid(), CurrentUserSid(), rules));
     }
 
     [SupportedOSPlatform("windows")]

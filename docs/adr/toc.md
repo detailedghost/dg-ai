@@ -92,6 +92,8 @@ belong with their owning private tooling repository.
 - [0068 — dg track polls status pages with no AI](0068-dg-track-polls-status-pages-with-no-ai.md)
 - [0069 — The native phone listener runs roster exchange](0069-the-native-phone-listener-runs-roster-exchange.md)
 - [0070 — The daemon runs native](0070-the-daemon-runs-native.md)
+- [0080 — Bun and native phone show the same room rows of other agents](0080-bun-and-native-phone-show-the-same-room-rows-of-other-agents.md)
+- [0082 — Phone completes its move to C#](0082-phone-completes-its-move-to-c.md)
 
 ### Security
 

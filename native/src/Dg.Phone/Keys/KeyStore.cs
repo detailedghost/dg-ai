@@ -16,9 +16,15 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
         ArgumentNullException.ThrowIfNull(id);
         var row = db.GetKey(id);
         if (row is { Nsec: { } nsec })
-            return new LoadedKey(DecodeFile(id, nsec), KeyStoreMode.File);
+        {
+            var (secret, pub) = DecodeFile(id, nsec);
+            return new LoadedKey(secret, KeyStoreMode.File) { PubHex = pub };
+        }
         if (row is { InStore: 1 })
-            return new LoadedKey(await ReadStoreAsync(id, cancellationToken), KeyStoreMode.Store);
+        {
+            var (secret, pub) = await ReadStoreCoreAsync(id, cancellationToken);
+            return new LoadedKey(secret, KeyStoreMode.Store) { PubHex = pub };
+        }
         return null;
     }
 
@@ -31,13 +37,7 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
             try
             {
                 if (await LoadAsync(id, cancellationToken) is { } loaded)
-                    keys.Add(
-                        new KeyEntry(
-                            id,
-                            Convert.ToHexStringLower(Schnorr.GetPublicKey(loaded.Secret)),
-                            loaded.Secret
-                        )
-                    );
+                    keys.Add(loaded.ToEntry(id));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -50,11 +50,14 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
     public async ValueTask<LoadedKey?> LoadNumberKeyAsync(CancellationToken cancellationToken) =>
         PhoneStore.NumberKeyId(db) is { } id ? await LoadAsync(id, cancellationToken) : null;
 
-    private static byte[] DecodeFile(string id, string nsec)
+    private static (byte[] Secret, string Pub) Usable(byte[] secret) =>
+        (secret, Convert.ToHexStringLower(Schnorr.GetPublicKey(secret)));
+
+    private static (byte[] Secret, string Pub) DecodeFile(string id, string nsec)
     {
         try
         {
-            return Nip19.DecodeNsec(nsec);
+            return Usable(Nip19.DecodeNsec(nsec));
         }
         catch (NostrCryptoException)
         {
@@ -64,7 +67,10 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
         }
     }
 
-    internal async ValueTask<byte[]> ReadStoreAsync(string id, CancellationToken cancellationToken)
+    internal async ValueTask<byte[]> ReadStoreAsync(string id, CancellationToken cancellationToken) =>
+        (await ReadStoreCoreAsync(id, cancellationToken).ConfigureAwait(false)).Secret;
+
+    private async ValueTask<(byte[] Secret, string Pub)> ReadStoreCoreAsync(string id, CancellationToken cancellationToken)
     {
         var name = CredentialName(id);
         try
@@ -73,7 +79,7 @@ public sealed class KeyStore(PhoneDb db, ICredentialStore credentials) : IKeySou
                 ?? throw new KeyException($"the dg credential store has no {name}");
             try
             {
-                return Nip19.DecodeNsec(value.Trim());
+                return Usable(Nip19.DecodeNsec(value.Trim()));
             }
             catch (NostrCryptoException)
             {

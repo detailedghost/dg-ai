@@ -9,7 +9,14 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="NBitcoin.Secp256k1" />
   </ItemGroup>
+  <PropertyGroup>
+    <PhoneCommandTree>$(MSBuildThisFileDirectory)../../../pkg/common/data/phone-command-tree.json</PhoneCommandTree>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Dg.Core/Dg.Core.csproj" />
+    <EmbeddedResource Include="$(PhoneCommandTree)" LogicalName="phone-command-tree.json" />
   </ItemGroup>
+  <Target Name="RequirePhoneCommandTree" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(PhoneCommandTree)')" Text="pkg/common/data/phone-command-tree.json is missing; run bun scripts/phone-help-fixtures.ts" />
+  </Target>
 </Project>

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { X509Certificate } from "node:crypto";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { generateSecretKey } from "nostr-tools";
+import { createServer } from "node:net";
+import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { resolveDgPaths } from "@dg/common/node";
 import { PhoneDb } from "../../dg-agent/src/phone/db";
-import { checkFallbacks, FALLBACK_SCENARIOS, makeRelayCert, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
+import { checkFallbacks, FALLBACK_SCENARIOS, linkNetwork, makeRelayCert, measureListener, readLinkStates, shortLinkEnv, shortLinkRoot, seedLinkedHome, seedListenerHome, seedLoadedHome, startStub, writeDaemonHandle } from "../../../scripts/native-listener-ram";
 import { makeTempDir, removeTempDirs } from "./test-support";
 
 afterEach(removeTempDirs);
@@ -83,6 +85,107 @@ describe("native listener ram gate", () => {
 		}
 	});
 
+	test("forwards a published event to the subscription of its recipient only", async () => {
+		const stub = startStub("nsec1x", { forward: true });
+		const url = `ws://127.0.0.1:${stub.port}`;
+		const event = { id: "e1", tags: [["p", "bob"]] };
+		const sockets: WebSocket[] = [];
+		const subscribe = (pub: string, got: unknown[]) =>
+			new Promise<void>((resolve) => {
+				const socket = new WebSocket(url);
+				sockets.push(socket);
+				socket.onopen = () => socket.send(JSON.stringify(["REQ", pub, { "#p": [pub] }]));
+				socket.onmessage = (message) => {
+					got.push(JSON.parse(String(message.data)));
+					resolve();
+				};
+			});
+		try {
+			const bob: unknown[] = [];
+			const carol: unknown[] = [];
+			await Promise.all([subscribe("bob", bob), subscribe("carol", carol)]);
+
+			await exchange(stub.port, ["EVENT", event]);
+			await Bun.sleep(50);
+
+			expect(bob).toEqual([["EOSE", "bob"], ["EVENT", "bob", event]]);
+			expect(carol).toEqual([["EOSE", "carol"]]);
+		} finally {
+			for (const socket of sockets) socket.close();
+			stub.stop();
+		}
+	});
+
+	test("reads the link states over the local socket", async () => {
+		const path = join(makeTempDir("link-sock-"), "l.sock");
+		const requests: unknown[] = [];
+		const frame = (id: number, body: unknown) => {
+			const payload = Buffer.from(JSON.stringify(body));
+			const header = Buffer.from([1, 0, 0, 1, 0, 0, 0, id, 0, 0, 0, payload.length]);
+			return Buffer.concat([header, payload]);
+		};
+		const server = createServer((socket) => {
+			let buffer: Buffer = Buffer.alloc(0);
+			socket.on("data", (chunk) => {
+				buffer = Buffer.concat([buffer, chunk as Buffer]);
+				while (buffer.length >= 12 && buffer.length >= 12 + buffer.readUInt32BE(8)) {
+					const end = 12 + buffer.readUInt32BE(8);
+					const request = JSON.parse(buffer.subarray(12, end).toString()) as { op: string };
+					buffer = buffer.subarray(end);
+					requests.push(request);
+					socket.write(
+						request.op === "hello"
+							? frame(1, { op: "hello", ok: true, protocol: 1 })
+							: frame(2, { op: "links", ok: true, links: [{ peer: "npub1x", state: "live" }] }),
+					);
+				}
+			});
+		});
+		await new Promise<void>((resolve) => server.listen(path, resolve));
+		try {
+			expect(await readLinkStates(path)).toEqual([{ peer: "npub1x", state: "live" }]);
+			expect(requests).toEqual([{ op: "hello", protocol: 1 }, { op: "links" }]);
+			expect(await readLinkStates(`${path}.missing`)).toEqual([]);
+		} finally {
+			server.close();
+		}
+	});
+
+	test.skipIf(process.platform === "win32")("makes a relay certificate for the address of the link network", () => {
+		const tls = makeRelayCert(makeTempDir("linked-cert-"), "10.213.7.1");
+		if (!tls) return;
+
+		const cert = new X509Certificate(readFileSync(tls.cert));
+
+		expect(cert.checkIP("10.213.7.1")).toBe("10.213.7.1");
+		expect(cert.checkIP("127.0.0.1")).toBeUndefined();
+	});
+
+	test("undoes the link network by deleting the namespace that it made", () => {
+		const { add, up, down } = linkNetwork();
+		const name = `dg-ram-${process.pid}`;
+
+		expect(add).toEqual([["ip", "netns", "add", name]]);
+		expect(down).toEqual([["ip", "netns", "delete", name]]);
+		for (const step of up) expect(step[0]).toBe("ip");
+	});
+
+	test("seeds a linked home with one contact that is opted in", () => {
+		const home = makeTempDir("native-listener-linked-");
+		const env = { DG_HOME: join(home, "dg"), DG_PATH_FENCE: home, HOME: home };
+		const peer = getPublicKey(generateSecretKey());
+
+		seedLinkedHome(env, "ws://127.0.0.1:1", generateSecretKey(), peer);
+
+		const db = PhoneDb.open(resolveDgPaths({ env }), () => 0);
+		try {
+			expect(db.get<string[]>("direct_links")).toEqual([nip19.npubEncode(peer)]);
+			expect(db.listContacts().map((contact) => contact.npub)).toEqual([nip19.npubEncode(peer)]);
+		} finally {
+			db.close();
+		}
+	});
+
 	test("pushes live events to every open subscription", async () => {
 		const stub = startStub("nsec1x");
 		try {
@@ -126,6 +229,23 @@ describe("native listener ram gate", () => {
 			"phone-friend/extra-3/nostr-key",
 		]);
 		expect(seeded.wraps(3, 0)).toHaveLength(3);
+	});
+
+	test.skipIf(process.platform === "win32")("keeps the linked listener socket path inside the 104 byte limit under a long temp folder", () => {
+		const root = shortLinkRoot();
+		try {
+			const long = makeTempDir(`native-listener-ram-${"x".repeat(80)}-`);
+			const env = shortLinkEnv({ PATH: "/usr/bin", TMPDIR: long, DG_HOME: join(long, "dg"), DG_PATH_FENCE: long }, root);
+			for (const index of [0, 1]) {
+				const phoneRoot = resolveDgPaths({ env: { ...env, DG_HOME: `${env.DG_HOME}${index}` } }).phoneRoot;
+				expect(phoneRoot.startsWith(root)).toBe(true);
+				expect(Buffer.byteLength(join(phoneRoot, "listener.sock"))).toBeLessThanOrEqual(104);
+			}
+			expect(env.DG_PATH_FENCE).toBe(root);
+			expect(env.HOME.startsWith(root)).toBe(true);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	test.skipIf(process.platform === "win32")("serves a TLS relay with a generated certificate", async () => {
@@ -174,6 +294,56 @@ describe("native listener ram gate", () => {
 		const handle = JSON.parse(readFileSync(paths.pidPath, "utf8")) as { port: number; instanceId: string };
 		expect(handle.port).toBe(4321);
 		expect(handle.instanceId).toBe("ram-gate");
+	});
+
+	test.skipIf(process.platform === "win32")("ends a listener that ignores the stop signal and reports no measurement", async () => {
+		const root = makeTempDir("native-listener-ram-hangs-");
+		const env = { PATH: process.env.PATH ?? "", HOME: root, DG_PATH_FENCE: root };
+		const paths = resolveDgPaths({ env: { ...env, DG_HOME: join(root, "listener-0") } });
+		const pidFile = join(paths.phoneRoot, "listener.pid");
+		const script = join(root, "hangs.ts");
+		writeFileSync(
+			script,
+			`import { readFileSync, writeFileSync } from "node:fs";
+			process.on("SIGTERM", () => {});
+			setInterval(() => {}, 1000);
+			const { port } = JSON.parse(readFileSync(${JSON.stringify(paths.pidPath)}, "utf8"));
+			const socket = new WebSocket("ws://127.0.0.1:" + port);
+			socket.onopen = () => {
+				for (const id of ["a", "b"]) socket.send(JSON.stringify(["REQ", id, {}]));
+				writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ pid: process.pid }));
+			};`,
+		);
+		const bin = join(root, "dg");
+		writeFileSync(bin, `#!/bin/sh\nexec '${process.execPath}' '${script}'\n`, { mode: 0o755 });
+
+		const measured = await measureListener({ bin, root, env, helper: undefined, runs: 1, marker: "m", rssUnitBytes: 1, idleMs: 10, stopMs: 300 });
+
+		expect(measured).toBeUndefined();
+		const { pid } = JSON.parse(readFileSync(pidFile, "utf8")) as { pid: number };
+		expect(() => process.kill(pid, 0)).toThrow();
+	});
+
+	test.skipIf(process.platform === "win32").each([
+		["stops with exit 0", 'trap "exit 0" TERM', 0],
+		["stops with a failure", 'trap "exit 3" TERM', 1],
+		["ignores the stop signal", 'trap "" TERM', 1],
+	])("ends the second listener of the linked case when it %s", async (_, trap, code) => {
+		const root = makeTempDir("native-listener-ram-peer-");
+		const env = { PATH: process.env.PATH ?? "", HOME: root, DG_HOME: join(root, "home"), DG_PATH_FENCE: root };
+		const [bin, ready] = [join(root, "dg"), join(root, "ready")];
+		writeFileSync(bin, `#!/bin/sh\n${trap}\ntouch '${ready}'\ni=0\nwhile [ $i -lt 400 ]; do i=$((i + 1)); sleep 0.05; done\n`, { mode: 0o755 });
+		const script = join(import.meta.dir, "../../../scripts/native-listener-ram.ts");
+		const peer = Bun.spawn([process.execPath, script, "peer"], { cwd: root, env, stdin: "pipe", stdout: "ignore", stderr: "inherit" });
+
+		peer.stdin.write(`${JSON.stringify({ bin, root, env, nsec: "unused", stopMs: 300 })}\n`);
+		peer.stdin.flush();
+		const deadline = performance.now() + 10_000;
+		while (!existsSync(ready) && performance.now() < deadline) await Bun.sleep(20);
+		peer.stdin.end();
+
+		expect(existsSync(ready)).toBe(true);
+		expect(await peer.exited).toBe(code);
 	});
 
 	test.skipIf(process.platform === "win32")("passes when every opt-out and the missing library reach dg-core", async () => {

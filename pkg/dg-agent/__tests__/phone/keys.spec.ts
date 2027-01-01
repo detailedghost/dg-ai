@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DgCliError } from "@dg/common";
@@ -24,6 +25,7 @@ import {
 	loadKey,
 	markKeyInStore,
 	readFileKey,
+	retryPendingCheckpoint,
 } from "../../src/phone/keys";
 
 let home: string;
@@ -269,6 +271,174 @@ describe("ensureKey", () => {
 		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
 		expect(store.get(KEY_NAME)).toBe(other);
 		expect(readFileKey(db, "default")).toBeDefined();
+	});
+
+	function killAfterStoreWrite(): string {
+		const storeFile = join(home, "store.txt");
+		const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "key-child.ts"), home, storeFile]);
+		expect(child.exitCode).not.toBe(0);
+		const stored = readFileSync(storeFile, "utf8");
+		store.set(KEY_NAME, stored);
+		expect(db.getKey("default")).toBeUndefined();
+		return stored;
+	}
+
+	it("uses the stored key when a killed process never saved that it made it", async () => {
+		const stored = killAfterStoreWrite();
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { sk, mode } = await ensureKey(deps({ session: true }), "default");
+
+			expect(mode).toBe("store");
+			expect(stored).toBe(nip19.nsecEncode(sk));
+			expect(stderr.mock.calls).toEqual([]);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.some((call) => call.startsWith("set"))).toBe(false);
+		expect(db.get("key_store_pending:default")).toBeUndefined();
+	});
+
+	it("leaves the stored key of a killed process and uses a file key when the store read fails once", async () => {
+		const stored = killAfterStoreWrite();
+		let reads = 0;
+		const get: KeyClient["get"] = async (name) => {
+			reads += 1;
+			if (reads === 1) throw new Error("timed out");
+			const value = store.get(name);
+			return value === undefined ? undefined : { value, meta: {}, updatedAt: "" };
+		};
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			expect((await ensureKey(deps({ session: true, client: { get } }), "default")).mode).toBe("file");
+			expect(stderr.mock.calls).toHaveLength(1);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.filter((call) => /^(set|delete)/.test(call))).toEqual([]);
+	});
+
+	it("never removes the stored key of a killed process when a file key was made after it", async () => {
+		const stored = killAfterStoreWrite();
+		const file = await ensureKey(deps(), "default");
+		expect(file.mode).toBe("file");
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const kept = await ensureKey(deps({ session: true }), "default");
+
+			expect(kept.mode).toBe("file");
+			expect(Buffer.from(kept.sk).equals(Buffer.from(file.sk))).toBe(true);
+			expect(stderr.mock.calls).toHaveLength(1);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(store.get(KEY_NAME)).toBe(stored);
+		expect(calls.filter((call) => /^(set|delete)/.test(call))).toEqual([]);
+	});
+
+	it("keeps a stored key readable when its unfinished mark cannot be cleared", async () => {
+		(db as unknown as { db: Database }).db.run(
+			"CREATE TRIGGER keep_mark BEFORE DELETE ON settings WHEN OLD.key LIKE 'key_store_pending:%' BEGIN SELECT RAISE(ABORT, 'busy'); END",
+		);
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const made = await ensureKey(deps({ session: true }), "default");
+
+			expect((await loadKey(deps(), "default"))?.sk).toEqual(made.sk);
+		} finally {
+			stderr.mockRestore();
+		}
+	});
+
+	it("prints the key conflict line once for each home across two calls", async () => {
+		createFileKey(db, "default");
+		store.set(KEY_NAME, nip19.nsecEncode(generateSecretKey()));
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			await ensureKey(deps({ session: true }), "default");
+			await ensureKey(deps({ session: true }), "default");
+			expect(stderr.mock.calls.length).toBe(1);
+		} finally {
+			stderr.mockRestore();
+		}
+		expect(db.get("key_conflict_warned")).toBe("default");
+	});
+
+	it("prints nothing when the native listener already wrote the warned row", async () => {
+		createFileKey(db, "default");
+		store.set(KEY_NAME, nip19.nsecEncode(generateSecretKey()));
+		db.set("key_conflict_warned", "default");
+
+		const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+		try {
+			const { mode } = await ensureKey(deps({ session: true }), "default");
+			expect(mode).toBe("file");
+			expect(stderr.mock.calls.length).toBe(0);
+		} finally {
+			stderr.mockRestore();
+		}
+	});
+
+	it("saves a pending mark when the checkpoint is blocked and a later call finishes it", () => {
+		const sk = generateSecretKey();
+		createFileKey(db, "default", sk);
+		(db as unknown as { db: Database }).db.run("PRAGMA busy_timeout = 50");
+		const reader = new Database(join(paths.phoneRoot, "phone.db"), { readonly: true });
+		reader.run("BEGIN");
+		reader.query("SELECT COUNT(*) FROM keys").get();
+		try {
+			expect(markKeyInStore(db, "default", sk)).toBe(true);
+			expect(typeof db.get("key_checkpoint_pending")).toBe("string");
+			expect(retryPendingCheckpoint(db)).toBe(false);
+			expect(typeof db.get("key_checkpoint_pending")).toBe("string");
+		} finally {
+			reader.run("COMMIT");
+			reader.close();
+		}
+		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect(db.get("key_checkpoint_pending")).toBeUndefined();
+	});
+
+	it("returns at once when another process writes between the checkpoint and the end of the retry", () => {
+		db.set("key_checkpoint_pending", "first");
+		const writer = new Database(join(paths.phoneRoot, "phone.db"));
+		const checkpoint = db.checkpointTruncate.bind(db);
+		const blocked = spyOn(db, "checkpointTruncate").mockImplementation(() => {
+			const done = checkpoint();
+			writer.run("BEGIN IMMEDIATE");
+			return done;
+		});
+		const started = performance.now();
+		try {
+			expect(retryPendingCheckpoint(db)).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1_000);
+			expect(db.get<string>("key_checkpoint_pending")).toBe("first");
+		} finally {
+			writer.close();
+			blocked.mockRestore();
+		}
+		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect((db as unknown as { db: Database }).db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5_000 });
+	});
+
+	it("keeps a newer pending generation when an older retry finishes", () => {
+		db.set("key_checkpoint_pending", "first");
+		db.unset("key_checkpoint_pending", "other");
+		expect(db.get("key_checkpoint_pending")).toBe("first");
+		db.unset("key_checkpoint_pending", "first");
+		expect(db.get("key_checkpoint_pending")).toBeUndefined();
+	});
+
+	it("clears a file key that is stored in upper case bech32", () => {
+		const sk = generateSecretKey();
+		db.putKey({ id: "default", nsec: nip19.nsecEncode(sk).toUpperCase(), in_store: 0 });
+		expect(markKeyInStore(db, "default", sk)).toBe(true);
+		expect(db.getKey("default")?.nsec).toBeNull();
 	});
 
 	it("only marks the row when the store already holds the same key", async () => {

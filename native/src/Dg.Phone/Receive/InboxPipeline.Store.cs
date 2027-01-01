@@ -10,6 +10,8 @@ public sealed partial class InboxPipeline
     {
         Stored,
         Duplicate,
+        Held,
+        Expired,
         Rejected,
     }
 
@@ -51,10 +53,10 @@ public sealed partial class InboxPipeline
             ThreadContacts()
         );
         if (admission.Kind == ThreadKind.Drop)
-            return AdmitStore.Duplicate;
+            return AdmitStore.Rejected;
         if (admission.Kind == ThreadKind.Hold)
         {
-            HoldThread(
+            var held = HoldThread(
                 new HeldThread(
                     message.Id,
                     thread.RoomId,
@@ -67,7 +69,7 @@ public sealed partial class InboxPipeline
                 ),
                 NowSeconds()
             );
-            return AdmitStore.Duplicate;
+            return held ? AdmitStore.Held : AdmitStore.Rejected;
         }
         if (_db.GetThread(thread.RoomId) is null)
         {
@@ -100,7 +102,7 @@ public sealed partial class InboxPipeline
             ),
             NowSeconds()
         );
-        return inserted ? AdmitStore.Stored : AdmitStore.Duplicate;
+        return inserted ? AdmitStore.Stored : NotInserted(message.Id);
     }
 
     private AdmitStore AdmitDirectMessage(
@@ -112,7 +114,7 @@ public sealed partial class InboxPipeline
         if (newContact is not null && PhoneStore.FindContactByNpub(_db, newContact.Npub) is null)
         {
             if (_db.KnownOrStale(message.Id, message.Ts))
-                return AdmitStore.Duplicate;
+                return NotInserted(message.Id);
             if (
                 newContact.NumberSecret is not null
                 && PhoneStore.ReadNumber(_db)?.Secret != newContact.NumberSecret
@@ -162,11 +164,15 @@ public sealed partial class InboxPipeline
             NowSeconds()
         );
         if (!inserted)
-            return AdmitStore.Duplicate;
+            return NotInserted(message.Id);
         if (reaccept is not null)
             PhoneStore.SetContactKeyId(_db, reaccept.Npub, reaccept.KeyId);
         return AdmitStore.Stored;
     }
+
+    /// <summary>The store also refuses a message whose row expired, and that one is not kept.</summary>
+    private AdmitStore NotInserted(string id) =>
+        _db.KeepsMessage(id) ? AdmitStore.Duplicate : AdmitStore.Expired;
 
     private List<GateContact> ThreadContacts()
     {
@@ -177,7 +183,7 @@ public sealed partial class InboxPipeline
         return contacts;
     }
 
-    private void HoldThread(HeldThread held, long receivedAt)
+    private bool HoldThread(HeldThread held, long receivedAt)
     {
         _db.PruneHeldThreads();
         var hadNotice = _db.ReadHeldNotice() is not null;
@@ -194,7 +200,7 @@ public sealed partial class InboxPipeline
             )
         );
         if (!inserted)
-            return;
+            return _db.PendingByRumor(held.RumorId) is not null;
         var pending = _db.ListPending();
         List<PendingCapRow> rows = new(pending.Count);
         foreach (var row in pending)
@@ -202,10 +208,11 @@ public sealed partial class InboxPipeline
         _db.DeletePending(ThreadRules.PendingIdsToDrop(rows));
         var survived = _db.PendingByRumor(held.RumorId) is not null;
         if (!survived && !hadNotice)
-            return;
+            return false;
         _db.SyncHeldNotice();
         if (survived)
             _log(ThreadRules.HeldLogLine(held.RoomId));
+        return survived;
     }
 
     private bool StoreAndNote(Message message, StoredRow row, long now)

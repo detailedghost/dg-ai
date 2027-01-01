@@ -1,6 +1,8 @@
 using Dg.Core.Output;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Files;
 using Dg.Phone.Hook;
+using Dg.Phone.Local;
 using Dg.Phone.Keys;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
@@ -23,7 +25,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         }
         finally
         {
-            session.Cleanup();
+            await session.CleanupAsync();
             LockClaim.Release(options.Paths, options.Pid);
         }
     }
@@ -43,6 +45,8 @@ public sealed class ListenerRunner(ListenerOptions options)
         private bool _pidWritten;
         private bool _stopping;
         private IRelayPool? _pool;
+        private IRelayPool? _publishPool;
+        private LocalServer? _local;
         private RelayLoop? _loop;
         private Presence? _presence;
         private HookRunner? _hook;
@@ -50,7 +54,9 @@ public sealed class ListenerRunner(ListenerOptions options)
         private ImageReceiver? _images;
         private InboxPipeline? _pipeline;
         private RosterService? _rosters;
+        private DirectLinks? _links;
         private string? _lastPushFailure;
+        private bool _keyReleased = true;
 
         public Session(ListenerOptions options, CancellationToken stop)
         {
@@ -60,8 +66,16 @@ public sealed class ListenerRunner(ListenerOptions options)
             stop.Register(() => _stopped.TrySetResult());
         }
 
-        public void Cleanup()
+        public async ValueTask CleanupAsync()
         {
+            if (_local is not null)
+                await _local.DisposeAsync();
+            if (_publishPool is IAsyncDisposable publishPool)
+                await publishPool.DisposeAsync();
+            if (_links is not null)
+                await _links.DisposeAsync();
+            if (_loop is not null)
+                await _loop.DisposeAsync();
             if (_pidWritten)
                 PidFile.Remove(_o.Paths);
         }
@@ -96,6 +110,20 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
             WritePid();
             Build(liveness);
+            _publishPool = _o.CreatePool();
+            _local = LocalServer.Start(
+                new LocalServerOptions
+                {
+                    PhoneRoot = _o.Paths.PhoneRoot,
+                    Db = _o.Db,
+                    Pool = _publishPool,
+                    OwnRelays = () => PhoneStore.ReadRelays(_o.Db),
+                    Time = _o.Time,
+                    ConfirmMs = () => PublishConfirm.Resolve(_o.ConfirmEnv, PhoneStore.ReadPublishConfirm(_o.Db)),
+                    Log = _log,
+                    Links = _links is { } links ? links.States : null,
+                }
+            );
             await _vaultCache!.RefreshAsync();
             var first = _loop!.FetchAsync(_relays, _stopToken).AsTask();
             _ = first.ContinueWith(
@@ -119,6 +147,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                 return;
             }
             _loop.Open();
+            _links?.Refresh();
             using var background = new CancellationTokenSource();
             Task[] workers =
             [
@@ -141,9 +170,17 @@ public sealed class ListenerRunner(ListenerOptions options)
 
         private async Task<LoadedKeys> LoadInitialKeysAsync()
         {
-            _ = await _o.Keys.LoadNumberKeyAsync(_stopToken)
-                ?? throw new KeyException("the phone number key is missing");
-            return await _o.Keys.LoadAllAsync(_stopToken);
+            PhoneStore.RetryPendingCheckpoint(_o.Db);
+            var id = PhoneStore.NumberKeyId(_o.Db);
+            var number =
+                _o.EnsureNumberKey is { } ensure && id is not null && _o.Db.GetKey(id) is { Nsec: not null }
+                    ? await ensure(id, _stopToken)
+                    : await _o.Keys.LoadNumberKeyAsync(_stopToken)
+                        ?? throw new KeyException("the phone number key is missing");
+            var loaded = await _o.Keys.LoadAllAsync(_stopToken);
+            return id is null
+                ? loaded
+                : loaded with { Keys = ListenerKeys.MergeHeld(loaded, [number.ToEntry(id)]) };
         }
 
         private void Build(LivenessOptions liveness)
@@ -171,6 +208,23 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Vault = _vaultCache,
                 }
             );
+            _links = DirectLinks.IsSupported
+                ? new DirectLinks(
+                    new DirectLinksOptions
+                    {
+                        Db = _o.Db,
+                        Pool = pool,
+                        Pipeline = () => _pipeline!,
+                        Keys = () => Volatile.Read(ref _keys),
+                        Network = _o.LinkNetwork,
+                        ConfirmMs = liveness.ConfirmMs,
+                        Time = _o.Time,
+                        Log = _log,
+                    }
+                )
+                : null;
+            if (_links is { } made)
+                _o.OnLinks?.Invoke(made);
             _presence = new Presence(
                 new PresenceOptions
                 {
@@ -183,6 +237,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     {
                         _o.Db.RetryImageFetchesFrom(pub, Now());
                         _images!.Wake();
+                        _links?.Offer(NpubCodec.FromHex(pub));
                     },
                 }
             );
@@ -210,6 +265,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     Rosters = _rosters,
                     PhiVault = new PhiVault(root, _vaultCache, _o.Time),
                     Log = _o.Log,
+                    DirectOffers = _links,
                     OnMail = () =>
                     {
                         _images!.Wake();
@@ -222,7 +278,9 @@ public sealed class ListenerRunner(ListenerOptions options)
                 new RelayLoopOptions
                 {
                     Pool = pool,
-                    Pipeline = _pipeline,
+                    Pipeline = _links is { } links
+                        ? new RelaySeenPipeline(_pipeline, links.Seen)
+                        : _pipeline,
                     Db = _o.Db,
                     Time = _o.Time,
                     Keys = _keys,
@@ -313,13 +371,20 @@ public sealed class ListenerRunner(ListenerOptions options)
             catch (OperationCanceledException) { }
         }
 
-        private Task WatchTickAsync() =>
-            _loop!.RunExclusiveAsync(WatchAsync, _stopToken).AsTask();
+        private Task WatchTickAsync()
+        {
+            _links?.Refresh();
+            return _loop!.RunExclusiveAsync(WatchAsync, _stopToken).AsTask();
+        }
 
         private async ValueTask WatchAsync(CancellationToken cancellationToken)
         {
             try
             {
+                var keyReleased = PhoneStore.RetryPendingCheckpoint(_o.Db);
+                if (!keyReleased && _keyReleased)
+                    _log("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check");
+                _keyReleased = keyReleased;
                 if (_rosters is { } rosters)
                 {
                     try
@@ -349,6 +414,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     if (_stopToken.IsCancellationRequested)
                         return;
                     Volatile.Write(ref _keys, merged);
+                    _links?.Refresh();
                     _loop.Rekey(merged);
                     WritePid();
                     PhoneStore.NotePhoneDrift(_o.Db, $"keys:{next}", notice, Now());
@@ -412,6 +478,12 @@ public sealed class ListenerRunner(ListenerOptions options)
                     return;
                 _stopping = true;
             }
+            if (_local is not null)
+                await _local.DisposeAsync();
+            if (_publishPool is IAsyncDisposable publishPool)
+                await publishPool.DisposeAsync();
+            if (_links is not null)
+                await _links.DisposeAsync();
             if (_loop is not null)
                 await _loop.DisposeAsync();
             _presence?.Stop();

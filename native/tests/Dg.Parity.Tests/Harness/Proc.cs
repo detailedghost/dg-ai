@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 namespace Dg.Parity.Tests.Harness;
@@ -13,6 +14,20 @@ internal sealed record RunResult(int Exit, byte[] StdoutBytes, byte[] StderrByte
 internal static class Proc
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>Runs a program after the reader of its stdout pipe has left. POSIX only.</summary>
+    public static async Task<RunResult> RunWithClosedStdoutAsync(
+        string file,
+        IEnumerable<string> args,
+        IReadOnlyDictionary<string, string> env,
+        string cwd
+    )
+    {
+        const string script = """{ /bin/sleep 1; "$@"; echo "$?" >&2; } | :""";
+        var run = await RunAsync("/bin/sh", ["-c", script, "sh", file, .. args], env, cwd, "");
+        var lines = run.Stderr.TrimEnd('\n').Split('\n');
+        return new RunResult(int.Parse(lines[^1], CultureInfo.InvariantCulture), [], Encoding.UTF8.GetBytes(string.Join('\n', lines[..^1])));
+    }
 
     public static async Task<RunResult> RunAsync(
         string file,

@@ -8,6 +8,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, RelayConnection> _connections = new(StringComparer.Ordinal);
+    private readonly List<Task> _sends = [];
     private readonly Func<double> _random = random ?? Random.Shared.NextDouble;
     private bool _disposed;
 
@@ -53,6 +54,21 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         RelayFilter filter,
         TimeSpan maxWait,
         CancellationToken cancellationToken
+    ) => (await CollectAsync(relays, filter, maxWait, dialCounts: false, cancellationToken)).Events;
+
+    public ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => CollectAsync(relays, filter, maxWait, dialCounts: true, cancellationToken);
+
+    private async ValueTask<RelayAnswer> CollectAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        bool dialCounts,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(relays);
@@ -66,12 +82,15 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
             },
             int.MaxValue
         );
-        List<Task> queries = [];
+        List<Task<bool>> queries = [];
         foreach (var key in UniqueKeys(relays))
-            queries.Add(QueryRelayAsync(key, filter, sink, maxWait, cancellationToken));
-        await Task.WhenAll(queries);
+            queries.Add(QueryRelayAsync(key, filter, sink, maxWait, dialCounts, cancellationToken));
+        var ended = await Task.WhenAll(queries);
+        var complete =
+            relays.All(static relay => RelayUrl.Normalize(relay) is not null)
+            && Array.TrueForAll(ended, static answered => answered);
         lock (found)
-            return [.. found];
+            return new RelayAnswer([.. found], complete);
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
@@ -96,6 +115,18 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
                 acks[i] = PublishRelayAsync(key, value, confirm, cancellationToken);
         }
         return await Task.WhenAll(acks);
+    }
+
+    public async ValueTask FlushAsync(TimeSpan limit)
+    {
+        Task[] sends;
+        lock (_gate)
+            sends = [.. _sends];
+        try
+        {
+            await Task.WhenAll(sends).WaitAsync(limit, time);
+        }
+        catch (TimeoutException) { }
     }
 
     public void Close(IReadOnlyList<string> relays)
@@ -184,31 +215,51 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         return (null, failure);
     }
 
-    private async Task QueryRelayAsync(
+    private async Task<bool> QueryRelayAsync(
         string key,
         RelayFilter filter,
         EventSink sink,
         TimeSpan maxWait,
+        bool dialCounts,
         CancellationToken cancellationToken
     )
     {
-        var (connection, _) = await OpenAsync(
-            key,
-            RelayTimings.DialTimeoutFor(maxWait),
-            cancellationToken
-        );
+        var started = time.GetTimestamp();
+        var opening = OpenAsync(key, RelayTimings.DialTimeoutFor(maxWait), cancellationToken).AsTask();
+        RelayConnection? connection;
+        try
+        {
+            (connection, _) = await opening.WaitAsync(
+                dialCounts ? maxWait : Timeout.InfiniteTimeSpan,
+                time,
+                cancellationToken
+            );
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
         if (connection is null)
-            return;
+            return false;
+        if (dialCounts)
+            maxWait -= time.GetElapsedTime(started);
+        if (maxWait <= TimeSpan.Zero)
+            return false;
+        var answered = false;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sub = connection.Subscribe(
             filter,
             sink,
-            () => finished.TrySetResult(),
+            () =>
+            {
+                answered = true;
+                finished.TrySetResult();
+            },
             _ => finished.TrySetResult(),
             dialIfClosed: false
         );
         if (sub is null)
-            return;
+            return false;
         try
         {
             await finished.Task.WaitAsync(maxWait, time, cancellationToken);
@@ -218,6 +269,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         {
             connection.CloseSub(sub);
         }
+        return answered;
     }
 
     private async Task<PublishAck> PublishRelayAsync(
@@ -227,9 +279,25 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         CancellationToken cancellationToken
     )
     {
-        var (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
-        if (connection is null)
-            return new PublishAck(false, $"connection failure: {failure}");
-        return await connection.PublishAsync(value, confirm, cancellationToken);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_gate)
+        {
+            _sends.RemoveAll(static send => send.IsCompleted);
+            _sends.Add(sent.Task);
+        }
+        RelayConnection? connection = null;
+        string? failure;
+        try
+        {
+            (connection, failure) = await OpenAsync(key, RelayTimings.Connect, cancellationToken);
+        }
+        finally
+        {
+            if (connection is null)
+                sent.TrySetResult();
+        }
+        return connection is null
+            ? new PublishAck(false, $"connection failure: {failure}")
+            : await connection.PublishAsync(value, confirm, sent, cancellationToken);
     }
 }

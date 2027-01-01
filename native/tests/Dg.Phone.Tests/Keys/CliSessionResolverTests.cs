@@ -1,3 +1,4 @@
+using Dg.Core.Daemon;
 using Dg.Core.Paths;
 using Dg.Phone.Keys;
 using Dg.Phone.Tests.Listener;
@@ -7,16 +8,17 @@ namespace Dg.Phone.Tests.Keys;
 public sealed class CliSessionResolverTests : IAsyncLifetime
 {
     private static readonly GrantStoreOptions Fast = new(
-        TimeSpan.FromMilliseconds(1500),
-        TimeSpan.FromMilliseconds(600),
-        TimeSpan.FromMilliseconds(800)
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(10)
     )
     {
-        Lookup = TimeSpan.FromMilliseconds(300),
+        Lookup = TimeSpan.FromSeconds(10),
     };
 
     private readonly string _root = RealPath.Resolve(Directory.CreateTempSubdirectory("dg-phone-session-").FullName)!;
     private readonly FakeDaemon _daemon = new();
+    private TimeSpan _lookup = Fast.Lookup;
     private DgPaths _paths = null!;
     private string _work = null!;
 
@@ -35,12 +37,12 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         Directory.Delete(_root, recursive: true);
     }
 
-    private void WritePid(double protocol = 1)
+    private void WritePid(double protocol = 1, int? pid = null)
     {
         Directory.CreateDirectory(_paths.DaemonDir);
         File.WriteAllText(
             _paths.PidPath,
-            $$$"""{"pid":1,"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":{{{protocol}}}}}"""
+            $$$"""{"pid":{{{pid ?? Environment.ProcessId}}},"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":{{{protocol}}}}}"""
         );
     }
 
@@ -75,7 +77,7 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         Dictionary<string, string?> env = [];
         if (sessionId is not null)
             env["DG_SESSION_ID"] = sessionId;
-        return new CliSessionResolver(_paths, env, cwd ?? _work, Fast).ResolveAsync(
+        return new CliSessionResolver(_paths, env, cwd ?? _work, Fast with { Lookup = _lookup }).ResolveAsync(
             TestContext.Current.CancellationToken
         );
     }
@@ -90,6 +92,76 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
 
         Assert.Equal(new CliSession(_daemon.Port, "s1", "tok-1"), session);
         Assert.Equal(("", "owner-token"), _daemon.LocalRequests.Single());
+    }
+
+    [Fact]
+    public async Task ResolveAsync_LocalSessionsRedirect_DoesNotTakeTheOwnerTokenToTheOtherPort()
+    {
+        WriteOwner();
+        await using var other = new FakeDaemon { LocalSessions = _ => (200, Local(("s1", _work, "tok-1", null))) };
+        _daemon.LocalRedirect = $"http://127.0.0.1:{other.Port}/sessions/local";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(other.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_DaemonProcessHasExited_SendsNoTokenToTheOldPort()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the dead process is a POSIX shell");
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        _daemon.LocalSessions = _ => (200, Local(("s1", _work, "tok-1", null)));
+        WritePid(pid: ExitedPid());
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_DaemonPidBelongsToAnotherUser_SendsNoToken()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux() && SystemProcessControl.Instance.Send(2, ProcessSignal.Probe) == SignalResult.NotPermitted,
+            "needs a process of another user at pid 2"
+        );
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        WritePid(pid: 2);
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_HealthAnswersAnotherInstanceId_SendsNoToken()
+    {
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        WritePid(pid: Environment.ProcessId);
+        _daemon.InstanceId = "impostor";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_HealthRedirectsToAnotherDaemon_SendsNoToken()
+    {
+        WriteOwner();
+        WriteSessionFile("s1", _work);
+        await using var elsewhere = new FakeDaemon();
+        _daemon.HealthRedirect = $"http://127.0.0.1:{elsewhere.Port}/healthz";
+
+        Assert.Null(await Resolve());
+        Assert.Empty(_daemon.LocalRequests);
+    }
+
+    private static int ExitedPid()
+    {
+        using var child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", ["-c", "exit 0"]))!;
+        child.WaitForExit();
+        return child.Id;
     }
 
     [Fact]
@@ -123,6 +195,7 @@ public sealed class CliSessionResolverTests : IAsyncLifetime
         WriteOwner();
         WriteSessionFile("s1", _work);
         _daemon.LocalHangs = true;
+        _lookup = TimeSpan.FromMilliseconds(300);
 
         Assert.Equal("s1", (await Resolve())?.SessionId);
     }

@@ -1,0 +1,416 @@
+{
+	"cases": [
+		{
+			"name": "phone contacts --help",
+			"argv": [
+				"phone",
+				"contacts",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts --help at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts --help at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts -h",
+			"argv": [
+				"phone",
+				"contacts",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts -h at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts -h at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts unknown command",
+			"argv": [
+				"phone",
+				"contacts",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'contacts'. Expected 0 arguments but got 1: zzqqxx.\n\nUsage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts near-miss command",
+			"argv": [
+				"phone",
+				"contacts",
+				"renam"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'contacts'. Expected 0 arguments but got 1: renam.\n\nUsage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts unknown option",
+			"argv": [
+				"phone",
+				"contacts",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts rename --help",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename --help at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename --help at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename -h",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename -h at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename -h at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts rename unknown option",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts rename near-miss help option",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts rename missing argument",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'old'\n\nUsage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts rename excess argument",
+			"argv": [
+				"phone",
+				"contacts",
+				"rename",
+				"x",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'rename'. Expected 2 arguments but got 3: x, x, extra.\n\nUsage: dg agent phone contacts rename [options] <old> <new>\n\nArguments:\n  old         the contact's current handle\n  new         the new handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts remove --help",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove --help at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages\nstay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove --help at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove -h",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove -h at stdout width 40",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages\nstay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove -h at stdout width 120",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone contacts remove unknown option",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts remove near-miss help option",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts remove missing argument",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'handle'\n\nUsage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts remove excess argument",
+			"argv": [
+				"phone",
+				"contacts",
+				"remove",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'remove'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone contacts remove [options] <handle>\n\nremove a contact; its stored messages stay\n\nArguments:\n  handle      the contact to remove, as a +handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone contacts help command for rename",
+			"argv": [
+				"phone",
+				"contacts",
+				"help",
+				"rename"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'contacts'. Expected 0 arguments but got 2: help, rename.\n\nUsage: dg agent phone contacts [options] [command]\n\nlist every contact, in handle order\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  rename <old> <new>\n  remove <handle>     remove a contact; its stored messages stay\n",
+			"exit": 1
+		}
+	]
+}

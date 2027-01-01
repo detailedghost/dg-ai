@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -17,13 +18,35 @@ internal static class FileLock
     private static string? s_ownStart;
     private static bool s_ownStartRead;
 
-    public static IDisposable? TryAcquire(string root, string name, Func<int, string?>? readStart = null)
+    public static IDisposable? TryAcquire(
+        string root,
+        string name,
+        Func<int, string?>? readStart = null,
+        LockMoveSeams? seams = null
+    )
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(name);
         readStart ??= ProcessStart;
         PrivateFile.EnsureDir(root);
         var path = Path.Join(root, name);
+        if (LockGuard.TryAcquire($"{path}.guard") is not { } guard)
+            return null;
+        IDisposable? taken = null;
+        try
+        {
+            taken = TakeFile(path, guard, readStart, seams);
+        }
+        finally
+        {
+            if (taken is null)
+                guard.Dispose();
+        }
+        return taken;
+    }
+
+    private static Release? TakeFile(string path, LockGuard guard, Func<int, string?> readStart, LockMoveSeams? seams)
+    {
         var token = Token(readStart(Environment.ProcessId));
         for (var attempt = 0; ; attempt++)
         {
@@ -31,12 +54,12 @@ internal static class FileLock
             {
                 using var stream = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
                 stream.Write(Encoding.UTF8.GetBytes(token));
-                return new Release(path, token);
+                return new Release(path, token, guard);
             }
             catch (IOException) when (File.Exists(path))
             {
-                if (Stale(path, readStart))
-                    BreakStale(path, readStart);
+                if (Stale(path, readStart) is { } stale)
+                    BreakStale(path, stale, seams);
                 return null;
             }
             catch (IOException) when (attempt == 0) { }
@@ -62,10 +85,11 @@ internal static class FileLock
         string name,
         string busy,
         Func<ValueTask<T>> work,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        TimeSpan? wait = null
     )
     {
-        var giveUp = Environment.TickCount64 + (2 * StaleMs);
+        var giveUp = Environment.TickCount64 + (wait is { } limit ? (long)limit.TotalMilliseconds : 2 * StaleMs);
         while (true)
         {
             var release = TryAcquire(root, name);
@@ -103,7 +127,7 @@ internal static class FileLock
     private static string Token(string? start)
     {
         var builder = new StringBuilder("{\"pid\":").Append(Environment.ProcessId).Append(",\"host\":");
-        EventId.AppendString(builder, Environment.MachineName);
+        EventId.AppendString(builder, Dns.GetHostName());
         if (start is not null)
         {
             builder.Append(",\"start\":");
@@ -158,7 +182,7 @@ internal static class FileLock
                 || pid <= 0
                 || !root.TryGetProperty("host", out var host)
                 || host.ValueKind != JsonValueKind.String
-                || host.GetString() != Environment.MachineName
+                || host.GetString() != Dns.GetHostName()
             )
                 return null;
             if (!LockHolder.IsAlive(pid))
@@ -175,26 +199,36 @@ internal static class FileLock
         }
     }
 
-    private static bool Stale(string path, Func<int, string?> readStart)
+    private readonly record struct LockSeen(string Content, DateTime WrittenUtc);
+
+    private static LockSeen See(string path) =>
+        new(File.ReadAllText(path), File.GetLastWriteTimeUtc(path));
+
+    private static LockSeen? Stale(string path, Func<int, string?> readStart)
     {
         try
         {
-            var alive = HolderAlive(File.ReadAllText(path), readStart);
-            if (alive is { } known)
-                return !known;
-            return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= TimeSpan.FromMilliseconds(StaleMs);
+            var seen = See(path);
+            var alive = HolderAlive(seen.Content, readStart);
+            var isStale = alive is { } known
+                ? !known
+                : DateTime.UtcNow - seen.WrittenUtc >= TimeSpan.FromMilliseconds(StaleMs);
+            return isStale ? seen : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
-    private static void BreakStale(string path, Func<int, string?> readStart)
+    private static void BreakStale(string path, LockSeen stale, LockMoveSeams? seams)
     {
         var aside = $"{path}.{Environment.ProcessId}.{Interlocked.Increment(ref s_breaks)}";
         try
         {
+            if (See(path) != stale)
+                return;
+            seams?.BeforeMove?.Invoke();
             File.Move(path, aside);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -203,16 +237,19 @@ internal static class FileLock
         }
         try
         {
-            if (!Stale(aside, readStart))
+            seams?.AfterMove?.Invoke();
+            var moved = See(aside);
+            if (moved != stale)
             {
                 try
                 {
                     using var restored = new FileStream(path, PrivateFile.Options(FileMode.CreateNew));
-                    restored.Write(File.ReadAllBytes(aside));
+                    restored.Write(Encoding.UTF8.GetBytes(moved.Content));
                 }
                 catch (IOException) { }
             }
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         finally
         {
             File.Delete(aside);
@@ -228,7 +265,7 @@ internal static class FileLock
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private sealed class Release(string path, string token) : IDisposable
+    private sealed class Release(string path, string token, LockGuard guard) : IDisposable
     {
         public void Dispose()
         {
@@ -238,6 +275,10 @@ internal static class FileLock
                     File.Delete(path);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            finally
+            {
+                guard.Dispose();
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ internal sealed partial class RelayConnection(
     public const string PingLabel = "<forced-ping>";
     public const string Closed = "relay connection closed";
 
-    private const int MaxMessageBytes = 1 << 20;
+    internal const int MaxMessageBytes = 1 << 20;
     private const int ReadBufferBytes = 16 * 1024;
 
     private readonly Lock _gate = new();
@@ -30,7 +30,7 @@ internal sealed partial class RelayConnection(
     private readonly List<Task> _tasks = [];
 
     private ClientWebSocket? _socket;
-    private Channel<byte[]>? _outbound;
+    private Channel<OutboundFrame>? _outbound;
     private CancellationTokenSource? _generationLife;
     private CancellationTokenSource? _reconnectWake;
     private Task<string?>? _dial;
@@ -133,9 +133,11 @@ internal sealed partial class RelayConnection(
         sub.NotifyClosed("closed by caller");
     }
 
+    /// <summary><paramref name="sent"/> ends when the frame has left, or when it can no longer leave. A cancel drops a frame that still waits.</summary>
     public async Task<PublishAck> PublishAsync(
         NostrEvent value,
         TimeSpan confirm,
+        TaskCompletionSource sent,
         CancellationToken cancellationToken
     )
     {
@@ -143,19 +145,28 @@ internal sealed partial class RelayConnection(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
         ClientWebSocket? overflowed = null;
-        lock (_gate)
+        var queued = false;
+        try
         {
-            if (_dead || !_open)
-                return new PublishAck(false, Closed);
-            if (!_acks.TryAdd(value.Id!, ack))
-                return new PublishAck(false, "duplicate event");
-            BeginOperation();
-            overflowed = Enqueue(RelayFrame.Publish(value));
-            if (overflowed is not null)
+            var frame = RelayFrame.Publish(value);
+            lock (_gate)
             {
-                _acks.Remove(value.Id!);
-                EndOperation();
+                if (_dead || !_open)
+                    return new PublishAck(false, Closed);
+                if (!_acks.TryAdd(value.Id!, ack))
+                    return new PublishAck(false, "duplicate event");
+                overflowed = Enqueue(frame, sent, cancellationToken);
+                queued = overflowed is null;
+                if (queued)
+                    BeginOperation();
+                else
+                    _acks.Remove(value.Id!);
             }
+        }
+        finally
+        {
+            if (!queued)
+                sent.TrySetResult();
         }
         if (overflowed is not null)
         {
@@ -344,7 +355,7 @@ internal sealed partial class RelayConnection(
             var generationToken = life.Token;
             Interlocked.Increment(ref _generationSources);
             _generationLife = life;
-            var outbound = Channel.CreateBounded<byte[]>(
+            var outbound = Channel.CreateBounded<OutboundFrame>(
                 new BoundedChannelOptions(_subs.Count + RelayTimings.OutboundCapacity)
                 {
                     SingleReader = true,
@@ -369,12 +380,12 @@ internal sealed partial class RelayConnection(
                             ),
                         }
                         : sub.Filter;
-                outbound.Writer.TryWrite(RelayFrame.Req(sub.Id, filter));
+                outbound.Writer.TryWrite(new OutboundFrame(RelayFrame.Req(sub.Id, filter)));
             }
             Track(Task.Run(() => ReadLoopAsync(socket, generation), CancellationToken.None));
             Track(
                 Task.Run(
-                    () => WriteLoopAsync(socket, outbound.Reader, generationToken),
+                    () => WriteLoopAsync(socket, outbound, generationToken),
                     CancellationToken.None
                 )
             );
@@ -436,6 +447,18 @@ internal sealed partial class RelayConnection(
     }
 
     /// <summary>Queues a frame under the gate. Returns the socket to abort when its queue is full.</summary>
-    private ClientWebSocket? Enqueue(byte[] frame) =>
-        _outbound is { } outbound && !outbound.Writer.TryWrite(frame) ? _socket : null;
+    private ClientWebSocket? Enqueue(
+        byte[] frame,
+        TaskCompletionSource? sent = null,
+        CancellationToken canceled = default
+    ) =>
+        _outbound is { } outbound && !outbound.Writer.TryWrite(new OutboundFrame(frame, sent, canceled))
+            ? _socket
+            : null;
+
+    private readonly record struct OutboundFrame(
+        byte[] Bytes,
+        TaskCompletionSource? Sent = null,
+        CancellationToken Canceled = default
+    );
 }

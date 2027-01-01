@@ -29,6 +29,39 @@ public sealed class GiftWrapper(TimeProvider time)
             ephemeral: false
         );
 
+    public NostrEvent Rumor(RumorDraft draft, ReadOnlySpan<byte> senderSecret, long createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(draft.Content);
+        ArgumentNullException.ThrowIfNull(draft.Tags);
+        var senderPub = Convert.ToHexStringLower(Schnorr.GetPublicKey(senderSecret));
+        return new NostrEvent
+        {
+            Id = EventId.Compute(senderPub, createdAt, draft.Kind, draft.Tags, draft.Content),
+            Pubkey = senderPub,
+            CreatedAt = createdAt,
+            Kind = draft.Kind,
+            Tags = draft.Tags,
+            Content = draft.Content,
+        };
+    }
+
+    public NostrEvent WrapRumor(
+        NostrEvent rumor,
+        ReadOnlySpan<byte> senderSecret,
+        string recipientPub
+    )
+    {
+        var seeds = WrapSeeds.Create(time, ephemeral: false);
+        try
+        {
+            return Envelop(rumor, senderSecret, recipientPub, ephemeral: false, seeds);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seeds.WrapSecret);
+        }
+    }
+
     internal static NostrEvent Build(
         RumorDraft draft,
         ReadOnlySpan<byte> senderSecret,
@@ -40,12 +73,26 @@ public sealed class GiftWrapper(TimeProvider time)
         ArgumentNullException.ThrowIfNull(draft.Content);
         ArgumentNullException.ThrowIfNull(draft.Tags);
         ArgumentNullException.ThrowIfNull(recipientPub);
+        var senderPub = Convert.ToHexStringLower(Schnorr.GetPublicKey(senderSecret));
+        var rumor = CreateRumor(draft, senderPub, recipientPub, seeds.RumorAt);
+        return Envelop(rumor, senderSecret, recipientPub, ephemeral, seeds);
+    }
+
+    internal static NostrEvent Envelop(
+        NostrEvent rumor,
+        ReadOnlySpan<byte> senderSecret,
+        string recipientPub,
+        bool ephemeral,
+        in WrapSeeds seeds
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rumor);
+        ArgumentNullException.ThrowIfNull(recipientPub);
         Span<byte> recipient = stackalloc byte[Schnorr.PublicKeySize];
         if (!Hex.TryDecode(recipientPub, recipient))
             throw new NostrCryptoException(NostrCryptoException.InvalidKey);
 
         var senderPub = Convert.ToHexStringLower(Schnorr.GetPublicKey(senderSecret));
-        var rumor = CreateRumor(draft, senderPub, recipientPub, seeds.RumorAt);
         var seal = Sign(
             new NostrEvent
             {

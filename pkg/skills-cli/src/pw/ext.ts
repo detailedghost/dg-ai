@@ -37,6 +37,7 @@ import {
 	readPhiSites,
 	postAsset,
 	readAssetSourceFile,
+	realpathOrSelf,
 	resolveCliSession,
 	scratchRoot,
 } from "@dg/common/node";
@@ -111,14 +112,6 @@ type StagedFile = {
 function within(root: string, target: string): boolean {
 	const path = relative(root, target);
 	return path !== "" && !path.startsWith(`..${sep}`) && path !== ".." && !isAbsolute(path);
-}
-
-function realpathOrSelf(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		return path;
-	}
 }
 
 function stageFile(file: string, cwd: string): StagedFile {

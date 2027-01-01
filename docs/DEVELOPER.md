@@ -511,7 +511,9 @@ to skip the native commands, or place `dg-core` next to it to test the exec path
 
 `native.yml` runs the generators, `dotnet test native/Dg.slnx -c Release` and an
 AOT publish on six runners, one for each RID, when a PR changes `native/`. It
-uploads the binary as `native-dg-<rid>` for 7 days.
+uploads the binary as `native-dg-<rid>` for 7 days. The Intel macOS runner is slow,
+so the phone and daemon test projects have a job each there, and the other test
+projects run one at a time.
 
 ### Lean gates
 

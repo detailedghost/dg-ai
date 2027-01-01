@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import type { Filter } from "nostr-tools/filter";
 import * as nip17 from "nostr-tools/nip17";
 import * as nip19 from "nostr-tools/nip19";
 import * as nip44 from "nostr-tools/nip44";
@@ -75,7 +76,12 @@ export type Admitted = { message: Message; gate: Gate; newContact?: NewContact; 
 export type PhonePool = Pick<AbstractSimplePool, "publish" | "querySync" | "subscribe"> & {
 	/** Sets the OK wait on each relay before `publish`. The real pool does this; fakes omit it. */
 	armPublishTimeout?(relays: string[], confirmMs: number): Promise<void>;
+	/** Returns within `maxWait` with the events that arrived. The real pool does this; fakes omit it. */
+	queryAnswered?(relays: string[], filter: Filter, maxWait: number): Promise<RelayAnswer>;
 };
+
+/** Query events, and if every relay ended its answer. */
+export type RelayAnswer = { events: NostrEvent[]; complete: boolean };
 
 export const GIFT_WRAP_KIND = 1059;
 /** Ephemeral gift wrap: the same seal and encryption as kind 1059, but relays forward it without storing it. Carries presence beats only. */

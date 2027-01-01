@@ -6,7 +6,7 @@ using Dg.Core.Paths;
 using Dg.Daemon;
 using Dg.Hooks;
 using Dg.Hooks.Engine;
-using Dg.Phone.Listener;
+using Dg.Phone.Cli;
 using Dg.Plugins;
 using Dg.Routing;
 
@@ -29,7 +29,7 @@ internal static class CompositionRoot
             .. ConfigCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. PluginCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err),
             .. DaemonCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, new CoreLauncher(CoreLauncher.DefaultPath()), version),
-            new PhoneListenCommand(version),
+            .. PhoneCommands.Create(ProcessEnvironment.Capture(), OutputWriter.Out, OutputWriter.Err, version),
         ];
     }
 }

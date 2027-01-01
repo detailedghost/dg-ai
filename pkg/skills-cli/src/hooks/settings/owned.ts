@@ -5,6 +5,9 @@ import { ownedId, ownedLauncher } from "./marker";
 
 const LIST_LINE = /^const HOOKS = (.*);$/m;
 
+/** A runtime, or an app that only has app prompt hooks. */
+export type HookPlace = HookRuntime | "qwen";
+
 export interface OwnedEntry {
 	id: string;
 	launcher: string;
@@ -25,11 +28,11 @@ function commandsIn(doc: JsonObject): string[] {
 }
 
 export function ownedEntries(
-	runtime: HookRuntime,
+	place: HookPlace,
 	writer: SettingsWriter,
 ): OwnedEntry[] {
 	if (!existsSync(writer.file)) return [];
-	if (runtime === "opencode") {
+	if (place === "opencode") {
 		const list = LIST_LINE.exec(readFileSync(writer.file, "utf8"))?.[1];
 		const hooks = list
 			? (JSON.parse(list) as { id: string; argv: string[] }[])

@@ -35,10 +35,7 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     public FakeRelay()
     {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
+        Port = TestPorts.Free();
         _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
         _listener.Start();
         _accept = Task.Run(AcceptAsync);
@@ -59,6 +56,8 @@ internal sealed class FakeRelay : IAsyncDisposable
     public bool SendUnfiltered { get; set; }
 
     public TaskCompletionSource? HoldHandshake { get; set; }
+
+    public TaskCompletionSource? HoldReads { get; set; }
 
     public OkMode Ok { get; set; }
 
@@ -227,6 +226,8 @@ internal sealed class FakeRelay : IAsyncDisposable
 
     private async Task ServeAsync(Peer peer)
     {
+        if (HoldReads is { } hold)
+            await hold.Task;
         var buffer = new byte[16 * 1024];
         using var message = new MemoryStream();
         while (peer.Socket.State == WebSocketState.Open)

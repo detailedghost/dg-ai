@@ -22,6 +22,14 @@ public interface IRelayPool
         CancellationToken cancellationToken
     );
 
+    /// <summary>Returns within <paramref name="maxWait"/>, the connections included, with the events that arrived.</summary>
+    async ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), true);
+
     ValueTask<IReadOnlyList<PublishAck>> PublishAsync(
         IReadOnlyList<string> relays,
         NostrEvent value,
@@ -29,5 +37,11 @@ public interface IRelayPool
         CancellationToken cancellationToken
     );
 
+    /// <summary>Waits until each started publish has left for its relay, or until <paramref name="limit"/>.</summary>
+    ValueTask FlushAsync(TimeSpan limit) => ValueTask.CompletedTask;
+
     void Close(IReadOnlyList<string> relays);
 }
+
+/// <summary>Query events, and if every relay ended its answer.</summary>
+public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Complete);

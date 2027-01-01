@@ -4,5 +4,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/RealTempDirectory.cs" Link="Shared/RealTempDirectory.cs" />
+    <Compile Include="../Shared/HelpFixtures.cs" Link="Shared/HelpFixtures.cs" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Daemon.Commands;
+using Dg.Core.Cli;
 using Dg.Daemon.Commands.Cli;
 
 namespace Dg.Daemon;

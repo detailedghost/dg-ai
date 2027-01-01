@@ -1,4 +1,4 @@
-using Dg.Daemon.Commands.Cli;
+using Dg.Core.Cli;
 
 namespace Dg.Daemon.Commands;
 

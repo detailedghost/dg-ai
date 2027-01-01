@@ -8,7 +8,11 @@ internal sealed class MutableTime(long seconds) : TimeProvider
 {
     public long Seconds { get; set; } = seconds;
 
+    public bool FreezeTimestamp { get; set; }
+
     public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(Seconds);
+
+    public override long GetTimestamp() => FreezeTimestamp ? 0 : base.GetTimestamp();
 }
 
 internal sealed class PhoneDbHarness : IDisposable
@@ -77,10 +81,13 @@ internal sealed class PhoneDbHarness : IDisposable
             }.ToString()
         );
         connection.Open();
+        Execute(connection, "PRAGMA synchronous = OFF");
         if (wal)
             Execute(connection, "PRAGMA journal_mode = WAL");
+        Execute(connection, "BEGIN");
         foreach (var statement in schema.RootElement.GetProperty("statements").EnumerateArray())
             Execute(connection, statement.GetString()!);
         Execute(connection, $"PRAGMA user_version = {userVersion}");
+        Execute(connection, "COMMIT");
     }
 }

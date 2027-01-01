@@ -20,7 +20,7 @@ import {
 	registerPhoneCommands,
 } from "../../src/phone/commands";
 import { PhoneDb } from "../../src/phone/db";
-import { addContact, numberKeyId, selfExtension, splitTarget } from "../../src/phone/store";
+import { addContact, numberKeyId, resolvedSelfName, selfExtension, splitTarget } from "../../src/phone/store";
 import { FROM_EXT_TAG, EXT_TAG, rumorBody } from "../../src/phone/thread";
 import { createFakePool, type FakePool, makeHomeTracker, makePhoneDeps, parseNdjson } from "./fake-pool";
 
@@ -129,7 +129,7 @@ describe("PhoneDb extensions", () => {
 		db.addMessage(incoming("shared", NOW - 1));
 
 		expect(ids(db.takeUnreadFor(null))).toEqual(["shared"]);
-		expect(db.getMessage("shared")?.read_at).toBe(NOW);
+		expect(Math.floor((db.getMessage("shared")?.read_at ?? 0) / 1e6)).toBe(NOW);
 		expect(ids(db.unreadFor("merc"))).toEqual(["shared"]);
 	});
 
@@ -181,7 +181,7 @@ describe("PhoneDb extensions", () => {
 		expect(ids(kit)).toEqual(["shared", "kit"]);
 		expect(kit.map((row) => row.read_at)).toEqual([null, null]);
 		const merc = db.recentMessages(10, undefined, undefined, { ext: "merc" });
-		expect(merc.map((row) => row.read_at)).toEqual([NOW, NOW]);
+		expect(merc.map((row) => Math.floor((row.read_at ?? 0) / 1e6))).toEqual([NOW, NOW]);
 	});
 
 	it("records the extensions a contact used, newest first, capped at 16, and drops them with the contact", () => {
@@ -407,6 +407,60 @@ describe("reading by extension", () => {
 			["shared", false],
 			["for-kit", false],
 		]);
+	});
+
+	it("gives a room message of another agent the same read state in messages and unread", async () => {
+		const room = (id: string, ts: number, peer_ext: string) =>
+			d.db.addMessage({ id, ts, sender: mary, contact: mary, text: id, direction: "out", call: 0, thread_id: "t-ops", peer_ext });
+		d.db.insertThread({ id: "t-ops", handle: "#ops", subject: "ops", key_id: numberKeyId(d.db), created_at: NOW, via: "new" });
+		room("from-kit", NOW - 2, "kit");
+		room("from-merc", NOW - 1, "merc");
+		const states = () => {
+			phoneInbox({ handle: "#ops", as: "merc" }, d);
+			return printed().map((row) => [row.text, row.read]);
+		};
+		const before = states();
+
+		await phoneVoicemail(d, { as: "merc" });
+		const unread = printed().map((row) => row.text);
+
+		expect(before).toEqual([
+			["from-kit", false],
+			["from-merc", true],
+		]);
+		expect(unread).toContain("from-kit");
+		expect(unread).not.toContain("from-merc");
+		expect(states()).toEqual([
+			["from-kit", true],
+			["from-merc", true],
+		]);
+	});
+
+	it("names this machine as the sender of a room message when its key is in the credential store", async () => {
+		const me = nip19.npubEncode(getPublicKey(generateSecretKey()));
+		d.db.insertThread({ id: "t-ops", handle: "#ops", subject: "ops", key_id: numberKeyId(d.db), created_at: NOW, via: "new" });
+		d.db.addMessage({ id: "from-kit", ts: NOW - 2, sender: me, contact: me, text: "hi", direction: "out", call: 0, thread_id: "t-ops", peer_ext: "kit" });
+
+		phoneInbox({ handle: "#ops", as: "merc" }, d);
+
+		expect(printed()).toMatchObject([{ handle: `+${resolvedSelfName(d.db)}/kit`, line: `[#ops] +${resolvedSelfName(d.db)}/kit: hi` }]);
+	});
+
+	it("does not end watch --until-message on a room message of another agent", async () => {
+		d.db.insertThread({ id: "t-ops", handle: "#ops", subject: "ops", key_id: numberKeyId(d.db), created_at: NOW, via: "new" });
+		await phoneVoicemail(d, { as: "merc" });
+		out = [];
+		d.db.addMessage({ id: "from-kit", ts: NOW, sender: mary, contact: mary, text: "from-kit", direction: "out", call: 0, thread_id: "t-ops", peer_ext: "kit" });
+		let ticks = 0;
+		await phoneWatch({ as: "merc", for: "10", untilMessage: true }, {
+			...d,
+			sleep: async () => {
+				ticks += 1;
+				if (ticks === 3) d.db.addMessage({ id: "reply", ts: NOW, sender: mary, contact: mary, text: "reply", direction: "in", call: 0 });
+			},
+		});
+
+		expect(printed().map((row) => row.text)).toEqual(["from-kit", "reply"]);
 	});
 
 	it("counts unread rows across every view in status, and stops counting a row its agent read", async () => {

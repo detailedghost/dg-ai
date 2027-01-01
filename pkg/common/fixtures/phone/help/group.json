@@ -1,0 +1,640 @@
+{
+	"cases": [
+		{
+			"name": "phone group --help",
+			"argv": [
+				"phone",
+				"group",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group --help at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group --help at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group -h",
+			"argv": [
+				"phone",
+				"group",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group -h at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group -h at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group with no verb",
+			"argv": [
+				"phone",
+				"group"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group unknown command",
+			"argv": [
+				"phone",
+				"group",
+				"zzqqxx"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'zzqqxx'\n\nUsage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group near-miss command",
+			"argv": [
+				"phone",
+				"group",
+				"neww"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown command 'neww'\n(Did you mean new?)\n\nUsage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group unknown option",
+			"argv": [
+				"phone",
+				"group",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group new --help",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new --help at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new --help at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new -h",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new -h at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new -h at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group new unknown option",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group new near-miss help option",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group new near-miss option",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"x",
+				"x",
+				"--subjec"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--subjec'\n(Did you mean --subject?)\n\nUsage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group new missing argument",
+			"argv": [
+				"phone",
+				"group",
+				"new"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'handle'\n\nUsage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group new option --subject with no value",
+			"argv": [
+				"phone",
+				"group",
+				"new",
+				"x",
+				"x",
+				"--subject"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: option '--subject <text>' argument missing\n\nUsage: dg agent phone group new [options] <handle> <members...>\n\ncreate a group from existing contacts\n\nArguments:\n  handle            group handle, starting with #\n  members           contacts to include, each a +handle\n\nOptions:\n  --subject <text>  subject stored on the group and sent with each message\n  -h, --help        display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group list --help",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list --help at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list --help at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list -h",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list -h at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list -h at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group list unknown option",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group list near-miss help option",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group list excess argument",
+			"argv": [
+				"phone",
+				"group",
+				"list",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'list'. Expected 0 arguments but got 1: extra.\n\nUsage: dg agent phone group list [options]\n\nlist groups, in handle order\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group show --help",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show --help at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show --help at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show -h",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show -h at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show -h at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group show unknown option",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"--bogus"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--bogus'\n\nUsage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group show near-miss help option",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"--hel"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: unknown option '--hel'\n(Did you mean --help?)\n\nUsage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group show missing argument",
+			"argv": [
+				"phone",
+				"group",
+				"show"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: missing required argument 'handle'\n\nUsage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group show excess argument",
+			"argv": [
+				"phone",
+				"group",
+				"show",
+				"x",
+				"extra"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "",
+			"stderr": "error: too many arguments for 'show'. Expected 1 argument but got 2: x, extra.\n\nUsage: dg agent phone group show [options] <handle>\n\nshow one group and its members\n\nArguments:\n  handle      the group handle\n\nOptions:\n  -h, --help  display help for command\n",
+			"exit": 1
+		},
+		{
+			"name": "phone group help --help",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group help --help at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group help --help at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"--help"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group help -h",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": null,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group help -h at stdout width 40",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 40,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		},
+		{
+			"name": "phone group help -h at stdout width 120",
+			"argv": [
+				"phone",
+				"group",
+				"help",
+				"-h"
+			],
+			"stdoutColumns": 120,
+			"stderrColumns": null,
+			"stdout": "Usage: dg agent phone group [options] [command]\n\na static multi-party room with a #handle\n\nOptions:\n  -h, --help                           display help for command\n\nCommands:\n  new [options] <handle> <members...>  create a group from existing contacts\n  list                                 list groups, in handle order\n  show <handle>                        show one group and its members\n  help [command]                       display help for command\n",
+			"stderr": "",
+			"exit": 0
+		}
+	]
+}

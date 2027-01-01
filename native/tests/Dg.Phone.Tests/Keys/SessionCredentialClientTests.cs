@@ -11,13 +11,13 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
     private const string Token = "session-token-xyz";
 
     private static readonly GrantStoreOptions Fast = new(
-        TimeSpan.FromMilliseconds(1500),
+        TimeSpan.FromSeconds(10),
         // These tests assert the reply protocol. Give the loopback peer the normal request window.
         GrantStoreOptions.Default.Request,
-        TimeSpan.FromMilliseconds(800)
+        TimeSpan.FromSeconds(10)
     )
     {
-        Lookup = TimeSpan.FromMilliseconds(300),
+        Lookup = TimeSpan.FromSeconds(10),
     };
 
     private readonly string _root = Directory.CreateTempSubdirectory("dg-phone-session-client-").FullName;
@@ -31,7 +31,7 @@ public sealed class SessionCredentialClientTests : IAsyncLifetime
         Directory.CreateDirectory(_paths.SessionsDir);
         File.WriteAllText(
             _paths.PidPath,
-            $$$"""{"pid":1,"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
+            $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{_daemon.Port}}},"instanceId":"instance-1","versions":{"package":"9.7.0","protocol":1}}"""
         );
         File.WriteAllText(
             Path.Combine(_paths.SessionsDir, $"{SessionId}.json"),

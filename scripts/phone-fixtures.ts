@@ -8,11 +8,14 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { getEventHash, getPublicKey, nip17, nip19, nip44 } from "nostr-tools";
 import { dbFixtureFiles } from "./phone-db-fixtures";
+import { directFixtureFiles } from "./phone-direct-fixtures";
 import { filesFixtureFiles } from "./phone-files-fixtures";
 import { hookFixtureFiles } from "./phone-hook-fixtures";
 import { namesFixtureFiles } from "./phone-names-fixtures";
+import { readFixtureFiles } from "./phone-read-fixtures";
 import { receiveFixtureFiles } from "./phone-receive-fixtures";
 import { relayFixtureFiles } from "./phone-relay-fixtures";
+import { sendFixtureFiles } from "./phone-send-fixtures";
 import { sessionFixtureFiles } from "./phone-session-fixtures";
 
 export const FIXTURE_DIR = join(import.meta.dir, "..", "pkg", "common", "fixtures", "phone");
@@ -477,7 +480,7 @@ const encryptWith = (plaintext: string, secret: string, pub: string, nonce: stri
 export const hashOf = (event: { pubkey: string; created_at: number; kind: number; tags: unknown; content: string }): string =>
 	bytesToHex(sha256(utf8ToBytes(JSON.stringify([0, event.pubkey, event.created_at, event.kind, event.tags, event.content]))));
 
-function signed(
+export function signed(
 	template: { kind: number; content: string; created_at: number; tags: Tags },
 	secret: string,
 	aux: string,
@@ -820,12 +823,15 @@ export async function fixtureFiles(): Promise<Record<string, string>> {
 		"wraps/unwrap.json": render(unwrapVectors()),
 		"wraps/build.json": render(buildVectors()),
 		...dbFixtureFiles(),
+		...directFixtureFiles(),
 		...relayFixtureFiles(),
 		...(await receiveFixtureFiles()),
 		...(await hookFixtureFiles()),
 		...(await filesFixtureFiles()),
+		...(await readFixtureFiles()),
 		...(await sessionFixtureFiles()),
 		...(await namesFixtureFiles()),
+		...(await sendFixtureFiles()),
 	};
 }
 

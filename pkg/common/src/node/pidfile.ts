@@ -88,6 +88,7 @@ export async function isDaemonLive(
 			`http://127.0.0.1:${handle.port}${CHAT_HEALTH_PATH}`,
 			{
 				headers: loopbackHostHeader(handle.port),
+				redirect: "error",
 				signal: AbortSignal.timeout(timeoutMs),
 			},
 		);
@@ -97,6 +98,11 @@ export async function isDaemonLive(
 	} catch {
 		return false;
 	}
+}
+
+/** True when a caller may send a secret: the health answer names the recorded instance. */
+export async function isTrustedDaemon(handle: DaemonHandle): Promise<boolean> {
+	return handle.pid >= 1 && (await isDaemonLive(handle));
 }
 
 /** Reads the pid file; `live` is false for a pid that still runs but does not answer /healthz. A dead pid loses its file. */

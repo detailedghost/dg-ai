@@ -22,12 +22,13 @@ public sealed class IpcConnector(IIpcEndpointResolver resolver)
     private static async ValueTask<Stream> ConnectSocketAsync(string path, CancellationToken ct)
     {
         PeerCredentials.VerifySocketFile(path);
+        var endpoint = EndpointAt(path);
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(ConnectTimeoutMs);
-            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), timeout.Token).ConfigureAwait(false);
+            await socket.ConnectAsync(endpoint, timeout.Token).ConfigureAwait(false);
             PeerCredentials.VerifyPeer(socket, path);
             return new NetworkStream(socket, ownsSocket: true);
         }
@@ -43,10 +44,26 @@ public sealed class IpcConnector(IIpcEndpointResolver resolver)
         }
     }
 
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static async ValueTask<Stream> ConnectPipeAsync(string plugin, CancellationToken ct)
+    private static UnixDomainSocketEndPoint EndpointAt(string path)
     {
-        var name = WindowsPipeName(plugin);
+        try
+        {
+            return new(path);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new DgError(path, null, "ipc-path-too-long", "socket path is too long for this OS", "use a shorter folder for the socket").ToException();
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static ValueTask<Stream> ConnectPipeAsync(string plugin, CancellationToken ct) =>
+        ConnectNamedPipeAsync(WindowsPipeName(plugin), ct);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static async ValueTask<Stream> ConnectNamedPipeAsync(string name, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
         var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {

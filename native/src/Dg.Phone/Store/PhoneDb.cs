@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using Dg.Core.Paths;
+using Dg.Phone.Store.Schema;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Dg.Phone.Store;
 
@@ -15,13 +17,11 @@ public sealed partial class PhoneDb : IDisposable
     public const string VaultDir = "vault";
     public const string FilesDir = "files";
 
-    private const int BusyTimeoutMs = 5000;
-    private const int SqliteBusy = 5;
-
     private readonly SqliteConnection _connection;
     private readonly TimeProvider _time;
     private readonly string _dir;
     private int _depth;
+    private readonly List<MessageInserted> _inserted = [];
 
     private PhoneDb(SqliteConnection connection, TimeProvider time, string dir)
     {
@@ -36,71 +36,95 @@ public sealed partial class PhoneDb : IDisposable
 
     public static string PathIn(DgPaths paths) => Path.Join(paths.PhoneRoot, "phone.db");
 
-    public static AOpenOutcome Open(DgPaths paths, TimeProvider time)
+    public static AOpenOutcome Open(DgPaths paths, TimeProvider time, bool prune = true)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        return OpenAt(PathIn(paths), paths.PhoneRoot, time);
+        return OpenAt(PathIn(paths), paths.PhoneRoot, time, prune);
     }
 
-    public static AOpenOutcome OpenAt(string dbPath, string dir, TimeProvider time)
+    public static AOpenOutcome OpenAt(string dbPath, string dir, TimeProvider time, bool prune = true)
     {
         ArgumentNullException.ThrowIfNull(dbPath);
         ArgumentNullException.ThrowIfNull(dir);
         ArgumentNullException.ThrowIfNull(time);
-        if (!File.Exists(dbPath))
-            return new NotNative($"{dbPath} does not exist");
-        var connection = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = dbPath,
-                Mode = SqliteOpenMode.ReadWrite,
-                Pooling = false,
-                DefaultTimeout = BusyTimeoutMs / 1000,
-            }.ToString()
-        );
+        switch (PhoneSchema.Migrate(dbPath, dir))
+        {
+            case Migrated migrated:
+                try
+                {
+                    var db = new PhoneDb(migrated.Connection, time, dir);
+                    if (prune)
+                        db.PruneMessages();
+                    return new Opened(db);
+                }
+                catch
+                {
+                    migrated.Connection.Dispose();
+                    throw;
+                }
+            case NewerSchema newer:
+                return new NotNative(newer.Message);
+            default:
+                throw new InvalidOperationException("unknown schema outcome");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool CheckpointTruncate(bool wait = true)
+    {
+        if (!wait)
+            return WithoutWaiting(static handle =>
+                raw.sqlite3_wal_checkpoint_v2(handle, "main", raw.SQLITE_CHECKPOINT_TRUNCATE, out _, out _) == raw.SQLITE_OK
+            );
         try
         {
-            connection.Open();
-            var version = ScalarLong(connection, "PRAGMA user_version");
-            if (version != SchemaVersion)
-            {
-                connection.Dispose();
-                return new NotNative(
-                    $"phone.db is at user_version {version}, this build writes {SchemaVersion}"
-                );
-            }
-            ApplyPragmas(connection);
-            Restrict(dbPath, dir);
-            var db = new PhoneDb(connection, time, dir);
-            db.PruneMessages();
-            return new Opened(db);
+            using var command = Command("PRAGMA wal_checkpoint(TRUNCATE)");
+            using var reader = command.ExecuteReader();
+            return reader.Read() && reader.GetInt64(0) == 0;
         }
-        catch
+        catch (SqliteException)
         {
-            connection.Dispose();
-            throw;
+            return false;
+        }
+    }
+
+    private bool WithoutWaiting(Func<sqlite3, bool> work)
+    {
+        using var read = Command("PRAGMA busy_timeout");
+        var timeout = Convert.ToInt32(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        raw.sqlite3_busy_timeout(_connection.Handle, 0);
+        try
+        {
+            return work(_connection.Handle!);
+        }
+        finally
+        {
+            raw.sqlite3_busy_timeout(_connection.Handle, timeout);
         }
     }
 
     public void Dispose() => _connection.Dispose();
 
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public T Transaction<T>(Func<T> work)
+    public T Transaction<T>(Func<T> work, TimeSpan? lockWait = null)
     {
         ArgumentNullException.ThrowIfNull(work);
         if (_depth == 0)
         {
-            Run("BEGIN IMMEDIATE");
+            Begin(lockWait);
             _depth = 1;
             try
             {
                 var result = work();
                 Run("COMMIT");
+                _depth = 0;
+                FlushInserted();
                 return result;
             }
             catch
             {
                 Rollback("ROLLBACK");
+                _inserted.Clear();
                 throw;
             }
             finally
@@ -109,6 +133,7 @@ public sealed partial class PhoneDb : IDisposable
             }
         }
         var savepoint = $"phone_sp_{_depth}";
+        var insertedBefore = _inserted.Count;
         Run($"SAVEPOINT {savepoint}");
         _depth++;
         try
@@ -121,6 +146,7 @@ public sealed partial class PhoneDb : IDisposable
         {
             Rollback($"ROLLBACK TO {savepoint}");
             Rollback($"RELEASE {savepoint}");
+            _inserted.RemoveRange(insertedBefore, _inserted.Count - insertedBefore);
             throw;
         }
         finally
@@ -140,46 +166,22 @@ public sealed partial class PhoneDb : IDisposable
         });
     }
 
-    private static void ApplyPragmas(SqliteConnection connection)
+    private void Begin(TimeSpan? lockWait)
     {
-        ScalarLong(connection, $"PRAGMA busy_timeout = {BusyTimeoutMs}");
-        var deadline = Environment.TickCount64 + BusyTimeoutMs;
-        for (; ; )
+        if (lockWait is not { } wait)
         {
-            try
-            {
-                using var wal = connection.CreateCommand();
-                wal.CommandText = "PRAGMA journal_mode = WAL";
-                wal.ExecuteScalar();
-                break;
-            }
-            catch (SqliteException e)
-                when (e.SqliteErrorCode == SqliteBusy && Environment.TickCount64 < deadline)
-            {
-                Thread.Sleep(10);
-            }
-        }
-        ScalarLong(connection, "PRAGMA synchronous = NORMAL");
-        ScalarLong(connection, "PRAGMA foreign_keys = ON");
-        ScalarLong(connection, "PRAGMA secure_delete = ON");
-    }
-
-    private static void Restrict(string dbPath, string dir)
-    {
-        if (OperatingSystem.IsWindows())
+            Run("BEGIN IMMEDIATE");
             return;
-        File.SetUnixFileMode(dbPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        File.SetUnixFileMode(
-            dir,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
-    }
-
-    private static long ScalarLong(SqliteConnection connection, string sql)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        return command.ExecuteScalar() is long value ? value : 0;
+        }
+        raw.sqlite3_busy_timeout(_connection.Handle, (int)wait.TotalMilliseconds);
+        try
+        {
+            SqliteException.ThrowExceptionForRC(raw.sqlite3_exec(_connection.Handle, "BEGIN IMMEDIATE"), _connection.Handle);
+        }
+        finally
+        {
+            raw.sqlite3_busy_timeout(_connection.Handle, PhoneSchema.BusyTimeoutMs);
+        }
     }
 
     private SqliteCommand Command(

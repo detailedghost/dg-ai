@@ -157,7 +157,7 @@ internal sealed class ReceiveRig : IDisposable
             if (result.Rumor is { } rumor && result.Key is { } key)
                 opened.Add(new OpenedWrap(wrap, rumor, key));
         }
-        return session.Apply([.. opened.OrderBy(item => item.Rumor.CreatedAt)], Keys, startedAt);
+        return session.Apply([.. opened.OrderBy(item => item.Rumor.CreatedAt)], Keys, startedAt).Remembered;
     }
 
     public List<Dictionary<string, object?>> Rows(string table, string orderBy = "rowid") =>

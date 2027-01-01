@@ -40,6 +40,22 @@ public sealed class ProcessEnvironmentTests
         Assert.Equal("b", env["path"]);
     }
 
+    [Theory]
+    [InlineData(true, "new", 2)]
+    [InlineData(false, "old", 3)]
+    public void With_NameDiffersOnlyInCase_ReplacesItOnlyOnWindows(bool windows, string expected, int count)
+    {
+        var env = new Dictionary<string, string?>(StringComparer.Ordinal) { ["Dg_Home"] = "old", ["Dg_Path_Fence"] = "fence" };
+
+        var copy = ProcessEnvironment.With(env, "DG_HOME", "new", windows);
+
+        Assert.Equal(count, copy.Count);
+        Assert.Equal("new", copy["DG_HOME"]);
+        Assert.Equal(expected, copy["Dg_Home"]);
+        Assert.Equal(windows, copy.ContainsKey("DG_PATH_FENCE"));
+        Assert.Equal("old", env["Dg_Home"]);
+    }
+
     [Fact]
     public void Capture_OnWindows_ResolvesPathWhateverItsCase()
     {

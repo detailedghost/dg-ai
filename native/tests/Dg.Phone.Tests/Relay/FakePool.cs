@@ -3,7 +3,7 @@ using Dg.Phone.Relay;
 
 namespace Dg.Phone.Tests.Relay;
 
-internal sealed class FakePool : IRelayPool
+internal sealed class FakePool : IRelayPool, IAsyncDisposable
 {
     private readonly List<Listener> _listeners = [];
 
@@ -18,6 +18,8 @@ internal sealed class FakePool : IRelayPool
     public ConcurrentLog<IReadOnlyList<string>> Closed { get; } = [];
 
     public ConcurrentLog<TimeSpan> Waits { get; } = [];
+
+    public ConcurrentLog<TimeSpan> Confirms { get; } = [];
 
     public int SubscriptionCloses { get; private set; }
 
@@ -40,6 +42,14 @@ internal sealed class FakePool : IRelayPool
     >? OnQuery { get; set; }
 
     public Func<Exception?>? PublishFault { get; set; }
+
+    public bool IsDisposed { get; private set; }
+
+    public ValueTask DisposeAsync()
+    {
+        IsDisposed = true;
+        return ValueTask.CompletedTask;
+    }
 
     public int LiveListeners => _listeners.Count;
 
@@ -93,6 +103,7 @@ internal sealed class FakePool : IRelayPool
     )
     {
         Published.Add(relays);
+        Confirms.Add(confirm);
         if (PublishFault?.Invoke() is { } fault)
             throw fault;
         List<PublishAck> acks = [];

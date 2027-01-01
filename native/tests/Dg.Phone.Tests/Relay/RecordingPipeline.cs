@@ -56,6 +56,8 @@ internal sealed class RecordingPipeline : IInboxPipeline
         }
     }
 
+    public bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys) => true;
+
     private static LiveVerdict Default(NostrEvent wrap, IReadOnlyList<KeyEntry> keys)
     {
         var opened = Nip59.Unwrap(wrap, keys);
@@ -66,7 +68,7 @@ internal sealed class RecordingPipeline : IInboxPipeline
 
     private sealed class Session(RecordingPipeline owner) : ICatchUpSession
     {
-        public IReadOnlyList<string> Apply(
+        public CaughtUp Apply(
             IReadOnlyList<OpenedWrap> batch,
             IReadOnlyList<KeyEntry> keys,
             long startedAt
@@ -78,11 +80,11 @@ internal sealed class RecordingPipeline : IInboxPipeline
                 owner.StartedAt.Add(startedAt);
             }
             if (owner.Remember is { } remember)
-                return remember(batch);
+                return new CaughtUp(remember(batch), [], []);
             List<string> ids = [];
             foreach (var item in batch)
                 ids.Add(item.Wrap.Id!);
-            return ids;
+            return new CaughtUp(ids, ids, []);
         }
     }
 }

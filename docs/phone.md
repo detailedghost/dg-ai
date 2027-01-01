@@ -26,7 +26,7 @@ Codex:      $dg:phone
 | `roster [on\|off]` | Prints `{roster}`, or turns roster exchange on or off. Default on. Off does not send a roster on `accept`, on an invite admit, or on a later update, and it ignores incoming kind 25018 rosters. `close --with --clear` still drops roster contacts. |
 | `messages [-n <count>] [--meta] [+handle\|#handle]` | Prints stored messages, both directions, read and unread, oldest first, default 50, never marks anything read: `{id, ts, direction, handle, from, text, read, call?}`. `--meta` omits `text`. `+handle` selects that contact's one-to-one rows and leaves group rows out. `#handle` selects that group. A group row adds `thread` and `line`, and `line` is `[#handle] +sender: text`. |
 | `unread` | Prints unread incoming messages, oldest first, then marks them read, in one transaction: `{id, ts, handle, from, text, call?}`. A group row adds `thread` and `line` in the same `[#handle] +sender: text` form. |
-| `watch [--for <seconds>] [--new] [--until-message]` | Repeats `unread` until `--for` seconds have passed (default 120). It prints the unread backlog, then messages that arrive while it runs. `--new` skips the backlog and prints only messages that arrive after it starts. `--until-message` exits as soon as one check printed at least one message from a peer; a local notice from sender `phone` prints but does not end it. Every 250 ms it reads SQLite's `data_version`, which changes when the listener stores a row, so a new message prints within about 250 ms. It also does a full read on a jittered gap of 2 to 8 seconds, and once more at the bound. |
+| `watch [--for <seconds>] [--new] [--until-message]` | Repeats `unread` until `--for` seconds have passed (default 120). It prints the unread backlog, then messages that arrive while it runs. `--new` skips the backlog and prints only messages that arrive after it starts. `--until-message` exits as soon as one check printed at least one message from a peer; a local notice from sender `phone` prints but does not end it. Every 250 ms it reads SQLite's `data_version`, which changes when the listener stores a row, so a new message prints within about 250 ms. It also does a full read on a jittered gap of 2 to 8 seconds, and once more at the bound. A slow reader of the output can hold it for at most about 10 seconds more, and the messages that it did not print are marked unread again. If another process locks the database at that time, that step can wait up to 30 seconds more; if it fails, `watch` exits 1 and says how many messages stay marked read. |
 | `status` | Prints `{as, contacts, pending_voicemail, listener, hook, legacy_root_present, notice, autostart, files, presence, roster}`. `listener` is null or `{pid, since, stale, reason?}`. `stale: true` means that process is still subscribed to an older binary or an older key set. `notice` is the newest unread local message from sender `phone`, or null. When a key's credential-store read fails, the object also includes `keys_unreadable: true` and `stale` stays false. `roster` is `on` or `off`. |
 | `open [--on-message <exe> [args...]] [--on-message-timeout <seconds>] [--ensure] [--print-cron] [--install-cron]` | Starts the always-on listener and, where a service manager exists, installs it to restart on login. Prints `{pid, status: "started"\|"running"\|"restarted", autostart: "systemd"\|"launchd"\|"task"\|"unavailable: <reason>", hook: "command"\|null}`. A listener whose binary version or key fingerprint differs from the database is restarted instead of reported as `running`. A bare `open` reuses the previously saved `--on-message`; there is no flag yet to clear one once saved. `--on-message-timeout` with no `--on-message` is ignored. `--ensure` does not talk to systemd. It starts a detached listener only when the pidfile is missing, dead, or not this binary, and it restarts one whose binary version or key fingerprint drifted when this binary is the same version or newer. An older binary leaves a newer listener running, so two dg versions that share one phone directory do not replace each other. It is safe to run from cron. `--print-cron` adds the crontab line to that JSON and does not change the crontab. `--install-cron` writes that line. Neither cron flag is implied by `--ensure`. |
 | `close [--with <+handle> --clear]` | With no flags, stops the listener and removes it from login autostart. Prints `{pid, status: "closed", autostart: "removed"\|"absent"}`. `--with +<handle> --clear` does not stop the listener. It removes contacts that arrived `via: "roster"` from that machine and prints `{machine, removed, status: "cleared"}`. The machine's own hand-added contact stays. |
@@ -94,22 +94,28 @@ on the relays we already know, and this phone's own relays. The list drops
 duplicates and stops at 10. Kind 10050 relays are kept first, and the list
 still keeps one card relay and one of our own relays when that inbox list
 would otherwise fill all 10. The lookup checks the event's signature, author,
-and kind. It waits at most 2 seconds
-and the answer, including an empty one, is reused for 10 minutes. A timeout
-or a relay error skips the cache and still sends on the card relays and our
-own relays. Two relay URLs that differ only by a query string stay different,
+and kind. It waits at most 2 seconds. When every relay answered, the answer,
+including an empty one, is reused for 10 minutes. When a relay did not
+answer, a list from another relay is still used, and it is reused for 1
+minute. With no list and a relay that did not answer, the last known list is
+used, of any age, and nothing is cached. Such an old list only fills the
+places that the card relays and our own relays leave free, and its OK does not
+end the wait early. The send always goes to the card relays and our own relays
+too. Two relay URLs that differ only by a query string stay different,
 and a fragment is ignored. Sockets opened for that lookup are closed with
 the publish sockets, including a card relay the cap of 10 left out of the send.
 
 Each relay comes back as one of three results. `relays_ok` confirmed the
 event. `relays_unconfirmed` did not answer in time (`timeout`).
 `relays_failed` is `{relay, reason}` for a relay that explicitly rejected
-the event or could not be dialed. `text` returns 750 ms after the first
+the event or could not be dialed. `text` reports 750 ms after the first
 OK from a relay the recipient reads (its kind 10050 list or its card),
 instead of waiting for the slowest relay. An OK from only our own relays does
 not end the wait. A relay that is still silent then is listed in
 `relays_unconfirmed` and is not asked for the event id; it may still store
-the event. For a group, this holds for each member. When no relay the recipient reads confirms, the command waits 10 seconds for each OK.
+the event. For a group, this holds for each member. With no listener, the
+native command prints its result and then runs for up to 3 seconds more, so
+that a relay that still connects also gets the message. When no relay the recipient reads confirms, the command waits 10 seconds for each OK.
 `accept` and the roster exchange always wait for every relay.
 Set `DG_PHONE_PUBLISH_CONFIRM_MS` to change that 10-second wait, or store the same
 millisecond count as the setting `publish_confirm_ms`. The environment
@@ -117,6 +123,15 @@ variable wins when it is set. A value below 5000 is raised to 5000, and a
 value above 60000 is lowered to 60000. After a timeout, the command asks
 that relay for the event id. If the event is already stored, that relay
 moves to `relays_ok`.
+
+`text` also prints `via`, the path that carried the wrap. A one-to-one send
+has `"via":"relay"` at the end of the object. A group send has it at the end
+of each `members` item, and it is `null` for a member whose send failed
+before any path took it. The native `text` sends each wrap through the
+listener when one runs and its socket answers. With no listener, or when the
+socket closes before the answer, it publishes the same wrap itself. Both
+paths write one `out` row. `--image`, `--vault` and `--phi` still run in
+dg-core.
 
 The outgoing message is saved when at least one relay confirmed it or left
 the OK unconfirmed. A slow OK, and a timeout on a relay that may already
@@ -185,6 +200,23 @@ reply to. `from` stays the sender's npub. The `--on-message` payload adds
 and uses `read_at`. `status` counts unread rows in every view: the shared
 unread rows plus the rows that wait for each agent. `messages +mary/kit`
 filters by the contact only, so a printed handle works there too.
+
+Rooms and agents on one machine. An agent that sends to a room stores an
+`out` row with its own extension in `peer_ext`. With `--as <ext>`, `unread`
+and `watch` also show a room `out` row whose `peer_ext` is another
+extension, until an `ext_reads` row exists for `<ext>`, and both write that
+row. `messages --as <ext>` takes the `read` field of such a row from the same
+place, so it is false until `unread` or `watch` printed the row. The shared view and the agent that sent the row never see it. Such a row
+prints, but only a received message ends `watch --until-message`.
+
+`unread`, `messages` and `watch` sort by `ts`, then by the order the rows
+were stored. Two rows with one `ts` print in arrival order. `ts` is the
+sender's clock, so arrival order is not a shared order between machines:
+agents that exchange a claim, such as "I take this task", must break a tie
+from the message content (a name or a number inside the text), never from
+the order in which each side reads the rows. A native `watch` with a
+running listener prints a stored row at once. It also checks the database
+every 250 ms, because other processes write rows too.
 
 A group is machine-wide. `text` and `ping` refuse `#group/ext`. A group
 row keeps `ext` null even when the rumor names an extension. It keeps the
@@ -293,8 +325,8 @@ To use the Bun listener, set `DG_PHONE_NATIVE=0`, set `[phone] native = false` i
 
 `dg` also falls back to the Bun listener, with no message, when any of these holds:
 
-- `phone.db` is missing, is not schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A missing `phone.db` includes the state where a legacy phone-friend directory still waits for conversion; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run.
-- The number key is missing, is kept in a file, or cannot be read through the daemon grant.
+- `phone.db` is newer than schema version 10, or the `libe_sqlite3` library next to `dg` does not load. A legacy phone-friend directory that still waits for conversion also falls back; [Migration](#migration-and-the-phone-friend-alias) converts it, then the native listener can run. The native listener makes a missing `phone.db` and upgrades one below version 10 itself.
+- The number key is missing, is a file key that does not decode, or is in the credential store and cannot be read through the daemon grant. A number key kept in `phone.db` runs natively and stays in the file until Bun or a daemon session moves it to the store; the key watch then reads the store copy.
 - Another live listener already has a pid file.
 - The arguments are anything but `--on-message <exe> [args...]`, `--on-message-timeout <seconds>` and `--dg-home <dir>`, or the timeout is longer than 2147483 seconds.
 - The `libe_sqlite3` library is missing beside `dg`. A release install gets it from `dg-sqlite-<rid>`; an install that could not fetch or verify it, an install from a release older than that asset, and `DG_FRONT=0` have none.
@@ -304,6 +336,9 @@ daemon and a stub relay, next to the front door cases. With `--gate` on a platfo
 `listener-loaded` entry, it also runs that case: three local TLS relays trusted through `SSL_CERT_FILE`, 28 keys,
 5 contacts, 100 backlog and 100 live messages, held for 60 s. Its budget leaves
 about 4 MB of headroom for roster discovery with a real Claude or Codex home.
+The `listener-linked` case runs with `--gate` when `CI=true` only, because it binds a LAN address: two listeners
+hold one direct link. A listener does not dial its own machine, so the second one runs in a network namespace that
+needs `sudo`. The case reports its figures and gates them when the budget file has a `listener-linked` entry.
 
 Session push — a Claude Code session receiving messages directly into its
 own messaging socket — is **not supported**. The live spike behind this

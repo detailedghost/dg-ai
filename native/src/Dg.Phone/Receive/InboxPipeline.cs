@@ -1,4 +1,5 @@
 using Dg.Core.Output;
+using Dg.Phone.Direct.Offer;
 using Dg.Phone.Nostr;
 using Dg.Phone.Relay;
 using Dg.Phone.Store;
@@ -13,6 +14,7 @@ public sealed partial class InboxPipeline : IInboxPipeline
     private readonly InboxOptions _options;
     private readonly PhoneDb _db;
     private readonly Presence _presence;
+    private readonly DirectOfferGuard? _directGuard;
     private readonly Action<string> _log;
     private readonly BoundedIdSet _loggedDrops = new(Seen.IdLimit);
     private readonly BackgroundWork _background = new();
@@ -25,9 +27,10 @@ public sealed partial class InboxPipeline : IInboxPipeline
         _options = options;
         _db = options.Db;
         _presence = options.Presence;
+        _directGuard = options.DirectOffers is { } offers ? new DirectOfferGuard(offers) : null;
         _log = options.Log ?? WriteStderr;
-        _gate = Gate.From(_db);
         _epoch = PhoneStore.ReadAdmissionEpoch(_db);
+        _gate = Gate.From(_db);
     }
 
     public ICatchUpSession BeginCatchUp()
@@ -43,25 +46,42 @@ public sealed partial class InboxPipeline : IInboxPipeline
         lock (_state)
         {
             var result = Classifier.Classify(wrap, keys, CachedGate(), now);
-            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl))
+            if (result is not (ClassifiedAdmitted or ClassifiedProbe or ClassifiedControl or ClassifiedDirectOffer))
                 result = Classifier.Classify(wrap, keys, RereadGate(), now);
             switch (result)
             {
                 case ClassifiedControl control:
                     OnControl(control.Control);
                     return LiveVerdict.Known;
+                case ClassifiedDirectOffer direct:
+                    return OnDirectOffer(direct.Offer, now);
                 case ClassifiedHeld held:
-                    HoldThread(held.Held, NowSeconds());
-                    return LiveVerdict.Known;
+                    return HoldThread(held.Held, NowSeconds())
+                        ? LiveVerdict.Held
+                        : LiveVerdict.Stranger;
                 case ClassifiedDropped dropped:
                     LogDrop(dropped.Drop);
                     return LiveVerdict.Stranger;
                 case ClassifiedAdmitted admitted:
-                    OnAdmitted(admitted.Admitted, keys);
-                    return LiveVerdict.Admitted;
+                    return OnAdmitted(admitted.Admitted, keys);
                 default:
                     return LiveVerdict.Known;
             }
+        }
+    }
+
+    public bool Keeps(NostrEvent wrap, IReadOnlyList<KeyEntry> keys)
+    {
+        ArgumentNullException.ThrowIfNull(wrap);
+        ArgumentNullException.ThrowIfNull(keys);
+        lock (_state)
+        {
+            if (_db.KeepsMessage(wrap.Id!))
+                return true;
+            if (Nip59.Unwrap(wrap, keys).Rumor is not { } rumor)
+                return false;
+            var id = ThreadRules.RowId(rumor);
+            return _db.KeepsMessage(id) || _db.KeepsPending(id);
         }
     }
 
@@ -106,7 +126,20 @@ public sealed partial class InboxPipeline : IInboxPipeline
             _background.Run(() => rosters.HandleIncomingAsync(control, CancellationToken.None));
     }
 
-    private void OnAdmitted(Admitted admitted, IReadOnlyList<KeyEntry> keys)
+    private LiveVerdict OnDirectOffer(DirectRumor classified, long now)
+    {
+        var npub = NpubCodec.FromHex(classified.From);
+        var offer = classified with { FromContact = PhoneStore.FindContactByNpub(_db, npub) is not null };
+        var verdict = _directGuard?.Admit(offer, now) ?? DirectVerdict.NotContact;
+        if (verdict == DirectVerdict.Accepted)
+            return LiveVerdict.Known;
+        LogDrop(new Dropped(offer.WrapId, DropReason.NotChat));
+        return offer.FromContact && _directGuard is not null
+            ? LiveVerdict.Known
+            : LiveVerdict.Stranger;
+    }
+
+    private LiveVerdict OnAdmitted(Admitted admitted, IReadOnlyList<KeyEntry> keys)
     {
         var stored = AdmitMessage(admitted.Message, keys, admitted.NewContact, admitted.Reaccept);
         if (stored == AdmitStore.Stored)
@@ -117,5 +150,11 @@ public sealed partial class InboxPipeline : IInboxPipeline
         }
         RememberAdmission();
         _options.OnMail?.Invoke();
+        return stored switch
+        {
+            AdmitStore.Rejected or AdmitStore.Expired => LiveVerdict.Rejected,
+            AdmitStore.Held => LiveVerdict.Held,
+            _ => LiveVerdict.Admitted,
+        };
     }
 }

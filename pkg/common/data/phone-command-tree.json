@@ -1,0 +1,967 @@
+{
+	"name": "dg agent",
+	"aliases": [],
+	"description": "CLI an agent drives the dg daemon with — chat, assets, and session lifecycle.",
+	"hidden": false,
+	"arguments": [],
+	"options": [
+		{
+			"short": "-s",
+			"long": "--session",
+			"valueName": "id",
+			"valueRequired": true,
+			"repeatable": false,
+			"negatable": false,
+			"description": "session id or friendly name (otherwise resolve the sole realpath-matching cwd session)"
+		}
+	],
+	"commands": [
+		{
+			"name": "phone",
+			"aliases": [],
+			"description": "one phone number, many contacts: private NIP-17 chat over public Nostr relays",
+			"hidden": false,
+			"arguments": [],
+			"options": [
+				{
+					"long": "--line",
+					"valueName": "name",
+					"valueRequired": true,
+					"repeatable": false,
+					"negatable": false,
+					"description": "removed; one phone holds every contact now"
+				}
+			],
+			"commands": [
+				{
+					"name": "number",
+					"aliases": [],
+					"description": "print your number card, with your npub, relays, and listener state",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--as",
+							"valueName": "name",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "self name your card carries, saved for next time"
+						},
+						{
+							"long": "--rotate",
+							"repeatable": false,
+							"negatable": false,
+							"description": "roll a new secret, so every card printed before this stops admitting"
+						},
+						{
+							"long": "--relay",
+							"valueName": "url...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "relays your own card should use from now on"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "invite",
+					"aliases": [],
+					"description": "make a one-time call card; the first ring it admits becomes a new contact",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--relay",
+							"valueName": "url...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "relays this card should use instead of the saved ones"
+						},
+						{
+							"long": "--ttl",
+							"valueName": "hours",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "hours until the card expires",
+							"default": "24"
+						},
+						{
+							"long": "--as",
+							"valueName": "name",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "self name this card carries instead of your saved one"
+						},
+						{
+							"long": "--name",
+							"valueName": "handle",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "handle to give the contact once the call is answered"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "accept",
+					"aliases": [],
+					"description": "accept a call card: ring its owner and save them as a contact",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "card",
+							"required": false,
+							"variadic": false,
+							"description": "the call card, or - to read it from stdin",
+							"default": "-"
+						},
+						{
+							"name": "text",
+							"required": false,
+							"variadic": false,
+							"description": "first words to send",
+							"default": "hello"
+						}
+					],
+					"options": [
+						{
+							"long": "--name",
+							"valueName": "handle",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "handle for a new contact; required when the card self name is missing, \"default\", or taken"
+						},
+						{
+							"long": "--key",
+							"valueName": "id",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "existing key id to sign a new contact with, instead of the number key"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "contacts",
+					"aliases": [],
+					"description": "list every contact, in handle order",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": [
+						{
+							"name": "rename",
+							"aliases": [],
+							"description": "",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "old",
+									"required": true,
+									"variadic": false,
+									"description": "the contact's current handle"
+								},
+								{
+									"name": "new",
+									"required": true,
+									"variadic": false,
+									"description": "the new handle"
+								}
+							],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "remove",
+							"aliases": [],
+							"description": "remove a contact; its stored messages stay",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "handle",
+									"required": true,
+									"variadic": false,
+									"description": "the contact to remove, as a +handle"
+								}
+							],
+							"options": [],
+							"commands": []
+						}
+					],
+					"action": true
+				},
+				{
+					"name": "text",
+					"aliases": [],
+					"description": "send one message to a contact, or to a #group",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "handle",
+							"required": true,
+							"variadic": false,
+							"description": "the contact's +handle, +handle/ext for one agent on their machine, or a #group"
+						},
+						{
+							"name": "text",
+							"required": false,
+							"variadic": false,
+							"description": "message text, or - to read it from stdin; omit with --image"
+						}
+					],
+					"options": [
+						{
+							"long": "--as",
+							"valueName": "ext",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "your own extension, sent so replies route back (default DG_PHONE_AS)"
+						},
+						{
+							"long": "--image",
+							"valueName": "path",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "send one PNG, JPEG, or WebP image instead of text"
+						},
+						{
+							"long": "--phi",
+							"repeatable": false,
+							"negatable": false,
+							"description": "mark the message as PHI: tags it, stores only a placeholder row, and keeps any outbox copy 24 hours, not 7 days"
+						},
+						{
+							"long": "--vault",
+							"valueName": "name",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "send a vault item, text or image, without printing it; implies --phi"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "ping",
+					"aliases": [],
+					"description": "check that a contact's or #group's listener answers; exit 1 when no receipt comes in time",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "handle",
+							"required": true,
+							"variadic": false,
+							"description": "the contact's +handle, +handle/ext, or a #group"
+						}
+					],
+					"options": [
+						{
+							"long": "--timeout",
+							"valueName": "seconds",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "seconds to wait for the receipt",
+							"default": "30"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "files",
+					"aliases": [],
+					"description": "print whether text --image may send, or turn it on or off",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "state",
+							"required": false,
+							"variadic": false,
+							"description": "on or off"
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "presence",
+					"aliases": [],
+					"description": "print whether beats, receipts, and ping answers go out, or turn them on or off",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "state",
+							"required": false,
+							"variadic": false,
+							"description": "on or off"
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "roster",
+					"aliases": [],
+					"description": "print whether this phone exchanges rosters, or turn that on or off",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "state",
+							"required": false,
+							"variadic": false,
+							"description": "on or off"
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "vault",
+					"aliases": [],
+					"description": "a store for PHI that agents can use but never read",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": [
+						{
+							"name": "add",
+							"aliases": [],
+							"description": "seal a file, or stdin, as a vault item; prints the name, size, and dates only",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "name",
+									"required": true,
+									"variadic": false,
+									"description": "item name; names hold no PHI"
+								},
+								{
+									"name": "file",
+									"required": false,
+									"variadic": false,
+									"description": "file to read, or - for stdin; stdin when omitted"
+								}
+							],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "list",
+							"aliases": [],
+							"description": "list item names, sizes, types, senders, and dates; never content",
+							"hidden": false,
+							"arguments": [],
+							"options": [
+								{
+									"long": "--as",
+									"valueName": "ext",
+									"valueRequired": true,
+									"repeatable": false,
+									"negatable": false,
+									"description": "list only this extension's items plus the shared ones (default DG_PHONE_AS)"
+								}
+							],
+							"commands": []
+						},
+						{
+							"name": "rm",
+							"aliases": [],
+							"description": "delete one vault item",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "name",
+									"required": true,
+									"variadic": false,
+									"description": "item name"
+								}
+							],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "open",
+							"aliases": [],
+							"description": "human only: show an item on this terminal; refuses in an agent session or without a TTY",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "name",
+									"required": true,
+									"variadic": false,
+									"description": "item name"
+								}
+							],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "exec",
+							"aliases": [],
+							"description": "run a command with the item on stdin or in one env var; its stdout becomes a new item",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "name",
+									"required": true,
+									"variadic": false,
+									"description": "item name"
+								},
+								{
+									"name": "cmd",
+									"required": true,
+									"variadic": true,
+									"description": "the command and its args, after --"
+								}
+							],
+							"options": [
+								{
+									"long": "--env",
+									"valueName": "var",
+									"valueRequired": true,
+									"repeatable": false,
+									"negatable": false,
+									"description": "pass a text item under 64 KiB in this env var instead of stdin"
+								},
+								{
+									"long": "--stdin",
+									"repeatable": false,
+									"negatable": false,
+									"description": "pass the item on stdin (the default)"
+								},
+								{
+									"long": "--out",
+									"valueName": "name",
+									"valueRequired": true,
+									"repeatable": false,
+									"negatable": false,
+									"description": "name of the new item; never overwrites (default <name>-out)"
+								},
+								{
+									"long": "--timeout",
+									"valueName": "seconds",
+									"valueRequired": true,
+									"repeatable": false,
+									"negatable": false,
+									"description": "seconds before the command is killed; nothing is stored and the exit code is 124",
+									"default": "120"
+								}
+							],
+							"commands": []
+						},
+						{
+							"name": "help",
+							"aliases": [],
+							"description": "display help for command",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "command",
+									"required": false,
+									"variadic": false
+								}
+							],
+							"options": [],
+							"commands": []
+						}
+					]
+				},
+				{
+					"name": "group",
+					"aliases": [],
+					"description": "a static multi-party room with a #handle",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": [
+						{
+							"name": "new",
+							"aliases": [],
+							"description": "create a group from existing contacts",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "handle",
+									"required": true,
+									"variadic": false,
+									"description": "group handle, starting with #"
+								},
+								{
+									"name": "members",
+									"required": true,
+									"variadic": true,
+									"description": "contacts to include, each a +handle"
+								}
+							],
+							"options": [
+								{
+									"long": "--subject",
+									"valueName": "text",
+									"valueRequired": true,
+									"repeatable": false,
+									"negatable": false,
+									"description": "subject stored on the group and sent with each message"
+								}
+							],
+							"commands": []
+						},
+						{
+							"name": "list",
+							"aliases": [],
+							"description": "list groups, in handle order",
+							"hidden": false,
+							"arguments": [],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "show",
+							"aliases": [],
+							"description": "show one group and its members",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "handle",
+									"required": true,
+									"variadic": false,
+									"description": "the group handle"
+								}
+							],
+							"options": [],
+							"commands": []
+						},
+						{
+							"name": "help",
+							"aliases": [],
+							"description": "display help for command",
+							"hidden": false,
+							"arguments": [
+								{
+									"name": "command",
+									"required": false,
+									"variadic": false
+								}
+							],
+							"options": [],
+							"commands": []
+						}
+					]
+				},
+				{
+					"name": "messages",
+					"aliases": [],
+					"description": "print stored messages, oldest first; never marks anything read",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "handle",
+							"required": false,
+							"variadic": false,
+							"description": "limit to one contact's messages"
+						}
+					],
+					"options": [
+						{
+							"short": "-n",
+							"long": "--count",
+							"valueName": "count",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "how many messages to print",
+							"default": "50"
+						},
+						{
+							"long": "--meta",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print metadata only, omitting message text"
+						},
+						{
+							"long": "--as",
+							"valueName": "ext",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "unread",
+					"aliases": [],
+					"description": "print unread messages, oldest first, and mark them read",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--as",
+							"valueName": "ext",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "watch",
+					"aliases": [],
+					"description": "print unread messages until --for seconds elapse; new rows print within about 250 ms of the listener storing them",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--for",
+							"valueName": "seconds",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "seconds to keep checking",
+							"default": "120"
+						},
+						{
+							"long": "--new",
+							"repeatable": false,
+							"negatable": false,
+							"description": "print only messages that arrive after watch starts; the default also prints the unread backlog"
+						},
+						{
+							"long": "--until-message",
+							"repeatable": false,
+							"negatable": false,
+							"description": "exit as soon as at least one message was printed"
+						},
+						{
+							"long": "--as",
+							"valueName": "ext",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "read as this extension: its messages plus the shared ones (default DG_PHONE_AS)"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "status",
+					"aliases": [],
+					"description": "print your self name, contact count, and unread message count",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "open",
+					"aliases": [],
+					"description": "start the listener and install it to start on login, where a service manager exists",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--on-message",
+							"valueName": "argv...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "command and args to run for each delivered message, saved for next time"
+						},
+						{
+							"long": "--on-message-timeout",
+							"valueName": "seconds",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "seconds before --on-message is killed",
+							"default": "30"
+						},
+						{
+							"long": "--ensure",
+							"repeatable": false,
+							"negatable": false,
+							"description": "start a detached listener when the pidfile is not a live copy of this binary; safe to repeat from cron"
+						},
+						{
+							"long": "--print-cron",
+							"repeatable": false,
+							"negatable": false,
+							"description": "include a crontab line for --ensure in the output; does not change the crontab"
+						},
+						{
+							"long": "--install-cron",
+							"repeatable": false,
+							"negatable": false,
+							"description": "install that crontab line; never implied by --ensure"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "close",
+					"aliases": [],
+					"description": "stop the listener, or with --with and --clear drop one machine's roster contacts",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--with",
+							"valueName": "handle",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "machine to hang up, as a +handle; leaves the listener running"
+						},
+						{
+							"long": "--clear",
+							"repeatable": false,
+							"negatable": false,
+							"description": "with --with, remove every contact that machine's roster added"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "refresh",
+					"aliases": [],
+					"description": "Restart a listener whose binary or keys drifted; dg starts this for you",
+					"hidden": false,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "listen",
+					"aliases": [],
+					"description": "Run the phone listener; dg starts this for you",
+					"hidden": false,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--on-message",
+							"valueName": "argv...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "command and args to run for each delivered message"
+						},
+						{
+							"long": "--on-message-timeout",
+							"valueName": "seconds",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "seconds before --on-message is killed",
+							"default": "30"
+						},
+						{
+							"long": "--dg-home",
+							"valueName": "dir",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "state directory for this listener; overrides DG_HOME"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "dial",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [
+						{
+							"name": "card",
+							"required": false,
+							"variadic": false,
+							"description": "the call card, or - to read it from stdin",
+							"default": "-"
+						},
+						{
+							"name": "text",
+							"required": false,
+							"variadic": false,
+							"description": "first words to send",
+							"default": "hello"
+						}
+					],
+					"options": [
+						{
+							"long": "--name",
+							"valueName": "handle",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "handle for a new contact; required when the card self name is missing, \"default\", or taken"
+						},
+						{
+							"long": "--key",
+							"valueName": "id",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "existing key id to sign a new contact with, instead of the number key"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "on",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--on-message",
+							"valueName": "argv...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "command and args to run for each delivered message, saved for next time"
+						},
+						{
+							"long": "--on-message-timeout",
+							"valueName": "seconds",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "seconds before --on-message is killed",
+							"default": "30"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "off",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "card",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [],
+					"options": [
+						{
+							"long": "--as",
+							"valueName": "name",
+							"valueRequired": true,
+							"repeatable": false,
+							"negatable": false,
+							"description": "self name your card carries, saved for next time"
+						},
+						{
+							"long": "--rotate",
+							"repeatable": false,
+							"negatable": false,
+							"description": "roll a new secret, so every card printed before this stops admitting"
+						},
+						{
+							"long": "--relay",
+							"valueName": "url...",
+							"valueRequired": true,
+							"repeatable": true,
+							"negatable": false,
+							"description": "relays your own card should use from now on"
+						}
+					],
+					"commands": []
+				},
+				{
+					"name": "answer",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [
+						{
+							"name": "args",
+							"required": false,
+							"variadic": true
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "deliver",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [
+						{
+							"name": "args",
+							"required": false,
+							"variadic": true
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "whoami",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [
+						{
+							"name": "args",
+							"required": false,
+							"variadic": true
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "name",
+					"aliases": [],
+					"description": "",
+					"hidden": true,
+					"arguments": [
+						{
+							"name": "args",
+							"required": false,
+							"variadic": true
+						}
+					],
+					"options": [],
+					"commands": []
+				},
+				{
+					"name": "help",
+					"aliases": [],
+					"description": "display help for command",
+					"hidden": false,
+					"arguments": [
+						{
+							"name": "command",
+							"required": false,
+							"variadic": false
+						}
+					],
+					"options": [],
+					"commands": []
+				}
+			]
+		}
+	]
+}

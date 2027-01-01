@@ -1,0 +1,8 @@
+{
+	"exit": 0,
+	"stdout": "",
+	"stderr": "",
+	"after": {
+		"scratch/hooks/pw-remote-approve.9afd8b124982797a1da194e883b846232782daaaf2f8b485adce710f43aab38d": "{\"app\":\"claude\",\"site\":\"https://example.org\",\"code\":\"ABCD-EFGH\"}"
+	}
+}

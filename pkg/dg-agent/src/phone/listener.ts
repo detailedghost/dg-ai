@@ -32,7 +32,7 @@ import {
 } from "./chat";
 import { resolvePublishConfirmMs, PUBLISH_CONFIRM_ENV } from "./delivery";
 import { createHookRunner, type Cancel, type HookRunner, type Schedule } from "./hook";
-import { type KeyDeps, ensureNumberKey, loadAllKeys } from "./keys";
+import { type KeyDeps, ensureNumberKey, loadAllKeys, retryPendingCheckpoint } from "./keys";
 import { type ImageFetchRow, MESSAGE_TTL_SECONDS, PHI_TTL_SECONDS, type PhoneDb } from "./db";
 import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
@@ -1156,6 +1156,7 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		if (stopped) return;
 		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
 	};
+	let keyReleased = true;
 	const watchKeys = () => {
 		if (stopped || watching) return;
 		watching = true;
@@ -1163,6 +1164,11 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 			try {
 				await flushRosterPush(deps).catch(() => undefined);
 				if (stopped) return;
+				const released = retryPendingCheckpoint(deps.db);
+				if (!released && keyReleased) {
+					process.stderr.write("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n");
+				}
+				keyReleased = released;
 				const loaded = await loadAllKeys(deps);
 				if (stopped) return;
 				const merged = mergeHeldKeys(loaded, keys);

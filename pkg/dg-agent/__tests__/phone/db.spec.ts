@@ -418,6 +418,16 @@ describe("PhoneDb", () => {
 			expect(db.insertPending(held("phi", true))).toBe(false);
 			expect(db.listPending()).toEqual([]);
 		});
+
+		it.each(["in", "out"] as const)("does not store a held PHI message that expired before a cleanup ran (%s)", (direction) => {
+			db.insertPending(held("phi", true));
+			now = NOW + PHI_TTL_SECONDS + 1;
+
+			expect(db.addMessage({ id: "phi", direction, ts: NOW, sender: "npub1me", contact: "npub1me", text: "body", call: 0, thread_id: "room", phi: true })).toBe(false);
+
+			expect(db.recentMessages(5)).toEqual([]);
+			expect(db.listPending()).toEqual([]);
+		});
 	});
 
 	describe("delivery receipts", () => {
@@ -456,6 +466,18 @@ describe("PhoneDb", () => {
 			sent("late");
 
 			expect(deliveredAt("late")).toBeNull();
+		});
+
+		it.each([
+			[600, NOW],
+			[601, null],
+		])("counts a held receipt for ten minutes with no prune before the row lands (%i s)", (age, expected) => {
+			db.markDelivered("late", BOB, ME, NOW);
+			now = NOW + age;
+
+			sent("late");
+
+			expect(deliveredAt("late")).toBe(expected);
 		});
 
 		it("never marks an incoming row", () => {

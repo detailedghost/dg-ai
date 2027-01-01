@@ -1,0 +1,551 @@
+{
+	"source": "publish from pkg/dg-agent/src/phone/chat.ts with scripted relay timings; times are milliseconds",
+	"rows": [
+		{
+			"name": "grace-cuts-the-slow-relay",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 450,
+					"result": "ok"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "unconfirmed",
+						"reason": "grace"
+					}
+				],
+				"ok": [
+					"wss://a.example"
+				],
+				"unconfirmed": [
+					"wss://b.example"
+				],
+				"failed": []
+			}
+		},
+		{
+			"name": "slow-ok-inside-grace",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 60,
+					"result": "ok"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "ok"
+					}
+				],
+				"ok": [
+					"wss://a.example",
+					"wss://b.example"
+				],
+				"unconfirmed": [],
+				"failed": []
+			}
+		},
+		{
+			"name": "hanging-relay-is-grace-not-req",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 10,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [
+				"wss://b.example"
+			],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "unconfirmed",
+						"reason": "grace"
+					}
+				],
+				"ok": [
+					"wss://a.example"
+				],
+				"unconfirmed": [
+					"wss://b.example"
+				],
+				"failed": []
+			}
+		},
+		{
+			"name": "own-relay-ok-does-not-start-grace",
+			"relays": [
+				"wss://own.example",
+				"wss://a.example"
+			],
+			"behavior": {
+				"wss://own.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://a.example": {
+					"at": 350,
+					"result": "ok"
+				}
+			},
+			"found": [],
+			"firstOkFrom": [
+				"wss://a.example"
+			],
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://own.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					}
+				],
+				"ok": [
+					"wss://own.example",
+					"wss://a.example"
+				],
+				"unconfirmed": [],
+				"failed": []
+			}
+		},
+		{
+			"name": "empty-first-ok-from-keeps-full-wait-and-req",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [
+				"wss://b.example"
+			],
+			"firstOkFrom": [],
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [
+				"wss://b.example"
+			],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "ok"
+					}
+				],
+				"ok": [
+					"wss://a.example",
+					"wss://b.example"
+				],
+				"unconfirmed": [],
+				"failed": []
+			}
+		},
+		{
+			"name": "no-ok-waits-full-window",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "blocked: no"
+				},
+				"wss://b.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [
+				"wss://b.example"
+			],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "rejected",
+						"reason": "blocked: no"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "unconfirmed",
+						"reason": "timeout"
+					}
+				],
+				"ok": [],
+				"unconfirmed": [
+					"wss://b.example"
+				],
+				"failed": [
+					{
+						"relay": "wss://a.example",
+						"reason": "blocked: no"
+					}
+				]
+			}
+		},
+		{
+			"name": "all-rejected",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "blocked: no"
+				},
+				"wss://b.example": {
+					"at": 20,
+					"result": "rate-limited:\nslow down"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "rejected",
+						"reason": "blocked: no"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "rejected",
+						"reason": "rate-limited: slow down"
+					}
+				],
+				"ok": [],
+				"unconfirmed": [],
+				"failed": [
+					{
+						"relay": "wss://a.example",
+						"reason": "blocked: no"
+					},
+					{
+						"relay": "wss://b.example",
+						"reason": "rate-limited: slow down"
+					}
+				]
+			}
+		},
+		{
+			"name": "reject-after-first-ok",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 20,
+					"result": "denied"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "rejected",
+						"reason": "denied"
+					}
+				],
+				"ok": [
+					"wss://a.example"
+				],
+				"unconfirmed": [],
+				"failed": [
+					{
+						"relay": "wss://b.example",
+						"reason": "denied"
+					}
+				]
+			}
+		},
+		{
+			"name": "full-mode-all-ok",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 450,
+					"result": "ok"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": null,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "ok"
+					}
+				],
+				"ok": [
+					"wss://a.example",
+					"wss://b.example"
+				],
+				"unconfirmed": [],
+				"failed": []
+			}
+		},
+		{
+			"name": "full-mode-hang-found-by-id",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [
+				"wss://b.example"
+			],
+			"firstOkFrom": null,
+			"graceMs": null,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [
+				"wss://b.example"
+			],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "ok"
+					}
+				],
+				"ok": [
+					"wss://a.example",
+					"wss://b.example"
+				],
+				"unconfirmed": [],
+				"failed": []
+			}
+		},
+		{
+			"name": "full-mode-hang-not-found",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": null,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [
+				"wss://b.example"
+			],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "unconfirmed",
+						"reason": "timeout"
+					}
+				],
+				"ok": [
+					"wss://a.example"
+				],
+				"unconfirmed": [
+					"wss://b.example"
+				],
+				"failed": []
+			}
+		},
+		{
+			"name": "three-relays-two-cut",
+			"relays": [
+				"wss://a.example",
+				"wss://b.example",
+				"wss://c.example"
+			],
+			"behavior": {
+				"wss://a.example": {
+					"at": 0,
+					"result": "ok"
+				},
+				"wss://b.example": {
+					"at": 450,
+					"result": "ok"
+				},
+				"wss://c.example": {
+					"at": 0,
+					"result": "hang"
+				}
+			},
+			"found": [],
+			"firstOkFrom": null,
+			"graceMs": 200,
+			"confirmMs": 600,
+			"reqMs": 100,
+			"queried": [],
+			"report": {
+				"results": [
+					{
+						"relay": "wss://a.example",
+						"status": "ok"
+					},
+					{
+						"relay": "wss://b.example",
+						"status": "unconfirmed",
+						"reason": "grace"
+					},
+					{
+						"relay": "wss://c.example",
+						"status": "unconfirmed",
+						"reason": "grace"
+					}
+				],
+				"ok": [
+					"wss://a.example"
+				],
+				"unconfirmed": [
+					"wss://b.example",
+					"wss://c.example"
+				],
+				"failed": []
+			}
+		}
+	]
+}

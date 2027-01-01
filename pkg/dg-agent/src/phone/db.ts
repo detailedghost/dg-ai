@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { randomInt } from "node:crypto";
 import { chmodSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import {
 	applyConnectionPragmas,
@@ -49,6 +50,7 @@ export type ExtView = { ext: string | null };
 export type ContactExtRow = { ext: string; last_seen: number };
 
 /** Extensions kept per contact; a peer that claims more loses its oldest. */
+const DIRECT_LINKS_SETTING = "direct_links";
 const CONTACT_EXT_LIMIT = 16;
 
 /** One image still being fetched; the row, with its key and nonce, is deleted when the fetch ends. */
@@ -134,6 +136,8 @@ export const LOOKBACK_SECONDS = 2 * 24 * 60 * 60;
 
 /** PHI rows, their outbox copies, and outbox files with no row live this long instead of the message TTL. */
 export const PHI_TTL_SECONDS = 24 * 60 * 60;
+
+const LIVE = "(ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)) IS NOT TRUE";
 
 /** Folder under `phoneRoot` that holds staged ciphertext, one file per `x` hash. */
 export const OUTBOX_DIR = "outbox";
@@ -353,6 +357,25 @@ const SCHEMA: MigrationStep[] = [
 	},
 ];
 
+const CLAIMS_PER_SECOND = 1_000_000;
+
+/** A `read_at` value that names one reader, so only that reader can give it back. Every query tests `read_at` for null only. */
+export function readClaim(now: number): number {
+	return now * CLAIMS_PER_SECOND + randomInt(CLAIMS_PER_SECOND);
+}
+
+function isRoomRowOfAnother(row: MessageRow, ext: string): boolean {
+	return row.direction === "out" && row.thread_id !== null && row.peer_ext !== null && row.peer_ext !== ext;
+}
+
+export type NewMessage = Omit<MessageRow, "read_at" | "attempts" | "thread_id" | "file" | "phi" | "received_at" | "delivered_at" | "ext" | "peer_ext"> & {
+	thread_id?: string | null;
+	file?: string | null;
+	phi?: boolean;
+	ext?: string | null;
+	peer_ext?: string | null;
+};
+
 /** One SQLite file for every key, contact, invite, and message, shared across the whole phone. */
 export class PhoneDb {
 	private constructor(
@@ -498,8 +521,17 @@ export class PhoneDb {
 		this.db.query("DELETE FROM vault_items WHERE id = $id").run({ id });
 	}
 
+	/** True also for an expired PHI row that no prune has removed yet. */
 	private expiredId(id: string): boolean {
-		return this.db.query("SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now").get({ id, now: this.now() }) !== null;
+		const now = this.now();
+		return (
+			this.db
+				.query(
+					`SELECT 1 FROM expired_ids WHERE id = $id AND expires_at > $now
+					UNION ALL SELECT 1 FROM pending_threads WHERE rumor_id = $id AND phi = 1 AND received_at < $phiCutoff`,
+				)
+				.get({ id, now, phiCutoff: now - PHI_TTL_SECONDS }) !== null
+		);
 	}
 
 	private fileNames(sql: string, params: Record<string, number> = {}): Set<string> {
@@ -667,8 +699,27 @@ export class PhoneDb {
 		});
 	}
 
+	/** Also ends the direct link opt-in, so a contact that rings again starts without it. */
 	removeContact(npub: string): void {
-		this.db.query("DELETE FROM contacts WHERE npub = $npub").run({ npub });
+		this.transaction(() => {
+			this.db.query("DELETE FROM contacts WHERE npub = $npub").run({ npub });
+			this.removeDirectLink(npub);
+		});
+	}
+
+	private removeDirectLink(npub: string): void {
+		let linked: unknown;
+		try {
+			linked = this.get(DIRECT_LINKS_SETTING);
+		} catch (error) {
+			if (!(error instanceof SyntaxError)) throw error;
+			return;
+		}
+		if (!Array.isArray(linked) || !linked.includes(npub)) return;
+		this.set(
+			DIRECT_LINKS_SETTING,
+			linked.filter((held) => typeof held === "string" && held !== npub),
+		);
 	}
 
 	putIdentity(handle: string, keyId: string, runtime: string): void {
@@ -788,16 +839,21 @@ export class PhoneDb {
 		return result.changes > 0;
 	}
 
-	addMessage(
-		message: Omit<MessageRow, "read_at" | "attempts" | "thread_id" | "file" | "phi" | "received_at" | "delivered_at" | "ext" | "peer_ext"> & {
-			thread_id?: string | null;
-			file?: string | null;
-			phi?: boolean;
-			ext?: string | null;
-			peer_ext?: string | null;
-		},
-	): boolean {
-		this.pruneMessages();
+	addMessage(message: NewMessage): boolean {
+		if (message.direction !== "out") this.pruneMessages();
+		const added = this.insertMessage(message);
+		if (message.direction === "out") this.tryPruneMessages();
+		return added;
+	}
+
+	/** For a message that already left: a failed cleanup must not lose its row. The next prune tries again. */
+	private tryPruneMessages(): void {
+		try {
+			this.pruneMessages();
+		} catch {}
+	}
+
+	private insertMessage(message: NewMessage): boolean {
 		if (message.ts < this.cutoff() || this.expiredId(message.id)) return false;
 		const result = this.db
 			.query(
@@ -825,7 +881,8 @@ export class PhoneDb {
 	}
 
 	private applyEarlyReceipts(id: string): void {
-		const held = this.db.query("SELECT signer, recipient, at FROM early_receipts WHERE id = $id ORDER BY at").all({ id }) as {
+		const oldest = this.now() - EARLY_RECEIPT_SECONDS;
+		const held = this.db.query("SELECT signer, recipient, at FROM early_receipts WHERE id = $id AND at >= $oldest ORDER BY at").all({ id, oldest }) as {
 			signer: string;
 			recipient: string;
 			at: number;
@@ -944,14 +1001,19 @@ export class PhoneDb {
 		return result.changes > 0;
 	}
 
+	/** Binds `LIVE`: a read must not show a row that expired before a prune removed it. */
+	private live(): { cutoff: number; phiCutoff: number } {
+		return { cutoff: this.cutoff(), phiCutoff: this.now() - PHI_TTL_SECONDS };
+	}
+
 	getMessage(id: string): MessageRow | undefined {
 		return (this.db.query("SELECT * FROM messages WHERE id = $id").get({ id }) as MessageRow | null) ?? undefined;
 	}
 
 	unreadMessages(): MessageRow[] {
 		return this.db
-			.query("SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL ORDER BY ts, id")
-			.all() as MessageRow[];
+			.query(`SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL AND ${LIVE} ORDER BY ts, id`)
+			.all(this.live()) as MessageRow[];
 	}
 
 	/** SQLite's `data_version`: it changes when another connection, such as the listener, commits. Cheap enough to read every tick. */
@@ -959,36 +1021,74 @@ export class PhoneDb {
 		return (this.db.query("PRAGMA data_version").get() as { data_version: number }).data_version;
 	}
 
-	markRead(ids: string[]): void {
+	/** True when the WAL was emptied; false when a reader still holds a snapshot past the busy timeout. */
+	checkpointTruncate(): boolean {
+		try {
+			const row = this.db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number } | null;
+			return row?.busy === 0;
+		} catch {
+			return false;
+		}
+	}
+
+	/** Runs `work` so that a lock of another process fails at once and does not wait for the busy timeout. */
+	withoutWaiting<T>(work: () => T): T {
+		const { timeout } = this.db.query("PRAGMA busy_timeout").get() as { timeout: number };
+		this.db.run("PRAGMA busy_timeout = 0");
+		try {
+			return work();
+		} finally {
+			this.db.run(`PRAGMA busy_timeout = ${timeout}`);
+		}
+	}
+
+	markRead(ids: string[], at = this.now()): void {
 		this.transaction(() => {
 			const mark = this.db.query("UPDATE messages SET read_at = $now WHERE id = $id");
-			for (const id of ids) mark.run({ now: this.now(), id });
+			for (const id of ids) mark.run({ now: at, id });
 		});
 	}
 
-	/** Unread incoming rows in one view: the shared view reads `read_at`, an agent only its own marks. */
+	/** Unread rows in one view: the shared view reads `read_at`, an agent only its own marks. An agent also gets room rows of other agents here. */
 	unreadFor(ext: string | null): MessageRow[] {
 		if (ext === null) {
-			return this.db.query("SELECT * FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL ORDER BY ts, id").all() as MessageRow[];
+			return this.db
+				.query(`SELECT * FROM messages WHERE direction = 'in' AND ext IS NULL AND read_at IS NULL AND ${LIVE} ORDER BY ts, id`)
+				.all(this.live()) as MessageRow[];
 		}
 		return this.db
 			.query(
-				`SELECT * FROM messages WHERE direction = 'in' AND (ext IS NULL OR ext = $ext)
-				AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) ORDER BY ts, id`,
+				`SELECT * FROM messages
+				WHERE ((direction = 'in' AND (ext IS NULL OR ext = $ext))
+					OR (direction = 'out' AND thread_id IS NOT NULL AND peer_ext IS NOT NULL AND peer_ext != $ext))
+				AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = $ext) AND ${LIVE} ORDER BY ts, id`,
 			)
-			.all({ ext }) as MessageRow[];
+			.all({ ext, ...this.live() }) as MessageRow[];
 	}
 
-	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>): MessageRow[] {
+	takeUnreadFor(ext: string | null, skip?: ReadonlySet<string>, claim = readClaim(this.now())): MessageRow[] {
 		return this.transaction(() => {
 			const rows = this.unreadFor(ext).filter((row) => !skip?.has(row.id));
 			if (ext === null) {
-				this.markRead(rows.map((row) => row.id));
+				this.markRead(rows.map((row) => row.id), claim);
 				return rows;
 			}
-			const mark = this.db.query("INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $now)");
-			for (const row of rows) mark.run({ id: row.id, ext, now: this.now() });
+			const mark = this.db.query("INSERT OR IGNORE INTO ext_reads (message_id, ext, read_at) VALUES ($id, $ext, $claim)");
+			for (const row of rows) mark.run({ id: row.id, ext, claim });
 			return rows;
+		});
+	}
+
+	/** Gives back the read marks that one `takeUnreadFor` call made with `claim`. */
+	releaseUnread(ext: string | null, ids: string[], claim: number): void {
+		this.transaction(() => {
+			if (ext === null) {
+				const release = this.db.query("UPDATE messages SET read_at = NULL WHERE id = $id AND read_at = $claim");
+				for (const id of ids) release.run({ id, claim });
+				return;
+			}
+			const release = this.db.query("DELETE FROM ext_reads WHERE message_id = $id AND ext = $ext AND read_at = $claim");
+			for (const id of ids) release.run({ id, ext, claim });
 		});
 	}
 
@@ -997,9 +1097,9 @@ export class PhoneDb {
 		const rows = this.db
 			.query(
 				`SELECT ext, COUNT(*) AS n FROM messages WHERE direction = 'in' AND ext IS NOT NULL
-				AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = messages.ext) GROUP BY ext ORDER BY ext`,
+				AND NOT EXISTS (SELECT 1 FROM ext_reads WHERE message_id = messages.id AND ext = messages.ext) AND ${LIVE} GROUP BY ext ORDER BY ext`,
 			)
-			.all() as { ext: string; n: number }[];
+			.all(this.live()) as { ext: string; n: number }[];
 		return Object.fromEntries(rows.map((row) => [row.ext, row.n]));
 	}
 
@@ -1008,9 +1108,9 @@ export class PhoneDb {
 		return (
 			(this.db
 				.query(
-					"SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id LIMIT 1",
+					`SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts < $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) AND ${LIVE} ORDER BY ts, id LIMIT 1`,
 				)
-				.get({ cap, sender: PHONE_SYSTEM_SENDER }) as MessageRow | null) ?? undefined
+				.get({ cap, sender: PHONE_SYSTEM_SENDER, ...this.live() }) as MessageRow | null) ?? undefined
 		);
 	}
 
@@ -1018,9 +1118,9 @@ export class PhoneDb {
 	stuckMessages(cap: number): MessageRow[] {
 		return this.db
 			.query(
-				"SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) ORDER BY ts, id",
+				`SELECT * FROM messages WHERE direction = 'in' AND read_at IS NULL AND attempts >= $cap AND sender != $sender AND NOT EXISTS (SELECT 1 FROM image_fetches WHERE message_id = messages.id) AND ${LIVE} ORDER BY ts, id`,
 			)
-			.all({ cap, sender: PHONE_SYSTEM_SENDER }) as MessageRow[];
+			.all({ cap, sender: PHONE_SYSTEM_SENDER, ...this.live() }) as MessageRow[];
 	}
 
 	bumpAttempts(id: string): number {
@@ -1046,14 +1146,14 @@ export class PhoneDb {
 			...(threadId !== undefined ? { thread: threadId } : contactNpub !== undefined ? { contact: contactNpub } : {}),
 			...(view?.ext ? { ext: view.ext } : {}),
 		};
-		const clause = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-		const rows = this.db.query(`SELECT * FROM messages ${clause} ORDER BY ts DESC, id DESC LIMIT $limit`).all(params) as MessageRow[];
+		const clause = `WHERE ${[...where, LIVE].join(" AND ")}`;
+		const rows = this.db.query(`SELECT * FROM messages ${clause} ORDER BY ts DESC, id DESC LIMIT $limit`).all({ ...params, ...this.live() }) as MessageRow[];
 		rows.reverse();
 		const ext = view?.ext;
 		if (!ext) return rows;
 		const readAt = this.db.query("SELECT read_at FROM ext_reads WHERE message_id = $id AND ext = $ext");
 		return rows.map((row) =>
-			row.direction === "out" ? row : { ...row, read_at: (readAt.get({ id: row.id, ext }) as { read_at: number } | null)?.read_at ?? null },
+			row.direction === "out" && !isRoomRowOfAnother(row, ext) ? row : { ...row, read_at: (readAt.get({ id: row.id, ext }) as { read_at: number } | null)?.read_at ?? null },
 		);
 	}
 
@@ -1240,8 +1340,12 @@ export class PhoneDb {
 		return this.get<T>(key) as T;
 	}
 
-	unset(key: string): void {
-		this.db.query("DELETE FROM settings WHERE key = $key").run({ key });
+	unset(key: string, onlyIfValue?: unknown): void {
+		if (onlyIfValue === undefined) this.db.query("DELETE FROM settings WHERE key = $key").run({ key });
+		else
+			this.db
+				.query("DELETE FROM settings WHERE key = $key AND value = $value")
+				.run({ key, value: JSON.stringify(onlyIfValue) });
 	}
 
 	transaction<T>(work: () => T): T {

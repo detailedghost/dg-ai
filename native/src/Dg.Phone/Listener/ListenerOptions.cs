@@ -1,4 +1,5 @@
 using Dg.Core.Paths;
+using Dg.Phone.Direct.Link;
 using Dg.Phone.Files;
 using Dg.Phone.Hook;
 using Dg.Phone.Keys;
@@ -59,7 +60,13 @@ public sealed record ListenerOptions
 
     public Func<string, CancellationToken, ValueTask>? EnsureKey { get; init; }
 
+    public Func<string, CancellationToken, ValueTask<LoadedKey>>? EnsureNumberKey { get; init; }
+
     public Action<string>? Debug { get; init; }
 
     internal LockSeams? LockSeams { get; init; }
+
+    internal ILinkNetwork LinkNetwork { get; init; } = LanNetwork.Instance;
+
+    internal Action<DirectLinks>? OnLinks { get; init; }
 }

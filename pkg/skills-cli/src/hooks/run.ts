@@ -26,16 +26,16 @@ export function defaultSeams(): HookSeams {
 	};
 }
 
+export function hooksScratchDir(env: HookEnv): string {
+	return privateRootChild(scratchRoot(env), "hooks", !!env["AI_SCRATCH_DIR"]);
+}
+
 function contextFor(
 	env: HookEnv,
 	seams: HookSeams,
 	sessionId: string,
 ): HookContext {
-	const scratchDir = privateRootChild(
-		scratchRoot(env),
-		"hooks",
-		!!env["AI_SCRATCH_DIR"],
-	);
+	const scratchDir = hooksScratchDir(env);
 	const warned = new Set<string>();
 	const warn = (message: string) => {
 		if (warned.has(message)) return;

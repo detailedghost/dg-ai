@@ -209,6 +209,18 @@ public sealed class ListenerAdmissionTests : IDisposable
     }
 
     [Fact]
+    public void AdmitLive_CallWhoseExpiredPhiRowIsStillStored_IsRejectedNotAcknowledged()
+    {
+        var caller = Person.New();
+        var wrap = Ring(caller, "sensitive", ReceiveRig.NumberSecret, "late");
+        _rig.Db.AddMessage(new MessageWrite(wrap.Id!, "in", Start, caller.Npub, caller.Npub, "x", 1, Phi: true));
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(wrap));
+        Assert.Null(ContactOf(caller));
+    }
+
+    [Fact]
     public void Apply_NumberSecretRotatedWhileCatchUpWasInFlight_CreatesNoContact()
     {
         var caller = Person.New();

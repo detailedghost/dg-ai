@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Dg.Core.Abstractions;
 using Dg.Core.Output;
 using Dg.Core.Paths;
+using Dg.Phone.Cli;
 using Dg.Phone.Discovery;
 using Dg.Phone.Hook;
 using Dg.Phone.Keys;
@@ -13,26 +14,26 @@ using Microsoft.Data.Sqlite;
 
 namespace Dg.Phone.Listener;
 
-public sealed class PhoneListenCommand(string version) : ICommand
+public sealed class PhoneListenCommand : IPhoneVerb
 {
     private const string DebugSection = "dg-phone";
 
-    public string Name => "agent phone listen";
-
-    public async ValueTask<int> RunAsync(ReadOnlyMemory<string> args, CancellationToken ct)
+    public async ValueTask<int> RunAsync(PhoneRun run, CancellationToken ct)
     {
-        var env = ProcessEnvironment.Capture();
-        if (!PhoneGate.IsNative(env) || ListenArgs.Parse(args.Span) is not { } parsed)
+        if (run.Parsed.Options.ContainsKey("session") || run.Parsed.RawArgs.Count < 2 || ListenArgs.Parse(run.Parsed.RawArgs.ToArray().AsSpan(2)) is not { } parsed)
             return ExitCodes.NotNative;
+        var env = run.Home.Env;
         if (parsed.DgHome is { } home)
         {
-            env["DG_HOME"] = home;
+            env = ProcessEnvironment.With(env, "DG_HOME", home);
             Environment.SetEnvironmentVariable("DG_HOME", home);
         }
         var resolved = DgPaths.Resolve(DgPathSeams.Current(env));
         if (!resolved.IsOk)
             return ExitCodes.NotNative;
         var paths = resolved.Value!;
+        if (AnotherListenerLive(paths))
+            return ExitCodes.NotNative;
         var opened = OpenDb(paths);
         if (opened is null)
             return ExitCodes.NotNative;
@@ -44,6 +45,13 @@ public sealed class PhoneListenCommand(string version) : ICommand
             return ExitCodes.NotNative;
         var seams = DgPathSeams.Current(env);
         var session = new SessionCredentialClient(paths, env);
+        var ensurer = new KeyEnsurer(
+            db,
+            keys,
+            new SessionKeyVault(session),
+            paths.PhoneRoot,
+            static line => OutputWriter.Err.WriteLine(line)
+        );
         Action<string>? debug = NodeDebug.Enabled(env.GetValueOrDefault("NODE_DEBUG"), DebugSection)
             ? static line =>
                 OutputWriter.Err.WriteLine(NodeDebug.Line(DebugSection, Environment.ProcessId, line))
@@ -55,7 +63,7 @@ public sealed class PhoneListenCommand(string version) : ICommand
             Keys = keys,
             Time = TimeProvider.System,
             Pid = Environment.ProcessId,
-            Version = version,
+            Version = run.Version,
             CreatePool = static () => new RelayPool(TimeProvider.System),
             Hook = parsed.Hook,
             VaultGrant = new GrantCredentialStore(paths, null, VaultNames.GrantPrefix),
@@ -73,12 +81,8 @@ public sealed class PhoneListenCommand(string version) : ICommand
                     Log = debug,
                 }
             ),
-            EnsureKey = new KeyEnsurer(
-                db,
-                keys,
-                new SessionKeyVault(session),
-                static line => OutputWriter.Err.WriteLine(line)
-            ).EnsureAsync,
+            EnsureKey = async (id, token) => await ensurer.EnsureAsync(id, token),
+            EnsureNumberKey = ensurer.EnsureAsync,
             Debug = debug,
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -126,13 +130,24 @@ public sealed class PhoneListenCommand(string version) : ICommand
         }
     }
 
+    private static bool AnotherListenerLive(DgPaths paths) =>
+        PidFile.LivePid(paths) is { } running && running != Environment.ProcessId;
+
     internal static bool Eligible(PhoneDb db, DgPaths paths)
     {
-        if (PidFile.LivePid(paths) is { } running && running != Environment.ProcessId)
+        if (AnotherListenerLive(paths))
             return false;
-        return db.GetJson("number_key") is not null
-            && PhoneStore.NumberKeyId(db) is { } id
-            && db.GetKey(id) is { Nsec: null, InStore: 1 };
+        try
+        {
+            return db.GetJson("number_key") is not null
+                && PhoneStore.NumberKeyId(db) is { } id
+                && db.GetKey(id) is { } row
+                && (row.Nsec is not null || row.InStore == 1);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private sealed class Signals : IDisposable

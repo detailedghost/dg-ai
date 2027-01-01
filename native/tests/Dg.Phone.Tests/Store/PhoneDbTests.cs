@@ -88,6 +88,47 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Equal(Start, _db.GetMessage("out")!.ReadAt);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void ReleaseUnread_AnotherReaderTookTheSameRowInTheSameSecond_KeepsTheMarkOfThatReader(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("img", "in", Start, "npub1them", "npub1them", "[image]", 0));
+        _db.AddMessage(new MessageWrite("txt", "in", Start, "npub1them", "npub1them", "hi", 0));
+        var first = _db.TakeUnreadFor(ext, null, static row => row.Id);
+        _db.FinishImage("img", "[image]", null);
+        _db.TakeUnreadFor(ext, null, static row => row.Id);
+
+        _db.ReleaseUnread(ext, first);
+
+        Assert.Equal(["txt"], _db.UnreadFor(ext).Select(static row => row.Id));
+    }
+
+    [Fact]
+    public void ReleaseUnread_TheHookDeliveredTheRowInTheSameSecond_KeepsItRead()
+    {
+        _db.AddMessage(new MessageWrite("txt", "in", Start, "npub1them", "npub1them", "hi", 0));
+        var taken = _db.TakeUnreadFor(null, null, static row => row.Id);
+        _db.MarkRead(["txt"]);
+
+        _db.ReleaseUnread(null, taken);
+
+        Assert.Empty(_db.UnreadFor(null));
+    }
+
+    [Theory]
+    [InlineData(600, true)]
+    [InlineData(601, false)]
+    public void AddMessage_HeldReceiptGetsOld_CountsForTenMinutesWithNoPruneBefore(long age, bool delivered)
+    {
+        _db.MarkDelivered("late", "npub1them", "npub1me", Start);
+        _harness.Time.Seconds = Start + age;
+
+        _db.AddMessage(new MessageWrite("late", "out", Start, "npub1me", "npub1them", "hi", 0));
+
+        Assert.Equal(delivered ? Start : null, _db.GetMessage("late")!.DeliveredAt);
+    }
+
     [Fact]
     public void AddMessage_IncomingRow_StoresFileJsonPhiAndTheLocalArrivalTime()
     {
@@ -130,6 +171,35 @@ public sealed class PhoneDbTests : IDisposable
 
         Assert.False(held);
         Assert.Null(_db.PendingByRumor("phi"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void Reads_PhiRowThatExpiredBeforeAPrune_IsNeitherListedNorCounted(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("phi", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true, Ext: ext));
+        _db.AddMessage(new MessageWrite("plain", "in", Start, "npub1them", "npub1them", "y", 0, Ext: ext));
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(["plain"], _db.UnreadFor(ext).Select(static row => row.Id));
+        Assert.Equal(["plain"], _db.RecentMessages(10, null, null, ext).Select(static row => row.Id));
+        Assert.Equal(ext is null ? 0 : 1, _db.WaitingByExtension().Sum(static pair => pair.Count));
+        Assert.Equal(["plain"], _db.TakeUnreadFor(ext, null, static row => row.Id).Select(static taken => taken.Row.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kit")]
+    public void Reads_RowOlderThanTheTtlBeforeAPrune_IsNeitherListedNorCounted(string? ext)
+    {
+        _db.AddMessage(new MessageWrite("plain", "in", Start, "npub1them", "npub1them", "y", 0, Ext: ext));
+        _harness.Time.Seconds = Start + PhoneDb.MessageTtlSeconds + 1;
+
+        Assert.Empty(_db.UnreadFor(ext));
+        Assert.Empty(_db.RecentMessages(10, null, null, ext));
+        Assert.Empty(_db.WaitingByExtension());
+        Assert.Empty(_db.TakeUnreadFor(ext, null, static row => row.Id));
     }
 
     [Fact]
@@ -441,6 +511,30 @@ public sealed class PhoneDbTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void PruneMessages_WithLockWaitAndAFileThatCannotBeRemoved_KeepsTheRowDeletions()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix file modes");
+        _db.AddMessage(new MessageWrite("old", "in", Start, "npub1them", "npub1them", "x", 0, Phi: true));
+        var orphan = Place(PhoneDb.FilesDir, $"{Other}.png", PhoneDb.PhiTtlSeconds + 1);
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+        var folder = Folder(PhoneDb.FilesDir);
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => _db.PruneMessages(TimeSpan.FromSeconds(1)));
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        Assert.Null(_db.GetMessage("old"));
+        Assert.True(File.Exists(orphan));
+    }
+
+    [Fact]
     public void PruneMessages_SymlinkInFiles_IsNeverFollowedOrRemoved()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "symbolic links need a privilege on Windows");
@@ -511,6 +605,20 @@ public sealed class PhoneDbTests : IDisposable
         Assert.Equal(row, _db.GetThread("t1"));
         Assert.Equal(row, _db.GetThreadByHandle("#crew"));
         Assert.Null(_db.GetThread("t2"));
+    }
+
+    [Theory]
+    [InlineData("in")]
+    [InlineData("out")]
+    public void AddMessage_HeldPhiMessageExpiredBeforeACleanupRan_IsNotStored(string direction)
+    {
+        _db.InsertPending(new("r1", "room-a", "npub1me", "[]", null, "one", Start, Phi: true));
+        _harness.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.False(_db.AddMessage(new("r1", direction, Start, "npub1me", "npub1me", "one", 0, ThreadId: "room-a", Phi: true)));
+
+        Assert.Null(_db.GetMessage("r1"));
+        Assert.Empty(_db.ListPending());
     }
 
     [Fact]

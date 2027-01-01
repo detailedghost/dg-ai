@@ -16,11 +16,13 @@ internal static class FrontDoor
         if (CompositionRoot.BuildRoute().Resolve(args) is not Route.Native native)
             return LaunchCore(args);
 
+        CoreHandoff.Begin();
         var exit = await RunNativeAsync(native.Command, native.Args, ct);
-        return exit == ExitCodes.NotNative ? LaunchCore(args) : exit;
+        return exit == ExitCodes.NotNative ? LaunchCore(args, CoreHandoff.Pending) : exit;
     }
 
-    private static int LaunchCore(string[] args) => new CoreLauncher(CoreLauncher.DefaultPath()).Launch(args);
+    private static int LaunchCore(string[] args, IReadOnlyDictionary<string, string>? handoff = null) =>
+        new CoreLauncher(CoreLauncher.DefaultPath()).Launch(args, handoff);
 
     internal static async ValueTask<int> RunNativeAsync(ICommand command, ReadOnlyMemory<string> args, CancellationToken ct)
     {

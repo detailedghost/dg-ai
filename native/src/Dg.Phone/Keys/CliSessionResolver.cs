@@ -29,6 +29,8 @@ internal sealed class CliSessionResolver(
             || handle.Protocol != ProtocolVersion
         )
             return null;
+        if (!await handle.IsTrustedAsync(options, cancellationToken))
+            return null;
         var records = await FetchLocalAsync(handle.Port, null, cancellationToken);
         if (records.Count == 0)
             records = ReadSessionFiles();
@@ -56,7 +58,7 @@ internal sealed class CliSessionResolver(
         if (owner is null)
             return [];
         var query = sessionId is null ? "" : $"?session={Uri.EscapeDataString(sessionId)}";
-        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.Lookup);
         using var request = new HttpRequestMessage(

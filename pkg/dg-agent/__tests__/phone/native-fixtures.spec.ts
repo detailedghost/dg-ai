@@ -107,3 +107,41 @@ describe("native wrap fixtures: wraps built with fixed entropy", () => {
 		});
 	}
 });
+
+type DirectFixture = {
+	recipient: KeyRow & { publicKey: string };
+	contact: string;
+	baseAt: number;
+	wraps: { name: string; senderPub: string; ephemeral: boolean; body: string; seeds: { rumorAt: number }; wrapJson: string }[];
+};
+
+const directFixture = load<DirectFixture>("../direct/offer.json");
+const directKeys: KeyEntry[] = [{ id: directFixture.recipient.id, pub: directFixture.recipient.publicKey, sk: bytes(directFixture.recipient.secretKey) }];
+const directGate = (): Gate => ({
+	contacts: new Map([[directFixture.contact, { npub: nip19.npubEncode(directFixture.contact), handle: "alice" }]]),
+	secrets: { number: "", invites: [] },
+});
+
+describe("native direct offer fixtures", () => {
+	for (const row of directFixture.wraps) {
+		const wrap = JSON.parse(row.wrapJson) as NostrEvent;
+
+		it(`${row.name} opens in nostr-tools and holds the golden body in the dg-direct tag`, () => {
+			const rumor = nip17.unwrapEvent(relabel(wrap), directKeys[0].sk);
+
+			expect(verifyEvent(wrap)).toBe(true);
+			expect(wrap.kind).toBe(row.ephemeral ? EPHEMERAL_GIFT_WRAP_KIND : GIFT_WRAP_KIND);
+			expect(rumor.kind).toBe(25019);
+			expect(rumor.pubkey).toBe(row.senderPub);
+			expect(rumor.created_at).toBe(row.seeds.rumorAt);
+			expect(rumor.tags).toEqual([["p", directFixture.recipient.publicKey], ["dg-direct", row.body]]);
+			expect(rumor.content).toBe("");
+		});
+
+		it(`${row.name} is dropped by classifyIncoming with no row`, () => {
+			const result = classifyIncoming(wrap, directKeys, directGate(), row.seeds.rumorAt);
+
+			expect(result).toEqual({ drop: { id: wrap.id, reason: "not a chat message" } });
+		});
+	}
+});

@@ -7,6 +7,40 @@ public sealed partial class PhoneDb
     private const long TmpGraceSeconds = 60;
     private const long VaultViewGraceSeconds = 60 * 60;
     private const string ExpiredMessages = "ts < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+    private const string ExpiredPending = "received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)";
+
+    /// <summary>False also for an expired row that no prune has removed yet.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KeepsMessage(string id) =>
+        Exists(
+            $"SELECT 1 FROM messages WHERE id = $id AND ({ExpiredMessages}) IS NOT TRUE",
+            ("$id", id),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
+        );
+
+    /// <summary>False also for an expired row that no prune has removed yet.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public bool KeepsPending(string rumorId) =>
+        Exists(
+            $"SELECT 1 FROM pending_threads WHERE rumor_id = $id AND ({ExpiredPending}) IS NOT TRUE",
+            ("$id", rumorId),
+            ("$cutoff", Now - MessageTtlSeconds),
+            ("$phiCutoff", Now - PhiTtlSeconds)
+        );
+
+    public void PruneMessages(TimeSpan lockWait) => PruneMessagesWithin(lockWait);
+
+    /// <summary>For a message that already left: a failed cleanup must not lose its row. The next prune tries again.</summary>
+    private void TryPruneMessages()
+    {
+        try
+        {
+            PruneMessagesThrottled();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
+    }
+
     private const long InsertPruneSeconds = 60;
 
     private long? _lastPrune;
@@ -18,8 +52,10 @@ public sealed partial class PhoneDb
         PruneMessages();
     }
 
+    public void PruneMessages() => PruneMessagesWithin(null);
+
     [MethodImpl(MethodImplOptions.Synchronized)]
-    public void PruneMessages()
+    private void PruneMessagesWithin(TimeSpan? lockWait)
     {
         var now = Now;
         _lastPrune = now;
@@ -31,24 +67,28 @@ public sealed partial class PhoneDb
             ("$phiCutoff", phiCutoff)
         );
         var tombstoneUntil = now + MessageTtlSeconds + LookbackSeconds;
-        Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
-        Run(
-            "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
-            ("$until", tombstoneUntil),
-            ("$phiCutoff", phiCutoff)
-        );
-        Run(
-            $"DELETE FROM messages WHERE {ExpiredMessages}",
-            ("$cutoff", cutoff),
-            ("$phiCutoff", phiCutoff)
-        );
-        Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
-        Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
-        Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
-        PruneHeldThreads();
-        PruneOutbox(cutoff, phiCutoff);
+        Transaction(() =>
+        {
+            Run("DELETE FROM expired_ids WHERE expires_at <= $now", ("$now", now));
+            Run(
+                "INSERT OR IGNORE INTO expired_ids (id, expires_at) SELECT id, $until FROM messages WHERE phi = 1 AND received_at < $phiCutoff",
+                ("$until", tombstoneUntil),
+                ("$phiCutoff", phiCutoff)
+            );
+            Run(
+                $"DELETE FROM messages WHERE {ExpiredMessages}",
+                ("$cutoff", cutoff),
+                ("$phiCutoff", phiCutoff)
+            );
+            Run("DELETE FROM image_fetches WHERE message_id NOT IN (SELECT id FROM messages)");
+            Run("DELETE FROM pings WHERE sent_at < $cutoff", ("$cutoff", cutoff));
+            Run("DELETE FROM early_receipts WHERE at < $early", ("$early", now - EarlyReceiptSeconds));
+            PruneHeldThreads();
+            return true;
+        }, lockWait);
+        PruneOutbox(cutoff, phiCutoff, lockWait);
         PruneFiles(doomed, phiCutoff, now);
-        PruneVault(now);
+        PruneVault(now, lockWait);
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]
@@ -64,7 +104,7 @@ public sealed partial class PhoneDb
             ("$phiCutoff", phiCutoff)
         );
         Run(
-            "DELETE FROM pending_threads WHERE received_at < $cutoff OR (phi = 1 AND received_at < $phiCutoff)",
+            $"DELETE FROM pending_threads WHERE {ExpiredPending}",
             ("$cutoff", cutoff),
             ("$phiCutoff", phiCutoff)
         );
@@ -72,7 +112,7 @@ public sealed partial class PhoneDb
             SyncHeldNotice();
     }
 
-    private void PruneVault(long now)
+    private void PruneVault(long now, TimeSpan? lockWait)
     {
         var folder = Path.Join(_dir, VaultDir);
         List<string> expired = [];
@@ -87,10 +127,16 @@ public sealed partial class PhoneDb
             while (reader.Read())
                 expired.Add(reader.GetString(0));
         }
-        foreach (var id in expired)
+        if (expired.Count > 0)
         {
-            RemoveVaultItem(id);
-            Remove(Path.Join(folder, id));
+            Transaction(() =>
+            {
+                foreach (var id in expired)
+                    RemoveVaultItem(id);
+                return true;
+            }, lockWait);
+            foreach (var id in expired)
+                Remove(Path.Join(folder, id));
         }
         foreach (var file in FilesIn(folder))
         {
@@ -108,7 +154,7 @@ public sealed partial class PhoneDb
         }
     }
 
-    private void PruneOutbox(long cutoff, long phiCutoff)
+    private void PruneOutbox(long cutoff, long phiCutoff, TimeSpan? lockWait)
     {
         HashSet<string> expired = [];
         using (
@@ -123,11 +169,15 @@ public sealed partial class PhoneDb
             while (reader.Read())
                 expired.Add(reader.GetString(0));
         }
-        Transaction(() =>
+        if (expired.Count > 0)
         {
-            foreach (var sha in expired)
-                RemoveOutbox(sha);
-        });
+            Transaction(() =>
+            {
+                foreach (var sha in expired)
+                    RemoveOutbox(sha);
+                return true;
+            }, lockWait);
+        }
         foreach (var file in FilesIn(Path.Join(_dir, OutboxDir)))
         {
             var stale =

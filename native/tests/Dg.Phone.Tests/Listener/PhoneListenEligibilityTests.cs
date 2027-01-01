@@ -2,6 +2,7 @@ using Dg.Core.Paths;
 using Dg.Phone.Listener;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Store;
+using Dg.Phone.Tests.Store.Schema;
 
 namespace Dg.Phone.Tests.Listener;
 
@@ -55,6 +56,14 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
+    public void Eligible_NumberKeyJsonIsMalformed_IsFalse()
+    {
+        _db.SetJson("number_key", "{not json");
+
+        Assert.False(PhoneListenCommand.Eligible(_db, _paths));
+    }
+
+    [Fact]
     public void Eligible_NumberKeyIdUnset_IsFalse()
     {
         PhoneDbHarness.Seed(_db, "DELETE FROM settings WHERE key = 'number_key'");
@@ -71,9 +80,17 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
-    public void Eligible_NumberKeyKeptInTheFile_IsFalseBecauseOnlyBunCanMoveItToTheStore()
+    public void Eligible_NumberKeyKeptInTheFile_IsTrue()
     {
         PhoneDbHarness.Seed(_db, "UPDATE keys SET nsec = 'nsec1x', in_store = 0 WHERE id = 'default'");
+
+        Assert.True(PhoneListenCommand.Eligible(_db, _paths));
+    }
+
+    [Fact]
+    public void Eligible_NumberKeyRowHoldsNoKey_IsFalse()
+    {
+        PhoneDbHarness.Seed(_db, "UPDATE keys SET nsec = NULL, in_store = 0 WHERE id = 'default'");
 
         Assert.False(PhoneListenCommand.Eligible(_db, _paths));
     }
@@ -110,19 +127,33 @@ public sealed class PhoneListenEligibilityTests : IDisposable
     }
 
     [Fact]
-    public void OpenDb_MissingDatabase_IsNull()
+    public void OpenDb_MissingDatabase_CreatesAVersionTenDatabase()
     {
         using var empty = new TempPaths();
 
-        Assert.Null(PhoneListenCommand.OpenDb(empty.Paths));
+        using var db = PhoneListenCommand.OpenDb(empty.Paths);
+
+        Assert.NotNull(db);
+        Assert.True(File.Exists(PhoneDb.PathIn(empty.Paths)));
     }
 
     [Fact]
-    public void OpenDb_WrongSchemaVersion_IsNull()
+    public void OpenDb_OlderSchemaVersion_UpgradesIt()
     {
-        using var old = new TempPaths(userVersion: 9);
+        using var old = new TempPaths(seed: "from-7");
 
-        Assert.Null(PhoneListenCommand.OpenDb(old.Paths));
+        using var db = PhoneListenCommand.OpenDb(old.Paths);
+
+        Assert.NotNull(db);
+        Assert.Equal(PhoneDb.SchemaVersion, SchemaRig.Scalar(db.Connection, "PRAGMA user_version"));
+    }
+
+    [Fact]
+    public void OpenDb_NewerSchemaVersion_IsNull()
+    {
+        using var newer = new TempPaths(userVersion: 11);
+
+        Assert.Null(PhoneListenCommand.OpenDb(newer.Paths));
     }
 
     [Fact]
@@ -140,9 +171,16 @@ public sealed class PhoneListenEligibilityTests : IDisposable
         private readonly string _dir = Directory.CreateTempSubdirectory("dg-phone-open-").FullName;
         private readonly PhoneDbHarness? _built;
 
-        public TempPaths(long? userVersion = null)
+        public TempPaths(long? userVersion = null, string? seed = null)
         {
             Paths = PidTestPaths.In(_dir);
+            if (seed is not null)
+            {
+                Directory.CreateDirectory(Paths.PhoneRoot);
+                using var connection = SchemaRig.Raw(PhoneDb.PathIn(Paths), Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate);
+                foreach (var statement in SchemaRig.Case(seed).GetProperty("seed").EnumerateArray())
+                    SchemaRig.Exec(connection, statement.GetString()!);
+            }
             if (userVersion is { } version)
                 _built = new PhoneDbHarness(version, dir: Paths.PhoneRoot);
         }

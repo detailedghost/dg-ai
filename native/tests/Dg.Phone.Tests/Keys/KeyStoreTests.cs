@@ -93,6 +93,24 @@ public sealed class KeyStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAllAsync_FileAndStoreKeys_CarryThePublicKeyOfTheirSecret()
+    {
+        var fileSecret = Secret("file-pub");
+        var storeSecret = Secret("store-pub");
+        FileKey("a", fileSecret);
+        StoreKey("b");
+        _credentials.Values[KeyStore.CredentialName("b")] = Nip19.EncodeNsec(storeSecret);
+
+        var all = await _keys.LoadAllAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [Convert.ToHexStringLower(Schnorr.GetPublicKey(fileSecret)), Convert.ToHexStringLower(Schnorr.GetPublicKey(storeSecret))],
+            all.Keys.OrderBy(k => k.Id, StringComparer.Ordinal).Select(k => k.Pub)
+        );
+        Assert.All(all.Keys, k => Assert.Equal(k.Pub, Convert.ToHexStringLower(Schnorr.GetPublicKey(k.Secret))));
+    }
+
+    [Fact]
     public async Task LoadAsync_StoreKey_ReadsThroughTheCredentialStoreByItsName()
     {
         var secret = Secret("store");
@@ -166,7 +184,7 @@ public sealed class KeyStoreTests : IDisposable
             File.WriteAllText(Path.Combine(paths.GrantsDir, "phone-friend.token"), "grant-token\n");
             File.WriteAllText(
                 paths.PidPath,
-                $$$"""{"pid":1,"port":{{{port}}},"instanceId":"x","versions":{"package":"9.7.0","protocol":1}}"""
+                $$$"""{"pid":{{{Environment.ProcessId}}},"port":{{{port}}},"instanceId":"x","versions":{"package":"9.7.0","protocol":1}}"""
             );
             StoreKey("default");
             var keys = new KeyStore(_db, new GrantCredentialStore(paths));
@@ -285,5 +303,30 @@ public sealed class KeyStoreTests : IDisposable
         _db.SetJson("number_key", "\"default\"");
 
         Assert.Null(await _keys.LoadNumberKeyAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task LoadAsync_FileKeyThatIsAllZero_IsRejectedAsNotValid()
+    {
+        PhoneDbHarness.Seed(
+            _db,
+            "INSERT INTO keys (id, nsec, in_store, created_at) VALUES ('default', $nsec, 0, 0)",
+            ("$nsec", Nip19.EncodeNsec(new byte[32]))
+        );
+
+        var thrown = await Assert.ThrowsAsync<KeyException>(async () => await _keys.LoadAsync("default", TestContext.Current.CancellationToken));
+
+        Assert.Equal("the phone database does not hold a valid nsec for key \"default\"", thrown.Message);
+    }
+
+    [Fact]
+    public async Task LoadAsync_StoreKeyThatIsAllZero_IsRejectedAsNotValid()
+    {
+        StoreKey("default");
+        _credentials.Values[DefaultName] = Nip19.EncodeNsec(new byte[32]);
+
+        var thrown = await Assert.ThrowsAsync<KeyException>(async () => await _keys.LoadAsync("default", TestContext.Current.CancellationToken));
+
+        Assert.Equal($"the credential {DefaultName} does not hold a valid nsec", thrown.Message);
     }
 }

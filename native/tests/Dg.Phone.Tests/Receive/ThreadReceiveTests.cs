@@ -107,7 +107,7 @@ public sealed class ThreadReceiveTests : IDisposable
 
         var verdict = _rig.Live(held);
 
-        Assert.Equal(LiveVerdict.Known, verdict);
+        Assert.Equal(LiveVerdict.Held, verdict);
         Assert.Empty(_rig.Rows("threads"));
         Assert.Empty(ThreadRows());
         var pending = _rig.Db.PendingByRumor(RumorIds.Of(held, _rig.Keys))!;
@@ -259,6 +259,82 @@ public sealed class ThreadReceiveTests : IDisposable
         Assert.Null(_rig.Db.ReadHeldNotice());
     }
 
+    private NostrEvent PhiWrap(string kind)
+    {
+        var alice = _rig.Befriend("alice");
+        var cara = _rig.Befriend("cara");
+        return kind switch
+        {
+            "message" => Wraps.Chat(alice, _rig.Me.Pub, "sensitive", Start, [NostrTags.Phi, "1"]),
+            "room" => ToMe(alice, "sensitive", Start, "ops", [cara.Pub], [NostrTags.Phi, "1"]),
+            _ => ToMe(alice, "sensitive", Start, "ops", [Person.New().Pub], [NostrTags.Phi, "1"]),
+        };
+    }
+
+    [Theory]
+    [InlineData("message", LiveVerdict.Admitted, LiveVerdict.Rejected)]
+    [InlineData("room", LiveVerdict.Admitted, LiveVerdict.Rejected)]
+    [InlineData("held", LiveVerdict.Held, LiveVerdict.Stranger)]
+    public void AdmitLive_PhiReplayedAfterItsRowExpired_IsNotCountedAsKept(
+        string kind,
+        LiveVerdict kept,
+        LiveVerdict expired
+    )
+    {
+        var wrap = PhiWrap(kind);
+        Assert.Equal(kept, _rig.Live(wrap));
+        Assert.Equal(kept, _rig.Live(wrap));
+
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(expired, _rig.Live(wrap));
+    }
+
+    [Fact]
+    public void AdmitLive_PhiRoomMessageRewrappedAfterItsRowExpired_IsRejectedAndNotAcknowledgedAsKept()
+    {
+        var alice = _rig.Befriend("alice");
+        var cara = _rig.Befriend("cara");
+        NostrEvent Wrap() => ToMe(alice, "sensitive", Start, "ops", [cara.Pub], [NostrTags.Phi, "1"]);
+        Assert.Equal(LiveVerdict.Admitted, _rig.Live(Wrap()));
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        Assert.Equal(LiveVerdict.Rejected, _rig.Live(Wrap()));
+    }
+
+    [Theory]
+    [InlineData("message")]
+    [InlineData("room")]
+    [InlineData("held")]
+    public void Apply_PhiReplayedAfterItsRowExpired_IsRememberedAndNotStored(string kind)
+    {
+        var wrap = PhiWrap(kind);
+        _rig.Live(wrap);
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+
+        var caught = _rig.Pipeline.BeginCatchUp().Apply([_rig.Open(wrap)], _rig.Keys, _rig.Now);
+
+        Assert.Contains(wrap.Id!, caught.Remembered);
+        Assert.Empty(caught.Stored);
+    }
+
+    [Fact]
+    public void Apply_ExpiredPhiThenANewMessageOfTheSameSender_StoresTheNewMessage()
+    {
+        var alice = _rig.Befriend("alice");
+        var old = Wraps.Chat(alice, _rig.Me.Pub, "sensitive", Start, [NostrTags.Phi, "1"]);
+        _rig.Live(old);
+        _rig.Time.Seconds = Start + PhoneDb.PhiTtlSeconds + 1;
+        var fresh = Wraps.Chat(alice, _rig.Me.Pub, "fresh", _rig.Now);
+
+        var caught = _rig
+            .Pipeline.BeginCatchUp()
+            .Apply([_rig.Open(old), _rig.Open(fresh)], _rig.Keys, _rig.Now);
+
+        Assert.Equal([fresh.Id!], caught.Stored);
+        Assert.Equal(["fresh"], _rig.Texts());
+    }
+
     [Fact]
     public void AdmitLive_DuplicateHeldThread_DoesNotRewriteTheNoticeAndAnEvictedRowWritesNone()
     {
@@ -303,6 +379,28 @@ public sealed class ThreadReceiveTests : IDisposable
     }
 
     [Fact]
+    public void Apply_TwoWrapsOfOneRoomRumorAndOneOldMessage_NamesEachStoredWrap()
+    {
+        var alice = _rig.Befriend("alice");
+        var cara = _rig.Befriend("cara");
+        var first = ToMe(alice, "together", Start, "ops", [cara.Pub]);
+        var second = ToMe(alice, "together", Start, "ops", [cara.Pub]);
+        var old = Wraps.Chat(alice, _rig.Me.Pub, "old", Start);
+        _rig.Live(old);
+        Assert.NotEqual(first.Id, second.Id);
+
+        var caught = _rig
+            .Pipeline.BeginCatchUp()
+            .Apply([_rig.Open(first), _rig.Open(second), _rig.Open(old)], _rig.Keys, Start);
+
+        Assert.Equal(
+            new[] { first.Id!, second.Id!, old.Id! }.Order(StringComparer.Ordinal),
+            caught.Stored.Order(StringComparer.Ordinal)
+        );
+        Assert.Single(ThreadRows());
+    }
+
+    [Fact]
     public void Apply_MemberRemovedBeforeTheRowIsStored_HoldsTheThreadInstead()
     {
         var alice = _rig.Befriend("alice");
@@ -311,8 +409,10 @@ public sealed class ThreadReceiveTests : IDisposable
         var session = _rig.Pipeline.BeginCatchUp();
         PhoneStore.RemoveContact(_rig.Db, "cara");
 
-        session.Apply([_rig.Open(wrap)], _rig.Keys, Start);
+        var caught = session.Apply([_rig.Open(wrap)], _rig.Keys, Start);
 
+        Assert.Contains(wrap.Id!, caught.Remembered);
+        Assert.Empty(caught.Stored);
         Assert.Empty(_rig.Rows("threads"));
         Assert.Equal("together", _rig.Db.PendingByRumor(RumorIds.Of(wrap, _rig.Keys))!.Text);
         Assert.Empty(ThreadRows());

@@ -326,6 +326,7 @@ public sealed class AssetRoutesTests
         var session = await rig.StartSessionAsync();
         var id = await rig.UploadAsync(session, "picture.png", AssetRig.Png);
         await rig.CloseSessionAsync(session);
+        AssertReply(await rig.GetAsync(session, id), 404, "asset not found: pruned");
         using (var db = RawDb.Open(rig.DbPath, readOnly: false))
             RawDb.Run(db, $"UPDATE assets SET state = 'active', deleted_at = NULL WHERE id = '{id}'");
 

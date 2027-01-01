@@ -1,3 +1,4 @@
+using System.Net;
 using Dg.Phone.Vault;
 
 namespace Dg.Phone.Tests.Vault;
@@ -31,6 +32,32 @@ public sealed class FileLockTests : IDisposable
         using var release = FileLock.TryAcquire(_root, Name, StartedAt("start-b"));
 
         Assert.NotNull(release);
+    }
+
+    [Fact]
+    public void TryAcquire_LockIsReplacedWhileItIsJudgedStale_KeepsTheNewLockAndLeavesNoStrayFile()
+    {
+        var path = Plant(Holder(), ageSeconds: 0);
+        var replacement = Holder(start: "start-b");
+        var replaced = false;
+
+        var first = FileLock.TryAcquire(
+            _root,
+            Name,
+            _ =>
+            {
+                if (!replaced)
+                {
+                    replaced = true;
+                    File.WriteAllText(path, replacement);
+                }
+                return "start-b";
+            }
+        );
+
+        Assert.Null(first);
+        Assert.Equal(replacement, File.ReadAllText(path));
+        Assert.Equal([path, $"{path}.guard"], Directory.GetFiles(_root).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -113,7 +140,7 @@ public sealed class FileLockTests : IDisposable
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Join(_root, Name)));
         var root = document.RootElement;
         Assert.Equal(Environment.ProcessId, root.GetProperty("pid").GetInt32());
-        Assert.Equal(Environment.MachineName, root.GetProperty("host").GetString());
+        Assert.Equal(Dns.GetHostName(), root.GetProperty("host").GetString());
         Assert.Equal(Start, root.GetProperty("start").GetString());
         Assert.Equal(16, root.GetProperty("id").GetString()!.Length);
     }
@@ -163,7 +190,7 @@ public sealed class FileLockTests : IDisposable
     public void TryAcquire_LockFromAnotherHost_WaitsForTheStaleWindow()
     {
         Plant(
-            $$"""{"pid":{{DeadPid()}},"host":"{{Environment.MachineName}}-other","id":"x"}""",
+            $$"""{"pid":{{DeadPid()}},"host":"{{Dns.GetHostName()}}-other","id":"x"}""",
             ageSeconds: 0
         );
 
@@ -218,7 +245,7 @@ public sealed class FileLockTests : IDisposable
     }
 
     private static string Holder(int? pid = null, string? start = null) =>
-        $$"""{"pid":{{pid ?? Environment.ProcessId}},"host":"{{Environment.MachineName}}","start":"{{start ?? Start}}","id":"x"}""";
+        $$"""{"pid":{{pid ?? Environment.ProcessId}},"host":"{{Dns.GetHostName()}}","start":"{{start ?? Start}}","id":"x"}""";
 
     private static Func<int, string?> StartedAt(string? start) => _ => start;
 

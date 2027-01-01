@@ -103,14 +103,24 @@ internal sealed partial class RelayConnection
 
     private async Task WriteLoopAsync(
         ClientWebSocket socket,
-        ChannelReader<byte[]> reader,
+        Channel<OutboundFrame> outbound,
         CancellationToken token
     )
     {
         try
         {
-            await foreach (var frame in reader.ReadAllAsync(token))
-                await socket.SendAsync(frame, WebSocketMessageType.Text, true, token);
+            await foreach (var frame in outbound.Reader.ReadAllAsync(token))
+            {
+                try
+                {
+                    if (!frame.Canceled.IsCancellationRequested)
+                        await socket.SendAsync(frame.Bytes, WebSocketMessageType.Text, true, token);
+                }
+                finally
+                {
+                    frame.Sent?.TrySetResult();
+                }
+            }
         }
         catch (Exception e)
             when (e
@@ -122,6 +132,12 @@ internal sealed partial class RelayConnection
             )
         {
             socket.Abort();
+        }
+        finally
+        {
+            outbound.Writer.TryComplete();
+            while (outbound.Reader.TryRead(out var unsent))
+                unsent.Sent?.TrySetResult();
         }
     }
 

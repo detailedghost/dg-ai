@@ -2,6 +2,7 @@ using System.Text;
 using Dg.Core.Output;
 using Dg.Core.Paths;
 using Dg.Daemon.Commands;
+using Dg.Core.Cli;
 using Dg.Daemon.Commands.Cli;
 using Dg.Daemon.Gate;
 
