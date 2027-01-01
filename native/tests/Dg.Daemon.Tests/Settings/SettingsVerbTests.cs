@@ -1,3 +1,4 @@
+using Dg.Daemon.Commands;
 using Dg.Daemon.Tests.Commands;
 
 namespace Dg.Daemon.Tests.Settings;
@@ -50,6 +51,30 @@ public sealed class SettingsVerbTests
         Assert.Equal(1, exit);
         Assert.Equal("dg daemon: no daemon is running\n", rig.Stderr);
         Assert.All(other.Requests, request => Assert.DoesNotContain("x-dg-owner-token", request.Headers.Keys));
+    }
+
+    [Fact]
+    public async Task Settings_DaemonStopsAnswering_ExitsOneAfterTheLimit()
+    {
+        using var rig = new LifecycleRig { Timeouts = LifecycleTimeouts.Default with { SettingsTimeout = TimeSpan.FromMilliseconds(50) } };
+        using var gate = new ManualResetEventSlim();
+        using var daemon = StubDaemon.Healthy(
+            LifecycleRig.Instance,
+            request =>
+            {
+                if (request.Path == "/settings/code")
+                    gate.Wait(TimeSpan.FromSeconds(10));
+                return new StubReply(200, """{"code":"late"}""");
+            }
+        );
+        rig.WritePidFile(LifecycleRig.HandleOn(daemon.Port));
+
+        var exit = await rig.RunAsync("settings");
+        gate.Set();
+
+        Assert.Equal(1, exit);
+        Assert.Equal("dg daemon: the daemon did not answer in time. Next: run the command again.\n", rig.Stderr);
+        Assert.Equal("", rig.Stdout);
     }
 
     [Theory]

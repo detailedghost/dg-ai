@@ -14,10 +14,21 @@ public static class SettingsVerb
         ArgumentNullException.ThrowIfNull(host);
         if (PidFile.Read(host.Paths.PidPath) is not { } handle || !await DaemonLiveness.IsLiveAsync(handle, LoopbackHttp.Shared, ct).ConfigureAwait(false))
             return Fail(host, "no daemon is running");
-        var port = (int)handle.Port;
+        try
+        {
+            return await OpenAsync(host, (int)handle.Port, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Fail(host, "the daemon did not answer in time. Next: run the command again.");
+        }
+    }
+
+    private static async Task<int> OpenAsync(LifecycleHost host, int port, CancellationToken ct)
+    {
         IReadOnlyList<KeyValuePair<string, string>> headers = OwnerToken.Read(host.Paths) is { } owner ? [new(CliWire.OwnerTokenHeader, owner)] : [];
         var answer = await LoopbackHttp
-            .Shared.SendAsync(port, "POST", SettingsRoutes.CodePath, DaemonStartup.LoopbackHostHeader(port), headers, Timeout.InfiniteTimeSpan, ct)
+            .Shared.SendAsync(port, "POST", SettingsRoutes.CodePath, DaemonStartup.LoopbackHostHeader(port), headers, host.Timeouts.SettingsTimeout, ct)
             .ConfigureAwait(false);
         if (answer.Status == 404)
             return Fail(host, "settings need the native daemon.");
