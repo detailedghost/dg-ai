@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.15.0 (2027-01-01)
+
+### Features
+
+- feat(skills): limit functions to 4 parameters in the standard-code skill ([#377](https://github.com/detailedghost/dg-ai/pull/377))
+
 ## v10.14.0 (2027-01-01)
 
 ### Features
