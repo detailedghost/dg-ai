@@ -509,14 +509,14 @@ describe("budget names with spaces", () => {
 	const name = "ram-budgets:cases/phone listener catch-up/peakMB";
 
 	test("a Budget-Increase line matches a budget whose name holds spaces", () => {
-		expect(parseIncreases(`Budget-Increase: ${name} 59.3 -> 70 because noise`)).toEqual([
-			{ budget: name, old: 59.3, next: 70, reason: "noise" },
+		expect(parseIncreases(`Budget-Increase: ${name} 59.3 -> 60 because noise`)).toEqual([
+			{ budget: name, old: 59.3, next: 60, reason: "noise" },
 		]);
 		const r = ratchet({
-			budgets: { [name]: 70 },
+			budgets: { [name]: 60 },
 			baseBudgets: { [name]: 59.3 },
 			measured: { [name]: 59.6 },
-			prBody: `Budget-Increase: ${name} 59.3 -> 70 because noise`,
+			prBody: `Budget-Increase: ${name} 59.3 -> 60 because noise`,
 		});
 		expect(r.failures).toEqual([]);
 	});
