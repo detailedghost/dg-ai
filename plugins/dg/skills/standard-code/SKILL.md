@@ -10,9 +10,9 @@ Load **one** reference: the one for the language you edit now. Each stands alone
 | Files | Load |
 | --- | --- |
 | `.cs` | [references/csharp.md](references/csharp.md) |
-| `.ts` `.tsx` `.js` `.jsx` `.mjs` `.vue` `.svelte` | [references/js.md](references/js.md) |
+| `.ts` `.tsx` `.mts` `.cts` `.js` `.jsx` `.mjs` `.cjs` `.vue` `.svelte` | [references/js.md](references/js.md) |
 | `.py` | [references/python.md](references/python.md) |
-| `.sh` `.bash` `.zsh` | [references/shell.md](references/shell.md) |
+| `.sh` `.bash` `.zsh`, or a shell shebang | [references/shell.md](references/shell.md) |
 | `.sql`, or SQL inside other code | [references/sql.md](references/sql.md) |
 | other | none; the rules below are enough |
 
