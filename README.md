@@ -124,6 +124,7 @@ Claude Code also accepts the bare `/<name>`.
 | `snipe` | Buy an item at a timed drop in your real browser from a saved shop recipe, under a price limit; `dg snipe` |
 | `spec` | Plan a durable feature spec or execute one |
 | `spring-break` | Consolidate `.agents/school/` into topic clusters |
+| `standard-code` | Coding rules for C#, JS/TS, Python, shell, and SQL, with one small reference per language; the project's lint config wins |
 | `standard-test` | Language-agnostic rules for writing and reviewing tests |
 | `standup` | Draft a daily standup from GitHub, Outlook, and Jira, then copy it through `format` (`dg standup`) |
 | `stash` | Resolve scratch, state, or repository artifact paths |

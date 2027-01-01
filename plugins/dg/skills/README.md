@@ -30,6 +30,7 @@ binaries. The skills-root README itself is not installed.
 | `pushup/` | Push a branch, open its PR, and group the PR in the browser |
 | `refactor/` | Find architectural improvements, verify each candidate against the code, and discuss a chosen approach |
 | `rename-session/` | Suggest or apply a session name |
+| `standard-code/` | Apply the coding standard, one reference per language; the project's lint config wins |
 | `standard-test/` | Apply portable rules for meaningful tests |
 | `stash/` | Resolve scratch, state, current-worktree, or main-worktree artifact paths |
 | `walk/` | Resolve open questions one at a time |
@@ -93,6 +94,7 @@ skills/
   pushup/
   refactor/
   rename-session/
+  standard-code/
   standard-test/
   stash/
   walk/

@@ -142,7 +142,7 @@ Per slice:
    (`dg spec slice "$SPEC_PATH" <id>`). After a compaction the earlier slices are gone from
    context — that is the design, and F5f is why it is safe.
 2. **Red.** Write the failing tests from the slice's `### Contracts` first, per `/dg:standard-test`.
-3. **Green.** Implement until they pass; run the project's test and lint commands.
+3. **Green.** Implement until they pass, per `/dg:standard-code` (load only the reference for the language you edit); run the project's test and lint commands.
 4. **Commit the slice** — Conventional Commits, scope required (`<type>(<scope>): slice-<N>: <slice name>`).
    Silent when `permissions.slice_commits`.
 5. **Record.** Append the slice summary to `## Slice Summaries`, durable notes to `## Agent Notes`
