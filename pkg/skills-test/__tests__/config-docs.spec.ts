@@ -51,6 +51,21 @@ describe("docs/config.md", () => {
 		for (const text of ["age 1.4.0", "age or later", "needs age and"]) expect([text, row.includes(text)]).toEqual([text, false]);
 	});
 
+	test("has one pw.blood row that names the type, the default, the variable and the install rule", () => {
+		const rows = DOC.split("\n").filter((line) => line.startsWith("| `pw.blood`"));
+
+		expect(rows).toHaveLength(1);
+		const [row = ""] = rows;
+		const cells = row.split("|").map((cell) => cell.trim());
+		expect(cells[2]).toBe("boolean");
+		expect(cells[3]).toBe("`true`");
+		for (const text of ["DG_PW_BLOOD", "--scratch", "--browser=chromium", "Blood Browser", "dg does not download Blood Browser"]) {
+			expect([text, row.includes(text)]).toEqual([text, true]);
+		}
+		const lines = DOC.split("\n");
+		expect(lines.findIndex((line) => line.startsWith("| `pw.blood`"))).toBe(lines.findIndex((line) => line.startsWith("| `pw.phi_sites`")) + 1);
+	});
+
 	test.each([
 		["tray.style", "dg"],
 		["tray.motion", "full"],
@@ -65,10 +80,10 @@ describe("docs/config.md", () => {
 		for (const text of ["taskbar ghost", "dg config set does not write it", "[tray]"]) expect([text, row.includes(text)]).toEqual([text, true]);
 	});
 
-	test("lists the tray rows directly after pw.phi_sites", () => {
+	test("lists the tray rows directly after pw.blood", () => {
 		const keys = DOC.split("\n").filter((line) => line.startsWith("| `")).map((line) => line.split("`")[1]);
 
-		expect(keys.slice(keys.indexOf("pw.phi_sites"), keys.indexOf("pw.phi_sites") + 3)).toEqual(["pw.phi_sites", "tray.style", "tray.motion"]);
+		expect(keys.slice(keys.indexOf("pw.blood"), keys.indexOf("pw.blood") + 3)).toEqual(["pw.blood", "tray.style", "tray.motion"]);
 	});
 
 	test("says where each old file went and where its backup is", () => {

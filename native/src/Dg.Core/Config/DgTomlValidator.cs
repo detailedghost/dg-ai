@@ -52,7 +52,7 @@ internal static partial class DgTomlValidator
             CheckSecrets(where, name, value);
         }
         var pw = Table(where, "pw", Get(root, "pw"));
-        OnlyKeys(where, "pw", pw, ["mode", "phi_sites"]);
+        OnlyKeys(where, "pw", pw, ["mode", "phi_sites", "blood"]);
         var tray = Table(where, "tray", Get(root, "tray"));
         OnlyKeys(where, "tray", tray, ["style", "motion"]);
         var front = Table(where, "front", Get(root, "front"));
@@ -88,6 +88,7 @@ internal static partial class DgTomlValidator
         return new DgToml(
             ParsePwMode(where, "pw.mode", Get(pw, "mode")),
             SiteKeys(where, "pw.phi_sites", Get(pw, "phi_sites")),
+            OptionalBoolean(where, "pw.blood", Get(pw, "blood"), true),
             ParseTrayStyle(where, "tray.style", Get(tray, "style")),
             ParseTrayMotion(where, "tray.motion", Get(tray, "motion")),
             OptionalBoolean(where, "front.enabled", Get(front, "enabled"), true),

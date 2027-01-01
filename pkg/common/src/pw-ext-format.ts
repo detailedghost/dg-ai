@@ -84,10 +84,27 @@ export function isPwExtModuleVerb(verb: unknown): verb is PwExtModuleVerb {
 }
 /** Web MCP verbs over the person's own tabs; no agent tab group or pw --ext session. */
 export const PW_EXT_WEBMCP_VERBS = ["webmcp-tools", "webmcp-call"] as const;
+/** The one verb that the pw daemon of a dg browser sends; no command line verb maps to it. */
+export const PW_EXT_DG_VERBS = ["dg-site"] as const;
 export type PwExtVerb =
 	| (typeof PW_EXT_READ_VERBS)[number]
 	| (typeof PW_EXT_WRITE_VERBS)[number]
-	| (typeof PW_EXT_WEBMCP_VERBS)[number];
+	| (typeof PW_EXT_WEBMCP_VERBS)[number]
+	| (typeof PW_EXT_DG_VERBS)[number];
+
+export const PW_EXT_DG_SITE_MODES = ["ask", "login", "alive"] as const;
+export type PwExtDgSiteMode = (typeof PW_EXT_DG_SITE_MODES)[number];
+/** The refusal for a question that joined the open question of another dg browser. */
+export const DG_SITE_BUSY = "The person was asked for another dg browser at the same time. Next: run the command again.";
+const DG_SITE_YES: Record<PwExtDgSiteMode, string> = { ask: "allow", login: "yes", alive: "alive" };
+
+/** The text of a positive answer; ask and login repeat the id, entry, session and site of the question. */
+export function dgSiteAnswer(answer: { mode: PwExtDgSiteMode; id?: string; url?: string; session?: string; site?: string }): string {
+	if (answer.mode === "alive") return DG_SITE_YES.alive;
+	return [DG_SITE_YES[answer.mode], answer.id, answer.url, answer.session, answer.site].filter((part) => part !== undefined).join("\n");
+}
+const DG_SITE_SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
+const DG_SITE_ID = /^[0-9a-f]{8,64}$/;
 
 /** Verbs the read-only site grant covers; reload and history moves can send a form again, so they need a full Allow. */
 export const PW_EXT_READ_GRANT_VERBS = REMOTE_READ_VERBS satisfies readonly PwExtVerb[];
@@ -193,6 +210,16 @@ export type PwExtRequest = {
 	phiSites?: string[];
 	/** Plain-English line shown in the browser while the request runs. */
 	step?: string;
+	/** dg-site only: the question (ask, login) or the check that the agent session still runs (alive). */
+	mode?: PwExtDgSiteMode;
+	/** dg-site only: the name of the dg browser session. */
+	session?: string;
+	/** dg-site only: the one-time id of the question. */
+	id?: string;
+	/** dg-site only: the launch count of the dg browser that asked. */
+	instance?: number;
+	/** dg-site login only: the site key of the address that the login would reach. */
+	site?: string;
 };
 
 export { PW_EXT_MAX_STEP_CHARS, pwExtStep } from "./pw-ext-step";
@@ -277,6 +304,7 @@ const FIELDS: Record<Exclude<PwExtVerb, PwExtModuleVerb>, readonly string[]> = {
 	storage: ["tabId", "area", "key", "keysOnly", "values"],
 	fetch: ["tabId", "url", "method", "body", "contentType", "headers", "auth", "values"],
 	credential: ["tabId", "name", "source", "key", "path"],
+	"dg-site": ["url", "session", "id", "instance", "mode", "site"],
 };
 
 const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -340,6 +368,23 @@ function validateStep(value: unknown, path: string): string {
 	requireString(value, `${path}.step`, { nonEmpty: true });
 	if (value.length > PW_EXT_MAX_STEP_CHARS) fail(`${path}.step is too long`);
 	return value;
+}
+
+function validateDgSite(value: Record<string, unknown>, path: string): void {
+	const mode = value.mode;
+	if (!(PW_EXT_DG_SITE_MODES as readonly unknown[]).includes(mode)) fail(`${path}.mode must be ask, login or alive`);
+	if (typeof value.session !== "string" || !DG_SITE_SESSION.test(value.session)) fail(`${path}.session must be a session name`);
+	if (mode === "alive") {
+		for (const member of ["url", "id", "instance", "site"])
+			if (value[member] !== undefined) fail(`${path}.${member} is not used with alive`);
+		return;
+	}
+	if (typeof value.url !== "string" || !isSiteKey(value.url)) fail(`${path}.url must be a site key such as "https://example.org"`);
+	if (typeof value.id !== "string" || !DG_SITE_ID.test(value.id)) fail(`${path}.id must be 8 to 64 lower-case hex digits`);
+	if (typeof value.instance !== "number" || !Number.isSafeInteger(value.instance) || value.instance < 0) fail(`${path}.instance must be a non-negative integer`);
+	if (mode === "login") {
+		if (typeof value.site !== "string" || !isSiteKey(value.site)) fail(`${path}.site must be a site key such as "https://example.org"`);
+	} else if (value.site !== undefined) fail(`${path}.site is used only with login`);
 }
 
 function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
@@ -422,6 +467,7 @@ function validateVerbRequest(value: Record<string, unknown>): PwExtRequest {
 				fail(`${path}.path must be a dotted path such as accessToken or auth.token`);
 		}
 	}
+	if (verb === "dg-site") validateDgSite(value, path);
 	if (verb === "open" || (verb === "new" && value.url !== undefined)) {
 		requireString(value.url, `${path}.url`, { nonEmpty: true });
 		if (value.url.length > PW_EXT_MAX_URL_CHARS)

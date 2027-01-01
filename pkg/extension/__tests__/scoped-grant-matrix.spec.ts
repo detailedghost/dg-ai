@@ -59,6 +59,7 @@ const BASELINE: Record<PwExtVerb, readonly [Gate, Gate, Gate, Gate]> = {
 	"pick": ["prompt","prompt","through","through"],
 	"webmcp-tools": ["through","through","through","through"],
 	"webmcp-call": ["through","through","through","through"],
+	"dg-site": ["through","through","through","through"],
 };
 
 const cell = async (verb: PwExtVerb, grant: "none" | "read" | "full", phi: boolean): Promise<Gate> => {

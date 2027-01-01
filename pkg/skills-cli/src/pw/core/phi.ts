@@ -43,20 +43,22 @@ function addressesOf(page: Page): string[] {
 	return [...new Set([...opener.addresses, ...addressesOf(opener.page)].map((address) => phiPageAddress(page.url(), address)))];
 }
 
-type Hides = (url: string, sites: readonly string[]) => string | undefined;
+type Hides = (url: string, sites: readonly string[], listedSites: readonly string[]) => string | undefined;
+
+const hidesSite: Hides = (url, sites) => phiOrigin(url, sites);
 
 /** What `hides` names in the address of a tab. A blank tab counts by the page that opened it, when learnOpener ran for it. */
-function hiddenIn(page: Page | undefined, sites: readonly string[], hides: Hides): string | undefined {
-	if (!page || sites.length === 0) return undefined;
+function hiddenIn(page: Page | undefined, sites: readonly string[], listedSites: readonly string[], hides: Hides): string | undefined {
+	if (!page || listedSites.length === 0) return undefined;
 	for (const address of addressesOf(page)) {
-		const hidden = hides(address, sites);
+		const hidden = hides(address, sites, listedSites);
 		if (hidden !== undefined) return hidden;
 	}
 	return undefined;
 }
 
 /** The origin of a tab on a listed site, or undefined. */
-export const pageOrigin = (page: Page, sites: readonly string[]): string | undefined => hiddenIn(page, sites, phiOrigin);
+export const pageOrigin = (page: Page, sites: readonly string[]): string | undefined => hiddenIn(page, sites, sites, hidesSite);
 
 const ESCAPE = /(?:%(?:25)*|\\u00|\\x)([2-7][0-9a-f])/gi;
 
@@ -125,24 +127,22 @@ export const isNewTab = (url: string | undefined): boolean => {
 };
 
 export function browserInternal(url: string): boolean {
-	return isBrowserPage(url) && !isNewTab(url);
+	return isBrowserPage(phiPageAddress(url)) && !isNewTab(url);
 }
 
-/** The address a guarded browser must not hold: a listed origin, or a page of the browser itself. */
-export function blockedAddress(url: string, sites: readonly string[] | undefined, opener?: string): string | undefined {
-	if (!sites?.length) return undefined;
-	return phiOrigin(url, sites, opener) ?? (browserInternal(url) ? BROWSER_PAGE_LABEL : undefined);
+/** The address a guarded browser must not hold: an origin in `sites`, or a page of the browser itself while the whole list, `listedSites`, is not empty. */
+export function blockedAddress(url: string, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (listedSites.length > 0 && browserInternal(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** The address `goto` and `tab-new` refuse: what the guard cuts, and the new tab page, which the person may open by hand but an agent may not. */
-export function refusedAddress(url: string, sites: readonly string[]): string | undefined {
-	if (sites.length === 0) return undefined;
-	return blockedAddress(url, sites) ?? (isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
+export function refusedAddress(url: string, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return blockedAddress(url, sites, listedSites) ?? (listedSites.length > 0 && isNewTab(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
-/** The origin of a listed page, or the label of a page of the browser itself, whose title, address and content stay hidden from the agent. */
-export function hiddenPage(url: string | undefined, sites: readonly string[]): string | undefined {
-	return phiOrigin(url, sites) ?? (sites.length > 0 && url !== undefined && isHiddenBrowserPage(url) ? BROWSER_PAGE_LABEL : undefined);
+/** The origin of a page in `sites`, or the label of a page of the browser itself while the whole list, `listedSites`, is not empty. Its title, address and content stay hidden from the agent. */
+export function hiddenPage(url: string | undefined, sites: readonly string[], listedSites: readonly string[]): string | undefined {
+	return phiOrigin(url, sites) ?? (listedSites.length > 0 && url !== undefined && isHiddenBrowserPage(url) ? BROWSER_PAGE_LABEL : undefined);
 }
 
 /** True for an address that holds a page of the browser itself, which can name the sites that this profile visited. */
@@ -162,27 +162,27 @@ export const showsHidden = (page: Page, listed: (url: string) => boolean): boole
 	shownAddresses(page).some((url) => listed(url) || isHiddenBrowserPage(url));
 
 /** Records a listed address or a page of the browser itself that the page or one of its frames loads, so a page that comes and goes during one command is seen. A frame that is open at the start counts too; the caller checks the address of the page. */
-export function watchListed(page: Page | undefined, sites: readonly string[], hides = hiddenPage): { origin(): string | undefined; stop(): void } {
-	if (!page || sites.length === 0) return { origin: () => undefined, stop: () => undefined };
+export function watchListed(page: Page | undefined, sites: readonly string[], listedSites: readonly string[], hides: Hides = hiddenPage): { origin(): string | undefined; stop(): void } {
+	if (!page || listedSites.length === 0) return { origin: () => undefined, stop: () => undefined };
 	let seen: string | undefined;
-	const listener = (frame: Frame) => void (seen ??= hides(frame.url(), sites) ?? (frame === page.mainFrame() ? hiddenIn(page, sites, hides) : undefined));
+	const listener = (frame: Frame) => void (seen ??= hides(frame.url(), sites, listedSites) ?? (frame === page.mainFrame() ? hiddenIn(page, sites, listedSites, hides) : undefined));
 	for (const frame of page.frames()) if (frame !== page.mainFrame()) listener(frame);
 	page.on("framenavigated", listener);
 	return { origin: () => seen, stop: () => void page.off("framenavigated", listener) };
 }
 
 /** Watches each tab for one command. The answer covers the tab that was current at the start and each one that the command took or that was current at a check, or every tab for a command that reads across tabs. */
-export function watchTabs(ctx: Ctx, sites: readonly string[], acrossTabs = false): { page(): Page; origin(): string | undefined; stop(): void } {
-	if (sites.length === 0) return { page: () => ctx.page(), origin: () => undefined, stop: () => undefined };
-	const hides = acrossTabs ? phiOrigin : hiddenPage;
+export function watchTabs(ctx: Ctx, sites: readonly string[], listedSites: readonly string[], acrossTabs = false): { page(): Page; origin(): string | undefined; stop(): void } {
+	if (listedSites.length === 0) return { page: () => ctx.page(), origin: () => undefined, stop: () => undefined };
+	const hides = acrossTabs ? hidesSite : hiddenPage;
 	const first = currentPage(ctx);
 	const used = new Set(first ? [first] : []);
 	const watches = new Map<Page, ReturnType<typeof watchListed>>();
 	const add = (page: Page) => {
-		let before = page === first ? undefined : hiddenIn(page, sites, hides);
-		const watch = watchListed(page, sites, hides);
+		let before = page === first ? undefined : hiddenIn(page, sites, listedSites, hides);
+		const watch = watchListed(page, sites, listedSites, hides);
 		void learnOpener(page).then(
-			() => void (page !== first && (before ??= hiddenIn(page, sites, hides))),
+			() => void (page !== first && (before ??= hiddenIn(page, sites, listedSites, hides))),
 			() => undefined,
 		);
 		watches.set(page, { ...watch, origin: () => before ?? watch.origin() });
@@ -219,7 +219,7 @@ export function currentPage(ctx: Ctx): Page | undefined {
 /** The listed origin or the browser page label of the page, which is the current one by default, or of a page that the command used since it began, or undefined. */
 export function listedNow(ctx: Ctx, page: Page | undefined = currentPage(ctx)): string | undefined {
 	const passed = ctx.listedSince?.();
-	return hiddenIn(page, ctx.phiSites, hiddenPage) ?? passed;
+	return hiddenIn(page, ctx.phiSites, ctx.listedSites, hiddenPage) ?? passed;
 }
 
 export class PageTurnedListedError extends Error {
@@ -255,33 +255,35 @@ export function lookupRefusal(spec: CommandSpec, args: ParsedArgs): string | und
 export async function shownPage(
 	page: Page,
 	sites: readonly string[],
+	listedSites: readonly string[],
 	{ readTitle = true }: { readTitle?: boolean } = {},
 ): Promise<{ url: string; title: string; listed: boolean }> {
 	const before = page.url();
-	if (sites.length > 0) await learnOpener(page);
-	const watch = watchListed(page, sites);
-	const read = readTitle && !hiddenIn(page, sites, hiddenPage) ? await page.title().catch(() => "") : "";
+	if (listedSites.length > 0) await learnOpener(page);
+	const watch = watchListed(page, sites, listedSites);
+	const read = readTitle && !hiddenIn(page, sites, listedSites, hiddenPage) ? await page.title().catch(() => "") : "";
 	watch.stop();
 	const title = watch.origin() ? "" : read;
 	const after = page.url();
-	const origin = hiddenIn(page, sites, hiddenPage);
+	const origin = hiddenIn(page, sites, listedSites, hiddenPage);
 	if (origin) return { url: origin, title: "", listed: true };
 	const url = hideListed(after, sites) === after ? after : phiAddress(after);
-	return { url, title: before === after || sites.length === 0 ? hideListed(title, sites) : "", listed: false };
+	return { url, title: before === after || listedSites.length === 0 ? hideListed(title, sites) : "", listed: false };
 }
 
 export async function pageHeader(
 	page: Page,
 	totals: { errors: number; warnings: number },
 	sites: readonly string[],
+	listedSites: readonly string[],
 ): Promise<PageHeader> {
-	const { url, title, listed } = await shownPage(page, sites);
+	const { url, title, listed } = await shownPage(page, sites, listedSites);
 	return { url, title, ...(listed ? { errors: 0, warnings: 0 } : totals) };
 }
 
-export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[]): Promise<string> {
-	return render({ page: await pageHeader(page, totals, sites) }, { raw: false, codegen: false });
+export async function pingText(page: Page, totals: { errors: number; warnings: number }, sites: readonly string[], listedSites: readonly string[]): Promise<string> {
+	return render({ page: await pageHeader(page, totals, sites, listedSites) }, { raw: false, codegen: false });
 }
 
 /** The Playwright code of a verb that leaves out what belongs to a listed site. The code has no such filter, so it shows only while the list is empty. */
-export const unfilteredCode = ({ phiSites }: Pick<Ctx, "phiSites">, code: string): { code?: string } => (phiSites.length > 0 ? {} : { code });
+export const unfilteredCode = ({ listedSites }: Pick<Ctx, "listedSites">, code: string): { code?: string } => (listedSites.length > 0 ? {} : { code });

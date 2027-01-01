@@ -68,6 +68,29 @@ describe("socket", () => {
 		});
 	});
 
+	test("a daemon that says it still waits for the person keeps the caller past its timeout", async () => {
+		server = await serve(socketPath(), async (request, caller) => {
+			for (let turn = 0; turn < 4; turn++) {
+				await Bun.sleep(60);
+				caller.waiting();
+			}
+			return { id: request.id, result: { text: "late", exitCode: 0 } };
+		});
+		expect(await call({ socketPath: socketPath() }, { id: "1", method: "ping" }, 150)).toMatchObject({ result: { text: "late" } });
+	});
+
+	test("tells the daemon that the caller is gone", async () => {
+		const seen = Promise.withResolvers<boolean[]>();
+		server = await serve(socketPath(), async (request, caller) => {
+			const before = caller.gone;
+			await Bun.sleep(120);
+			seen.resolve([before, caller.gone]);
+			return { id: request.id, result: { text: "", exitCode: 0 } };
+		});
+		await expect(call({ socketPath: socketPath() }, { id: "1", method: "ping" }, 40)).rejects.toThrow("Timed out");
+		expect(await seen.promise).toEqual([false, true]);
+	});
+
 	test("rejects when the daemon takes longer than the timeout", async () => {
 		server = await serve(
 			socketPath(),

@@ -1,5 +1,17 @@
 # Changelog
 
+## v10.11.1 (2027-01-01)
+
+### Fixes
+
+- fix(demo): wait for the browser to end when the recorder closes at start ([#372](https://github.com/detailedghost/dg-ai/pull/372))
+
+## v10.11.0 (2026-12-31)
+
+### Features
+
+- feat(pw): open headless scratch sessions in Blood Browser first ([#370](https://github.com/detailedghost/dg-ai/pull/370))
+
 ## v10.10.0 (2026-12-31)
 
 ### Features

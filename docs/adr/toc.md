@@ -142,4 +142,6 @@ belong with their owning private tooling repository.
 - [0076 — pw refuses lookups by text or value on a PHI site, in ext and local mode](0076-pw-refuses-lookups-by-text-or-value-on-a-phi-site-in-ext-and-local-mode.md)
 - [0077 — PHI capture is blocked by default and only the person can allow it in the popup](0077-phi-capture-is-blocked-by-default-and-only-the-person-can-allow-it-in-the-popup.md)
 - [0078 — dg's own browser does not open a site from the PHI list](0078-dg-own-browser-does-not-open-a-site-from-the-phi-list.md)
+- [0079 — The person can allow one listed site in dg's own browser and decides on shared logins](0079-the-person-can-allow-one-listed-site-in-dgs-own-browser-and-decides-on-shared-logins.md)
 - [0081 — dg snipe stops at the Shop Pay review page and prints a notice before each run](0081-dg-snipe-stops-at-the-shop-pay-review-page-and-prints-a-notice-before-each-run.md)
+- [0083 — pw uses Blood Browser first for a headless scratch open and falls back to Chromium one time](0083-pw-uses-blood-browser-first-for-a-headless-scratch-open-and-falls-back-to-chromi.md)

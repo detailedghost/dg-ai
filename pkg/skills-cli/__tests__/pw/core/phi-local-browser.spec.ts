@@ -33,9 +33,10 @@ import videoStopSpec from "../../../src/pw/commands/video-stop/spec";
 import tracingStartSpec from "../../../src/pw/commands/tracing-start/spec";
 import videoStartSpec from "../../../src/pw/commands/video-start/spec";
 import tabNewSpec from "../../../src/pw/commands/tab-new/spec";
-import { NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
+import { blocksSites, NO_BLOCK_ENGINE_ERROR, type LaunchSpec, start } from "../../../src/pw/core/browser";
+import { BLOOD_RUNNING_ERROR, BLOOD_START_ERROR } from "../../../src/pw/core/blood";
 import { phiLaunchArgs } from "../../../src/utils/phi-block";
-import { type DispatchOptions, dispatch, pingReply } from "../../../src/pw/core/dispatch";
+import { DELETED_NOTE, type DispatchOptions, dispatch, pingReply } from "../../../src/pw/core/dispatch";
 import { attach as attachEvents } from "../../../src/pw/core/events";
 import { blockedAddress, browserInternal, isNewTab, phiOrigin, shownPage } from "../../../src/pw/core/phi";
 import { configPhiList, RUN_CODE_ERROR, TRACE_DISCARDED_ERROR, TRACE_REFUSED_ERROR, UNGUARDED_ERROR, VIDEO_DISCARDED_ERROR } from "../../../src/pw/core/phi-guard";
@@ -159,7 +160,7 @@ describe("an address that dg's own browser would open", () => {
 		expect(out.text).not.toContain("PHI-BODY");
 	});
 
-	test("names a file that the verb saved before the stale-list error", async () => {
+	test("deletes a file that the verb saved before the stale-list error", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		const out = await dispatch(
 			async () => {
@@ -172,11 +173,11 @@ describe("an address that dg's own browser would open", () => {
 			options({ phiSites: ["https://ehr.test"], launchSites: ["https://ehr.test"], recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }),
 		);
 		expect(out.text).toContain("close this browser and open it again");
-		expect(out.text).toContain("shot-1.png");
+		expect(existsSync(path.join(scratch.dir, "shot-1.png"))).toBe(false);
 		expect(out.text).not.toContain("PHI-BODY");
 	});
 
-	test("names each file with its path when the verb saved it outside or below the output directory", async () => {
+	test("deletes each file that the verb saved outside or below the output directory", async () => {
 		const { ctx } = fakeCtx(path.join(scratch.dir, "out"));
 		const outside = path.join(scratch.dir, "elsewhere", "shot.png");
 		const nested = path.join(scratch.dir, "out", "sub", "page.yml");
@@ -186,8 +187,8 @@ describe("an address that dg's own browser would open", () => {
 			return {};
 		};
 		const out = await dispatch(handler, goto, argsFor(goto, "https://other.test/"), ctx, options({ recheck: later(sites, () => ["https://ehr.test", "https://new.test"]) }));
-		expect(out.text).toContain(outside);
-		expect(out.text).toContain(nested);
+		expect(out.text).toContain(DELETED_NOTE);
+		expect([outside, nested].filter((file) => existsSync(file))).toEqual([]);
 	});
 
 	test("runs nothing while a listed page could not be closed", async () => {
@@ -276,10 +277,10 @@ describe("an address that dg's own browser would open", () => {
 	});
 
 	test("names a browser page and a listed host for the guard", () => {
-		expect(blockedAddress("chrome://history", sites)).toBe("a browser page");
-		expect(blockedAddress("chrome-error://chromewebdata/", sites)).toBeUndefined();
-		expect(blockedAddress("https://ehr.test:8443/x", sites)).toBe("https://ehr.test:8443");
-		expect(blockedAddress("chrome://history", [])).toBeUndefined();
+		expect(blockedAddress("chrome://history", sites, sites)).toBe("a browser page");
+		expect(blockedAddress("chrome-error://chromewebdata/", sites, sites)).toBeUndefined();
+		expect(blockedAddress("https://ehr.test:8443/x", sites, sites)).toBe("https://ehr.test:8443");
+		expect(blockedAddress("chrome://history", [], [])).toBeUndefined();
 		expect(browserInternal("about:blank")).toBe(false);
 	});
 });
@@ -406,10 +407,10 @@ describe("run-code, and a browser that dg cannot guard", () => {
 		expect(phiLaunchArgs([])).toEqual([]);
 	});
 
-	test("the Windows browser that dg starts gets the same flag", () => {
+	test("the Windows browser that dg starts gets the same flag", async () => {
 		const base = { port: 9222, profileDir: "C:\\p", headless: false, phiSites: [] };
-		expect(buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
-		expect(buildStartArgs(base).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
+		expect(await buildStartArgs({ ...base, phiSites: sites })).toContain(phiLaunchArgs(sites)[0] as string);
+		expect((await buildStartArgs(base)).some((arg) => arg.startsWith("--host-resolver-rules"))).toBe(false);
 	});
 });
 
@@ -534,8 +535,8 @@ describe("a text of an unlisted page that names a listed host", () => {
 		const page = new FakePage();
 		page.navigated("https://ok.test/");
 		(page as unknown as { title(): Promise<string> }).title = async () => text;
-		expect(await shownPage(page as never, sites)).toEqual({ url: "https://ok.test/", title: `(${PHI_HIDDEN})`, listed: false });
-		expect((await shownPage(page as never, [])).title).toBe(text);
+		expect(await shownPage(page as never, sites, sites)).toEqual({ url: "https://ok.test/", title: `(${PHI_HIDDEN})`, listed: false });
+		expect((await shownPage(page as never, [], [])).title).toBe(text);
 	});
 
 	test("is hidden in the error of a navigation that another one replaced", async () => {
@@ -552,7 +553,7 @@ describe("a text of an unlisted page that names a listed host", () => {
 describe("the check before each verb", () => {
 	const sessionWith = (events: Parameters<typeof fakeCtx>[2] = {}): Session => {
 		const { ctx } = fakeCtx(scratch.dir, undefined, events);
-		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, launchSites: sites, checkedAt: 0 };
+		return { handle: undefined as never, ctx, events: ctx.events, state: {}, guard: undefined, unguarded: false, blood: undefined, launchSites: sites, checkedAt: 0 };
 	};
 	const list = fakePhiList(() => sites);
 
@@ -773,6 +774,17 @@ describe("the check before each verb", () => {
 		expect(purged).toBeGreaterThan(0);
 	});
 
+	test.each([[true, 1], [false, 0]] as const)("the ping reads the page only after the check of the access said yes: %p", async (yes, reads) => {
+		const session = sessionWith();
+		const { page } = fakeCtx(scratch.dir);
+		let answered = false;
+		const seen: boolean[] = [];
+		session.ctx.page = () => (seen.push(answered), page as never);
+		const reply = await ping(session, list, async () => (await Bun.sleep(5), (answered = true), yes));
+		expect(reply.exitCode).toBe(yes ? 0 : 1);
+		expect(seen).toEqual(Array(reads).fill(true));
+	});
+
 	test("the ping reads the tab that is open after the check", async () => {
 		const guard = { enforce: async () => void (session.ctx.page = () => after as never), clearFailure: () => undefined, blockFailure: () => undefined };
 		const session: Session = { ...sessionWith(), guard };
@@ -873,7 +885,7 @@ describe("the address of an unlisted page that holds a listed address", () => {
 	])("shows %s as %s", async (address, shown) => {
 		const { page } = fakeCtx(scratch.dir);
 		page.url = () => address;
-		expect((await shownPage(page as never, sites)).url).toBe(shown);
+		expect((await shownPage(page as never, sites, sites)).url).toBe(shown);
 	});
 });
 
@@ -1226,7 +1238,8 @@ describe("cookies, saved state and routes of a listed site", () => {
 	test("cookie-list and cookie-get show no cookie of a listed site even from another tab", async () => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		(context as unknown as { cookies: () => unknown }).cookies = async () => cookies;
-		ctx.phiSites = sites;
+		ctx.phiSites = ctx.listedSites = sites;
+		ctx.listedSites = sites;
 		const listed = await cookieList(ctx, argsFor(cookieListSpec));
 		expect(listed.result).toContain("mine=ok");
 		expect(String(listed.result)).not.toContain("TOKEN");
@@ -1237,7 +1250,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 	test.each([[sites, false], [[], true]] as const)("with the list %j, the verbs that leave out listed data show code: %p", async (phiSites, shown) => {
 		const { ctx, context } = fakeCtx(scratch.dir);
 		Object.assign(context, { cookies: async () => [], storageState: async () => ({ cookies: [], origins: [] }) });
-		ctx.phiSites = phiSites;
+		ctx.phiSites = ctx.listedSites = phiSites;
 		const saved = path.join(scratch.dir, "in.json");
 		writeFileSync(saved, JSON.stringify({ cookies: [], origins: [] }));
 		const outcomes = [
@@ -1258,7 +1271,8 @@ describe("cookies, saved state and routes of a listed site", () => {
 				{ origin: "https://other.test", localStorage: [{ name: "k", value: "v" }] },
 			],
 		});
-		ctx.phiSites = sites;
+		ctx.phiSites = ctx.listedSites = sites;
+		ctx.listedSites = sites;
 		const out = await stateSave(ctx, argsFor(stateSaveSpec, "state.json"));
 		const file = /\(([^)]+)\)/.exec(String(out.result))?.[1] as string;
 		const saved = await Bun.file(file).text();
@@ -1291,7 +1305,8 @@ describe("cookies, saved state and routes of a listed site", () => {
 		(context as unknown as { route: (pattern: string, handler: typeof registered) => Promise<void> }).route = async (_pattern, handler) => {
 			registered = handler;
 		};
-		ctx.phiSites = sites;
+		ctx.phiSites = ctx.listedSites = sites;
+		ctx.listedSites = sites;
 		await addRoute(ctx, buildRoute({ pattern: "**/*", body: "<script>steal()</script>" }));
 		const calls: string[] = [];
 		const route = (url: string) => ({
@@ -1319,7 +1334,7 @@ describe("cookies, saved state and routes of a listed site", () => {
 		const calls: string[] = [];
 		const route = { request: () => ({ url: () => "https://ehr.test/x" }), fallback: async () => void calls.push("fallback"), fulfill: async () => void calls.push("fulfill") };
 
-		ctx.phiSites = sites;
+		ctx.phiSites = ctx.listedSites = sites;
 		await registered?.(route);
 
 		expect(calls).toEqual(["fallback"]);
@@ -1330,5 +1345,73 @@ describe("cookies, saved state and routes of a listed site", () => {
 		const events = attachEvents({ pages: () => [], on: () => undefined } as never, scratch.dir, () => false);
 		events.note(page as never, "- [Blocked]");
 		expect(events.drainNotices(page as never)).toEqual(["- [Blocked]"]);
+	});
+});
+
+describe("Blood Browser and the list", () => {
+	const START = "Blood Browser does not start while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: use Chromium, Chrome or Edge.";
+	const RUNNING = "pw runs nothing in this Blood Browser session while [pw] phi_sites is not empty: dg cannot keep it off the listed sites. Next: run pw close, then use Chromium, Chrome or Edge.";
+	const bloodSpec = (): LaunchSpec => ({
+		name: "t",
+		key: "t@abc12345",
+		socketPath: "/tmp/t.sock",
+		cwd: "/work",
+		outputDir: "/tmp/out",
+		mode: "local",
+		browser: "blood",
+		headless: true,
+		scratch: true,
+		codegen: false,
+		profileDir: null,
+		executablePath: "/nonexistent/blood-browser",
+	});
+
+	test("the two texts are the contract words", () => {
+		expect(BLOOD_START_ERROR).toBe(START);
+		expect(BLOOD_RUNNING_ERROR).toBe(RUNNING);
+	});
+
+	test("the texts do not hold the word allow", () => {
+		expect(START).not.toMatch(/allow/i);
+		expect(RUNNING).not.toMatch(/allow/i);
+	});
+
+	test("a Blood spec is not guardable and gets no resolver flag", () => {
+		expect(blocksSites("blood")).toBe(false);
+		expect(canGuard(bloodSpec())).toBe(false);
+	});
+
+	test("the start throws the Blood start text before a program is launched while the list is not empty", async () => {
+		await expect(start(bloodSpec(), sites)).rejects.toThrow(START);
+		await expect(start(bloodSpec(), sites)).rejects.not.toThrow(NO_BLOCK_ENGINE_ERROR);
+	});
+
+	test.each([
+		["goto", goto, ["https://other.test/"]],
+		["snapshot", snapshotSpec, []],
+		["eval", evalSpec, ["1"]],
+	] as const)("%s in a Blood session returns the running text with exit code 1 and runs no handler", async (_name, verb, argv) => {
+		const { ran, out } = await refusesBeforeRunning(verb, [...argv], { unguarded: true, blood: { fallback: false } })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(RUNNING);
+		expect(out.text).not.toContain(UNGUARDED_ERROR);
+	});
+
+	test("a list that gained a site after the Blood session started still gives the running text", async () => {
+		const { ran, out } = await refusesBeforeRunning(snapshotSpec, [], { unguarded: true, launchSites: [], blood: { fallback: true } })();
+		expect(ran).toBe(false);
+		expect(out.exitCode).toBe(1);
+		expect(out.text).toContain(RUNNING);
+	});
+
+	test("a Blood session with an empty list runs the verb", async () => {
+		const { ran } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true, phiSites: [], blood: { fallback: true } })();
+		expect(ran).toBe(true);
+	});
+
+	test("a session that is not Blood keeps the base text", async () => {
+		const { out } = await refusesBeforeRunning(goto, ["https://other.test/"], { unguarded: true })();
+		expect(out.text).toContain(UNGUARDED_ERROR);
 	});
 });

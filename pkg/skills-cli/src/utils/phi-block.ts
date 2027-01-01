@@ -1,4 +1,4 @@
-import { isBrowserPage, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiRulesTooLong, phiSpellings } from "@dg/common";
+import { isBrowserPage, PHI_RULES_MAX_BYTES, phiHostListed, phiHostRules, phiListedHosts, phiPageAddress, phiRulesTooLong, phiSpellings } from "@dg/common";
 import type { TourScript } from "@dg/common";
 
 const PROXY_VARIABLES = new Set(["http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "socks_server", "auto_proxy"]);
@@ -15,16 +15,55 @@ export function canaryHost(sites: readonly string[]): string {
 	throw new Error("[pw] phi_sites leaves no name free that can prove the block.");
 }
 
+/** The parent domains whose hosts stay closed while a listed site is open, with the open listed sites and the single hosts that the person said Yes for. */
+export type SisterBlock = { parents: readonly string[]; openSites: readonly string[]; openHosts: readonly string[] };
+
+const NO_SISTERS: SisterBlock = { parents: [], openSites: [], openHosts: [] };
+const under = (host: string, parent: string): boolean => host === parent || host.endsWith(`.${parent}`);
+const plainHost = (host: string): string => host.toLowerCase().replace(/\.+$/, "");
+
+/** The parent domains as site keys, for the code that takes a site list. */
+export const parentSites = ({ parents }: SisterBlock): string[] => parents.map((parent) => `https://${parent}`);
+
+export function sisterHostBlocked(host: string, { parents, openSites, openHosts }: SisterBlock): boolean {
+	const name = plainHost(host);
+	return parents.some((parent) => under(name, parent)) && !phiHostListed(name, openSites) && !openHosts.includes(name);
+}
+
+/** The origin of an address on a closed sister host, or undefined. */
+export function sisterOrigin(address: string, block: SisterBlock | undefined): string | undefined {
+	if (!block || block.parents.length === 0) return undefined;
+	try {
+		const { hostname, origin, protocol, host } = new URL(phiPageAddress(address));
+		if (!sisterHostBlocked(hostname, block)) return undefined;
+		return origin === "null" ? `${protocol}//${host}` : origin;
+	} catch {
+		return undefined;
+	}
+}
+
+/** An EXCLUDE rule wins over every MAP rule, so a host that a listed site still blocks never gets one, and a subdomain wildcard never spans a blocked listed host. */
+function sisterRules(sites: readonly string[], block: SisterBlock): string[] {
+	const exclude = (host: string): string[] => phiSpellings(host).map((form) => `EXCLUDE ${form}`);
+	const blocked = phiListedHosts(sites);
+	const open = [
+		...phiListedHosts(block.openSites).flatMap((host) => (phiHostListed(host, sites) ? [] : [...exclude(host), ...(blocked.some((other) => under(other, host)) ? [] : exclude(`*.${host}`))])),
+		...block.openHosts.flatMap((host) => (phiHostListed(host, sites) ? [] : exclude(host))),
+	];
+	return block.parents.length === 0 ? [] : [...phiHostRules(parentSites(block)), ...open];
+}
+
 export type PhiBlock = { sites: readonly string[]; args: string[]; env: Record<string, string> };
 
 export const LIST_CHANGED_ERROR =
 	"A host joined [pw] phi_sites while this recording ran, and this browser has no block for it, so the recording stopped and no video was kept. Next: start the recording again.";
 
-export function phiLaunchArgs(sites: readonly string[]): string[] {
+export function phiLaunchArgs(sites: readonly string[], sisters: SisterBlock = NO_SISTERS): string[] {
 	const tooLong = phiRulesTooLong(sites);
 	if (tooLong) throw new Error(`[pw] phi_sites ${tooLong}. Next: shorten the list in config.toml.`);
-	const rules = phiHostRules(sites);
-	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost(sites)} 127.0.0.1:1`].join(",")}`] : [];
+	const rules = [...phiHostRules(sites), ...sisterRules(sites, sisters)];
+	if (rules.join(",").length > PHI_RULES_MAX_BYTES) throw new Error("[pw] phi_sites and the sites that share a login with an allowed one need more browser rules than one launch flag holds. Next: shorten the list in config.toml.");
+	return rules.length > 0 ? [`--host-resolver-rules=${[...rules, `MAP ${canaryHost([...sites, ...parentSites(sisters)])} 127.0.0.1:1`].join(",")}`] : [];
 }
 
 const hasProxy = (env: NodeJS.ProcessEnv): boolean =>
@@ -42,9 +81,9 @@ export function phiLaunchEnv(sites: readonly string[], env: NodeJS.ProcessEnv = 
 	return { ...env, no_proxy: merged, NO_PROXY: merged };
 }
 
-export function phiBlock(sites: readonly string[], env: NodeJS.ProcessEnv = process.env): PhiBlock {
-	const launchEnv = Object.entries(phiLaunchEnv(sites, env)).flatMap(([name, value]) => (value === undefined ? [] : [[name, value] as const]));
-	return { sites, args: phiLaunchArgs(sites), env: Object.fromEntries(launchEnv) };
+export function phiBlock(sites: readonly string[], env: NodeJS.ProcessEnv = process.env, sisters: SisterBlock = NO_SISTERS): PhiBlock {
+	const launchEnv = Object.entries(phiLaunchEnv([...sites, ...parentSites(sisters)], env)).flatMap(([name, value]) => (value === undefined ? [] : [[name, value] as const]));
+	return { sites, args: phiLaunchArgs(sites, sisters), env: Object.fromEntries(launchEnv) };
 }
 
 export const isAddress = (host: string): boolean => host.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(host);

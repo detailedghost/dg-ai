@@ -10,6 +10,7 @@ import {
 	type PwExtCliResult,
 	type PwExtRequest,
 	type PwExtVerb,
+	type PW_EXT_DG_VERBS,
 	type PW_EXT_WEBMCP_VERBS,
 	type PwExtModuleVerb,
 	isPwExtModuleVerb,
@@ -198,7 +199,7 @@ function stageFile(file: string, cwd: string): StagedFile {
 	};
 }
 
-type CliVerb = Exclude<PwExtVerb, (typeof PW_EXT_WEBMCP_VERBS)[number] | PwExtModuleVerb>;
+type CliVerb = Exclude<PwExtVerb, (typeof PW_EXT_WEBMCP_VERBS)[number] | (typeof PW_EXT_DG_VERBS)[number] | PwExtModuleVerb>;
 
 const POSITIONALS: Record<CliVerb, readonly string[]> = {
 	current: [],

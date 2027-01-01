@@ -1,7 +1,7 @@
 import type { ApprovalRequest } from "@/lib/background/approval";
 import { escapeControlChars, REASON_MAX_CHARS, denyReasonSuffix, siteDenyText } from "@/lib/background/deny-reason";
 import { type AnswerDuration, type AnswerScope, type GrantAnswer, REMEMBER_MS } from "@/lib/background/grant-store";
-import type { SiteAllowRequest } from "@/lib/background/site-allow-prompt";
+import type { DgSiteRequest, PromptRequest, SiteAllowRequest } from "@/lib/background/site-allow-prompt";
 import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { button, element } from "./dom";
 
@@ -21,6 +21,12 @@ export type PromptView = {
 	/** The addresses where an allowance lets agents read a PHI page. */
 	readable?: readonly string[];
 	sessionEnd: string;
+	/** False hides the reason box, because the agent gets a fixed refusal. */
+	reasons?: false;
+	/** The one line that says what Confirm does; it replaces the scope and remember text. */
+	rule?: string;
+	/** A box that only the person can tick; it travels as `always` on Confirm. */
+	always?: string;
 };
 
 const ALLOW_CARD: Card = { choice: "allow", title: "Allow", hint: "Full access to this site." };
@@ -71,6 +77,44 @@ export function siteAllowView(request: SiteAllowRequest): PromptView {
 		sessionEnd: "this dg session",
 	};
 }
+
+const askerLines = (request: DgSiteRequest): string[] => [`Agent: ${request.agent}`, `Browser session: ${request.browserSession}`];
+
+const DG_BROWSER_LINE = "This is for the browser that dg opens.";
+
+export function dgSiteView(request: DgSiteRequest): PromptView {
+	const deny: Card = { choice: "deny", title: "No", hint: "Nothing changes. The agent gets a fixed refusal." };
+	if (request.kind === "login") {
+		const site = request.site ?? request.siteKey;
+		return {
+			title: "Use a shared login in the browser that dg opens?",
+			subject: site,
+			intro: `${DG_BROWSER_LINE} ${site} shares a login with ${request.siteKey}, a site on your PHI list. Use it here? The browser ("${request.browserSession}") can send that login to ${site} only, not to any other site below the same parent domain. Agents do not get its value from dg, but a script on an allowed or approved page can read a login cookie that has no HttpOnly mark. The Yes is for this agent; while another agent in this browser has its own Yes for ${site}, a Stop of one agent leaves the login in the browser for the other. Default: No.`,
+			lines: askerLines(request),
+			cards: [deny, { choice: "allow", title: "Yes, use the login", hint: "It works on that site only, until the browser closes or opens again, or you click Stop. If a listed site is open in this browser, the browser opens again and that closes its tabs." }],
+			durations: false,
+			groupAvailable: false,
+			sessionEnd: "the browser closes",
+			reasons: false,
+			rule: `The login of ${request.siteKey} is used on ${site} only, until the browser closes or opens again, or you click Stop.`,
+			always: "Always allow shared logins in the browser that dg opens. You can turn this off in the extension options.",
+		};
+	}
+	return {
+		title: "Allow this site in the browser that dg opens?",
+		subject: `${request.siteKey} and all its subdomains and ports`,
+		intro: `${DG_BROWSER_LINE} The site is on your PHI list. Every agent that uses this browser ("${request.browserSession}") can read the pages of this site, and the browser keeps a sign-in in its profile on this computer. A sign-in that this site shares with its parent domain works on this site only, until the access ends. Sister sites of this site (other sites below the same parent domain) stay closed in this browser until the access ends, so a sign-in that needs one of them does not work without your Yes for it. Allowing opens the browser again, and that closes the tabs of every agent that uses it.`,
+		lines: askerLines(request),
+		cards: [deny, { choice: "allow", title: "Allow", hint: "Agents can open and read this site in this browser until it closes or you click Stop." }],
+		durations: false,
+		groupAvailable: false,
+		sessionEnd: "the browser closes",
+		reasons: false,
+		rule: `Allowed on ${request.siteKey} in this browser until it closes or you click Stop.`,
+	};
+}
+
+export const promptViewOf = (request: PromptRequest): PromptView => ("browser" in request ? dgSiteView(request) : siteAllowView(request));
 
 export function approvalView(request: ApprovalRequest): PromptView {
 	return {
@@ -251,11 +295,19 @@ export function buildPromptPage(
 		if (choice !== "deny") send(choice);
 	});
 	const deny = button(doc, "btn act act-deny", "Deny", () => send("deny"));
-	pin.append(choices, confirm, deny);
+	const alwaysBox = element(doc, "label", "note");
+	const alwaysInput = element(doc, "input");
+	alwaysInput.type = "checkbox";
+	alwaysInput.id = "prompt-always";
+	alwaysBox.htmlFor = "prompt-always";
+	alwaysBox.append(alwaysInput, ` ${view.always ?? ""}`);
+	alwaysBox.hidden = true;
+	pin.append(choices, ...(view.always === undefined ? [] : [alwaysBox]), confirm, deny);
 
 	const keptOnlyForGroup = () => choice !== "read" && scope === "session" && remember === "30d" && !view.groupAvailable;
 
 	function ruleText(): string {
+		if (view.rule !== undefined) return view.rule;
 		const readOnly = choice === "read";
 		const open = view.readable ?? [];
 		const reads = open.length === 0 ? "" : `, except on ${open.join(", ")} while ${EVERYTHING} is on there,`;
@@ -284,8 +336,10 @@ export function buildPromptPage(
 			const radio = label.querySelector("input");
 			if (radio) radio.checked = value === choice;
 		}
-		reasonBox.hidden = !denying;
-		choices.hidden = denying || !view.durations;
+		reasonBox.hidden = !denying || view.reasons === false;
+		alwaysBox.hidden = denying || view.always === undefined;
+		choices.hidden = denying || (!view.durations && view.rule === undefined);
+		twoCol.hidden = !view.durations;
 		confirm.hidden = denying;
 		deny.hidden = !denying;
 		const thirty = rememberSelect.options[1];
@@ -326,6 +380,7 @@ export function buildPromptPage(
 			scope: kept ? scope : "session",
 			remember: kept ? remember : "session",
 			...(note === "" ? {} : { reason: note }),
+			...(given === "allow" && view.always !== undefined && alwaysInput.checked ? { always: true as const } : {}),
 		});
 	}
 

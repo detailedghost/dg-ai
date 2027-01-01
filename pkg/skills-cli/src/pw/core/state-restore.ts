@@ -1,11 +1,11 @@
 import type { SessionRecord } from "./registry";
-import { call } from "./socket";
+import { call, type DaemonRequest } from "./socket";
 import type { ClientEnv } from "./spec";
 import { statePathFor } from "./states";
 
 export type RestoreTarget = Pick<
 	SessionRecord,
-	"name" | "scratch" | "socketPath"
+	"name" | "socketPath" | "scratch" | "fallback"
 >;
 
 const LOADED = /^Loaded (\d+) cookies, (\d+) origins with localStorage\.( IndexedDB was not restored\.)?/m;
@@ -25,7 +25,7 @@ export async function restoreState(
 	name: string,
 	env: ClientEnv,
 ): Promise<number> {
-	const response = await call(target, {
+	const request: Extract<DaemonRequest, { params: unknown }> = {
 		id: "state-load",
 		method: "run",
 		params: {
@@ -33,13 +33,16 @@ export async function restoreState(
 			cwd: env.cwd,
 			raw: true,
 		},
-	});
+	};
+	const response = await call(target, request);
 	if ("error" in response) {
 		env.err(response.error);
 		return 1;
 	}
-	if (response.result.exitCode !== 0) {
-		env.err(response.result.text);
+	const { result } = response;
+	if (result.notice) env.err(result.notice);
+	if (result.exitCode !== 0) {
+		env.err(result.text);
 		return 1;
 	}
 	env.out(restoreMessage(target, name, response.result.text));

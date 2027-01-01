@@ -1,18 +1,19 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { wslChromiumArgs } from "@dg/common/node";
-import type { Browser, BrowserContext, BrowserType } from "playwright-core";
+import type { Browser, BrowserContext, BrowserType, Cookie } from "playwright-core";
+import { BLOOD_START_ERROR } from "./blood";
 import { MIN_BUN } from "./bun-version";
-import { phiBlock } from "../../utils/phi-block";
+import type { SisterBlock } from "../../utils/phi-block";
 import { downloadedChromium, markerPath } from "./downloaded";
 import {
 	browserOverride,
 	findInstalledChromium,
+	isChromiumFile,
 	searchedLocations,
 	windowsPrefixes,
 } from "../../utils/find-browser";
 import type { BrowserName, SessionRecord } from "./registry";
-import { readSeed } from "./states";
+import { readSeed, seedOf, type StorageState } from "./states";
 import { closeWindowsBrowser } from "./windows";
 import { loadCompanion } from "../../install/companion";
 
@@ -83,7 +84,7 @@ function triedLocations(): string[] {
 
 export function systemBrowserPresent(
 	channel: SystemChannel,
-	exists: (file: string) => boolean = existsSync,
+	exists: (file: string) => boolean = isChromiumFile,
 ): boolean {
 	return channelExecutables(channel).some((file) => exists(file));
 }
@@ -102,6 +103,10 @@ export function chromiumExecutable(
 	return seams.override?.() ?? seams.installed?.() ?? seams.downloaded();
 }
 
+export function launchTarget(pick: LaunchPick): Pick<LaunchSpec, "browser" | "executablePath"> {
+	return "channel" in pick ? { browser: pick.channel } : { browser: "chromium", executablePath: pick.executablePath };
+}
+
 export function pickLaunch(seams: LaunchSeams = DEFAULT_SEAMS): LaunchPick {
 	const override = seams.override?.();
 	if (override) return { executablePath: override };
@@ -118,7 +123,19 @@ export type BrowserHandle = {
 	close(): Promise<void>;
 	/** True when the start took a shared login of a listed site out of the profile or the saved state. */
 	loginWithheld?: boolean;
+	/** The shared logins that the start took out of the saved state. */
+	withheld?: readonly Cookie[];
 };
+
+/** A browser that failed its start and did not close. */
+export class StillOpenError extends Error {
+	constructor(
+		error: unknown,
+		readonly close: () => Promise<void>,
+	) {
+		super(error instanceof Error ? error.message : String(error), { cause: error });
+	}
+}
 
 const ACTION_TIMEOUT_MS = 5_000;
 const NAVIGATION_TIMEOUT_MS = 60_000;
@@ -133,6 +150,7 @@ async function engine(
 		case "msedge":
 			return { type: chromium, channel: browser };
 		case "chromium":
+		case "blood":
 			return { type: chromium };
 		case "firefox":
 			return { type: firefox };
@@ -200,13 +218,17 @@ export const blocksSites = (browser: BrowserName): boolean =>
 export async function start(
 	spec: LaunchSpec,
 	sites: readonly string[],
+	listedSites: readonly string[] = sites,
+	sisters?: SisterBlock,
+	carried?: StorageState,
 ): Promise<BrowserHandle> {
 	if (spec.mode === "cdp") return connectCdp(spec);
-	if (sites.length > 0 && !blocksSites(spec.browser))
-		throw new Error(NO_BLOCK_ENGINE_ERROR);
+	if (listedSites.length > 0 && !blocksSites(spec.browser))
+		throw new Error(spec.browser === "blood" ? BLOOD_START_ERROR : NO_BLOCK_ENGINE_ERROR);
 	const { type, channel } = await engine(spec.browser);
 	const chromiumBased = blocksSites(spec.browser);
-	const block = phiBlock(sites);
+	const { phiBlock } = await import("../../utils/phi-block");
+	const block = phiBlock(sites, process.env, sisters);
 	const launchOptions = {
 		headless: spec.headless,
 		...(channel ? { channel } : {}),
@@ -220,19 +242,20 @@ export async function start(
 	let context: BrowserContext;
 	let closeBrowser: () => Promise<void>;
 	let loginWithheld = false;
+	let withheld: Cookie[] = [];
 	if (spec.profileDir) {
 		const { forgetStoredWorkers, freshCache } = await import("../../utils/stored-pages");
 		const { forgetSharedLogins } = await import("../../utils/stored-logins");
 		const { holdProfile } = await import("../../utils/profile-lock");
 		const releaseProfile = await holdProfile(spec.profileDir);
-		const cache = freshCache(chromiumBased ? sites : []);
+		const cache = freshCache(chromiumBased ? listedSites : []);
 		const letGo = async (): Promise<void> => {
 			cache.remove();
 			await releaseProfile();
 		};
 		try {
-			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, sites);
-			if (sites.length > 0) forgetStoredWorkers(spec.profileDir);
+			loginWithheld = chromiumBased && forgetSharedLogins(spec.profileDir, listedSites);
+			if (listedSites.length > 0) forgetStoredWorkers(spec.profileDir);
 			context = await type.launchPersistentContext(spec.profileDir, {
 				...launchOptions,
 				...(chromiumBased ? { args: [...wslChromiumArgs(), ...block.args, ...cache.args] } : {}),
@@ -244,8 +267,9 @@ export async function start(
 		}
 		closeBrowser = () => context.close().then(letGo);
 	} else {
-		const seed = spec.storageState ? readSeed(spec.storageState, sites) : undefined;
-		loginWithheld = seed?.loginWithheld ?? false;
+		const seed = carried ? seedOf(carried, listedSites) : spec.storageState ? readSeed(spec.storageState, listedSites) : undefined;
+		withheld = seed?.withheld ?? [];
+		loginWithheld = withheld.length > 0;
 		const browser = await type.launch(launchOptions);
 		try {
 			context = await browser.newContext({
@@ -254,7 +278,7 @@ export async function start(
 			});
 			await context.newPage();
 		} catch (error) {
-			await browser.close().catch(() => undefined);
+			await browser.close().catch(() => Promise.reject(new StillOpenError(error, () => browser.close())));
 			throw error;
 		}
 		closeBrowser = () => browser.close();
@@ -263,5 +287,5 @@ export async function start(
 	const closed = new Promise<void>((resolve) =>
 		context.once("close", () => resolve()),
 	);
-	return { ...finish(context, closed, closeBrowser), loginWithheld };
+	return { ...finish(context, closed, closeBrowser), loginWithheld, withheld };
 }

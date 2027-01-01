@@ -8,11 +8,13 @@ import {
 	CHAT_PROTOCOL_VERSION,
 	OVERWATCH_SESSION_ID,
 	PW_EXT_READ_VERBS,
+	PW_EXT_DG_VERBS,
 	PW_EXT_WEBMCP_VERBS,
 	PW_EXT_WRITE_VERBS,
 	type SessionBootstrap,
 	validateChatFrame,
 } from "@dg/common";
+import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { handleOverwatchFrameSafely } from "@/lib/background/local-pages";
 import { createRememberedWebMcpGrants, type RememberedWebMcpGrants } from "@/lib/background/webmcp-approval";
 import { createWebMcpSigner } from "@/lib/background/webmcp-signing";
@@ -404,7 +406,7 @@ test("the first frame sent on open is the connect capability handshake carrying 
 		token: bootstrap.token,
 		protocolVersion: CHAT_PROTOCOL_VERSION,
 		extensionVersion: "1.9.3",
-		pwExtVerbs: [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS],
+		pwExtVerbs: [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS, ...PW_EXT_DG_VERBS],
 	});
 });
 
@@ -1084,7 +1086,7 @@ test("the background lists the pw --ext verbs it supports in its connect handsha
 	const connect = socket.send.mock.calls
 		.map(([raw]) => JSON.parse(raw))
 		.find((frame) => frame.type === "connect");
-	expect(connect.pwExtVerbs).toEqual([...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS]);
+	expect(connect.pwExtVerbs).toEqual([...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS, ...PW_EXT_DG_VERBS]);
 });
 
 test("a socket error is relayed to the chat page as a connection change with its detail", async () => {
@@ -2015,7 +2017,7 @@ test("the popup lists Web MCP session and remembered grants and revokes one or a
 	await remembered.add({ site: "https://live.com", tool: "dg_outlook_move" });
 	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
 	expect(await remembered.list()).toEqual([]);
-	expect(Object.keys(sessionData)).toEqual(["pwExtCaptureEpochs"]);
+	expect(Object.keys(sessionData).sort()).toEqual(["dgBrowserEndedAll", "pwExtCaptureEpochs"]);
 });
 
 test("the popup lists remembered site grants and Revoke removes only that one", async () => {
@@ -3119,6 +3121,111 @@ describe("the PHI allowance ends when control ends", () => {
 			if (original) Object.defineProperty(navigator, "locks", original);
 			else Reflect.deleteProperty(navigator, "locks");
 		}
+	});
+});
+
+test("the popup lists read-only site grants of live sessions and revokes one, a Revoke all removes them", async () => {
+	const stores = webMcpStores();
+	const live = { site: "https://example.test", access: "read", source: "prompt" };
+	stores.sessionData[`pwExtScoped:${FIRST.sessionId}`] = [live, { ...live, site: "https://other.test" }];
+	stores.sessionData[`pwExtScoped:${SECOND.sessionId}`] = [live];
+	stores.sessionData[`pwExtStopped:${SECOND.sessionId}`] = Date.now();
+	const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: stores.remembered });
+	Object.assign(api.storage.session, stores.session);
+	await settle();
+	const listener = getOnMessage();
+	const popup = { id: api.runtime.id, url: api.runtime.getURL("popup.html") };
+	const send = (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!listener?.(message, popup, resolve)) resolve(undefined);
+		});
+
+	const listed = (await send({ type: MSG.webmcpGrantsRequest })) as { grants: unknown[] };
+	expect(listed.grants.filter((grant) => (grant as { kind: string }).kind === "scoped")).toEqual([
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live },
+		{ kind: "scoped", sessionId: FIRST.sessionId, ...live, site: "https://other.test" },
+	]);
+
+	expect(
+		await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", sessionId: FIRST.sessionId, site: "https://example.test", access: "read", source: "prompt" } }),
+	).toEqual({ ok: true });
+	expect(stores.sessionData[`pwExtScoped:${FIRST.sessionId}`]).toEqual([{ ...live, site: "https://other.test" }]);
+	expect(await send({ type: MSG.webmcpRevoke, grant: { kind: "scoped", site: "https://other.test" } })).toEqual({
+		ok: false,
+		error: "Unknown Web MCP grant.",
+	});
+
+	expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+	expect(Object.keys(stores.sessionData).filter((key) => key.startsWith("pwExtScoped:"))).toEqual([]);
+});
+
+describe("sessions that hold access in dg's own browser", () => {
+	const held = (always = false) => ({ agent: "claude", askedAt: Date.now() - 1, always: always ? Date.now() - 1 : 0, endedAt: 0, at: Date.now() });
+	const sender = (api: ReturnType<typeof bootWithStored>["api"], page: string) => ({ id: api.runtime.id, url: api.runtime.getURL(page) });
+	const sendFrom = (listener: ReturnType<typeof bootWithStored>["getOnMessage"], from: Record<string, unknown>) => (message: Record<string, unknown>) =>
+		new Promise<unknown>((resolve) => {
+			if (!(listener() as ((m: unknown, s: unknown, r: (value: unknown) => void) => unknown) | undefined)?.(message, from, resolve)) resolve(undefined);
+		});
+
+	test("a popup Stop works for a session with no agent group, and still refuses a session that holds nothing", async () => {
+		const stop = mock(async (_sessionId: string) => undefined);
+		const handler = Object.assign(async () => ({ ok: true, data: { text: "" } }), { stop, stopTab: async () => undefined });
+		const { api, getOnMessage } = bootWithStored([], { relayHandlers: { "pw-ext": handler } });
+		Object.assign(api.storage.session, { get: mock(async () => ({ [`dgBrowserUse:${FIRST.sessionId}`]: held() })) });
+		await settle();
+		const send = sendFrom(getOnMessage, sender(api, "popup.html"));
+		expect(await send({ type: MSG.pwExtStop, sessionId: "not-driving" })).toEqual({ ok: false, error: "This session drives no agent tab." });
+		expect(await send({ type: MSG.pwExtStop, sessionId: FIRST.sessionId })).toEqual({ ok: true });
+		expect(stop.mock.calls).toEqual([[FIRST.sessionId]]);
+	});
+
+	test("the popup lists them, and no other page can read the list", async () => {
+		const { api, getOnMessage } = bootWithStored([]);
+		Object.assign(api.storage.session, { get: mock(async () => ({ [`dgBrowserUse:${FIRST.sessionId}`]: held(), unrelated: 1 })) });
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: FIRST.sessionId, agent: "claude" }] });
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: DG_BROWSER_MSG.use })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, { id: "other-extension", url: api.runtime.getURL("popup.html") })({ type: DG_BROWSER_MSG.use })).toBeUndefined();
+	});
+
+	test("Revoke all ends them", async () => {
+		const { remembered, sessionData, session } = webMcpStores();
+		sessionData[`dgBrowserUse:${FIRST.sessionId}`] = held();
+		sessionData[`dgBrowserUse:${SECOND.sessionId}`] = held();
+		const { api, getOnMessage } = bootWithStored([], { rememberedWebMcpGrants: remembered });
+		Object.assign(api.storage.session, session);
+		await settle();
+		const send = sendFrom(getOnMessage, sender(api, "popup.html"));
+		expect(((await send({ type: DG_BROWSER_MSG.use })) as { sessions: unknown[] }).sessions).toHaveLength(2);
+		expect(await send({ type: MSG.webmcpRevokeAll })).toEqual({ ok: true });
+		expect(await send({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [] });
+	});
+
+	test("Unpair ends the session's access", async () => {
+		const local = makeLocalArea(storedPairings(FIRST));
+		const { sessionData, session } = webMcpStores();
+		sessionData[`dgBrowserUse:${FIRST.sessionId}`] = held();
+		sessionData[`dgBrowserUse:${SECOND.sessionId}`] = held();
+		const { ask, api, getOnMessage } = bootWithStored([], { local });
+		Object.assign(api.storage.session, session);
+		await settle();
+		await ask({ type: MSG.sessionDisconnect, sessionId: FIRST.sessionId });
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
+	});
+
+	test("Turn off from the options page ends the sessions that got a login through Always, and no other page can ask", async () => {
+		const sessionData: Record<string, unknown> = { [`dgBrowserUse:${FIRST.sessionId}`]: held(true), [`dgBrowserUse:${SECOND.sessionId}`]: held(false) };
+		const { api, getOnMessage } = bootWithStored([]);
+		Object.assign(api.storage.session, {
+			get: mock(async (key: string | null) => (key === null ? { ...sessionData } : { [key]: sessionData[key] })),
+			set: mock(async (items: Record<string, unknown>) => void Object.assign(sessionData, items)),
+			remove: mock(async (key: string) => void delete sessionData[key]),
+		});
+		await settle();
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.always, turnOff: true })).toBeUndefined();
+		expect(await sendFrom(getOnMessage, sender(api, "options.html"))({ type: DG_BROWSER_MSG.always, turnOff: true })).toEqual({ ok: true, on: false });
+		expect(await sendFrom(getOnMessage, sender(api, "popup.html"))({ type: DG_BROWSER_MSG.use })).toEqual({ ok: true, sessions: [{ sessionId: SECOND.sessionId, agent: "claude" }] });
 	});
 });
 

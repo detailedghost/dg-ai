@@ -15,7 +15,7 @@ import {
 	socketPathFor,
 	write,
 } from "./core/registry";
-import { type DaemonRequest, serve } from "./core/socket";
+import { type DaemonRequest, type DaemonResult, serve } from "./core/socket";
 import type { ClientEnv, CommandSpec, Ctx, ParsedArgs } from "./core/spec";
 
 export function useTempEnv(name: string): { readonly dir: string } {
@@ -183,6 +183,7 @@ export class FakePage {
 
 	async waitForLoadState(): Promise<void> {}
 
+	urlOverride: string | undefined;
 	readonly listeners = new Set<(frame: unknown) => void>();
 	readonly frame = { url: () => this.url() };
 	readonly subframes: { url(): string }[] = [];
@@ -213,7 +214,7 @@ export class FakePage {
 	}
 
 	url(): string {
-		return "https://example.test/";
+		return this.urlOverride ?? "https://example.test/";
 	}
 
 	async opener(): Promise<FakePage | null> {
@@ -261,6 +262,9 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		console: () => [],
 		clearConsole: () => undefined,
 		requests: () => [],
+		document: () => undefined,
+		rateLimited: () => false,
+		refusedOpenedTab: () => false,
 		clearRequests: () => undefined,
 		drainNotices: () => [],
 		note: () => undefined,
@@ -272,6 +276,8 @@ export function fakeEvents(overrides: Partial<Events> = {}): Events {
 		takeDialog: () => undefined,
 		takeChooser: () => undefined,
 		purgeDownloads: () => undefined,
+		downloadMark: () => 0,
+		dropDownloads: () => [],
 		undeleted: () => [],
 		kept: () => [],
 		savesEnded: async () => undefined,
@@ -311,7 +317,7 @@ export function fakePhiList(sites: () => readonly string[], failure: () => strin
 /** Dispatch options for a test: the gate follows `phiSites`, so no test runs with a missing member. */
 export function gateOptions(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 	const phiSites = overrides.phiSites ?? [];
-	return { raw: false, codegen: false, state: {}, phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
+	return { raw: false, codegen: false, state: {}, phiSites, listedSites: overrides.listedSites ?? phiSites, unguarded: false, launchSites: phiSites, configError: undefined, clearError: undefined, blockError: undefined, recheck: () => phiSites, changed: () => false, undeleted: () => [], ...overrides };
 }
 
 export function fakeCtx(
@@ -342,6 +348,7 @@ export function fakeCtx(
 		outputDir,
 		clientCwd: "/work",
 		phiSites: [],
+		listedSites: [],
 		events: fakeEvents(events),
 		state: { routes: [], tracing: false },
 	};
@@ -407,7 +414,7 @@ export function useFakeDaemons(): { pidFor(key: string): number } {
 	};
 }
 
-export type FakeReply = { text: string; exitCode: number };
+export type FakeReply = DaemonResult;
 
 export async function startFakeDaemon(
 	key: string,

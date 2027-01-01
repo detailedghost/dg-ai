@@ -287,7 +287,7 @@ The dropped debugger commands (`pause-at`, `resume`, `step-over`, `show`, `tray`
 | `-s=<name>` | Session name. Persistent sessions are global by name. |
 | `--scratch` | In-memory profile, bound to the current directory. |
 | `--headless` | No window. |
-| `--browser=<b>` | `chrome`, `chromium`, `msedge`, `firefox`, `webkit`. `firefox` and `webkit` need the Playwright build (`bunx playwright-core install firefox`). A system Firefox does not work. |
+| `--browser=<b>` | `chrome`, `chromium`, `msedge`, `firefox`, `webkit`, `blood`. `blood` is for a human request only: headless, scratch, no profile (`references/blood-browser.md`). `firefox` and `webkit` need the Playwright build (`bunx playwright-core install firefox`). A system Firefox does not work. |
 | `--profile=<dir>` | Profile directory. Use only when asked. |
 | `--from=<state>` | Seed from a saved state. See `references/session-management.md`. |
 | `--out=<dir>` | Output directory, for example a project folder. |

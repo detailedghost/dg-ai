@@ -9,10 +9,18 @@ import {
 	SESSION_NAME,
 	UsageError,
 } from "./core/args";
-import { chromiumExecutable, type LaunchSpec } from "./core/browser";
-import { describeError, dispatch } from "./core/dispatch";
-import { configPhiList } from "./core/phi-guard";
-import { checkBeforeKill, closeSession, openSession, ping, prepareVerb, registerSession } from "./core/session";
+import { BLOOD_START_ERROR, bloodSites, resolveBlood } from "./core/blood";
+import { chromiumSpec, LIST_CHANGED_LINE, type RunRequest, staleRef, staleRefLine, switchToChromium, type VerbResult } from "./core/blood-fallback";
+import { type BrowserHandle, chromiumExecutable, type LaunchPick, type LaunchSpec, pickLaunch, StillOpenError } from "./core/browser";
+import { notOpenMessage } from "./core/client";
+import { createSharedLogins, sharedParent } from "./core/cookies";
+import { ALIVE_MS, createAliveChecks, createAllowFlow, type Plan, withAllowances } from "./core/phi-allow";
+import { type AskDeps, askExtension, defaultAskDeps } from "./core/phi-ask";
+import { render } from "./core/response";
+import { describeError, dispatch, ENDED_REPLY, savedNote } from "./core/dispatch";
+import { recordSaved } from "./core/files";
+import { configPhiList, within } from "./core/phi-guard";
+import { checkBeforeKill, checkFiles, closeSession, discardRecordings, listDuringSwitch, liveState, openSession, ping, prepareVerb, registerSession, type Session, takeOver } from "./core/session";
 import {
 	BROWSERS,
 	type BrowserName,
@@ -22,8 +30,8 @@ import {
 	touch,
 	write,
 } from "./core/registry";
-import { configFile } from "../utils/phi-config";
-import { type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
+import { configFile, readPhiSites } from "../utils/phi-config";
+import { type Caller, type DaemonRequest, type DaemonResponse, serve } from "./core/socket";
 import type { DaemonHandler } from "./core/spec";
 import {
 	isProtectedProfile,
@@ -38,25 +46,182 @@ import {
 	WINDOWS_BROWSERS,
 } from "./core/windows";
 import { isSiteKey, PHI_SITES_MAX } from "@dg/common";
+import { withTimeout } from "@dg/common/async";
 import { exitAfterDrain } from "@dg/common/exit";
 
-async function serveSession(spec: LaunchSpec): Promise<void> {
+const SWAP_CLOSE_MS = 10_000;
+const SWAP_OPEN_MS = 20_000;
+const LEFT_CLOSE_MS = 3_000;
+const CLOSE_WAIT_MS = 5_000;
+const LAST_REPLIES_MS = 1_000;
+
+export type ServeDeps = { ask: AskDeps; openSession: typeof openSession; pickLaunch(): LaunchPick; swapOpenMs?: number; closeWaitMs?: number };
+
+function late(message: string): never {
+	throw new Error(message);
+}
+
+export async function serveSession(first: LaunchSpec, given: Partial<ServeDeps> = {}): Promise<void> {
+	const deps: ServeDeps = { ask: defaultAskDeps, openSession, pickLaunch: () => pickLaunch(), ...given };
+	/** The launch spec of the browser that runs now. A switch replaces it, so a later relaunch never starts Blood Browser again. */
+	let spec = first;
 	const list = configPhiList();
-	const session = await openSession(spec, list);
-	const { handle, ctx, state } = session;
-	const watchList = setInterval(() => void prepareVerb(session, list).catch(() => undefined), 1_000);
+	const logins = createSharedLogins();
+	let instance = 1;
+	const flow = createAllowFlow({ list, logins, ask: (input) => askExtension(deps.ask, input), parentOf: sharedParent, browserSession: spec.name, instance: () => instance });
+	const view = withAllowances(list, flow.allowed, flow.sisters);
+	let changesBefore = list.changes();
+	let session = await deps.openSession(spec, view, spec.mode === "local" ? logins : undefined);
+	logins.hold(session.handle.withheld ?? []);
+	let known = session;
+	let leftFor: string | undefined;
+	let leaving: BrowserHandle | undefined;
+	let swapping: Promise<boolean> | undefined;
+	let opening: Promise<Session> | undefined;
+	const openMs = deps.swapOpenMs ?? SWAP_OPEN_MS;
+	let closing = false;
+	/** A switch failed, so the browsers that it left are closed at the end. */
+	let lost = false;
+	let relaunching = false;
+	let broken = false;
+	/** A relaunch closed the old browser and no new one runs. */
+	let between = false;
+	let closeStray = async (): Promise<void> => undefined;
+	const startedAt = new Date().toISOString();
+	const publish = (current: LaunchSpec): void => write({ ...current, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt });
+	const watchList = setInterval(() => {
+		void prepareVerb(session, view).catch(() => undefined);
+		if (flow.settle()) void relaunch().catch(() => undefined);
+		else if (!broken) void flushLogins().catch(() => undefined);
+	}, 1_000);
 	watchList.unref();
 
+	/** True when the whole list, allowed sites included, is not empty or cannot be read, or when any read since the verb started found a change. */
+	const listChanged = (): boolean => list.refresh().length > 0 || list.failure() !== undefined || list.changes() !== changesBefore;
+
+	const strayOf = (error: unknown): Promise<void> | undefined => (error instanceof StillOpenError ? error.close() : undefined);
+	const closeLeft = async (): Promise<void> => {
+		const closes = Promise.allSettled([session.handle.close(), opening?.then((opened) => opened.handle.close(), strayOf)]);
+		const results = await withTimeout(closes, LEFT_CLOSE_MS, () => late(`no close in ${LEFT_CLOSE_MS / 1000} s`));
+		for (const result of results) if (result.status === "rejected") throw result.reason;
+	};
+
+	let askClose: () => void = () => undefined;
+	const closeAsked = new Promise<void>((resolve) => (askClose = resolve));
+	/** Ends the wait for a slow Chromium start some time after a close, so the close ends inside the time that its caller waits. */
+	const closeWait = closeAsked.then(() => Bun.sleep(deps.closeWaitMs ?? CLOSE_WAIT_MS)).then(() => late("the session closed"));
+	closeWait.catch(() => undefined);
+
+	let relaunches: Promise<unknown> = Promise.resolve();
 	let cleanup: ReturnType<typeof closeSession> | undefined;
-	const close = (): ReturnType<typeof closeSession> =>
-		(cleanup ??= closeSession(session, list).then((ended) => {
-			if (ended.closed) remove(spec.key);
-			return ended;
-		}));
+	const endLogins = async (): Promise<void> => {
+		await within(logins.flush(session.ctx.context).catch(() => undefined), CLEAR_MS);
+		await within(discardRecordings(session.ctx), CLEAR_MS);
+	};
+	const closeNow = async (): ReturnType<typeof closeSession> => {
+		await swapping?.catch(() => undefined);
+		await relaunches;
+		logins.endAll();
+		if (!between && !lost) await endLogins();
+		const ended = between ? { closed: await closeStray().then(() => true, () => false), left: checkFiles(session, view) } : await closeSession(session, view, lost ? closeLeft : undefined);
+		if (ended.closed) remove(spec.key);
+		return ended;
+	};
+	const close = (): ReturnType<typeof closeSession> => {
+		closing = true;
+		askClose();
+		return (cleanup ??= closeNow());
+	};
 	const shutdown = async (code: number): Promise<never> => {
 		const { closed } = await close();
+		await Promise.race([queue, Bun.sleep(LAST_REPLIES_MS)]);
 		await setImmediate();
 		return exitAfterDrain(closed ? code : code || 1);
+	};
+
+	const watchClosed = (handle: BrowserHandle): void => void handle.closed.then(() => (lost || relaunching || handle === leaving || handle !== session.handle ? undefined : shutdown(0)));
+
+	const relaunchNow = async (): Promise<void> => {
+		if (cleanup || lost) return;
+		if (broken) throw new Error(NOT_CLOSED_ERROR);
+		relaunching = true;
+		try {
+			flow.relaunched();
+			await endLogins();
+			logins.retire();
+			const carried = spec.storageState ? await liveState(session.ctx) : undefined;
+			const { closed, left } = await closeSession(session, view);
+			if (!closed) throw new Error(NOT_CLOSED_ERROR);
+			logins.closed();
+			between = true;
+			instance += 1;
+			const { replaced } = session;
+			const next = await deps.openSession(spec, view, logins, carried);
+			session = replaced ? takeOver(next, replaced, view) : next;
+			known = session;
+			between = false;
+			if (left) session.events.announce(`- [${left}]`);
+			watchClosed(session.handle);
+		} catch (error) {
+			broken = true;
+			if (error instanceof StillOpenError) closeStray = error.close;
+			void setImmediate().then(() => shutdown(1));
+			throw error;
+		} finally {
+			relaunching = false;
+		}
+	};
+
+	const relaunch = (): Promise<void> => {
+		const result = relaunches.then(relaunchNow, relaunchNow);
+		relaunches = result.catch(() => undefined);
+		return result;
+	};
+
+	/** Removes each login that ended. A browser that keeps one opens again; one that is already closing takes its logins with it. A browser with no guard, Blood Browser included, never gets a login. */
+	const flushLogins = async (): Promise<void> => {
+		if (session.unguarded) return;
+		const { context } = session.ctx;
+		await logins.flush(context).catch(() => (relaunching || session.ctx.context !== context ? undefined : relaunch()));
+	};
+
+	/** Runs each due relaunch and removes each login that ended, until none is left. It returns the count of ended accesses at that moment, and throws when the browser could not start again. */
+	const ready = async (agentSession?: string): Promise<number> => {
+		for (;;) {
+			const running = flow.settle() ? relaunch() : relaunches;
+			const seen = relaunches;
+			await running;
+			if (cleanup || lost) throw new Error("This browser is closing.");
+			if (broken) throw new Error(NOT_CLOSED_ERROR);
+			await flushLogins();
+			if (seen === relaunches && !flow.due() && !logins.ending()) return flow.ended(agentSession);
+		}
+	};
+
+	const swapNow = async (pick: LaunchPick, reason: string): Promise<boolean> => {
+		if (closing) return false;
+		leaving = session.handle;
+		try {
+			await withTimeout(leaving.close(), SWAP_CLOSE_MS, () => late(`Blood Browser did not close in ${SWAP_CLOSE_MS / 1000} s`));
+			if (closing || listChanged()) return false;
+			if (session.events.rateLimited()) late("a page answered 429 while Blood Browser closed. Next: give the site time, then start fresh with pw open.");
+			const next = chromiumSpec(spec, pick);
+			instance += 1;
+			opening = deps.openSession(next, listDuringSwitch(view, session), logins);
+			const started = withTimeout(opening, openMs, () => late(`Chromium did not start in ${openMs / 1000} s`));
+			session = takeOver(await Promise.race([started, closeWait]), session.events, view);
+			spec = next;
+			opening = undefined;
+			if (closing) return false;
+			leftFor = reason;
+			publish(next);
+			watchClosed(session.handle);
+			return true;
+		} catch (error) {
+			lost = true;
+			if (closing) return false;
+			throw new Error(describeError(error));
+		}
 	};
 
 	let queue: Promise<unknown> = Promise.resolve();
@@ -66,9 +231,43 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		return result;
 	};
 
+	const checks = createAliveChecks(flow.active, async () => {
+		if (await flow.sweep()) await relaunch();
+		else await flushLogins();
+	});
+	const watchAlive = setInterval(() => void checks.join().catch(() => undefined), ALIVE_MS);
+	watchAlive.unref();
+
+	const refused = (request: RunRequest, text: string): DaemonResponse => ({
+		id: request.id,
+		result: { text: render({ error: text }, { raw: request.params.raw, codegen: false }), exitCode: 1 },
+	});
+
+	const askable = (): boolean => spec.mode === "local" && !session.unguarded;
+
+	const preflight = async (request: RunRequest, caller: Caller): Promise<{ response?: DaemonResponse; plan?: Plan }> => {
+		let address: string | undefined;
+		try {
+			const argv = normalize(request.params.argv);
+			const entry = COMMANDS.find((candidate) => candidate.spec.name === commandName(argv));
+			if (!entry?.spec.opensAddress) return {};
+			address = parse(argv, entry.spec).positionals[0];
+		} catch {
+			return {};
+		}
+		if (address === undefined || !askable() || view.failure() !== undefined) return {};
+		const plan = await flow.plan(address, request.params.agentSession, true, caller.waiting);
+		return plan.kind === "refused" ? { response: refused(request, plan.text) } : { plan };
+	};
+
 	const run = async (
-		request: Extract<DaemonRequest, { params: unknown }>,
-	): Promise<DaemonResponse> => {
+		request: RunRequest,
+		from: Session,
+		plan?: Plan,
+		caller?: Caller,
+		secondRun?: boolean,
+	): Promise<{ id: string; result: VerbResult } | { id: string; error: string }> => {
+		if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
 		touch(spec.key);
 		const argv = normalize(request.params.argv);
 		const entry =
@@ -85,15 +284,40 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 		try {
 			const args = parse(argv, entry.spec);
-			ctx.clientCwd = request.params.cwd;
+			if (leftFor !== undefined && from !== session) {
+				const ref = staleRef(entry.spec, args);
+				if (ref !== undefined) return { id: request.id, result: { text: staleRefLine(leftFor, entry.spec.name, ref), exitCode: 1, staleRef: true } };
+			}
+			await checks.recent();
+			await ready();
+			if (plan?.kind === "go") {
+				const failed = await flow.apply(plan, { relaunch, context: () => session.ctx.context, gone: () => caller?.gone === true });
+				if (failed !== undefined) {
+					await ready();
+					return refused(request, failed);
+				}
+				if (plan.allow.length + plan.yes.length > 0) await checks.fresh();
+			}
+			const { agentSession } = request.params;
 			const handler = (await entry.load()).default as DaemonHandler;
-			const gate = await prepareVerb(session, list);
+			const endedBefore = await ready(agentSession);
+			const { ctx, state } = session;
+			ctx.clientCwd = request.params.cwd;
+			const gate = await prepareVerb(session, view);
+			if (secondRun !== undefined && listChanged()) return { id: request.id, error: notOpenMessage(spec.name) };
 			const result = await dispatch(handler, entry.spec, args, ctx, {
 				raw: request.params.raw,
-				codegen: args.codegen || spec.codegen,
+				codegen: secondRun !== false && (args.codegen || spec.codegen),
 				state,
 				sessionDepth: spec.snapshotDepth,
 				envDepth: request.params.snapshotDepth,
+				afterVerb: async () => {
+					await checks.fresh().catch(() => undefined);
+					return flow.ended(agentSession) !== endedBefore;
+				},
+				settled: checks.settled,
+				stillAllowed: () => (flow.due(), flow.ended(agentSession) === endedBefore),
+				secondRun: secondRun === true,
 				...gate,
 			});
 			return { id: request.id, result };
@@ -106,25 +330,68 @@ async function serveSession(spec: LaunchSpec): Promise<void> {
 		}
 	};
 
-	const onRequest = async (request: DaemonRequest): Promise<DaemonResponse> => {
+	const runOrSwitch = async (request: RunRequest, from: Session, plan?: Plan, caller?: Caller): Promise<DaemonResponse> => {
+		list.refresh();
+		changesBefore = list.changes();
+		const recorder = recordSaved();
+		try {
+			const response = await run(request, from, plan, caller);
+			if ("error" in response) return response;
+			const { text, exitCode, fallback } = response.result;
+			if (fallback === undefined) return { id: request.id, result: { text, exitCode } };
+			const result = await switchToChromium(spec.name, request, { text, exitCode }, fallback, {
+				pickLaunch: deps.pickLaunch,
+				swap: (pick) => (swapping = swapNow(pick, fallback.reason)),
+				run: async (again, secondRun) => {
+					const ran = await run(again, from, undefined, undefined, secondRun);
+					return "result" in ran ? ran.result : { text: ran.error, exitCode: 1, ended: true };
+				},
+			});
+			known = session;
+			if (!lost && !listChanged()) return closing ? { id: request.id, error: notOpenMessage(spec.name) } : { id: request.id, result };
+			lost = true;
+			const { left } = await close();
+			void shutdown(1);
+			if (!listChanged()) return { id: request.id, result };
+			return { id: request.id, result: { text: [LIST_CHANGED_LINE, savedNote(recorder.files()), left].filter(Boolean).join(" "), exitCode: 1 } };
+		} finally {
+			recorder.stop();
+		}
+	};
+
+	const onRequest = async (request: DaemonRequest, caller: Caller): Promise<DaemonResponse> => {
 		if (request.method === "stop") {
 			const { left } = await close();
 			void shutdown(0);
 			return { id: request.id, result: { text: left, exitCode: 0 } };
 		}
-		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, list), exitCode: 0 } };
+		if (request.method === "check") return { id: request.id, result: { text: await checkBeforeKill(session, view), exitCode: 0 } };
 		if (request.method === "ping") {
-			const result = await enqueue(() => ping(session, list));
-			return { id: request.id, result };
+			return enqueue(async () => {
+				if (closing || lost) return { id: request.id, error: notOpenMessage(spec.name) };
+				await checks.fresh();
+				const endedBefore = await ready();
+				const stands = (): boolean => (flow.due(), flow.ended() === endedBefore);
+				const reply = await ping(session, view, async () => {
+					await checks.settled();
+					return stands();
+				});
+				await checks.fresh().catch(() => undefined);
+				return { id: request.id, result: stands() ? reply : ENDED_REPLY };
+			});
 		}
-		return enqueue(() => run(request));
+		const from = known;
+		if (request.method !== "run") return enqueue(() => runOrSwitch(request, from));
+		const asked = await preflight(request, caller);
+		if (asked.response) return asked.response;
+		return enqueue(() => runOrSwitch(request, from, asked.plan, caller));
 	};
 
-	await registerSession(session, list, async () => {
+	await registerSession(session, view, async () => {
 		await serve(spec.socketPath, onRequest);
-		write({ ...spec, pid: process.pid, guard: GUARD_VERSION, config: configFile(), startedAt: new Date().toISOString() });
+		publish(spec);
 	});
-	void handle.closed.then(() => shutdown(0));
+	watchClosed(session.handle);
 	for (const signal of ["SIGTERM", "SIGINT"] as const)
 		process.on(signal, () => void shutdown(0));
 	process.stdout.write(`READY ${spec.socketPath}\n`);
@@ -134,6 +401,8 @@ type Wire = Record<string, unknown>;
 
 const SCRATCH_KEY_SUFFIX = /^@[0-9a-f]{8}$/;
 const INVALID_SPEC_EXIT = 2;
+const CLEAR_MS = 3_000;
+const NOT_CLOSED_ERROR = "This browser could not close or start again, so pw runs nothing in it. Next: run pw close, then pw open.";
 
 function invalid(field: string, rule: string): never {
 	throw new Error(`Invalid launch spec: ${field} ${rule}`);
@@ -216,9 +485,15 @@ function storageState(wire: Wire): Pick<LaunchSpec, "storageState"> {
 	return { storageState: file };
 }
 
+function bloodTarget(): Pick<LaunchSpec, "executablePath"> {
+	if (bloodSites(() => readPhiSites()).length > 0) throw new Error(BLOOD_START_ERROR);
+	return { executablePath: resolveBlood().path };
+}
+
 function chromiumTarget(
 	browser: BrowserName,
 ): Pick<LaunchSpec, "executablePath"> {
+	if (browser === "blood") return bloodTarget();
 	if (browser !== "chromium") return {};
 	const executablePath = chromiumExecutable();
 	return executablePath ? { executablePath } : {};
@@ -229,9 +504,25 @@ type Target = Pick<
 	"mode" | "browser" | "profileDir" | "executablePath" | "cdpUrl" | "winPid"
 >;
 
+function bloodRules(wire: Wire, scratch: boolean): void {
+	if (!scratch) invalid("scratch", "must be true for browser blood");
+	if (wire["storageState"] !== undefined)
+		invalid("storageState", "is not allowed for browser blood");
+	if (wire["headless"] !== true) invalid("headless", "must be true for browser blood");
+}
+
+function fallback(wire: Wire, browser: BrowserName): Pick<LaunchSpec, "fallback"> {
+	const value = wire["fallback"];
+	if (value === undefined) return {};
+	if (browser !== "blood") invalid("fallback", "is only for browser blood");
+	if (value !== true) invalid("fallback", "must be true");
+	return { fallback: true };
+}
+
 function localTarget(wire: Wire, scratch: boolean): Target {
 	const browser = BROWSERS.find((known) => known === wire["browser"]);
 	if (!browser) invalid("browser", `must be one of ${BROWSERS.join(", ")}`);
+	if (browser === "blood") bloodRules(wire, scratch);
 	if (scratch && wire["profileDir"] !== null)
 		invalid("profileDir", "must be null for a scratch session");
 	const profileDir = scratch ? null : absolutePath(wire, "profileDir");
@@ -310,6 +601,7 @@ export function validateSpec(input: unknown): LaunchSpec {
 		...snapshotDepth(wire),
 		...storageState(wire),
 		...launchSites(wire),
+		...fallback(wire, target.browser),
 		...target,
 	};
 }

@@ -226,6 +226,8 @@ public sealed class PwExtRelayTests
     [InlineData("dialog", "without")]
     [InlineData("network", "without")]
     [InlineData("webmcp-tools", "core-only")]
+    [InlineData("dg-site", null)]
+    [InlineData("dg-site", "core-only")]
     public void CliRequest_ForAVerbTheExtensionDoesNotList_AnswersTheSupportRefusalWithoutSending(string verb, string? listing)
     {
         using var rig = new RelayRig();
@@ -246,6 +248,20 @@ public sealed class PwExtRelayTests
         var extension = rig.OpenExtension(verbs: Listing("includes", "count"));
 
         rig.Post(cli, RelayRig.PwRequest("r-1", VerbRequest("count")));
+        rig.Post(extension, rig.PwResult("r-1"));
+
+        Assert.Single(rig.Sent(extension, Forward));
+        Assert.True(Assert.Single(rig.Sent(cli, Request)).GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public void CliRequest_ForDgSiteOnAnExtensionThatListsIt_IsForwardedAndAnsweredByTheExtensionResult()
+    {
+        using var rig = new RelayRig();
+        var cli = rig.OpenCli();
+        var extension = rig.OpenExtension(verbs: Listing("includes", "dg-site"));
+
+        rig.Post(cli, RelayRig.PwRequest("r-1", VerbRequest("dg-site")));
         rig.Post(extension, rig.PwResult("r-1"));
 
         Assert.Single(rig.Sent(extension, Forward));
@@ -685,13 +701,14 @@ public sealed class PwExtRelayTests
             "count" => new JsonObject { ["verb"] = "count", ["target"] = "#q" },
             "unmask" => new JsonObject { ["verb"] = "unmask", ["minutes"] = 15 },
             "dialog" => new JsonObject { ["verb"] = "dialog", ["answer"] = "dismiss" },
+            "dg-site" => new JsonObject { ["verb"] = "dg-site", ["mode"] = "alive", ["session"] = "default" },
             _ => new JsonObject { ["verb"] = verb },
         };
 
     private static readonly string[] CoreVerbs = ["current", "tabs", "new", "select", "close", "snapshot", "click", "fill", "type", "upload"];
 
     private static readonly string[] ListedVerbs =
-        ["count", "unmask", "trusted", "pick", "dialog", "network", "storage", "fetch", "credential", "press", "webmcp-tools", "webmcp-call"];
+        ["count", "unmask", "trusted", "pick", "dialog", "network", "storage", "fetch", "credential", "press", "webmcp-tools", "webmcp-call", "dg-site"];
 
     private static JsonNode? Listing(string? kind, string verb)
     {

@@ -190,6 +190,9 @@ export async function launchLocal(
 			});
 			const current = await launching;
 			live = true;
+			const closeContext = current.close.bind(current);
+			let closing: Promise<void> | undefined;
+			current.close = (options) => (closing ??= closeContext(options));
 			gone = new Promise((resolve) =>
 				current.once("close", () => {
 					live = false;
@@ -675,7 +678,7 @@ export async function runPlayer(
 		} else console.log(`demo ${job.slug}: ${end.error}`);
 	}
 
-	for (const context of opened) await close(context);
+	for (const context of opened) if (!closing.has(context)) await close(context);
 	if (session) await closes(session.close());
 	if (!keepRaw) rmSync(recDir, { recursive: true, force: true });
 	if (end.outcome !== "done" && !keepRaw) rmSync(voiceFile, { force: true });
