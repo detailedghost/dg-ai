@@ -73,6 +73,18 @@ describe("a reader that closes the output of dg", () => {
 		await expect(phoneVoicemail(deps, { text })).rejects.toThrow(CLOSED);
 	});
 
+	it("names a database failure of the waiting line, not the output", async () => {
+		open(3);
+		const broken = spyOn(deps.db, "waitingByExtension").mockImplementation(() => {
+			throw new Error("database is locked");
+		});
+		try {
+			await expect(phoneVoicemail(deps)).rejects.toThrow("database is locked");
+		} finally {
+			broken.mockRestore();
+		}
+	});
+
 	it("removes the read marks of one agent and leaves the marks of another", async () => {
 		open(1);
 		deps.db.takeUnreadFor("kit");

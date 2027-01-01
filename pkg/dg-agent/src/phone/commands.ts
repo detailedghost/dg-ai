@@ -1113,24 +1113,29 @@ export async function phonePing(handleArg: string, opts: { timeout?: string }, d
 }
 
 /** One line naming how many unread rows wait for each agent, so the shared view never hides them silently. */
-function printWaiting(deps: PhoneDeps, text = false): unknown {
+function waitingLine(deps: PhoneDeps, text = false): string | undefined {
 	const waiting = deps.db.waitingByExtension();
 	const names = Object.keys(waiting);
 	if (names.length === 0) return;
 	const total = names.reduce((sum, name) => sum + (waiting[name] ?? 0), 0);
 	const counts = names.map((name) => `${name} ${waiting[name]}`).join(", ");
 	const line = `${total} unread for other agents: ${counts}; read them with --as <ext>`;
-	if (text) return deps.write(`${line}\n`);
-	return printJson(deps, { waiting, line });
+	if (text) return `${line}\n`;
+	return `${JSON.stringify({ waiting, line })}\n`;
 }
 
 export type InboxOpts = FilterOpts & { n?: string; handle?: string; meta?: boolean; as?: string; text?: boolean };
 
-/** The contact npub and optional sender `/ext` that `--from` names. */
-function fromFilter(db: PhoneDb, from: string): Pick<MessageFilter, "sender" | "peerExt"> {
+type Sender = { readonly handle: string; readonly ext?: string };
+
+/** The contact handle and optional sender `/ext` that `--from` names. */
+function parseSender(from: string): Sender {
 	if (from.startsWith("#")) throw new DgCliError(`--from takes a contact, got "${from}"`);
 	const { target, ext } = splitTarget(from);
-	const handle = normalizeHandle(target);
+	return { handle: normalizeHandle(target), ext };
+}
+
+function fromFilter(db: PhoneDb, { handle, ext }: Sender): Pick<MessageFilter, "sender" | "peerExt"> {
 	const contact = findContactByHandle(db, handle);
 	if (!contact) throw new DgCliError(`no contact +${handle}`);
 	return { sender: contact.npub, ...(ext !== undefined ? { peerExt: ext } : {}) };
@@ -1142,6 +1147,7 @@ export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 	const limit = opts.n === undefined ? 50 : Number(opts.n);
 	if (!Number.isInteger(limit) || limit <= 0) throw new DgCliError(`-n must be a positive integer, got "${opts.n}"`);
 	const filter = readFilter(opts, deps.now());
+	const sender = opts.from === undefined ? undefined : parseSender(opts.from);
 	const print = (row: Record<string, unknown> & { ts: number }, peer?: string) => (opts.text === true ? deps.write(textBlock(row, peer)) : printJson(deps, row));
 	if (!existsSync(PhoneDb.path(deps.paths))) {
 		const view = readOnlyLegacyView(deps.paths);
@@ -1154,13 +1160,10 @@ export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 			if (!view.contactRows.some((contact) => contact.handle === handle)) throw new DgCliError(`no contact +${handle}`);
 			rows = rows.filter((row) => row.handle === `+${handle}`);
 		}
-		if (opts.from !== undefined) {
-			if (opts.from.startsWith("#")) throw new DgCliError(`--from takes a contact, got "${opts.from}"`);
-			const { target, ext: fromExt } = splitTarget(opts.from);
-			const from = normalizeHandle(target);
-			const npubs = new Set(view.contactRows.filter((row) => row.handle === from).map((row) => row.npub));
-			if (npubs.size === 0) throw new DgCliError(`no contact +${from}`);
-			rows = fromExt === undefined ? rows.filter((row) => npubs.has(row.from)) : [];
+		if (sender) {
+			const npubs = new Set(view.contactRows.filter((row) => row.handle === sender.handle).map((row) => row.npub));
+			if (npubs.size === 0) throw new DgCliError(`no contact +${sender.handle}`);
+			rows = sender.ext === undefined ? rows.filter((row) => npubs.has(row.from)) : [];
 		}
 		for (const row of rows.slice(Math.max(0, rows.length - limit))) {
 			print({
@@ -1176,7 +1179,7 @@ export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 		}
 		return;
 	}
-	if (opts.from !== undefined) Object.assign(filter, fromFilter(deps.db, opts.from));
+	if (sender) Object.assign(filter, fromFilter(deps.db, sender));
 	const self = selfNames(deps);
 	const fields = { direction: true, read: true, meta: opts.meta === true };
 	if (opts.handle?.startsWith("#")) {
@@ -1194,7 +1197,8 @@ export function phoneInbox(opts: InboxOpts, deps: PhoneDeps): void {
 		contactNpub = contact.npub;
 	}
 	for (const row of deps.db.recentMessages(limit, contactNpub, undefined, view, filter)) print(storedRow(deps, row, self, fields), row.contact);
-	if (!ext) printWaiting(deps, opts.text === true);
+	const waiting = ext ? undefined : waitingLine(deps, opts.text === true);
+	if (waiting) deps.write(waiting);
 }
 
 const STDOUT_CLOSED = "cannot write to stdout; messages not printed stay unread";
@@ -1247,7 +1251,8 @@ export async function phoneVoicemail(deps: PhoneDeps, opts: { as?: string; text?
 	const ext = selfExtension(opts.as, deps.env ?? {});
 	await restartStaleListener(deps, { spawn: true });
 	await emitUnread(deps, ext, undefined, { text: opts.text === true });
-	if (!ext) await writeDrained(deps, () => printWaiting(deps, opts.text === true));
+	const waiting = ext ? undefined : waitingLine(deps, opts.text === true);
+	if (waiting) await writeDrained(deps, () => deps.write(waiting));
 }
 
 /** Gap between cheap `watch` checks. Each tick reads SQLite's `data_version` and reads rows only when the listener committed. */

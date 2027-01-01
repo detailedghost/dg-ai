@@ -73,6 +73,13 @@ describe("phone messages filters", () => {
 		expect(() => phoneInbox({ from: "+mary", out: true }, d)).toThrow("--from picks incoming messages; drop --out");
 	});
 
+	it("refuses a malformed --from when this machine has no phone store", () => {
+		const empty = { ...d, paths: resolveDgPaths({ homeDir: tracker.freshHome(), env: {} }) };
+		expect(() => phoneInbox({ from: "#ops" }, empty)).toThrow('--from takes a contact, got "#ops"');
+		expect(() => phoneInbox({ from: "+alice/BAD" }, empty)).toThrow();
+		expect(() => phoneInbox({ from: "+alice" }, empty)).not.toThrow();
+	});
+
 	it("--in and --out pick a direction and refuse to be used together", () => {
 		expect(ids({ in: true })).toEqual(["a0", "a1", "a3", "g1", "g2", "a4"]);
 		expect(ids({ out: true })).toEqual(["a2"]);
