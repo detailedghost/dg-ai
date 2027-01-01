@@ -1,7 +1,8 @@
 # SQL
 
 **Lint:** `.sqlfluff`, or `[tool.sqlfluff]` in `pyproject.toml`. The config nearest to the file wins over its parents. Run `sqlfluff lint <files>`
-from the project root. A `dbt` project can also use `sqlfmt`; its output wins.
+from the project root. A `dbt` project can also use `sqlfmt`; its output wins. `sqlfluff` does not read SQL inside C#, TypeScript or Python: use the
+project's own check for it, or lint a copy of the query with the same dialect.
 
 - Read `exclude_rules`. When it turns off the style rules, a pass only shows that the SQL parses. Then match the file, and use the rules below for
   what is left.

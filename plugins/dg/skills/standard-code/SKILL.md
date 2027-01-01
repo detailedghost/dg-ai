@@ -22,7 +22,8 @@ Follow the first one that answers the question: the project's lint and format co
 there, then this skill. Do not restyle or move old code to match this skill, unless the user asks.
 
 1. Find the project's lint and format config.
-2. Run the project's own lint command on the changed files, in check mode. Fix what it reports there; in a review, report it and edit nothing.
+2. Run the project's own lint command on the changed files, in check mode. Fix only what your change caused. In a
+   review, report only what the change caused, and edit nothing.
 3. No config, or the tool is not installed: match the code around your change, then the reference, and say in your report that lint was not run.
 
 Do not add a lint config, install a tool, or reformat code you did not change, unless the user asks.

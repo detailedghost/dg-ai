@@ -42,20 +42,23 @@ public readonly record struct Money(decimal Amount);
 
 public sealed record Order(Guid Id, Money Total, bool IsPaid);
 
-public static string Describe(Order? order)
+public static class OrderText
 {
-    if (order is null)
-        return "missing";
-
-    if (order.IsPaid)
-        return "paid";
-
-    return order.Total.Amount switch
+    public static string Describe(Order? order)
     {
-        0 => "free",
-        < 100 => "small",
-        _ => "large",
-    };
+        if (order is null)
+            return "missing";
+
+        if (order.IsPaid)
+            return "paid";
+
+        return order.Total.Amount switch
+        {
+            0 => "free",
+            < 100 => "small",
+            _ => "large",
+        };
+    }
 }
 ```
 
