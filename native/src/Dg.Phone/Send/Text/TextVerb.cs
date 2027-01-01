@@ -294,10 +294,9 @@ internal sealed class TextVerb(TextSeams seams) : IPhoneVerb
 
     private void Print(PhoneRun run, string json)
     {
-        var written = Task.Run(() => ReadHost.Write(run, json + "\n"));
         try
         {
-            if (written.Wait(seams.PrintWait))
+            if (ReadHost.Finishes(() => ReadHost.Write(run, json + "\n"), seams.PrintWait))
                 return;
         }
         catch (AggregateException e) when (e.InnerException is IOException) { }

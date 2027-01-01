@@ -86,9 +86,13 @@ internal static class ReadHost
 
     private static void Drain(Action write, TimeSpan wait)
     {
-        if (!Task.Run(write).Wait(wait))
+        if (!Finishes(write, wait))
             throw new IOException("the output did not drain");
     }
+
+    /// <summary>Runs the write on its own thread, so a busy thread pool does not use up the wait.</summary>
+    public static bool Finishes(Action write, TimeSpan wait) =>
+        Task.Factory.StartNew(write, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Wait(wait);
 
     private static bool IsClosed(Exception e) => e is IOException or AggregateException { InnerException: IOException };
 
