@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.12.0 (2027-01-01)
+
+### Features
+
+- feat(pw): let a person allow one listed site in dg's own browser ([#371](https://github.com/detailedghost/dg-ai/pull/371))
+
 ## v10.11.1 (2027-01-01)
 
 ### Fixes
