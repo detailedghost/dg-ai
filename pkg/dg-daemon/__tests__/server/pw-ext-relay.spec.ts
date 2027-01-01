@@ -253,6 +253,32 @@ describe("daemon pw --ext relay", () => {
 		expect(page.frames.some((frame) => frameType(frame) === "pw-ext-browser-request")).toBe(false);
 	});
 
+	it("relays dg-site to an extension that lists it and returns its answer", async () => {
+		const { cli, results, port, bootstrap } = await boot();
+		const page = await extension(port, bootstrap, MIN_VERSION, { pwExtVerbs: [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, "dg-site"] });
+		const ask = { verb: "dg-site", mode: "ask", session: "default", url: "https://ehr.example.org", id: "0123456789abcdef", instance: 1 };
+		const requestId = request(cli, { request: ask });
+		const forwarded = await relay(page.frames, requestId);
+		expect(forwarded.request).toMatchObject(ask);
+		const data = reply(page.socket, bootstrap, requestId, { text: "allow" });
+		expect(await result(results, requestId)).toMatchObject({ ok: true, data });
+	});
+
+	it.each([
+		["lists verbs without dg-site", { pwExtVerbs: [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS] }],
+		["lists no verbs", {}],
+	])("refuses dg-site at once when the extension %s", async (_name, extra) => {
+		const { cli, results, port, bootstrap } = await boot();
+		const page = await extension(port, bootstrap, MIN_VERSION, extra);
+		const requestId = request(cli, { request: { verb: "dg-site", mode: "alive", session: "default" } });
+
+		expect(await result(results, requestId)).toMatchObject({
+			ok: false,
+			error: "pw --ext dg-site needs a newer dg-ai-extension; update the extension, reload it, and reconnect this session.",
+		});
+		expect(page.frames.some((frame) => frameType(frame) === "pw-ext-browser-request")).toBe(false);
+	});
+
 	it("refuses dialog at once when the extension lists verbs without it", async () => {
 		const { cli, results, port, bootstrap } = await boot();
 		const page = await extension(port, bootstrap, MIN_VERSION, {

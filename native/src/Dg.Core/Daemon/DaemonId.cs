@@ -36,7 +36,7 @@ public static class DaemonId
     {
         if (!File.Exists(path))
             return null;
-        var id = JsWhiteSpace.Trim(Encoding.UTF8.GetString(File.ReadAllBytes(path)));
+        var id = JsWhiteSpace.Trim(Encoding.UTF8.GetString(PrivateFile.ReadAllBytes(path)));
         return id.Length > 0 ? id : null;
     }
 }

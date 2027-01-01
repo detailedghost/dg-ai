@@ -10,6 +10,8 @@ import {
 	isDgToolName,
 	PW_EXT_CREDENTIAL_SITE,
 	parsePwExtCredentialRef,
+	DG_SITE_BUSY,
+	dgSiteAnswer,
 	isPhiSite,
 	phiPageAddress,
 	withoutTextDirective,
@@ -146,6 +148,7 @@ import { PHI_ALLOWANCE_LABELS } from "@/lib/phi-allowance-messages";
 import { createPhiGate, hiddenAround, type PhiGate, type PhiQuestion } from "./phi-gate";
 import { PHI_BROWSER_FAILED, PHI_CHANGED_DURING, PHI_HIDDEN, phiAddress, refNotFound, REVOKED_DURING } from "./phi-hidden";
 import { type CapturePass, PhiCaptureRefusedError, type SiteAllow } from "./site-allow-prompt";
+import { createDgBrowserUse, type DgBrowserUse } from "./dg-browser-use";
 import { runningThirdPartyMatches, STOPPED_SCRIPTS_KEY, type WebMcpStoppedScript } from "./webmcp-scripts";
 import {
 	createRememberedWebMcpGrants,
@@ -230,6 +233,13 @@ const CANCELED: PwExtResult = {
 	error: "The request was canceled before it ran.",
 };
 const NO_SESSION = "pw --ext needs a paired session.";
+const DG_SITE_UNAVAILABLE = "This extension cannot ask about the browser that dg opens.";
+const DG_SITE_NOT_LISTED = "That site is not on the PHI site list, so there is nothing to ask.";
+const DG_SITE_DENIED = "The person did not allow this site in the browser that dg opens.";
+const DG_SITE_ENDED = "The person ended the access of this session to the browser that dg opens. A new question can open after 20 seconds.";
+const DG_LOGIN_DENIED = "The person did not allow the shared login in the browser that dg opens.";
+const DG_SITE_HELD = "The person was asked a short time ago and did not allow it. The question does not show again for 10 minutes.";
+const DG_SITE_UNOPENED = "The extension could not open the question.";
 const STOPPED: PwExtResult = { ok: false, error: ENDED_MESSAGE.stop };
 const SITE_REFUSED = {
 	deny: "The user clicked Deny in the browser",
@@ -833,6 +843,7 @@ export function createPwExtHandler({
 	control = createSessionControl({ storage: api.storage }),
 	onStop,
 	siteAllow,
+	dgUse,
 	allowances,
 	configSites,
 	listLostSince,
@@ -855,7 +866,8 @@ export function createPwExtHandler({
 	lock?: AgentTabsLock;
 	control?: SessionControl;
 	onStop?: (sessionId: string) => void;
-	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup">>;
+	dgUse?: Pick<DgBrowserUse, "record" | "refuses" | "alive" | "remove">;
+	siteAllow?: Pick<SiteAllow, "requestSiteAllow" | "assertCaptureAllowed" | "siteMarked"> & Partial<Pick<SiteAllow, "forget" | "dropGroup" | "requestDgBrowser">>;
 	allowances?: Pick<PhiAllowances, "levelOf" | "endedSince"> & Partial<Pick<PhiAllowances, "clearAll">>;
 	configSites?: (pass?: CapturePass) => Promise<readonly string[]>;
 	listLostSince?: (since: number) => boolean;
@@ -1064,6 +1076,7 @@ export function createPwExtHandler({
 			} catch {}
 		}
 		await Promise.allSettled([
+			dgUse?.remove(sessionId),
 			grants.forget(sessionId),
 			siteAllow?.forget?.(sessionId),
 			forgetAgentTabsAndShims({ browserApi: api, storage: api.storage, agentTabs, sessionId, keep: false, capture: captureRule, ...(lock ? { lock } : {}) }),
@@ -2870,7 +2883,7 @@ export function createPwExtHandler({
 								? { kind: "press", chord: request.key as string, ...(parseKeyChord(request.key as string) as KeyChord) }
 								: request.verb === "console"
 									? { kind: "console", epoch: await epochOf(context, tab) }
-									: { kind: request.verb };
+									: { kind: request.verb as "selection" | "snapshot" };
 				if (request.verb === "fill" && request.secret && grant) {
 					const live = await api.tabs.get(tab.id).catch(() => undefined);
 					if (!live || !(await grants.active(context.sessionId, live))) {
@@ -3377,6 +3390,57 @@ export function createPwExtHandler({
 		return run(request, tab, context, signal);
 	}
 
+	/** Answers the pw daemon of a dg browser. It touches no grant, allowed site, PHI mark or tab of the real browser, and it starts no step. */
+	async function dgSite(request: PwExtRequest, sessionId: string, agentIdentity: string, phiSites: readonly string[], signal: AbortSignal | undefined): Promise<PwExtResult> {
+		if (await isStopped(sessionId)) return endedResult(sessionId);
+		if (request.mode === "alive") return (await dgUse?.alive(sessionId)) === false ? { ok: false, error: DG_SITE_ENDED } : { ok: true, data: { text: "alive" } };
+		const askedAt = Date.now();
+		if (await dgUse?.refuses(sessionId)) return { ok: false, error: DG_SITE_ENDED };
+		const ask = siteAllow?.requestDgBrowser;
+		const entry = request.url;
+		if (!ask || entry === undefined || request.session === undefined || request.id === undefined) return { ok: false, error: DG_SITE_UNAVAILABLE };
+		if (!(configSites ? await configSites() : phiSites).includes(entry)) return { ok: false, error: DG_SITE_NOT_LISTED };
+		const controller = new AbortController();
+		const relay = () => controller.abort();
+		signal?.addEventListener("abort", relay, { once: true });
+		if (signal?.aborted) return CANCELED;
+		let markStopped = () => undefined as void;
+		const stopped = new Promise<"stopped">((resolve) => {
+			markStopped = () => resolve("stopped");
+		});
+		const run: Running = { controller, stopped: markStopped };
+		const running = live.get(sessionId) ?? new Set<Running>();
+		running.add(run);
+		live.set(sessionId, running);
+		const login = request.mode === "login";
+		const who = agentIdentity.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 40);
+		try {
+			const outcome = await Promise.race([
+				ask(
+					{ browser: "dg", kind: login ? "login" : "allow", sessionId, id: request.id, agent: `${who} (${sessionId.slice(0, 8)})`, siteKey: entry, browserSession: request.session, ...(login && request.site !== undefined ? { site: request.site } : {}) },
+					controller.signal,
+				),
+				stopped,
+			]);
+			if (outcome === "stopped" || (await isStopped(sessionId))) return await endedResult(sessionId);
+			if (outcome === "canceled" || controller.signal.aborted) return CANCELED;
+			if (outcome === "allow" || outcome === "always") {
+				const recorded = await dgUse?.record(sessionId, who, outcome === "always", askedAt);
+				if (await isStopped(sessionId)) {
+					await dgUse?.remove(sessionId);
+					return await endedResult(sessionId);
+				}
+				if (recorded === false) return { ok: false, error: DG_SITE_ENDED };
+			}
+			if (outcome === "allow" || outcome === "always") return { ok: true, data: { text: dgSiteAnswer({ mode: login ? "login" : "ask", id: request.id, url: entry, session: request.session, site: request.site }) } };
+			return { ok: false, error: outcome === "busy" ? DG_SITE_BUSY : outcome === "held" ? DG_SITE_HELD : outcome === "unopened" ? DG_SITE_UNOPENED : login ? DG_LOGIN_DENIED : DG_SITE_DENIED };
+		} finally {
+			signal?.removeEventListener("abort", relay);
+			running.delete(run);
+			if (running.size === 0) live.delete(sessionId);
+		}
+	}
+
 	const handler = async ({
 		request: raw,
 		signal,
@@ -3399,6 +3463,7 @@ export function createPwExtHandler({
 		if (request.verb === "fill" && request.secret && isPwExtSecretTooShort(request.value as string))
 			return { ok: false, error: SECRET_TOO_SHORT };
 		const { sessionId } = context;
+		if (request.verb === "dg-site") return dgSite(request, sessionId, context.agentIdentity, phiSites, signal);
 		if (isHalted(sessionId)) return await endedResult(sessionId);
 		const typed = request.verb === "fill" && request.secret ? [request.value as string] : [];
 		const held = async () => [...typed, ...(await grants.secrets(sessionId).catch(() => []))];

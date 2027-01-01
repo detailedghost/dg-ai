@@ -20,9 +20,9 @@ const POWERSHELL_TIMEOUT_MS = 30_000;
 const PROFILE = "C:\\Users\\me\\AppData\\Local\\playwright-cli\\profiles\\win";
 
 describe("buildStartArgs", () => {
-	test("builds the headed Chrome argument list", () => {
+	test("builds the headed Chrome argument list", async () => {
 		expect(
-			buildStartArgs({ port: 9333, profileDir: PROFILE, headless: false, phiSites: [] }),
+			await buildStartArgs({ port: 9333, profileDir: PROFILE, headless: false, phiSites: [] }),
 		).toEqual([
 			"--remote-debugging-port=9333",
 			`--user-data-dir=${PROFILE}`,
@@ -31,8 +31,8 @@ describe("buildStartArgs", () => {
 		]);
 	});
 
-	test("adds --headless=new only when headless", () => {
-		const args = buildStartArgs({
+	test("adds --headless=new only when headless", async () => {
+		const args = await buildStartArgs({
 			port: 9444,
 			profileDir: PROFILE,
 			phiSites: [],

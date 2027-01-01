@@ -1,4 +1,4 @@
-import { PW_EXT_READ_VERBS, PW_EXT_WEBMCP_VERBS, PW_EXT_WRITE_VERBS, type PwExtVerb } from "@dg/common";
+import { PW_EXT_DG_VERBS, PW_EXT_READ_VERBS, PW_EXT_WEBMCP_VERBS, PW_EXT_WRITE_VERBS, type PwExtVerb } from "@dg/common";
 
 const URL_ON_SITE = "https://app.example.test/page";
 
@@ -63,6 +63,7 @@ export const REQUESTS: Record<PwExtVerb, Record<string, unknown>> = {
 	pick: { verb: "pick", target: "e1", value: "x" },
 	"webmcp-tools": { verb: "webmcp-tools" },
 	"webmcp-call": { verb: "webmcp-call", tool: "dg_jira_comment", args: {} },
+	"dg-site": { verb: "dg-site", mode: "alive" },
 };
 
-export const ALL_VERBS: readonly PwExtVerb[] = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS];
+export const ALL_VERBS: readonly PwExtVerb[] = [...PW_EXT_READ_VERBS, ...PW_EXT_WRITE_VERBS, ...PW_EXT_WEBMCP_VERBS, ...PW_EXT_DG_VERBS];

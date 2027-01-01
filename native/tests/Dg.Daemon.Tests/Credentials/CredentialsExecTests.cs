@@ -413,13 +413,19 @@ public sealed class CredentialsExecTests : IDisposable
     public async Task Exec_ClientThatStopsReadingPastTheDrainGraceAfterTheChildExits_GetsAllTheOutput()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "POSIX shell");
-        const int total = ChildInterpreter.OutputWindow + 4;
+        const int window = ChildInterpreter.OutputWindow;
+        var gate = Path.Combine(_rig.Credentials.Home.Root, "gate");
         _rig.Set("db/pg1", Value);
         _rig.CompleteSends = false;
-        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"i=0; while [ $i -lt {total} ]; do printf x; sleep 0.05; i=$((i+1)); done; exit 3"]));
+        var frame = _rig.Frame("exec", ExecFields("db/pg1", "PGPASSWORD", ["/bin/sh", "-c", $"i=1; while [ $i -le {window} ]; do printf x; while [ ! -e \"$1$i\" ]; do sleep 0.01; done; i=$((i+1)); done; printf rest; exit 3", "sh", gate]));
         var requestId = frame["requestId"]!.GetValue<string>();
         _rig.Sockets.Frame(_rig.Socket, frame);
-        Assert.True(await _rig.PumpUntilAsync(() => OutputSends().Count == ChildInterpreter.OutputWindow, TimeSpan.FromSeconds(10)));
+        for (var sent = 1; sent <= window; sent++)
+        {
+            Assert.True(await _rig.PumpUntilAsync(() => OutputSends().Count == sent, TimeSpan.FromSeconds(10)), $"output frame {sent} never came");
+            File.WriteAllText($"{gate}{sent}", "");
+        }
+        Assert.True(await _rig.PumpUntilAsync(() => _rig.Rig.Messages.OfType<ChildWaited>().Any(), TimeSpan.FromSeconds(10)), "the child never exited");
         await _rig.PumpUntilAsync(() => false, TimeSpan.FromMilliseconds(2 * ChildInterpreter.DefaultGraceMs + 1000));
         Assert.Single(_rig.Rig.State.Credentials.Execs);
 
@@ -428,7 +434,7 @@ public sealed class CredentialsExecTests : IDisposable
 
         Assert.True(CredentialsCliRig.Ok(answer), answer.GetRawText());
         Assert.Equal(3, answer.GetProperty("value").GetProperty("exitCode").GetInt32());
-        Assert.Equal(new string('x', total), Joined(requestId, "stdout"));
+        Assert.Equal(new string('x', window) + "rest", Joined(requestId, "stdout"));
     }
 
     [Theory]

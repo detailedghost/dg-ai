@@ -18,6 +18,7 @@ import {
 	type DispatchOptions,
 	describeError,
 	dispatch,
+	DELETED_NOTE,
 } from "../../../src/pw/core/dispatch";
 import type { CommandSpec, Ctx, DaemonHandler, HandlerResult, ParsedArgs } from "../../../src/pw/core/spec";
 import {
@@ -785,15 +786,15 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect((await load()).fallback?.address).toBe("http://127.0.0.1:1/other");
 	});
 
-	test("an output folder with a link that points at itself stops no verb, and the other files are still named", async () => {
+	test("an output folder with a link that points at itself stops no verb, and the files of a dropped verb are still deleted", async () => {
 		symlinkSync("loop", path.join(scratch.dir, "loop"));
 		const { ctx } = fakeCtx(scratch.dir);
 		expect((await run(returning({}), goto, argsFor(goto, "a.test"), ctx, chromium())).exitCode).toBe(0);
 		const out = await run(returning({ snapshot: true }), goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: listedOnceSaved(/^page-/) });
-		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml\. A saved file can hold a listed page/);
+		expect(out.text).toContain(DELETED_NOTE);
 	});
 
-	test("the note names only the file that dg saved, not a file that another program wrote in the same folder", async () => {
+	test("a dropped reply deletes only the file that dg saved, not a file that another program wrote in the same folder", async () => {
 		const other = path.join(scratch.dir, "report.yml");
 		const { ctx } = fakeCtx(scratch.dir);
 		const writes: DaemonHandler = async () => {
@@ -801,8 +802,8 @@ describe("dispatch fallback in a Blood Browser session", () => {
 			return { snapshot: true };
 		};
 		const out = await run(writes, goto, argsFor(goto, "a.test"), ctx, { ...chromium(), recheck: listedOnceSaved(/^page-/) });
-		expect(out.text).toMatch(/This verb saved \S+page-\S+\.yml\. A saved file can hold a listed page/);
-		expect(out.text).not.toContain("report.yml");
+		expect(out.text).toContain(DELETED_NOTE);
+		expect(readdirSync(scratch.dir)).toEqual(["report.yml"]);
 	});
 
 	test("a dropped reply of caller code says that a file of that code can hold a listed page", async () => {
@@ -811,12 +812,12 @@ describe("dispatch fallback in a Blood Browser session", () => {
 		expect(out.text).toContain("When this code wrote a file, that file can hold a listed page, so delete it.");
 	});
 
-	test("the note names a screenshot, and not a file of an earlier verb", async () => {
+	test("a dropped reply deletes its screenshot, and not a file of an earlier verb", async () => {
 		const { ctx } = fakeCtx(scratch.dir);
 		await run(snapshotRun, snapshotSpec, argsFor(snapshotSpec, "--filename=first.yml"), ctx, chromium());
 		const out = await run(screenshotRun, screenshotSpec, argsFor(screenshotSpec, "--filename=second.png"), ctx, { ...chromium(), recheck: listedOnceSaved(/^second\.png$/) });
-		expect(out.text).toContain(`This verb saved ${path.join(scratch.dir, "second.png")}. A saved file`);
-		expect(out.text).not.toContain("first.yml");
+		expect(out.text).toContain(DELETED_NOTE);
+		expect(readdirSync(scratch.dir)).toEqual(["first.yml"]);
 	});
 
 	test("a screenshot and a snapshot of an element that time out start no switch", async () => {

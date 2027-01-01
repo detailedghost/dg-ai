@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { readPhiSites as readListedSites } from "@dg/common/node";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
+import type { SisterBlock } from "./phi-block";
 
 /** The `[pw] phi_sites` list. A config that cannot be read throws, so a caller never opens a browser without the list. */
 export const readPhiSites = (env: NodeJS.ProcessEnv = process.env): readonly string[] => readListedSites(env);
@@ -9,8 +10,14 @@ const READ_TTL_MS = 1_000;
 
 export type PhiList = {
 	get(): readonly string[];
+	/** The whole configured list, also the entries that the person allowed in this browser. A list with no allowances is its own `all`. */
+	all?(): readonly string[];
 	refresh(): readonly string[];
+	/** The hosts that stay closed because an allowed entry can share a login with them. */
+	sisters?(): SisterBlock;
 	failure(): string | undefined;
+	/** Changes when config.toml is replaced, rewritten or touched, also by an edit that restores the same list. */
+	stamp?(): string | undefined;
 	/** Counts each read that gave another list or another failure, so a change that is gone again still shows. */
 	changes(): number;
 	/** Sets the one listener that is called after each such read. */
@@ -30,11 +37,21 @@ const MESSAGE_MAX = 200;
 /** The config.toml whose list this process enforces. */
 export const configFile = (): string => resolveDgPaths({ env: process.env }).configTomlPath;
 
+const fileStamp = (): string => {
+	try {
+		const { mtimeNs, size, ino } = statSync(configFile(), { bigint: true });
+		return `${mtimeNs}:${size}:${ino}`;
+	} catch {
+		return "gone";
+	}
+};
+
 /** The list from config.toml. A read that fails keeps the last list for the guard and is recorded in `failure`, so a broken file never opens a site and never goes unseen. */
 export function configPhiList(
 	read: () => readonly string[] = () => readPhiSites(),
 	now: () => number = Date.now,
 	exists: () => boolean = () => existsSync(configFile()),
+	stamp: () => string | undefined = fileStamp,
 ): PhiList {
 	let sites = read();
 	let readAt = now();
@@ -62,6 +79,6 @@ export function configPhiList(
 		}
 		return sites;
 	};
-	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (next) => void (listener = next) };
+	return { get: () => (now() - readAt >= READ_TTL_MS ? refresh() : sites), refresh, failure: () => failure, changes: () => changes, onChange: (next) => void (listener = next), stamp };
 }
 

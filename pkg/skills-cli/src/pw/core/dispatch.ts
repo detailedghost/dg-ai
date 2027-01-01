@@ -3,11 +3,12 @@ import type { Page, Response } from "playwright-core";
 import { UsageError } from "./args";
 import { BLOOD_RUNNING_ERROR, BLOOD_STATE_LOAD_ERROR } from "./blood";
 import { CLEAN_VERBS, dirtyLine, failureOf, type Fallback, limitedLine, namesElement, type VerbResult } from "./blood-fallback";
-import { recordSaved } from "./files";
+import { trackWrites } from "./files";
 import { installHint } from "./install-hint";
 import { assertUnlisted, BROWSER_PAGE_LABEL, currentPage, hideListed, isNewTab, learnOpener, listedNow, lookupRefusal, pageHeader, pageOrigin, PageTurnedListedError, PHI_BROWSER_FAILED, PHI_MOVED_LOOKUP, refusedAddress, watchTabs } from "./phi";
 import { phiHostsMissing } from "@dg/common";
 import { BLOCKED_ERROR, CLEAR_ERROR, CONFIG_ERROR, LIST_GREW_ERROR, NEW_TAB_ERROR, RECORDING_NEW_TAB_ERROR, RUN_CODE_ERROR, STALE_ERROR, TRACE_REFUSED_ERROR, undeletedNote, UNGUARDED_ERROR } from "./phi-guard";
+import { ENDED_ERROR } from "./phi-allow";
 import { normalizeUrl } from "./url";
 import {
 	DEFAULT_DEPTH,
@@ -32,6 +33,7 @@ export type BloodFacts = { fallback: boolean };
 /** What a verb needs to know about the list. Each member but `blood` is required, so a caller that forgets one fails to compile instead of running with no block. */
 export type VerbGate = {
 	phiSites: readonly string[];
+	listedSites: readonly string[];
 	unguarded: boolean;
 	blood?: BloodFacts;
 	launchSites: readonly string[];
@@ -49,6 +51,12 @@ export type DispatchOptions = VerbGate & {
 	state: DispatchState;
 	sessionDepth?: number;
 	envDepth?: number;
+	/** Runs after the verb and before the reply; true drops the reply because an allowance ended while the verb ran. */
+	afterVerb?: () => Promise<boolean>;
+	/** False once an allowance ended since the verb started; a file write that comes later is then refused. */
+	stillAllowed?: () => boolean;
+	/** The end of an open check of the access, or undefined when none is open. The verb starts after it. */
+	settled?: () => Promise<void> | undefined;
 	/** The verb failed in Blood Browser before, so it must not start while a dialog is open. */
 	secondRun?: boolean;
 };
@@ -245,10 +253,10 @@ function undeletedNotices(gate: VerbGate): string[] {
 }
 
 /** The refusal that holds for each verb and for the ping, or undefined. */
-function gateReason({ configError, clearError, blockError, phiSites, unguarded, blood, launchSites }: VerbGate): string | undefined {
+function gateReason({ configError, clearError, blockError, phiSites, listedSites, unguarded, blood, launchSites }: VerbGate): string | undefined {
 	if (configError !== undefined) return CONFIG_ERROR(configError);
 	if (clearError !== undefined) return CLEAR_ERROR(clearError);
-	if (phiSites.length === 0) return undefined;
+	if (listedSites.length === 0) return undefined;
 	if (unguarded) return blood ? BLOOD_RUNNING_ERROR : UNGUARDED_ERROR;
 	return phiHostsMissing(launchSites, phiSites) ? STALE_ERROR : blockError;
 }
@@ -259,6 +267,9 @@ const withNotices = (reply: Dispatched, notices: readonly string[]): Dispatched 
 	...reply,
 	text: notices.length === 0 ? reply.text : [reply.text, "### Notice", ...notices].filter(Boolean).join("\n"),
 });
+
+/** The reply to a ping whose access ended. */
+export const ENDED_REPLY: Dispatched = { text: render({ error: ENDED_ERROR }, { raw: false, codegen: false }), exitCode: 1 };
 
 /** Runs the page read of the ping behind the same gate as a verb. */
 export async function pingReply(gate: VerbGate, read: (sites: readonly string[]) => Promise<string>, events: Announcer): Promise<Dispatched> {
@@ -273,12 +284,12 @@ function earlyRefusal(spec: CommandSpec, args: ParsedArgs, ctx: Ctx, options: Di
 	const refused = gateReason(options);
 	if (refused !== undefined) return refused;
 	const sites = options.phiSites;
-	if (sites.length === 0) return undefined;
+	if (options.listedSites.length === 0) return undefined;
 	if (spec.runsCode) return RUN_CODE_ERROR;
 	if (spec.recordsPages && newTabOpen(ctx)) return RECORDING_NEW_TAB_ERROR;
 	if (spec.startsTrace) return TRACE_REFUSED_ERROR;
 	const address = spec.opensAddress ? args.positionals[0] : undefined;
-	const blocked = address === undefined ? undefined : refusedAddress(address, sites) ?? refusedAddress(normalizeUrl(address), sites);
+	const blocked = address === undefined ? undefined : refusedAddress(address, sites, options.listedSites) ?? refusedAddress(normalizeUrl(address), sites, options.listedSites);
 	return blocked === undefined ? undefined : BLOCKED_ERROR(blocked);
 }
 
@@ -293,6 +304,8 @@ function staleReason(options: VerbGate): string | undefined {
 	}
 }
 
+export const DELETED_NOTE = "The files that it wrote are deleted, and a file that it replaced has its old content back.";
+export const UNDELETED_NOTE = (files: readonly string[]): string => `dg could not undo ${files.join(", ")}; the file can hold a listed page, so delete it.`;
 /** Names each file that a verb saved, or nothing. */
 export const savedNote = (saved: readonly string[]): string =>
 	saved.length > 0 ? `This verb saved ${saved.join(", ")}. A saved file can hold a listed page, so delete it.` : "";
@@ -307,7 +320,7 @@ export async function dispatch(handler: DaemonHandler, spec: CommandSpec, args: 
 	return withNotices(reply, [...(options.raw ? [] : ctx.events.drainAnnouncements()), ...(options.raw && reply.exitCode === 0 ? [] : undeleted)]);
 }
 
-/** When the list changed while the verb ran, the reply is dropped, because the verb may have read a listed host. */
+/** When the list changed or an allowance ended while the verb ran, the reply is dropped and its files are undone, because the verb may have read a listed host. */
 async function dispatchUnchanged(
 	handler: DaemonHandler,
 	spec: CommandSpec,
@@ -315,16 +328,26 @@ async function dispatchUnchanged(
 	ctx: Ctx,
 	options: DispatchOptions,
 ): Promise<Dispatched> {
-	const recorder = recordSaved();
+	const journal = trackWrites(options.stillAllowed);
+	const mark = ctx.events.downloadMark();
+	let result: Dispatched;
 	try {
-		const result = await dispatchVerb(handler, spec, args, ctx, options);
-		const stale = staleReason(options);
-		if (!stale) return result;
-		const error = [stale, savedNote(recorder.files()), spec.runsCode ? CODE_NOTE : ""].filter(Boolean).join(" ");
-		return { text: render({ error }, options), exitCode: 1 };
-	} finally {
-		recorder.stop();
+		result = await journal.run(() => dispatchVerb(handler, spec, args, ctx, options));
+	} catch (error) {
+		journal.keep();
+		throw error;
 	}
+	const ended = options.afterVerb ? await options.afterVerb() : false;
+	const dropped = ended ? ENDED_ERROR : staleReason(options);
+	if (dropped === undefined) {
+		journal.keep();
+		return result;
+	}
+	const { undone, left } = journal.undo();
+	left.push(...ctx.events.dropDownloads(mark));
+	const note = left.length > 0 ? ` ${UNDELETED_NOTE(left)}` : undone > 0 ? ` ${DELETED_NOTE}` : "";
+	const codeNote = spec.runsCode ? ` ${CODE_NOTE}` : "";
+	return { text: render({ error: `${dropped}${note}${codeNote}` }, options), exitCode: 1 };
 }
 
 async function dispatchVerb(
@@ -335,21 +358,29 @@ async function dispatchVerb(
 	options: DispatchOptions,
 ): Promise<Dispatched> {
 	ctx.phiSites = options.phiSites;
+	ctx.listedSites = options.listedSites;
 	const early = earlyRefusal(spec, args, ctx, options);
 	if (early) return { text: render({ error: early }, options), exitCode: 1 };
 	if (options.blood && spec.name === "state-load")
 		return settle({ error: BLOOD_STATE_LOAD_ERROR }, options, bloodVerdict(spec, args, ctx, options, {}, undefined, false, options.state.page));
-	if (options.phiSites.length > 0) {
+	if (options.listedSites.length > 0) {
 		await Promise.all(ctx.context.pages().map(learnOpener));
 		const moved = staleReason(options);
 		if (moved) return { text: render({ error: moved }, options), exitCode: 1 };
 	}
-	const watch = watchTabs(ctx, options.phiSites, ACROSS_TABS.has(spec.name));
-	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => staleReason(options) !== undefined };
-	Object.defineProperty(own, "phiSites", { get: () => ctx.phiSites });
+	for (let open = options.settled?.(); open; open = options.settled?.()) {
+		await open;
+		await Promise.all(ctx.context.pages().map(learnOpener));
+		const refused = options.stillAllowed?.() === false ? ENDED_ERROR : staleReason(options);
+		if (refused) return { text: render({ error: refused }, options), exitCode: 1 };
+	}
+	const watch = watchTabs(ctx, options.phiSites, options.listedSites, ACROSS_TABS.has(spec.name));
+	const own: Ctx = { ...ctx, page: watch.page, listedSince: watch.origin, listMoved: () => options.stillAllowed?.() === false || staleReason(options) !== undefined };
+	Object.defineProperties(own, { phiSites: { get: () => ctx.phiSites }, listedSites: { get: () => ctx.listedSites } });
 	let running = false;
 	let replied = false;
 	const tracked: DaemonHandler = async (...input) => {
+		if (options.stillAllowed?.() === false) return { error: ENDED_ERROR };
 		running = true;
 		try {
 			return await handler(...input);
@@ -464,7 +495,7 @@ async function dispatchWatched(
 			}
 			parts.snapshot = undefined;
 		}
-		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites);
+		const header = await pageHeader(page, ctx.events.totals(page), options.phiSites, options.listedSites);
 		const key = `${header.url}\n${header.title}`;
 		if (parts.snapshot || parts.error || key !== options.state.lastHeader)
 			parts.page = header;

@@ -3,6 +3,8 @@ import type { AgentTabsStorage } from "./agent-tabs";
 import { type GrantAnswer, type GrantLookup, type GrantStore, parseGrantAnswer, type SharedGrants } from "./grant-store";
 import { createOpenQuestions } from "./open-questions";
 import { isOwnPageSender } from "./popup-sender";
+import type { GrantNonces } from "./webmcp-grant-nonces";
+import type { WebMcpSigner } from "./webmcp-signing";
 import type { SessionControl } from "./session-control";
 import { phiKeysOf, phiSiteKey, siteOf } from "./site-key";
 import { STOP_TTL_MS } from "./session-control";
@@ -27,6 +29,30 @@ export type SiteGrantLookup = {
 	remembered: GrantStore;
 	groupKeyOf(sessionId: string): Promise<string | undefined>;
 };
+
+/** The question for dg's own browser: kind allow asks about a listed entry, kind login asks about a shared login. The page builds its text from this, not from a flag that an agent sets. */
+export type DgSiteRequest = {
+	browser: "dg";
+	kind: "allow" | "login";
+	sessionId: string;
+	agent: string;
+	id: string;
+	siteKey: string;
+	browserSession: string;
+	site?: string;
+};
+export type PromptRequest = SiteAllowRequest | DgSiteRequest;
+/** held: no popup, the person said no a short time ago. busy: joined another asker's popup. canceled: the asker went away, so no answer and no hold. */
+export type DgSiteOutcome = SiteAllowOutcome | "held" | "busy" | "always" | "canceled";
+
+/** Most dg browser questions open at once; each further one gets the busy refusal and no hold. */
+export const DG_OPEN_MAX = 3;
+const ALWAYS_BINDING = { site: "dg-browser", tool: "shared-logins-always" } as const;
+const alwaysBytes = (nonce: string): Uint8Array => new TextEncoder().encode(`dg-always:v1:${nonce}`);
+
+export const DG_HOLD_MS = 10 * 60_000;
+export const DG_ALWAYS_KEY = "dgSharedLoginsAlways";
+const DG_HOLD_PREFIX = "dgSiteHold:";
 
 export const SITE_ALLOW_TIMEOUT_MS = 60_000;
 export const SITE_ALLOW_PAGE = "/site-allow.html";
@@ -60,6 +86,7 @@ export type SiteAllowWindows = {
 
 type Decision = {
 	answer: SiteAllowOutcome;
+	always?: boolean;
 	phi: boolean;
 	scope: GrantAnswer["scope"];
 	remember: boolean;
@@ -68,7 +95,7 @@ type Decision = {
 };
 
 type Pending = {
-	request: SiteAllowRequest;
+	request: PromptRequest;
 	resolve(decision: Pick<Decision, "answer"> & Partial<Decision>): void;
 	windowId?: number;
 };
@@ -95,6 +122,7 @@ export function createSiteAllow({
 	grants,
 	allowances,
 	timeoutMs = SITE_ALLOW_TIMEOUT_MS,
+	always,
 	newId = () => crypto.randomUUID(),
 	now = () => Date.now(),
 }: {
@@ -105,6 +133,7 @@ export function createSiteAllow({
 	grants?: SiteGrantLookup;
 	allowances?: Pick<PhiAllowances, "all">;
 	timeoutMs?: number;
+	always?: { signer: WebMcpSigner; nonces: GrantNonces };
 	newId?: () => string;
 	now?: () => number;
 }) {
@@ -119,7 +148,7 @@ export function createSiteAllow({
 		for (const entry of pending.values()) if (entry.windowId === windowId) entry.resolve({ answer: "closed" });
 	});
 
-	function prompt(request: SiteAllowRequest): Promise<Decision> {
+	function prompt(request: PromptRequest, signal?: AbortSignal): Promise<Decision> {
 		const id = newId();
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
@@ -130,13 +159,14 @@ export function createSiteAllow({
 			}, timeoutMs);
 			const entry: Pending = {
 				request,
-				resolve({ answer, phi = false, scope = "session", remember = false, reason, access }) {
+				resolve({ answer, always = false, phi = false, scope = "session", remember = false, reason, access }) {
 					if (pending.get(id) !== entry) return;
 					pending.delete(id);
 					clearTimeout(timer);
 					const allowed = answer === "allow";
 					resolve({
 						answer,
+						always: allowed && always,
 						phi: allowed && phi,
 						scope: allowed ? scope : "session",
 						remember: allowed && remember,
@@ -147,6 +177,9 @@ export function createSiteAllow({
 				},
 			};
 			pending.set(id, entry);
+			const cancel = () => entry.resolve({ answer: "closed" });
+			if (signal?.aborted) return cancel();
+			signal?.addEventListener("abort", cancel, { once: true });
 			windows
 				.open(pageUrl(`${SITE_ALLOW_PAGE}?id=${encodeURIComponent(id)}`))
 				.then((windowId) => {
@@ -349,8 +382,101 @@ export function createSiteAllow({
 		return asking.share(`${request.sessionId}\n${request.siteKey}`, stale, () => ask(request, groupKey, stale));
 	}
 
+	const holds = new Map<string, number>();
+	const dgAsking = new Map<string, { request: DgSiteRequest; outcome: Promise<DgSiteOutcome> }>();
+	const sameQuestion = (a: DgSiteRequest, b: DgSiteRequest): boolean =>
+		(["id", "kind", "sessionId", "agent", "siteKey", "browserSession", "site"] as const).every((field) => a[field] === b[field]);
+	const holdKey = (kind: DgSiteRequest["kind"], siteKey: string) => `${DG_HOLD_PREFIX}${kind}:${siteKey}`;
+
+	async function dgHeld(kind: DgSiteRequest["kind"], siteKey: string): Promise<boolean> {
+		const key = holdKey(kind, siteKey);
+		const stored = stampedAt((await storage.local?.get(key))?.[key]);
+		const at = Math.max(holds.get(key) ?? 0, stored ?? 0);
+		return at > 0 && now() - at < DG_HOLD_MS;
+	}
+
+	async function dgHold(kind: DgSiteRequest["kind"], siteKey: string): Promise<void> {
+		const key = holdKey(kind, siteKey);
+		holds.set(key, now());
+		await storage.local?.set({ [key]: { at: now() } }).catch(() => undefined);
+	}
+
+	/** True only for a value that this extension signed and whose nonce is still live; a content script can write the key but cannot make either part. */
+	async function alwaysOn(): Promise<boolean> {
+		if (!always) return false;
+		try {
+			const { nonce, mac } = ((await storage.local?.get(DG_ALWAYS_KEY))?.[DG_ALWAYS_KEY] ?? {}) as { nonce?: unknown; mac?: unknown };
+			if (typeof nonce !== "string" || typeof mac !== "string") return false;
+			return (await always.signer.verify(alwaysBytes(nonce), mac)) && (await always.nonces.has(nonce, ALWAYS_BINDING));
+		} catch {
+			return false;
+		}
+	}
+
+	let alwaysChange: Promise<unknown> = Promise.resolve();
+	/** One change of Always at a time, so the last action of the person wins. */
+	function changeAlways(change: () => Promise<void>): Promise<void> {
+		const changed = alwaysChange.then(change);
+		alwaysChange = changed.catch(() => undefined);
+		return changed;
+	}
+
+	const turnOnAlways = () => changeAlways(async () => {
+		if (!always || !storage.local) return;
+		const nonce = newId();
+		await always.nonces.add(nonce, ALWAYS_BINDING);
+		await storage.local.set({ [DG_ALWAYS_KEY]: { nonce, mac: await always.signer.sign(alwaysBytes(nonce)) } });
+	});
+
+	const turnOffAlways = () => changeAlways(async () => {
+		await always?.nonces.removeGrant(ALWAYS_BINDING).catch(() => undefined);
+		await storage.local?.remove(DG_ALWAYS_KEY);
+	});
+
+	async function askDg(request: DgSiteRequest, signal?: AbortSignal): Promise<DgSiteOutcome> {
+		const revokes = revokedAll;
+		const decision = await prompt(request, signal);
+		if (signal?.aborted) return "canceled";
+		if (decision.answer === "allow") {
+			if (request.kind === "login" && decision.always === true) {
+				await turnOnAlways().catch(() => undefined);
+				if (revokedAll !== revokes) await turnOffAlways();
+			}
+			return revokedAll === revokes ? "allow" : "deny";
+		}
+		if (decision.answer !== "unopened") await dgHold(request.kind, request.siteKey);
+		return decision.answer;
+	}
+
+	/** Asks about a list entry or a shared login for dg's own browser. It reads and writes no grant, no allowed site and no PHI mark of the real browser. */
+	async function requestDgBrowser(request: DgSiteRequest, signal?: AbortSignal): Promise<DgSiteOutcome> {
+		if (request.kind === "login" && (await alwaysOn())) return "always";
+		if (await dgHeld(request.kind, request.siteKey)) return "held";
+		const key = `${request.kind}\n${request.siteKey}`;
+		let held = dgAsking.get(key);
+		if (!held) {
+			if (dgAsking.size >= DG_OPEN_MAX || [...dgAsking.values()].some((open) => open.request.sessionId === request.sessionId)) return "busy";
+			const created = { request, outcome: askDg(request, signal) };
+			held = created;
+			dgAsking.set(key, created);
+			const done = () => void (dgAsking.get(key) === created && dgAsking.delete(key));
+			void created.outcome.then(done, done);
+		}
+		const outcome = await held.outcome;
+		if (sameQuestion(held.request, request)) return outcome;
+		if (outcome === "allow" || outcome === "canceled") return "busy";
+		return outcome !== "unopened" && held.request.site !== request.site ? "held" : outcome;
+	}
+
 	return {
 		requestSiteAllow,
+		requestDgBrowser,
+
+		async dgSharedLoginsAlways(): Promise<boolean> {
+			return alwaysOn();
+		},
+
+		turnOffDgSharedLoginsAlways: turnOffAlways,
 
 		async assertCaptureAllowed(sessionId: string, url: string, pass: CapturePass = {}): Promise<void> {
 			for (const key of phiKeysOf(url))
@@ -398,9 +524,10 @@ export function createSiteAllow({
 			for (const key of Object.keys(await storage.local.get(null))) if (key.startsWith(prefix)) await storage.local.remove(key);
 		},
 
-		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all. */
+		/** Invalidates every Allow and grant read still in flight, so none lands after Revoke all, and answers each open dg browser question with No. */
 		revokeAll(): void {
 			revokedAll += 1;
+			for (const entry of [...pending.values()]) if ("browser" in entry.request) entry.resolve({ answer: "deny" });
 		},
 
 		async forget(sessionId: string): Promise<void> {
@@ -414,14 +541,22 @@ export function createSiteAllow({
 		},
 
 		/** What the prompt page shows; undefined once answered or expired. */
-		show(id: string): SiteAllowRequest | undefined {
+		show(id: string): PromptRequest | undefined {
 			return pending.get(id)?.request;
 		},
 
 		answer(id: string, given: GrantAnswer): void {
 			const entry = pending.get(id);
+			const asked = entry?.request;
+			if (asked && "browser" in asked) {
+				entry?.resolve({
+					answer: given.choice === "allow" ? "allow" : "deny",
+					always: given.always === true && asked.kind === "login",
+				});
+				return;
+			}
 			const full = given.choice === "allow" || given.choice === "phi";
-			const read = given.choice === "read" && entry?.request.need !== "full";
+			const read = given.choice === "read" && asked?.need !== "full";
 			entry?.resolve({
 				answer: full || read ? "allow" : "deny",
 				...(read ? { access: "read" as const } : {}),

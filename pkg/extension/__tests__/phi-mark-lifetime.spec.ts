@@ -4,7 +4,7 @@ import { watchRecordingForPhi } from "@/lib/features/demo-recorder";
 import { createGrantStore, createSharedGrants } from "@/lib/background/grant-store";
 import { createPhiAllowances, createPhiGate } from "@/lib/background/phi-allowance";
 import { createSessionControl } from "@/lib/background/session-control";
-import { createSiteAllow } from "@/lib/background/site-allow-prompt";
+import { createSiteAllow, type SiteAllowRequest } from "@/lib/background/site-allow-prompt";
 
 const PHI = "https://chart.phi.test";
 const SITE_KEY = "https://phi.test";
@@ -114,7 +114,7 @@ describe("the site question names the addresses that agents can read now", () =>
 		void world.siteAllow.requestSiteAllow({ sessionId: "s2", siteKey });
 		await settle();
 
-		expect(world.siteAllow.show(world.ids.at(-1) as string)?.readable).toEqual(readable as never);
+		expect((world.siteAllow.show(world.ids.at(-1) as string) as SiteAllowRequest | undefined)?.readable).toEqual(readable as never);
 	});
 
 	it("asks again when Everything came on while the question was open, and keeps the answer to the new question", async () => {
@@ -127,7 +127,7 @@ describe("the site question names the addresses that agents can read now", () =>
 		await settle();
 
 		expect(world.ids).toEqual(["id1", "id2"]);
-		expect(world.siteAllow.show("id2")?.readable).toEqual([PHI]);
+		expect((world.siteAllow.show("id2") as SiteAllowRequest | undefined)?.readable).toEqual([PHI]);
 		world.siteAllow.answer("id2", { choice: "phi", scope: "session", remember: "session" });
 		expect(await asked).toEqual({ answer: "allow" });
 	});

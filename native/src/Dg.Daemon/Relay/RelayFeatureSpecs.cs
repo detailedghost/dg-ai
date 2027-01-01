@@ -185,6 +185,7 @@ public static class PwExtRelay
         "press",
         "webmcp-tools",
         "webmcp-call",
+        "dg-site",
     };
 
     public static RelayFeatureSpec Spec { get; } =

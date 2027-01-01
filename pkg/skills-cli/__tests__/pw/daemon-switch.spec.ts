@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveDgPaths } from "@dg/common/node/dg-paths";
+import { BLOOD_RUNNING_ERROR } from "../../src/pw/core/blood";
 import { LIST_CHANGED_LINE, staleRefLine } from "../../src/pw/core/blood-fallback";
 import type { LaunchSpec } from "../../src/pw/core/browser";
 import { forward, notOpenMessage } from "../../src/pw/core/client";
@@ -351,13 +353,14 @@ describe("the switch inside the session daemon", () => {
 		expect((await waiting).err).toEqual([GONE]);
 	});
 
-	test.each(["nested/page.yml", "absolute"])("the fixed reply names the file of --filename=%s", async (name) => {
+	test.each(["nested/page.yml", "absolute"])("a list that changes after the second run deletes the file of --filename=%s", async (name) => {
 		const file = name === "absolute" ? path.join(dir, "elsewhere.yml") : path.join(out(), name);
 		await open({ config: { at: "chromium modal", count: 2, text: LISTED } });
 		await pw("goto", LATER);
 		const moved = await pw("snapshot", `--filename=${name === "absolute" ? file : name}`);
-		expect(existsSync(file)).toBe(true);
-		expect(moved.err.join("\n")).toContain(file);
+		expect(existsSync(file)).toBe(false);
+		expect(moved.err.join("\n")).toStartWith(LIST_CHANGED_LINE);
+		expect(moved.err.join("\n")).not.toContain(file);
 	});
 
 	test("a list that changes while the second run reads the page keeps the file of --filename from being written", async () => {
@@ -443,6 +446,113 @@ await exitAfterDrain(1);
 		expect(await stopSession(resolve("main") as NonNullable<ReturnType<typeof resolve>>)).toBe(true);
 		await child?.exited;
 		expect(downloads()).toEqual([]);
+	});
+
+	describe("with the allowance of a person", () => {
+		const SITE = "https://ehr.example.org";
+		const config = (text: string): void => {
+			const file = resolveDgPaths({ env: process.env }).configTomlPath;
+			mkdirSync(path.dirname(file), { recursive: true });
+			writeFileSync(file, text);
+		};
+		const started = (): string[] => log().filter((line) => /^(open|ask) /.test(line));
+		beforeEach(() => void (process.env["DG_SESSION_ID"] = "agent-1"));
+		afterEach(() => void delete process.env["DG_SESSION_ID"]);
+
+		test("Blood Browser asks nobody about a listed site and refuses it", async () => {
+			await open();
+			await pw("goto", LATER);
+			config(LISTED);
+			await pw("snapshot");
+			const moved = await pw("goto", `${SITE}/chart`);
+			expect([moved.code, moved.err.join("\n")]).toEqual([1, expect.stringContaining(BLOOD_RUNNING_ERROR)]);
+			expect(started()).toEqual(["open blood"]);
+			expect(log()).not.toContain(`blood goto ${SITE}/chart`);
+		});
+
+		test("after a switch, Allow, a Stop and a change of the list each open Chromium again and never Blood Browser", async () => {
+			await open({ stuck: true });
+			await pw("goto", REFUSED);
+			config(LISTED);
+			expect((await pw("snapshot")).err.join("\n")).toContain("new since this browser started");
+			expect((await pw("goto", `${SITE}/chart`)).code).toBe(0);
+			expect(started()).toEqual(["open blood", "open chromium", `ask ${SITE}`, "open chromium"]);
+			const shown = await pw("snapshot");
+			expect([shown.code, shown.out.includes("/out/blood.pdf")]).toEqual([0, true]);
+			hold("stopped");
+			await until(() => started().length === 5);
+			expect(started().at(-1)).toBe(`open chromium with ${SITE}`);
+			expect(read(KEY)?.browser).toBe("chromium");
+			config("");
+			expect((await pw("goto", LATER)).code).toBe(0);
+			expect((await pw("click", "e1")).err.join("\n")).not.toContain("Blood Browser");
+			expect(started().filter((line) => line === "open blood")).toHaveLength(1);
+		}, 30_000);
+
+		const openAllowed = async (): Promise<void> => {
+			config(LISTED);
+			await open({}, { browser: "chromium" });
+			expect((await pw("goto", `${SITE}/chart`)).code).toBe(0);
+		};
+		const checks = (): number => log().filter((line) => line === "alive").length;
+		const NEXT = `chromium goto ${SITE}/next`;
+
+		test.each([
+			["late with yes", true],
+			["late with no", false],
+			["never", false],
+		] as const)("a command that arrives while the check of the agent session is open waits for it: the check ends %s", async (end, runs) => {
+			await openAllowed();
+			hold(end === "never" ? "never" : "alive");
+			const before = checks();
+			await until(() => checks() > before);
+			const going = pw("goto", `${SITE}/next`);
+			await Bun.sleep(1_000);
+			expect(log()).not.toContain(NEXT);
+			if (end === "late with no") hold("stopped");
+			if (end !== "never") release("alive");
+			expect((await going).code).toBe(runs ? 0 : 1);
+			expect(log().includes(NEXT)).toBe(runs);
+			expect(started().at(-1)).toBe(runs ? "open chromium" : `open chromium with ${SITE}`);
+		}, 40_000);
+
+		test("a caller that leaves while the browser opens again for its Yes leaves no access, and the next command asks again", async () => {
+			config(LISTED);
+			await open({}, { browser: "chromium" });
+			hold("open-chromium");
+			const caller = connect(socketPathFor(KEY));
+			caller.write(`${JSON.stringify({ id: "1", method: "run", params: { argv: ["goto", `${SITE}/chart`], cwd: dir, raw: false, agentSession: "agent-1" } })}\n`);
+			await until(() => started().at(-1) === "open chromium");
+			caller.destroy();
+			await settled();
+			release("open-chromium");
+			await until(() => started().at(-1) === `open chromium with ${SITE}`);
+			expect(log()).not.toContain(`chromium goto ${SITE}/chart`);
+			expect((await pw("goto", `${SITE}/chart`)).code).toBe(0);
+			expect(started().filter((line) => line === `ask ${SITE}`)).toHaveLength(2);
+		}, 30_000);
+
+		test("the timers open no other browser while Chromium starts in place of Blood Browser", async () => {
+			await open();
+			hold("open-chromium");
+			const moving = pw("goto", REFUSED);
+			await until(() => log().includes("open chromium"));
+			await Bun.sleep(2_500);
+			release("open-chromium");
+			expect((await moving).code).toBe(0);
+			expect(started()).toEqual(["open blood", "open chromium"]);
+		}, 30_000);
+
+		test.each([
+			["stays once", false],
+			["stays", true],
+		] as const)("a Chromium that fails its start in a switch and %s is closed again, and only an open one keeps the record", async (chromium, kept) => {
+			await open({ chromium });
+			expect((await pw("goto", REFUSED)).code).toBe(1);
+			expect(await child?.exited).toBe(1);
+			expect(log()).toContain("chromium close again");
+			expect(read(KEY) !== null).toBe(kept);
+		});
 	});
 
 	test("a session of --browser=blood never switches", async () => {

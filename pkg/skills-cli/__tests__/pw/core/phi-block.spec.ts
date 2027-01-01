@@ -13,8 +13,8 @@ import { forgetStoredPages, forgetStoredWorkers, freshCache, removeStaleCaches }
 import { configFile } from "../../../src/utils/phi-config";
 import { holdProfile } from "../../../src/utils/profile-lock";
 import { phiHostListed } from "@dg/common";
-import { canaryHost, phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal } from "../../../src/utils/phi-block";
-import { FLAG_MISSING_ERROR, isOwnUpgrade, PROBE_BATCH_SIZE, probeTargets, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
+import { canaryHost, phiBlock, phiLaunchArgs, phiLaunchEnv, phiPlanRefusal, sisterOrigin } from "../../../src/utils/phi-block";
+import { FLAG_MISSING_ERROR, isOwnUpgrade, PROBE_BATCH_SIZE, probeTargets, probeUrls, probeVerdict, PROXY_BLOCK_ERROR, runProbes } from "../../../src/utils/phi-probe";
 import { NO_BLOCK_ENGINE_ERROR } from "../../../src/pw/core/browser";
 import { OLD_DAEMON_ERROR, OTHER_CONFIG_ERROR } from "../../../src/pw/core/client";
 import { WINDOWS_PHI_ERROR } from "../../../src/pw/commands/open/run";
@@ -169,7 +169,7 @@ describe("a session of a daemon that has no PHI guard", () => {
 		expect(guardRefusal({ name: "s" }, list([]))).toBeUndefined();
 	});
 
-	test.each([2, 3, 4, 5, 6])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
+	test.each([2, 3, 4, 5, 6, 7, 8, 9])("a daemon of guard version %d lacks a check of the current one, so it is refused", (guard) => {
 		expect(guardRefusal({ name: "s", guard }, list(["https://ehr.test"]))).toContain("pw -s=s close");
 	});
 
@@ -803,5 +803,40 @@ describe("removeStaleCaches", () => {
 				else process.env["TMPDIR"] = before;
 			}
 		});
+	});
+});
+
+describe("the block for sister hosts of an allowed entry", () => {
+	const sisters = { parents: ["clinic.example"], openSites: ["https://ehr.clinic.example"], openHosts: ["portal.clinic.example"] };
+	const rules = (sites: string[], block = sisters) => (phiLaunchArgs(sites, block)[0] ?? "").replace("--host-resolver-rules=", "").split(",");
+
+	test("maps the parent domain away and excludes the open hosts", () => {
+		const made = rules([]);
+		for (const rule of ["MAP clinic.example ~NOTFOUND", "MAP *.clinic.example. ~NOTFOUND", "EXCLUDE ehr.clinic.example", "EXCLUDE *.ehr.clinic.example.", "EXCLUDE portal.clinic.example"]) expect(made).toContain(rule);
+		expect(made).not.toContain("EXCLUDE *.portal.clinic.example");
+	});
+
+	test("never excludes a host that a listed site still blocks", () => {
+		expect(rules(["https://lab.ehr.clinic.example"])).not.toContain("EXCLUDE *.ehr.clinic.example");
+		expect(rules(["https://lab.ehr.clinic.example"])).toContain("EXCLUDE ehr.clinic.example");
+		expect(rules(["https://clinic.example"]).filter((rule) => rule.startsWith("EXCLUDE"))).toEqual([]);
+	});
+
+	test("a proxy from the environment skips the parent domain", () => {
+		expect(phiBlock([], { http_proxy: "http://proxy.example:1" }, sisters).env["no_proxy"]).toContain(".clinic.example");
+	});
+
+	test("the probe skips an open host and needs a name error for the others", () => {
+		const sites = ["https://clinic.example"];
+		const errors = new Map(probeUrls(sites, "n").map((url) => [url, url.includes("canary") ? "net::ERR_CONNECTION_REFUSED" : new URL(url).hostname.startsWith("dg-probe") ? "net::ERR_NAME_NOT_RESOLVED" : "net::ERR_UNSAFE_PORT"]));
+		expect(() => probeVerdict(sites, "n", errors)).toThrow();
+		expect(() => probeVerdict(sites, "n", errors, (url) => /^clinic\.example\.?$/.test(new URL(url).hostname))).not.toThrow();
+	});
+
+	test("the address of a closed sister host is found in each spelling", () => {
+		expect(sisterOrigin("blob:https://third.clinic.example/1", sisters)).toBe("https://third.clinic.example");
+		expect(sisterOrigin("https://THIRD.clinic.example./a", sisters)).toBeDefined();
+		expect(sisterOrigin("https://portal.clinic.example/a", sisters)).toBeUndefined();
+		expect(sisterOrigin("about:blank", sisters)).toBeUndefined();
 	});
 });

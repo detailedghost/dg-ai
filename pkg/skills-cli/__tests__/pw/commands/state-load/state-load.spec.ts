@@ -65,6 +65,18 @@ describe("state-load", () => {
 		);
 	});
 
+	test("skips the storage of a sister host that is closed", async () => {
+		const file = path.join(scratch.dir, "s.json");
+		const origins = ["https://closed.test", "https://open.test"].map((origin) => ({ origin, localStorage: [{ name: "k", value: "v" }] }));
+		writeFileSync(file, JSON.stringify({ cookies: [], origins }));
+		const { ctx, context } = fakeCtx(scratch.dir);
+		const temporary = new FakePage();
+		context.returns["newPage"] = temporary;
+		const result = await handler({ ...ctx, closedSister: (address) => address === "https://closed.test" }, argsFor(spec, file));
+		expect(temporary.calls.filter((entry) => entry.startsWith("goto"))).toEqual(["goto https://open.test/ undefined"]);
+		expect(result.result).toContain("1 origins with localStorage");
+	});
+
 	test("notes that IndexedDB is not restored", async () => {
 		const file = path.join(scratch.dir, "s.json");
 		writeFileSync(

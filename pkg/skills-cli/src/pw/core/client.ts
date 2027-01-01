@@ -73,6 +73,7 @@ export async function forward(
 			cwd: env.cwd,
 			raw: parsed.raw,
 			snapshotDepth: envSnapshotDepth(),
+			agentSession: process.env["DG_SESSION_ID"] || undefined,
 		},
 	};
 	let response: Awaited<ReturnType<typeof call>>;

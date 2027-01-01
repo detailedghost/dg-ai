@@ -7,6 +7,8 @@ export type RunParams = {
 	cwd: string;
 	raw: boolean;
 	snapshotDepth?: number;
+	/** The DG_SESSION_ID of the agent that ran the verb, for a question to the person. */
+	agentSession?: string;
 };
 
 export type DaemonResult = {
@@ -24,6 +26,13 @@ export type DaemonRequest =
 export type DaemonResponse =
 	| { id: string; result: DaemonResult }
 	| { id: string; error: string };
+
+/** The program that waits for a reply. */
+export type Caller = {
+	/** Starts its wait again, for example while the person reads a question. */
+	waiting(): void;
+	readonly gone: boolean;
+};
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const SWITCH_TIMEOUT_MS = 240_000;
@@ -66,12 +75,18 @@ export function call(
 
 export function serve(
 	socketPath: string,
-	onRequest: (request: DaemonRequest) => Promise<DaemonResponse>,
+	onRequest: (request: DaemonRequest, caller: Caller) => Promise<DaemonResponse>,
 ): Promise<net.Server> {
 	const server = net.createServer((socket) => {
 		let buffer = "";
 		socket.setEncoding("utf8");
 		socket.on("error", () => socket.destroy());
+		const caller: Caller = {
+			waiting: () => void (socket.writable && socket.write(" ")),
+			get gone() {
+				return socket.destroyed || !socket.writable;
+			},
+		};
 		socket.on("data", async (chunk: string) => {
 			buffer += chunk;
 			const newline = buffer.indexOf("\n");
@@ -80,7 +95,7 @@ export function serve(
 			buffer = "";
 			let response: DaemonResponse;
 			try {
-				response = await onRequest(JSON.parse(line) as DaemonRequest);
+				response = await onRequest(JSON.parse(line) as DaemonRequest, caller);
 			} catch (error) {
 				response = {
 					id: "",

@@ -17,6 +17,7 @@ import { phiCookieListed, sharedLogin } from "../../utils/phi-cookie";
 import { stateDir } from "@dg/common/node";
 import type { Cookie } from "playwright-core";
 import { UsageError } from "./args";
+import type { CookieHider } from "./cookies";
 
 export const STATE_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
@@ -84,7 +85,7 @@ export function parseStorageState(text: string, file: string): StorageState {
 }
 
 /** The state minus the cookies and stored origins of a listed site. */
-export function visibleState<T extends StorageState>(state: T, sites: readonly string[]): T {
+export function visibleState<T extends StorageState>(state: T, sites: readonly string[], hidden?: CookieHider): T {
 	if (sites.length === 0) return state;
 	const listedOrigin = (origin: string): boolean => {
 		try {
@@ -95,18 +96,20 @@ export function visibleState<T extends StorageState>(state: T, sites: readonly s
 	};
 	return {
 		...state,
-		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites)) } : {}),
+		...(state.cookies ? { cookies: state.cookies.filter((cookie) => !phiCookieListed(cookie, sites) && !hidden?.(cookie as Pick<Cookie, "name" | "domain" | "path">)) } : {}),
 		...(state.origins ? { origins: state.origins.filter((stored) => !listedOrigin(stored.origin)) } : {}),
 	};
 }
 
-/** The saved state without what belongs to a listed site, and if that took out a shared login. */
-export function readSeed(file: string, sites: readonly string[]) {
-	const saved = parseStorageState(readFileSync(file, "utf8"), file);
+/** The saved state without what belongs to a listed site, and the shared logins that this took out. */
+export const readSeed = (file: string, sites: readonly string[]) => seedOf(parseStorageState(readFileSync(file, "utf8"), file), sites);
+
+/** The part of a state that a browser may start with, and the shared logins that stay out of it. */
+export function seedOf(saved: StorageState, sites: readonly string[]) {
 	const { cookies = [], origins = [] } = visibleState(saved, sites);
 	return {
 		state: { cookies, origins: origins.map((stored) => ({ ...stored, localStorage: stored.localStorage ?? [] })) },
-		loginWithheld: (saved.cookies ?? []).some((cookie) => cookie.domain !== undefined && sharedLogin(cookie, sites)),
+		withheld: (saved.cookies ?? []).filter((cookie) => cookie.domain !== undefined && sharedLogin(cookie, sites)) as Cookie[],
 	};
 }
 
