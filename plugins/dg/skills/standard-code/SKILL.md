@@ -19,7 +19,7 @@ Load **one** reference: the one for the language you edit now. Each stands alone
 ## Lint first
 
 1. Find the project's lint and format config. It wins over this skill, and so do the project's written code rules.
-2. Run the project's own lint command on the changed files and fix what it reports there.
+2. Run the project's own lint command on the changed files, in check mode. Fix what it reports there; in a review, report it and edit nothing.
 3. No config, or the tool is not installed: follow the reference, and say in your report that lint was not run.
 
 Do not add a lint config, install a tool, or reformat code you did not change, unless the user asks.

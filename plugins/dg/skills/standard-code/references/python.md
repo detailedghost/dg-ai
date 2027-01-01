@@ -12,7 +12,7 @@
 
 ## Data types
 
-- `@dataclass(frozen=True, slots=True)` for data inside the program. Add `kw_only=True` when it has more than a few fields.
+- `@dataclass(frozen=True, slots=True)` for data inside the program, plus `kw_only=True` when it has more than a few fields. Below 3.10, only `frozen=True`.
 - `slots=True` removes the per-object `__dict__`, so each object is smaller. It is still on the heap: Python has no struct value type.
 - `frozen=True` is shallow. Use `tuple[...]` for a list field.
 - Leave out `slots` when code adds attributes at run time, uses `cached_property`, or passes arguments to a base class `__init_subclass__`. A weak reference needs `weakref_slot=True` (3.11).

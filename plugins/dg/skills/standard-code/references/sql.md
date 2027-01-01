@@ -20,7 +20,7 @@
 | Commas | at the end of the line |
 | `AND`, `OR`, operators | at the start of the line |
 | Select list | one column per line when there is more than one |
-| Aliases | always `AS`; a name with meaning, not `a` or `t1` |
+| Aliases | always `AS` (Oracle: columns only, not tables); a name with meaning, not `a` or `t1` |
 | Joins | write `INNER JOIN` or `LEFT JOIN`, not `JOIN`; earlier table first in `ON` |
 | `GROUP BY`, `ORDER BY` | names or numbers, not a mix |
 

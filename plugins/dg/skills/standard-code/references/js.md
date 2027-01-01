@@ -47,7 +47,7 @@ Use a `switch` with a `never` check in `default` when a new union member must br
 - `function` declarations for components and exports. `const onSave = () => {}` for small handlers inside.
 - Give a hook a named return type.
 - A component returns early for loading, then error, then empty. The main markup comes last.
-- Two lines, `{isOpen && <Panel />}` and `{!isOpen && <Summary />}`, in place of one large ternary. Test a boolean, not a number: `0 &&` renders `0`.
+- Two lines, `{isOpen && <Panel />}` and `{!isOpen && <Summary />}`, in place of one large ternary. Keep the ternary when both sides render the same component and its state must stay. Test a boolean, not a number: `0 &&` renders `0`.
 - Map an array to markup in place of repeated markup. Use a stable key from the data.
 
 **Slice:** one folder per feature, with the component beside its hook: `search/SearchBox.tsx`, `search/useSearch.ts`. The route file only connects them.
