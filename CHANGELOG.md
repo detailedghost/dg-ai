@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.13.0 (2027-01-01)
+
+### Features
+
+- feat(phone): run the phone text and read verbs natively and add app prompt hooks ([#362](https://github.com/detailedghost/dg-ai/pull/362))
+
 ## v10.12.0 (2027-01-01)
 
 ### Features
