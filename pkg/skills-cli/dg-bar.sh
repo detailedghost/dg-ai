@@ -191,17 +191,21 @@ open_settings() {
 	url=$(first_line "$work/out")
 	if timed_out; then
 		show "dg daemon settings: no answer in $ACTION_SECS s"
-	elif [ "$rc" -ne 0 ]; then
+		return
+	fi
+	if [ "$rc" -ne 0 ]; then
 		line=$(last_line "$work/err")
 		show "${line:-dg daemon settings: exit $rc}"
-	elif printf '%s\n' "$url" | grep -Ex 'http://127\.0\.0\.1:[0-9]+/settings#code=[A-Za-z0-9_-]+' >/dev/null; then
-		(
-			trap '' HUP
-			sh -c "$OPEN_CMD \"\$1\"" sh "$url" || show "dg bar: could not open the settings page"
-		) >/dev/null 2>&1 </dev/null &
-	else
-		show "dg daemon settings: no local address"
+		return
 	fi
+	if ! printf '%s\n' "$url" | grep -Ex 'http://127\.0\.0\.1:[0-9]+/settings#code=[A-Za-z0-9_-]+' >/dev/null; then
+		show "dg daemon settings: no local address"
+		return
+	fi
+	(
+		trap '' HUP
+		sh -c "$OPEN_CMD \"\$1\"" sh "$url" || show "dg bar: could not open the settings page"
+	) >/dev/null 2>&1 </dev/null &
 }
 
 cmd_menu() {

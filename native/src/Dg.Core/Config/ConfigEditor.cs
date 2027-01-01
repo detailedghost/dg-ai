@@ -64,11 +64,11 @@ public static class ConfigEditor
                 var created = new TomlTable();
                 node[part] = created;
                 node = created;
+                continue;
             }
-            else if (next is TomlTable table && !SecretRef.TryRead(next, out _))
-                node = table;
-            else
+            if (next is not TomlTable table || SecretRef.TryRead(next, out _))
                 return $"dg config: {key} is inside {part}, which is not a table. Next: run dg config edit.";
+            node = table;
         }
         node[parts[^1]] = value;
         return null;

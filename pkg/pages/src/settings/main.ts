@@ -86,8 +86,8 @@ export async function renderSettingsPage(
 		if (!sites) {
 			section.remove();
 			fail(answer);
-			if (answer?.status === 401) retry.remove();
-			else page.append(retry);
+			retry.remove();
+			if (answer?.status !== 401) page.append(retry);
 			return false;
 		}
 		list.replaceChildren(
@@ -100,8 +100,15 @@ export async function renderSettingsPage(
 
 	let added = "";
 	const reload = async () => {
-		if (await refresh()) say(added, "status");
-		else if (added) say(`${added} ${message.textContent}`, "alert");
+		if (await refresh()) return say(added, "status");
+		if (added) say(`${added} ${message.textContent}`, "alert");
+	};
+	const save = async (site: string) => {
+		const answer = await call("sites", { site });
+		if (answer?.status !== 204) return fail(answer);
+		input.value = "";
+		added = `Added ${site}. Restart each pw session that is open now.`;
+		await reload();
 	};
 
 	await refresh();
@@ -116,13 +123,7 @@ export async function renderSettingsPage(
 		const site = input.value.trim();
 		if (button.disabled || !site) return;
 		button.disabled = input.readOnly = true;
-		const answer = await call("sites", { site });
-		if (answer?.status !== 204) fail(answer);
-		else {
-			input.value = "";
-			added = `Added ${site}. Restart each pw session that is open now.`;
-			await reload();
-		}
+		await save(site);
 		button.disabled = input.readOnly = false;
 	});
 }
