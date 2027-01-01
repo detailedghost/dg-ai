@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.14.0 (2027-01-01)
+
+### Features
+
+- feat(skills): add the standard-code skill ([#374](https://github.com/detailedghost/dg-ai/pull/374))
+
 ## v10.13.0 (2027-01-01)
 
 ### Features
