@@ -20,13 +20,13 @@ fail() {
 
 for file in "$1"/*.txt; do
   [ -f "$file" ] || continue
-  wc -l "$file"
+  wc -l -- "$file"
 done
 ```
 
 - Check arguments and tools first, and exit with a message on stderr. The work comes last, with no nesting.
 - `case` in place of a chain of `elif` on one value.
-- Quote each expansion. Use `printf`, `$(...)` and `command -v`.
+- Quote each expansion, and put `--` before a file name that can start with `-`. Use `printf`, `$(...)` and `command -v`.
 - Put cleanup in a `trap`, so an early exit is safe.
 
 **Data:** shell has no records. When a script needs structured data, use `jq`, or write it in the project's main language.

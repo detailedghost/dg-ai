@@ -17,7 +17,7 @@ Follow the `standard-code` skill (`dg:standard-code`). Load only its `references
 
 ## Modern Python — Always Use Latest Features
 
-Non-negotiable: type hints (PEP 604 `X | Y` unions, `list[str]` lowercase generics), dataclasses, `match`/`case` structural pattern matching, f-strings (no `.format()`), walrus operator where it improves readability, `pathlib.Path` over `os.path`, context managers (`with`), `__all__` for public API, `from __future__ import annotations` only when needed.
+Non-negotiable where the project's `requires-python` supports them: type hints (PEP 604 `X | Y` unions, `list[str]` lowercase generics), dataclasses, `match`/`case` structural pattern matching, f-strings (no `.format()`), walrus operator where it improves readability, `pathlib.Path` over `os.path`, context managers (`with`), `__all__` for public API, `from __future__ import annotations` only when needed.
 
 ## Formatting & Linting
 

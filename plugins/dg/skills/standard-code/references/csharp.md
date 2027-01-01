@@ -30,14 +30,14 @@ A struct is the wrong choice when it:
 - is not valid when all fields are zero: `default` skips your constructor
 - needs inheritance
 
-Expose lists as `IReadOnlyList<T>`. Change data with `with`.
+Expose lists as `IReadOnlyList<T>`. It is only a read-only view, so copy a list that the caller can still change: `[.. items]` (C# 12). Change data with `with`.
 
 ## Flow
 
 ```csharp
 public readonly record struct Money(decimal Amount);
 
-public sealed record Order(Guid Id, Money Total, bool IsPaid, IReadOnlyList<string> Notes);
+public sealed record Order(Guid Id, Money Total, bool IsPaid);
 
 public static string Describe(Order? order)
 {

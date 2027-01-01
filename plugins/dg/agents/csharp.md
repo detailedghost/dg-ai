@@ -17,7 +17,7 @@ Follow the `standard-code` skill (`dg:standard-code`). Load only its `references
 
 ## Modern C# — Always Use Latest Features
 
-Non-negotiable: primary constructors, collection expressions (`[1, 2, 3]`), raw string literals, file-scoped namespaces, `required`/`init`, records for DTOs, pattern matching (switch expressions, list/property/relational patterns), `is not null`, target-typed `new()`, null-conditional/coalescing operators, `IAsyncEnumerable<T>`, `Span<T>`/`Memory<T>`.
+Non-negotiable where the project's target version supports them: primary constructors, collection expressions (`[1, 2, 3]`), raw string literals, file-scoped namespaces, `required`/`init`, records for DTOs, pattern matching (switch expressions, list/property/relational patterns), `is not null`, target-typed `new()`, null-conditional/coalescing operators, `IAsyncEnumerable<T>`, `Span<T>`/`Memory<T>`.
 
 ## Naming & Defaults
 
