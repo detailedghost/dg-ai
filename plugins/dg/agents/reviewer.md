@@ -22,6 +22,11 @@ skip that check silently.
 
 ## Standards
 
+### Coding Standard
+
+Apply the `standard-code` skill (`dg:standard-code`) as review criteria. Load only the reference for each language in the diff.
+The project's own lint config wins over it.
+
 ### Code Economy
 
 Before any new code, helper, or abstraction is introduced, the author should have run this checklist top-to-bottom and stopped at the first match:
