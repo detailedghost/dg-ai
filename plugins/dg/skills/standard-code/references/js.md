@@ -1,11 +1,13 @@
 # JavaScript and TypeScript
 
-**Lint:** `biome.json`, `eslint.config.*`, `.oxlintrc.json`, `.prettierrc*`, `.editorconfig`, and the `lint` script in `package.json`. Run that script, then the type check.
+**Lint:** `biome.json`, `eslint.config.*`, `.oxlintrc.json`, `.prettierrc*`, `.editorconfig`, and the `lint` script in `package.json`. Run that
+script, then the type check.
 
-**Target:** read `target`, `lib` and `strict` in `tsconfig.json`, and `engines`, `typescript` and the framework version in `package.json`. TypeScript does not add missing runtime APIs.
+**Target:** read `target`, `lib` and `strict` in `tsconfig.json`, and `engines`, `typescript` and the framework version in `package.json`. TypeScript
+does not add missing runtime APIs.
 
 | From | Prefer |
-|---|---|
+| --- | --- |
 | TS 4.9 | `satisfies` in place of `as` |
 | TS 5.0 | `const` type parameters |
 | TS 5.2 | `using` for cleanup, if the runtime or a polyfill has `Symbol.dispose` |
@@ -18,7 +20,7 @@ Also `for...of`, `?.`, `??`, `import type`, numeric separators, and native eleme
 - A plain `type` alias with `readonly` fields and `readonly T[]` lists.
 - A union of string literals for a state, and a discriminated union when each state has its own data. No `enum`, no group of booleans.
 - Derive types: `Result["status"]`, `typeof`, `satisfies`. No `any`.
-- Data from outside: parse it at the edge. Where the project already has zod, write the schema and take the type from `z.infer`. Do not add zod for this.
+- Data from outside: parse it at the edge. Where the project already has `zod`, write the schema and take the type from `z.infer`. Do not add `zod` for this.
 - There is no struct. `readonly` is a compile-time check; it does not save memory. In a hot loop, do not copy an object with spread on each pass.
 
 ## Flow
@@ -47,7 +49,8 @@ Use a `switch` with a `never` check in `default` when a new union member must br
 - `function` declarations for components and exports. `const onSave = () => {}` for small handlers inside.
 - Give a hook a named return type.
 - A component returns early for loading, then error, then empty. The main markup comes last.
-- Two lines, `{isOpen && <Panel />}` and `{!isOpen && <Summary />}`, in place of one large ternary. Keep the ternary when both sides render the same component and its state must stay. Test a boolean, not a number: `0 &&` renders `0`.
+- Two lines, `{isOpen && <Panel />}` and `{!isOpen && <Summary />}`, in place of one large ternary. Keep the ternary when both sides render the same
+  component and its state must stay. Test a boolean, not a number: `0 &&` renders `0`.
 - Map an array to markup in place of repeated markup. Use a stable key from the data.
 
 **Slice:** one folder per feature, with the component beside its hook: `search/SearchBox.tsx`, `search/useSearch.ts`. The route file only connects them.

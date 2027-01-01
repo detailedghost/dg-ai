@@ -1,11 +1,13 @@
-# C#
+# C# code
 
-**Lint:** `.editorconfig`, `Directory.Build.props`, analyzers, `.csharpierrc`, `.config/dotnet-tools.json`. With CSharpier 1.x: `dotnet csharpier check <paths>`; else `dotnet format --verify-no-changes --include <paths>`. Then build: analyzers report there.
+**Lint:** `.editorconfig`, `Directory.Build.props`, analyzers, `.csharpierrc`, `.config/dotnet-tools.json`. With `csharpier` 1.x:
+`dotnet csharpier check <paths>`; else `dotnet format --verify-no-changes --include <paths>`. Then build: analyzers report there.
 
-**Target:** read `TargetFramework` and `LangVersion` in the `.csproj` or `Directory.Build.props`, and the SDK in `global.json`. Defaults: .NET 8 is C# 12, .NET 9 is C# 13, .NET 10 is C# 14.
+**Target:** read `TargetFramework` and `LangVersion` in the `.csproj` or `Directory.Build.props`, and the SDK in `global.json`. Defaults:
+.NET 8 is C# 12, .NET 9 is C# 13, .NET 10 is C# 14.
 
 | From | Prefer |
-|---|---|
+| --- | --- |
 | C# 8 | switch expressions |
 | C# 9 | records, `init`, `is not null`, relational patterns |
 | C# 10 | `record struct`, file-scoped namespaces |
@@ -17,9 +19,9 @@
 ## Data types
 
 | Type | Use for | Cost |
-|---|---|---|
+| --- | --- | --- |
 | `readonly record struct` | one small, short-lived value, about 16 bytes or less: an ID, a range, a money amount | no heap object of its own; copied on each pass |
-| `sealed record` | larger data, or data that many places share: DTOs, options, results | one heap object; only a reference is copied |
+| `sealed record` | larger data, or data that many places share: request bodies, options, results | one heap object; only a reference is copied |
 | `sealed class` | behavior, services, identity | |
 
 A struct is the wrong choice when it:
@@ -30,7 +32,8 @@ A struct is the wrong choice when it:
 - is not valid when all fields are zero: `default` skips your constructor
 - needs inheritance
 
-Expose lists as `IReadOnlyList<T>`. It is only a read-only view, so copy a list that the caller can still change: `[.. items]` (C# 12). Change data with `with`.
+Expose lists as `IReadOnlyList<T>`. It is only a read-only view, so copy a list that the caller can still change: `[.. items]` (C# 12). Change data
+with `with`.
 
 ## Flow
 
@@ -60,4 +63,5 @@ public static string Describe(Order? order)
 - A switch expression when each case gives a value.
 - Seal a class unless it is made for inheritance. Pass the `CancellationToken` to each async call.
 
-**Slice:** one folder per feature with its endpoint or command, handler, records and data access. Not `Models/`, `Services/` and `Helpers/` across features.
+**Slice:** one folder per feature with its endpoint or command, handler, records and data access. Not `Models/`, `Services/` and `Helpers/` across
+features.

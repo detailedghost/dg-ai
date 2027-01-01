@@ -1,8 +1,10 @@
 # SQL
 
-**Lint:** `.sqlfluff`, or `[tool.sqlfluff]` in `pyproject.toml`. The config nearest to the file wins over its parents. Run `sqlfluff lint <files>` from the project root. A dbt project can also use `sqlfmt`; its output wins.
+**Lint:** `.sqlfluff`, or `[tool.sqlfluff]` in `pyproject.toml`. The config nearest to the file wins over its parents. Run `sqlfluff lint <files>`
+from the project root. A `dbt` project can also use `sqlfmt`; its output wins.
 
-- Read `exclude_rules`. When it turns off the style rules, a pass only shows that the SQL parses. Then match the file, and use the rules below for what is left.
+- Read `exclude_rules`. When it turns off the style rules, a pass only shows that the SQL parses. Then match the file, and use the rules below for
+  what is left.
 - Do not run `sqlfluff fix` on lines you did not change.
 - Never edit a versioned migration that already ran. Add a new one.
 
@@ -11,7 +13,7 @@
 ## Fallback style
 
 | Item | Rule |
-|---|---|
+| --- | --- |
 | Keywords, functions | upper case |
 | Names | `snake_case`, unquoted, one case in the file |
 | Quoted names | keep the quotes and the exact case |

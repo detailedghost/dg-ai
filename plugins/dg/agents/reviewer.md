@@ -24,7 +24,8 @@ skip that check silently.
 
 ### Coding Standard
 
-Apply the `standard-code` skill (`dg:standard-code`) as review criteria. Load only the reference for each language in the diff. The project's own lint config wins over it.
+Apply the `standard-code` skill (`dg:standard-code`) as review criteria. Load only the reference for each language in the diff.
+The project's own lint config wins over it.
 
 ### Code Economy
 
