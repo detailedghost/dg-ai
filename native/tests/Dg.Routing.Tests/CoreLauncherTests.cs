@@ -4,6 +4,7 @@ namespace Dg.Routing.Tests;
 
 [SupportedOSPlatform("linux")]
 [SupportedOSPlatform("macos")]
+[Collection("dg-core scripts")]
 public sealed class CoreLauncherTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dg-core-test").FullName;
