@@ -58,6 +58,15 @@ describe("memory limits", () => {
 		expect(raise(rss, 15_800_000, 16_500_000)).toEqual([expect.stringContaining("multiple of 10 MB")]);
 	});
 
+	test("a new or lowered limit must be a multiple of 10 MB too", () => {
+		const check = (next: number, base: Record<string, number>) =>
+			ratchet({ budgets: { [peak]: next }, baseBudgets: base, measured: {}, prBody: "" }).failures;
+		expect(check(30, {})).toEqual([]);
+		expect(check(30, { [peak]: 40 })).toEqual([]);
+		expect(check(23, {})).toEqual([expect.stringContaining("multiple of 10 MB")]);
+		expect(check(35, { [peak]: 40 })).toEqual([expect.stringContaining("multiple of 10 MB")]);
+	});
+
 	test.each([
 		{ measured: 15.6, limit: 20, next: 20 },
 		{ measured: 15.6, limit: 40, next: 20 },
