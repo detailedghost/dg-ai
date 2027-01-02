@@ -65,6 +65,24 @@ public sealed class QuestionNoticeTests
         Assert.Equal(notify, Claim(rig, cli));
     }
 
+    [Fact]
+    public void UserMessage_SentAgainAfterTheNextQuestion_KeepsTheNoticeOfThatQuestion()
+    {
+        using var rig = new CliRig();
+        var session = rig.Start();
+        var cli = rig.Open(session);
+        var page = rig.Sockets.OpenPage(session);
+        rig.Sockets.Raw(page, """{"type":"page-hidden"}""");
+        var reply = SocketRig.Chat("user-message", session, new JsonObject { ["messageId"] = "m-1", ["body"] = "yes" });
+        Assert.True(Claim(rig, cli));
+        rig.Sockets.Frame(page, reply);
+        Assert.True(Claim(rig, cli));
+
+        rig.Sockets.Frame(page, reply);
+
+        Assert.False(Claim(rig, cli));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

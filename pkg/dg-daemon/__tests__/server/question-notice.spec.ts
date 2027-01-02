@@ -142,6 +142,28 @@ test("a reply of the human ends the question", async () => {
 	expect(await claim()).toEqual(NOTIFY);
 });
 
+test("a reply that is sent again keeps the notice of the next question", async () => {
+	const page = await openChatPage();
+	await report(page, "hidden");
+	const reply = {
+		type: "user-message",
+		sessionId: session.sessionId,
+		token: session.token,
+		protocolVersion: CHAT_PROTOCOL_VERSION,
+		messageId: "m-1",
+		body: "yes",
+	};
+	await claim();
+	send(page, reply);
+	await Bun.sleep(100);
+	expect(await claim()).toEqual(NOTIFY);
+
+	send(page, reply);
+	await Bun.sleep(100);
+
+	expect(await claim()).toEqual(QUIET);
+});
+
 test("a message to another agent keeps the question", async () => {
 	await claim();
 	await agentSays("for a colleague", "reviewer");

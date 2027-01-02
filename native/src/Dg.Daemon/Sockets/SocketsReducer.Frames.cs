@@ -429,7 +429,7 @@ public static partial class SocketsReducer
             );
             return;
         }
-        work.Sockets = work.Sockets.WithoutNoticed(frame.SessionId).WithPending(new PendingOp(id, PendingKind.Ack, frame.SessionId, messageId));
+        work.Sockets = work.Sockets.WithPending(new PendingOp(id, PendingKind.Ack, frame.SessionId, messageId));
         work.Effects.Add(new ReadSubagentNames(frame.SessionId, messageId, body, work.Facts.Now));
     }
 
@@ -496,7 +496,7 @@ public static partial class SocketsReducer
         if (op is null)
             return new ReduceResult(state, [new Raise(new MessageStored())]);
         return new ReduceResult(
-            state with { Sockets = sockets },
+            state with { Sockets = sockets.WithoutNoticed(op.SessionId) },
             [new Raise(new MessageStored()), new SendFrame(op.SocketId, SocketFrames.Ack(op.SessionId, op.MessageId!))]
         );
     }
