@@ -929,6 +929,10 @@ export class PhoneDb {
 		return (this.db.query("SELECT COUNT(*) AS n FROM image_fetches").get() as { n: number }).n;
 	}
 
+	pendingImageCountFrom(sender: string): number {
+		return (this.db.query("SELECT COUNT(*) AS n FROM image_fetches WHERE sender = $sender").get({ sender }) as { n: number }).n;
+	}
+
 	/** Moves every deferred fetch from `sender` (hex pubkey) up to `now`. */
 	retryImageFetchesFrom(sender: string, now: number): void {
 		this.db.query("UPDATE image_fetches SET next_at = $now WHERE sender = $sender AND next_at > $now").run({ sender, now });

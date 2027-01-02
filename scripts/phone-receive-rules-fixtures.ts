@@ -1,7 +1,7 @@
 import { nip19 } from "nostr-tools";
 import { MAX_PUBLISH_CONFIRM_MS, MIN_PUBLISH_CONFIRM_MS, resolvePublishConfirmMs } from "../pkg/dg-agent/src/phone/delivery";
 import { beatRelays, BUSY_ANSWER_CAP, ONLINE_GAP_SECONDS, PING_ANSWER_CAP, PRESENCE_FANOUT, RECEIPT_BACKLOG, RECEIPT_IDS_PER_RUMOR } from "../pkg/dg-agent/src/phone/presence";
-import { MAX_PENDING_IMAGES } from "../pkg/dg-agent/src/phone/receive";
+import { MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER } from "../pkg/dg-agent/src/phone/receive";
 import { type DiscoveredAgent, namesForRoster, preferNewer, rosterEligible } from "../pkg/dg-agent/src/phone/names";
 import { parseRosterBody, planRosterFlush, type PushState, type RosterAgent, rosterDocument, rosterHash } from "../pkg/dg-agent/src/phone/roster";
 import {
@@ -292,6 +292,7 @@ export function receiveRulesFiles(): Record<string, string> {
 			},
 			limits: {
 				maxPendingImages: MAX_PENDING_IMAGES,
+				maxPendingImagesPerSender: MAX_PENDING_IMAGES_PER_SENDER,
 				maxThreadMembers: MAX_THREAD_MEMBERS,
 				heldPerSender: HELD_PER_SENDER,
 				heldTotal: HELD_TOTAL,

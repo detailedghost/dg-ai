@@ -37,7 +37,7 @@ import { type ImageFetchRow, MESSAGE_TTL_SECONDS, PHI_TTL_SECONDS, type PhoneDb 
 import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
 import { createPresence, PRESENCE_MAX_MS, PRESENCE_MIN_MS, type PresenceConfig } from "./presence";
-import { createImageReceiver, MAX_PENDING_IMAGES, receiveStorageFull } from "./receive";
+import { createImageReceiver, MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER, receiveStorageFull } from "./receive";
 import { announceRoster, flushRosterPush, handleIncomingRoster, settleCaughtRosters } from "./roster";
 import { createFileRequestHandler } from "./transport";
 import type { WormholeDeps } from "./wormhole";
@@ -759,13 +759,16 @@ function holdThread(db: PhoneDb, held: HeldThread, receivedAt: number): void {
 function imageAdmission(db: PhoneDb, message: Message, direction: "in" | "out", now: number): { text: string; fetch?: Omit<ImageFetchRow, "attempts"> } {
 	if (!message.image || direction === "out") return { text: message.text };
 	if (!readFilesOn(db)) return { text: imageUnavailableText("files are off") };
-	if (db.pendingImageCount() >= MAX_PENDING_IMAGES) return { text: imageUnavailableText("too many pending") };
+	const sender = pubkeyHex(message.from);
+	if (db.pendingImageCount() >= MAX_PENDING_IMAGES || db.pendingImageCountFrom(sender) >= MAX_PENDING_IMAGES_PER_SENDER) {
+		return { text: imageUnavailableText("too many pending") };
+	}
 	const { offer, keyId } = message.image;
 	return {
 		text: IMAGE_PENDING_TEXT,
 		fetch: {
 			message_id: message.id,
-			sender: pubkeyHex(message.from),
+			sender,
 			key_id: keyId,
 			...offer,
 			next_at: now,

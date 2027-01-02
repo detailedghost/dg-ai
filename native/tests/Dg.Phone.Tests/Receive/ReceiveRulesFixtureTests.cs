@@ -79,6 +79,10 @@ public sealed class ReceiveRulesFixtureTests
             InboxPipeline.MaxPendingImages,
             limits.GetProperty("maxPendingImages").GetInt32()
         );
+        Assert.Equal(
+            InboxPipeline.MaxPendingImagesPerSender,
+            limits.GetProperty("maxPendingImagesPerSender").GetInt32()
+        );
         Assert.Equal(ThreadRules.MaxMembers, limits.GetProperty("maxThreadMembers").GetInt32());
         Assert.Equal(ThreadRules.HeldPerSender, limits.GetProperty("heldPerSender").GetInt32());
         Assert.Equal(ThreadRules.HeldTotal, limits.GetProperty("heldTotal").GetInt32());

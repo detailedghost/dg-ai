@@ -9,6 +9,7 @@ namespace Dg.Phone.Receive;
 public sealed partial class InboxPipeline : IInboxPipeline
 {
     public const int MaxPendingImages = 32;
+    public const int MaxPendingImagesPerSender = 8;
 
     private readonly Lock _state = new();
     private readonly InboxOptions _options;

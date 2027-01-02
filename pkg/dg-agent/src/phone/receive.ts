@@ -23,6 +23,7 @@ import { dirBytes, type WormholeDeps } from "./wormhole";
 
 /** Fetches waiting at once; a new image past this is stored as unavailable. */
 export const MAX_PENDING_IMAGES = 32;
+export const MAX_PENDING_IMAGES_PER_SENDER = 8;
 /** Bytes `files/` plus `vault/` may hold before a new image or vault item is refused. */
 export const FILES_BYTE_CAP = 200 * 1024 * 1024;
 

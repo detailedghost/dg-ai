@@ -381,7 +381,8 @@ and refuses more than 40 megapixels. The file goes to
 `files/<sha256>.<png|jpg|webp>` (folder 0700, file 0600). The `file-type`
 tag is never used. The row then reads `[image]`, or
 `[image unavailable: <reason>]` with one of these reasons:
-`files are off`, `bad offer`, `too many pending` (more than 32 waiting),
+`files are off`, `bad offer`, `too many pending` (32 waiting, or 8 from
+one contact),
 `storage full` (`files/` over 200 MiB), `daily limit` (20 images per
 contact per day), `sender offline`, `fetch failed`, `too large`,
 `hash mismatch`, `decrypt failed`, or `not an image`. The decryption key
