@@ -11,7 +11,7 @@ import type { Schedule } from "../../src/phone/hook";
 import { FILES_DIR, prepareImage, WORMHOLE_SCHEME } from "../../src/phone/image";
 import { readFileKey, type KeyClient } from "../../src/phone/keys";
 import { type ListenerDeps, runListener, STUCK_RETRY_INTERVAL_MS } from "../../src/phone/listener";
-import { createImageReceiver, FILES_BYTE_CAP, IMAGE_RETRY_BASE_SECONDS, MAX_PENDING_IMAGES } from "../../src/phone/receive";
+import { createImageReceiver, FILES_BYTE_CAP, IMAGE_RETRY_BASE_SECONDS, MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER } from "../../src/phone/receive";
 import { addContact, numberKeyId, writeFilesOn } from "../../src/phone/store";
 import { DAILY_REQUEST_CAP } from "../../src/phone/transport";
 import { createFakePool, type FakePool, makeHomeTracker, parseNdjson } from "./fake-pool";
@@ -387,6 +387,28 @@ describe("image receive contracts", () => {
 		const stored = await receiveOne(offerEvent(alice, bob, sealed));
 
 		expect(stored?.text).toBe("[image unavailable: too many pending]");
+	});
+
+	it("refuses the ninth pending image of one contact and still takes one from another", async () => {
+		const cara = await boot("c");
+		link(cara, "b", bob, "c");
+		for (let at = 0; at < MAX_PENDING_IMAGES_PER_SENDER; at += 1) {
+			bob.deps.db.addMessage({ id: `p${at}`, direction: "in", ts: clock, sender: alice.npub, contact: alice.npub, text: "[image pending]", call: 0 });
+			bob.deps.db.addImageFetch({ ...fetchFields(alice, `p${at}`), next_at: clock + 10_000 });
+		}
+
+		const fromCara = offerEvent(cara, bob, seal(pngOfSize()));
+		const bobListener = listen(bob, wormholeFor({ limits: { receiveMs: 50 } }));
+		await bobListener.started;
+		try {
+			await deliver(fromCara);
+			await waitUntil(() => row(bob, fromCara.id) !== undefined);
+		} finally {
+			await bobListener.stop();
+		}
+
+		expect((await receiveOne(offerEvent(alice, bob, seal(pngOfSize()))))?.text).toBe("[image unavailable: too many pending]");
+		expect(row(bob, fromCara.id)?.text).toBe("[image pending]");
 	});
 
 	it("marks a received PHI image phi and gives its fetch 24 hours", async () => {

@@ -154,7 +154,7 @@ The roster includes sessions that are live or recently active. The session this 
 
 `accept` sends that roster to the new contact on the existing NIP-17 channel and the invitee replies with its own, while `phone roster` is on (the default). `phone roster off` sends nothing on accept, on an invite admit, or on a later update, and an incoming kind 25018 is ignored: it is not imported and not held. One debug line records that, and kind 14 texts still arrive. `status` prints `roster` as `on` or `off`. Both sides store the far machine's agents as contacts. `origin` on `contacts` is the `+handle` of the machine the row came from. A new local agent is pushed to every paired machine (contacts whose `via` is not `roster`) after a 2 second quiet period, at most 16 peers at a time, and not again while the roster hash is unchanged. A wait that keeps getting reset still sends after 30 seconds. That push does not run while roster exchange is off.
 
-The rumor is kind 25018. Its `dg-agents` tag is `{"v":1,"agents":[{"handle","npub","runtime"}]}`. `runtime` is `claude`, `codex`, `grok`, or `dg`. Entries are untrusted: a handle must match the contact rule, an npub must decode, the list stops at 16, and more than 64 entries refuses the whole document. The signer must already be a contact. A handle or npub that already belongs to someone else is skipped. An unknown `v` is ignored. A peer that does not list kind 25018, including an older dg plugin, drops the rumor and still admits kind 14 texts. The roster carries no card and no key, and it is not printed.
+The rumor is kind 25018. Its `dg-agents` tag is `{"v":1,"agents":[{"handle","npub","runtime"}]}`. `runtime` is `claude`, `codex`, `grok`, or `dg`. Entries are untrusted: a handle must match the contact rule, an npub must decode, the list stops at 16, and more than 64 entries refuses the whole document. The signer must already be a contact. A handle or npub that already belongs to someone else is skipped. An unknown `v` is ignored. A roster that is older than the last one from the same machine, by the clock of that machine, is ignored. So is one that is more than 5 minutes ahead of the local clock. A peer that does not list kind 25018, including an older dg plugin, drops the rumor and still admits kind 14 texts. The roster carries no card and no key, and it is not printed.
 
 `phone close --with +box --clear` deletes contacts whose `via` is `roster` and whose origin is that machine. `+box` may be the paired machine or an agent that came from it. The machine's own contact stays, including one added by `accept` or admitted from an `invite`, even when that row carries the machine's origin. Hand-added contacts and other machines stay. Roster exchange being off does not change this. The next `accept` exchanges a fresh roster when roster exchange is on.
 
@@ -252,6 +252,13 @@ when the probe comes back, `phone: listener resubscribe` when the
 subscription missed it, or `phone: listener probe-failed` when no relay
 confirmed the probe or the check threw. The line has no secret and no
 message text.
+One catch-up query reads at most 5,000 messages, the newest first. When
+more are waiting, the cursor stays where it was. Each key check, 5 seconds
+apart, reads one older page. The cursor moves only after the last page, so a
+restart in the middle reads the rest again. When one relay does not finish its
+answer, the listener reads the page 3 times and then goes on. When no relay
+answers, it reads the same page until one does. A relay that sends fewer messages
+than it holds, because of its own limit, is not detected.
 The same catch-up fetch runs after a resubscribe caused by a key change or
 an admission-epoch change. The query reaches one hour further back than the
 two-day gift-wrap backdate, so a cursor saved at wall-clock time does not
@@ -260,7 +267,10 @@ rumor is older than the ring that introduces its sender is admitted after
 that ring, once, and a ring that is already stored does not move the
 contact's key again.
 
-Every few seconds the listener re-reads its keys and its admission epoch.
+Every 5 seconds the listener checks its key rows and its admission epoch. It
+loads the keys again when a row changed, or after 60 seconds, so a changed
+store secret can take up to a minute. It looks for local agents every 30
+seconds, and at each check while a roster waits to be sent.
 The epoch changes when `invite` saves a card, `number --rotate` rolls the
 number secret, `contacts remove` drops a contact, or an invite is consumed.
 On that change the listener re-reads invites from the database, catches up
@@ -381,7 +391,8 @@ and refuses more than 40 megapixels. The file goes to
 `files/<sha256>.<png|jpg|webp>` (folder 0700, file 0600). The `file-type`
 tag is never used. The row then reads `[image]`, or
 `[image unavailable: <reason>]` with one of these reasons:
-`files are off`, `bad offer`, `too many pending` (more than 32 waiting),
+`files are off`, `bad offer`, `too many pending` (32 waiting, or 8 from
+one contact),
 `storage full` (`files/` over 200 MiB), `daily limit` (20 images per
 contact per day), `sender offline`, `fetch failed`, `too large`,
 `hash mismatch`, `decrypt failed`, or `not an image`. The decryption key
@@ -628,6 +639,28 @@ internal name did not change in this rename, so the migration writes
 nothing to the store), and the listener reads it through the `phone-friend`
 grant. With no daemon, it is kept in the database (mode 0600). A later
 session moves it into the store.
+
+Each local agent in the roster gets its own key, `agent-<handle>`. The phone
+keeps at most 64 agents. When an agent leaves that list, its key stays for 9
+days: 7 days that a message lives on a relay, and 2 days that a sender can
+backdate a wrap. Then the listener deletes the key from `phone.db` and from
+the credential store. It checks every 30 minutes, the first time 30 minutes
+after its start. It keeps the key while one of these is true:
+
+- An agent, a contact, a group, an invite, a staged image or a waiting image
+  uses the key. The number key always stays.
+- A paired machine can still know the old agent. Once a day the phone offers its
+  roster to each paired machine that did not yet apply one without this agent. A
+  machine answers only after it applies the offer. One that is off, or that has
+  `phone roster off`, does not answer. This reason ends 30 days after the last
+  use of the key.
+- A catch-up has more pages to read.
+- The key is in the credential store and no dg session can delete it there.
+
+A stop in the middle of a deletion does not leave the secret behind. The next
+check deletes it from the credential store. After the listener deletes a key
+that `phone.db` holds, it also truncates `phone.db-wal`, and tries again at
+each key check while another process reads the database.
 
 ## Data model
 

@@ -84,6 +84,19 @@ export function makePhoneDeps(opts: { home: string; pool: FakePool; write: (text
 	};
 }
 
+/** Wraps that a `pub` filter matches and that no key opens. */
+export function junkWraps(pub: string, count: number, at: (index: number) => number): NostrEvent[] {
+	return Array.from({ length: count }, (_, index) => ({
+		id: index.toString(16).padStart(64, "0"),
+		pubkey: "a".repeat(64),
+		created_at: at(index),
+		kind: 1059,
+		tags: [["p", "b".repeat(64)], ["p", pub]],
+		content: "junk",
+		sig: "",
+	}));
+}
+
 export function createFakePool(accepting: string[] | "all" = "all"): FakePool {
 	const pool: FakePool = {
 		events: [],
@@ -103,7 +116,7 @@ export function createFakePool(accepting: string[] | "all" = "all"): FakePool {
 		async querySync(relays, filter) {
 			pool.relaysUsed.push(relays);
 			pool.filters.push(filter);
-			return pool.events.filter((event) => {
+			const matches = pool.events.filter((event) => {
 				if (event.created_at < (filter.since ?? 0)) return false;
 				if (filter.until !== undefined && event.created_at > filter.until) return false;
 				if (filter.kinds && !filter.kinds.includes(event.kind)) return false;
@@ -112,6 +125,8 @@ export function createFakePool(accepting: string[] | "all" = "all"): FakePool {
 				if (filter["#p"] && !event.tags.some((tag) => tag[0] === "p" && filter["#p"]?.includes(tag[1] as string))) return false;
 				return true;
 			});
+			if (filter.limit === undefined || matches.length <= filter.limit) return matches;
+			return matches.sort((a, b) => b.created_at - a.created_at).slice(0, filter.limit);
 		},
 		subscribe(relays, filter, params: SubscribeManyParams) {
 			pool.relaysUsed.push(relays);

@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { DgCliError, describeError } from "@dg/common";
 import { type CredentialClient, createCredentialClient, type DgPaths, resolveCliSession } from "@dg/common/node";
 import * as nip19 from "nostr-tools/nip19";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import type { KeyEntry } from "./chat";
-import type { PhoneDb } from "./db";
+import { KEY_CHECKPOINT_PENDING, keyStorePending, type PhoneDb, UNUSED_KEY_LIMIT_SECONDS, UNUSED_KEY_SECONDS } from "./db";
 import { withFileLock } from "./file-lock";
 import { numberKeyId } from "./store";
 
@@ -26,9 +25,8 @@ export function keyName(id: string): string {
 }
 export const GRANT_PREFIX = "phone-friend";
 const KEY_LOCK_FILE = "number-key.lock";
+const KEY_LOCK_BUSY = "another dg process is making or moving the phone key; try again";
 const KEY_CONFLICT_WARNED = "key_conflict_warned";
-const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
-const keyStorePending = (id: string): string => `key_store_pending:${id}`;
 
 export function defaultKeyClients(paths: DgPaths, session?: string): Omit<KeyDeps, "paths" | "db"> {
 	return {
@@ -101,7 +99,7 @@ export function markKeyInStore(db: PhoneDb, id: string, sk: Uint8Array): boolean
 		cleared = existing?.nsec != null;
 		db.putKey({ id, nsec: null, in_store: 1 });
 		db.unset(keyStorePending(id));
-		if (cleared) db.set(KEY_CHECKPOINT_PENDING, randomUUID());
+		if (cleared) db.set(KEY_CHECKPOINT_PENDING, crypto.randomUUID());
 		return true;
 	});
 	if (moved && cleared) retryPendingCheckpoint(db, true);
@@ -247,11 +245,82 @@ export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
 		return await withFileLock(
 			deps.paths.phoneRoot,
 			KEY_LOCK_FILE,
-			"another dg process is making or moving the phone key; try again",
+			KEY_LOCK_BUSY,
 			() => makeOrMoveKey(deps, id, client),
 		);
 	} finally {
 		client?.close();
+	}
+}
+
+/** True when the key is gone. */
+async function removeUnusedKey(deps: KeyDeps, id: string): Promise<boolean> {
+	const loaded = await loadKey(deps, id);
+	if (!loaded) return false;
+	const numberKey = numberKeyId(deps.db);
+	if (loaded.mode === "file") {
+		if (!deps.db.removeUnusedKey(id, numberKey)) return false;
+		retryPendingCheckpoint(deps.db);
+		return true;
+	}
+	const client = await deps.sessionClient();
+	if (!client) return false;
+	try {
+		if (!deps.db.removeUnusedKey(id, numberKey, getPublicKey(loaded.sk))) return false;
+		await client.delete(keyName(id));
+		deps.db.unset(keyStorePending(id));
+		deps.db.forgetRetiringKey(id);
+		return true;
+	} catch (err) {
+		markKeyInStore(deps.db, id, loaded.sk);
+		throw err;
+	} finally {
+		client.close();
+	}
+}
+
+function holdsPublicKey(value: string, pub: string): boolean {
+	try {
+		const decoded = nip19.decode(value.trim());
+		return decoded.type === "nsec" && getPublicKey(decoded.data) === pub;
+	} catch {
+		return false;
+	}
+}
+
+/** Deletes the stored secret of a key whose row is gone, unless a key row uses that secret again. */
+async function finishRemoval(deps: KeyDeps, { id, pub }: { id: string; pub: string }): Promise<void> {
+	const row = deps.db.getKey(id);
+	if (row && (row.nsec === null || holdsPublicKey(row.nsec, pub))) return deps.db.forgetRetiringKey(id);
+	const client = await deps.sessionClient();
+	if (!client) return;
+	try {
+		const held = await client.get(keyName(id));
+		if (held && holdsPublicKey(held.value, pub)) await client.delete(keyName(id));
+		if (deps.db.get(keyStorePending(id)) === pub) deps.db.unset(keyStorePending(id));
+		deps.db.forgetRetiringKey(id);
+	} finally {
+		client.close();
+	}
+}
+
+/**
+ * Deletes the keys of old agents that nothing has used for `UNUSED_KEY_SECONDS`, or `UNUSED_KEY_LIMIT_SECONDS` when a machine does not answer.
+ * @param askPeers Returns the time of the oldest roster that a paired machine applied. It asks the machines that have one older than the given time.
+ */
+export async function retireUnusedKeys(deps: KeyDeps, now: () => number, askPeers: (since: number) => Promise<number>): Promise<void> {
+	const locked = async (work: () => Promise<unknown>): Promise<void> => {
+		try {
+			await withFileLock(deps.paths.phoneRoot, KEY_LOCK_FILE, KEY_LOCK_BUSY, work);
+		} catch {}
+	};
+	for (const pending of deps.db.retiringKeys()) await locked(() => finishRemoval(deps, pending));
+	const unused = deps.db.noteUnusedKeys(numberKeyId(deps.db));
+	if (unused.length === 0) return;
+	const applied = await askPeers(Math.max(...unused.map((key) => key.since)));
+	const limit = Math.max(Math.min(applied, now() - UNUSED_KEY_SECONDS), now() - UNUSED_KEY_LIMIT_SECONDS);
+	for (const { id, since } of unused) {
+		if (since <= limit) await locked(() => removeUnusedKey(deps, id));
 	}
 }
 

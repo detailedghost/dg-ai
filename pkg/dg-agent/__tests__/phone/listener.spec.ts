@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { publish, ring, wrap } from "../../src/phone/chat";
+import { CATCH_UP_LIMIT, publish, ring, wrap } from "../../src/phone/chat";
 import { phoneAccept, phoneContactsRemove, phoneInbox, phoneInvite, phoneNumber, type PhoneDeps } from "../../src/phone/commands";
-import { PhoneDb } from "../../src/phone/db";
+import { PhoneDb, UNUSED_KEY_SECONDS } from "../../src/phone/db";
 import type { Schedule } from "../../src/phone/hook";
 import { createFileKey, ensureKey, keyName, markKeyInStore, type KeyClient } from "../../src/phone/keys";
 import {
@@ -18,7 +18,10 @@ import {
 	holderVerdict,
 	isListenerArgs,
 	isOurListener,
+	DISCOVERY_SECONDS,
+	KEY_RELOAD_SECONDS,
 	KEY_WATCH_INTERVAL_MS,
+	RETIRE_SECONDS,
 	keyFingerprint,
 	listenerClaimPath,
 	listenerPidPath,
@@ -41,11 +44,12 @@ import {
 	numberKeyId,
 	readNumber,
 	DEFAULT_RELAYS,
+	writeCursor,
 	writeListener,
 	writeNumber,
 	writeRelays,
 } from "../../src/phone/store";
-import { blockingSleep, createFakePool, makePhoneDeps, type FakePool } from "./fake-pool";
+import { blockingSleep, createFakePool, junkWraps, makePhoneDeps, type FakePool } from "./fake-pool";
 
 const RELAYS = ["wss://a.example", "wss://b.example"];
 let home: string;
@@ -526,6 +530,33 @@ describe("runListener", () => {
 		expect(findContactByHandle(db, "barron")).toMatchObject({ via: "invite" });
 	});
 
+	it("reads the messages past the first page on the next tick, and holds the cursor until then", async () => {
+		const numberSk = setUpNumber("ee".repeat(32));
+		const alice = identity();
+		addContact(db, { npub: alice.npub, handle: "alice", relays: DEFAULT_RELAYS, keyId: numberKeyId(db), addedAt: NOW, via: "accept" });
+		writeCursor(db, NOW - 1_000);
+		pool.events.push(...junkWraps(getPublicKey(numberSk), CATCH_UP_LIMIT, (index) => NOW + 10 + index));
+		pool.events.push(wrap("oldest", alice.sk, getPublicKey(numberSk)));
+		const { onSignal, ready, stop } = captureShutdown();
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		const run = runListener(deps({ onSignal, schedule }));
+		await ready;
+		const texts = () => db.recentMessages(10).map((row) => row.text);
+		expect(texts()).toEqual([]);
+		expect(readCursor(db)).toBe(NOW - 1_000);
+
+		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
+		await waitUntil(() => readCursor(db) === NOW, 20_000);
+
+		expect(texts()).toEqual(["oldest"]);
+		stop();
+		await run;
+	});
+
 	it("admits one caller for a one-time invite when a live ring lands while catch-up holds a stale snapshot", async () => {
 		const numberSk = setUpNumber("ee".repeat(32));
 		const secret = "cd".repeat(32);
@@ -643,7 +674,7 @@ describe("runListener", () => {
 		await run;
 	});
 
-	it("keeps the live cursor when catch-up finishes after a live message advanced it", async () => {
+	it("holds the stored cursor while catch-up runs and then stores the one of a live message", async () => {
 		const numberSk = setUpNumber("ee".repeat(32));
 		const caller = identity();
 		addContact(db, { npub: caller.npub, handle: "barron", relays: DEFAULT_RELAYS, keyId: numberKeyId(db), addedAt: NOW, via: "accept" });
@@ -658,7 +689,8 @@ describe("runListener", () => {
 		await waitUntil(() => held.queried());
 		clock = NOW + 100;
 		await publish(pool, RELAYS, wrap("live while catching up", caller.sk, getPublicKey(numberSk)));
-		await waitUntil(() => readCursor(db) === NOW + 100);
+		await waitUntil(() => db.recentMessages(10).some((row) => row.text === "live while catching up"));
+		expect(readCursor(db)).toBe(NOW);
 		held.release();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		stop();
@@ -940,6 +972,83 @@ describe("runListener", () => {
 		expect(db.recentMessages(10).find((m) => m.text === "too slow for the hook")?.attempts).toBeGreaterThan(0);
 	});
 
+	it("loads the keys again only for a changed key row or after the reload time, and looks for agents on a longer gap", async () => {
+		setUpNumber("77".repeat(32));
+		const storeSk = generateSecretKey();
+		markKeyInStore(db, "b", storeSk);
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		let storeReads = 0;
+		const grantClient = (): KeyClient => ({
+			get: async () => {
+				storeReads += 1;
+				return { value: nip19.nsecEncode(storeSk), meta: {}, updatedAt: "" };
+			},
+			set: async () => undefined as never,
+			delete: async () => false,
+			grant: async (prefix) => ({ prefix, path: "" }),
+			close: () => {},
+		});
+		const identities = spyOn(db, "listIdentities");
+		const { onSignal, ready, stop } = captureShutdown();
+		const run = runListener(deps({ onSignal, schedule, grantClient }));
+		await ready;
+		const tick = async () => {
+			scheduled.filter((entry) => entry.delay === KEY_WATCH_INTERVAL_MS).at(-1)?.run();
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		};
+		await tick();
+		const atStart = { reads: storeReads, looks: identities.mock.calls.length };
+		await tick();
+		expect({ reads: storeReads, looks: identities.mock.calls.length }).toEqual(atStart);
+
+		NOW += DISCOVERY_SECONDS;
+		await tick();
+		expect(identities.mock.calls.length).toBeGreaterThan(atStart.looks);
+		expect(storeReads).toBe(atStart.reads);
+
+		db.putKey({ id: "extra", nsec: nip19.nsecEncode(identity().sk), in_store: 0 });
+		await tick();
+		expect(storeReads).toBe(atStart.reads + 1);
+		NOW += KEY_RELOAD_SECONDS;
+		await tick();
+		expect(storeReads).toBe(atStart.reads + 2);
+
+		stop();
+		await run;
+	});
+
+	it("deletes an old agent key after nine days and drops it from the subscription", async () => {
+		setUpNumber("78".repeat(32));
+		const old = getPublicKey(createFileKey(db, "agent-old-one") as Uint8Array);
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		const { onSignal, ready, stop } = captureShutdown();
+		const run = runListener(deps({ onSignal, schedule }));
+		await ready;
+		const tick = async (seconds: number) => {
+			NOW += seconds;
+			scheduled.filter((entry) => entry.delay === KEY_WATCH_INTERVAL_MS).at(-1)?.run();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		};
+
+		await tick(RETIRE_SECONDS);
+		await tick(UNUSED_KEY_SECONDS - 1);
+		expect(db.getKey("agent-old-one")).toBeDefined();
+		await tick(RETIRE_SECONDS);
+
+		expect(db.getKey("agent-old-one")).toBeUndefined();
+		expect(pool.filters.at(-1)?.["#p"]).not.toContain(old);
+		stop();
+		await run;
+	});
+
 	it("resubscribes when a key appears and records one local notice", async () => {
 		const sk = setUpNumber("11".repeat(32));
 		const scheduled: { delay: number; run: () => void }[] = [];
@@ -1024,6 +1133,7 @@ describe("runListener", () => {
 
 		down = true;
 		const readsWhileDown = storeReads;
+		NOW += KEY_RELOAD_SECONDS;
 		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
 		await waitUntil(() => storeReads > readsWhileDown);
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1158,6 +1268,7 @@ describe("runListener", () => {
 		await ready;
 		expect(pool.filters[1]?.["#p"]).toEqual([getPublicKey(sk)]);
 		down = false;
+		NOW += KEY_RELOAD_SECONDS;
 		const filtersAtStart = pool.filters.length;
 		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
 		await waitUntil(() => pool.filters.length > filtersAtStart);

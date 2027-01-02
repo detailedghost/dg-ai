@@ -258,5 +258,11 @@ internal sealed class FakeDiscovery : IAgentDiscovery
 {
     public List<DiscoveredAgent> Found { get; } = [];
 
-    public IReadOnlyList<DiscoveredAgent> Discover() => Found;
+    public int Calls { get; private set; }
+
+    public IReadOnlyList<DiscoveredAgent> Discover()
+    {
+        Calls++;
+        return Found;
+    }
 }

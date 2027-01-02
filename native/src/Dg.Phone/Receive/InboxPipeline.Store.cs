@@ -259,14 +259,15 @@ public sealed partial class InboxPipeline
             return (message.Text, null);
         if (!PhoneStore.ReadFilesOn(_db))
             return (ImageText.Unavailable("files are off"), null);
-        if (_db.PendingImageCount() >= MaxPendingImages)
+        var sender = NpubCodec.ToHex(message.From);
+        if (_db.PendingImageCount() >= MaxPendingImages || _db.PendingImageCount(sender) >= MaxPendingImagesPerSender)
             return (ImageText.Unavailable("too many pending"), null);
         var offer = image.Offer;
         return (
             ImageText.Pending,
             new ImageFetchWrite(
                 message.Id,
-                NpubCodec.ToHex(message.From),
+                sender,
                 image.KeyId,
                 offer.X,
                 offer.Ox,

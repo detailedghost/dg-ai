@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dg.Phone.Discovery;
 using Dg.Phone.Listener;
+using Dg.Phone.Receive;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Files;
 using Dg.Phone.Tests.Receive;
@@ -45,6 +46,8 @@ public sealed class ListenerParityTests
         if (catchUp)
             rig.Pool.Events.AddRange(wraps);
 
+        var counted = new CountedDiscovery(rig.DiscoveryOverride ?? rig.Discovery);
+        rig.DiscoveryOverride = counted;
         rig.Start_();
         await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
         if (!catchUp)
@@ -58,9 +61,9 @@ public sealed class ListenerParityTests
         await QuietAsync(rig, QuietPolls);
         for (var tick = 0; tick < (roster.ValueKind == JsonValueKind.Null ? 0 : roster.GetProperty("ticks").GetInt32()); tick++)
         {
-            var ticks = rig.Keys.LoadAllCalls;
+            var looks = counted.Calls;
             rig.Time.Advance(ListenerOptions.KeyWatchInterval);
-            await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls > ticks);
+            await rig.WaitUntilAsync(() => counted.Calls > looks);
             await QuietAsync(rig, QuietPolls);
         }
         await rig.StopAsync();
@@ -141,6 +144,19 @@ public sealed class ListenerParityTests
             );
             steady = key == last ? steady + 1 : 0;
             last = key;
+        }
+    }
+
+    private sealed class CountedDiscovery(IAgentDiscovery inner) : IAgentDiscovery
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        public IReadOnlyList<DiscoveredAgent> Discover()
+        {
+            Interlocked.Increment(ref _calls);
+            return inner.Discover();
         }
     }
 }

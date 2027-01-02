@@ -80,8 +80,8 @@ export type PhonePool = Pick<AbstractSimplePool, "publish" | "querySync" | "subs
 	queryAnswered?(relays: string[], filter: Filter, maxWait: number): Promise<RelayAnswer>;
 };
 
-/** Query events, and if every relay ended its answer. */
-export type RelayAnswer = { events: NostrEvent[]; complete: boolean };
+/** Query events, and if every relay ended its answer. `isSilent` is true when none did. */
+export type RelayAnswer = { events: NostrEvent[]; complete: boolean; isSilent?: boolean };
 
 export const GIFT_WRAP_KIND = 1059;
 /** Ephemeral gift wrap: the same seal and encryption as kind 1059, but relays forward it without storing it. Carries presence beats only. */
@@ -108,6 +108,8 @@ export const UNKNOWN_CALLER_HANDLE = "dg";
 /** Topic tag on a listener liveness rumor. It sits inside the seal, so a restart can still tell a probe from mail. */
 export const PROBE_TOPIC = "dg-probe";
 const QUERY_MAX_WAIT_MS = 8000;
+/** Wraps that one catch-up query reads at most. An older one waits for the next page. */
+export const CATCH_UP_LIMIT = 5000;
 /** Caps the live subscription's non-admitted id cache so relay spam cannot grow it without bound. */
 export const STRANGER_ID_LIMIT = 10000;
 
@@ -498,7 +500,16 @@ function nowSeconds(): number {
 	return Math.floor(Date.now() / 1000);
 }
 
+/** How often catch-up reads one page while some relay does not finish its answer. */
+const PAGE_TRIES = 3;
+/** Where a catch-up reads on. `readSince` is the start of the read, which becomes the cursor after the last page. */
+export type CatchUpPage = { readSince: number; until: number; tries?: number };
+/** What catch-up still has to read. Without a `page` it starts again at the newest wrap. */
+export type CatchUpBacklog = { relays: string[]; page?: CatchUpPage };
+
 export type FetchResult = {
+	/** Absent when this page was the last one. */
+	backlog?: CatchUpBacklog;
 	messages: Message[];
 	seen: Seen;
 	gate: Gate;
@@ -512,20 +523,47 @@ export type FetchResult = {
 	controls: ControlRumor[];
 };
 
+/** The newest `limit` of `events`, in the order they arrived. At one time the lowest id comes first. */
+export function newestEvents(events: NostrEvent[], limit: number): NostrEvent[] {
+	if (events.length <= limit) return events;
+	const kept = new Set([...events].sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1)).slice(0, limit));
+	return events.filter((event) => kept.has(event));
+}
+
+async function readPage(pool: PhonePool, relays: string[], filter: Filter): Promise<RelayAnswer> {
+	if (pool.queryAnswered) return pool.queryAnswered(relays, filter, QUERY_MAX_WAIT_MS);
+	return { events: await pool.querySync(relays, filter, { maxWait: QUERY_MAX_WAIT_MS }), complete: true };
+}
+
+function backlogAfter(relays: string[], readSince: number, page: CatchUpPage | undefined, answer: RelayAnswer, addedContact: boolean): CatchUpBacklog | undefined {
+	if (page && addedContact) return { relays };
+	if (page && !answer.complete && answer.isSilent && answer.events.length === 0) return { relays, page };
+	const tries = (page?.tries ?? 0) + 1;
+	if (page && !answer.complete && tries < PAGE_TRIES) return { relays, page: { ...page, tries } };
+	if (answer.events.length < CATCH_UP_LIMIT) return undefined;
+	const oldest = answer.events.reduce((least, event) => Math.min(least, event.created_at), Number.POSITIVE_INFINITY);
+	if (oldest !== page?.until) return { relays, page: { readSince, until: oldest } };
+	process.stderr.write(`phone: ${CATCH_UP_LIMIT} messages share one second; catch-up continues before it\n`);
+	return { relays, page: { readSince, until: oldest - 1 } };
+}
+
 /** Opens the whole batch first, then admits in time order, so the earliest valid call wins. */
 export async function fetchNew(
 	pool: PhonePool,
 	relays: string[],
 	keys: KeyEntry[],
 	gate: Gate,
-	seen: Seen,
+	seen: Seen & { page?: CatchUpPage },
 	now: () => number = nowSeconds,
 	onDrop?: (drop: DroppedRing) => void,
 ): Promise<FetchResult> {
 	const startedAt = now();
-	const events = await pool.querySync(relays, inboxFilter(keys.map((key) => key.pub), seen.cursor, startedAt), {
-		maxWait: QUERY_MAX_WAIT_MS,
+	const answer = await readPage(pool, relays, {
+		...inboxFilter(keys.map((key) => key.pub), seen.cursor, startedAt),
+		limit: CATCH_UP_LIMIT,
+		...(seen.page ? { until: seen.page.until } : {}),
 	});
+	const { events } = answer;
 	const known = new Set(seen.ids);
 	const ownPubs = keys.map((held) => held.pub);
 	const opened: { event: NostrEvent; rumor: Rumor; keyId: string }[] = [];
@@ -618,9 +656,12 @@ export async function fetchNew(
 		keepThread(item, view);
 	}
 	sortByTime(messages);
+	const readSince = seen.page?.readSince ?? startedAt;
+	const backlog = backlogAfter(relays, readSince, seen.page, answer, newContacts.length > 0);
 	return {
+		...(backlog ? { backlog } : {}),
 		messages,
-		seen: remember(seen, startedAt, [...messages.map((message) => message.id), ...skipped]),
+		seen: remember(seen, backlog ? seen.cursor : readSince, [...messages.map((message) => message.id), ...skipped]),
 		gate: current,
 		newContacts,
 		reaccepts,

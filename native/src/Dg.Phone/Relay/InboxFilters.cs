@@ -5,12 +5,16 @@ namespace Dg.Phone.Relay;
 
 public static class InboxFilters
 {
-    public static RelayFilter CatchUp(IReadOnlyList<string> pubs, long cursor, long now) =>
+    public const int CatchUpLimit = 5_000;
+
+    public static RelayFilter CatchUp(IReadOnlyList<string> pubs, long cursor, long now, long? until = null) =>
         new()
         {
             Kinds = [NostrKinds.GiftWrap],
             PTags = pubs,
             Since = SinceFor(cursor, now),
+            Until = until,
+            Limit = CatchUpLimit,
         };
 
     public static RelayFilter Live(IReadOnlyList<string> pubs, long cursor, long now) =>

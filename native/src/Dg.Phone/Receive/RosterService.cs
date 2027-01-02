@@ -9,6 +9,7 @@ public sealed class RosterService
 {
     public const string IgnoredNote = "phone: roster is off; ignoring a roster";
 
+    private const string AppliedPrefix = "roster_applied_at:";
     private const long FirstRetrySeconds = 10;
     private const long MaxRetrySeconds = 60 * 60;
 
@@ -109,6 +110,8 @@ public sealed class RosterService
         }
         if (RosterDocument.FromControl(control) is not { } parsed)
             return;
+        if (control.CreatedAt > Now() + ThreadRules.FutureSkewSeconds)
+            return;
         if (NpubCodec.TryFromHex(control.From) is not { } sender)
             return;
         if (PhoneStore.FindContactByNpub(_db, sender) is null)
@@ -123,6 +126,8 @@ public sealed class RosterService
         }
         var own = await OwnNpubsAsync(cancellationToken);
         if (own.Contains(sender))
+            return;
+        if (_db.GetJson(AppliedPrefix + sender) is { } applied && control.CreatedAt < SettingsJson.ReadLong(applied))
             return;
         var result = RosterApply.Apply(
             _db,
@@ -141,6 +146,9 @@ public sealed class RosterService
                 );
             return;
         }
+        _db.SetJson(AppliedPrefix + sender, SettingsJson.Number(control.CreatedAt));
+        if (parsed.Intent == RosterIntent.Reply)
+            RosterReceipts.NoteAnswer(_db, sender, control.CreatedAt);
         if (parsed.Intent == RosterIntent.Offer)
             await SendAsync(sender, RosterIntent.Reply, true, null, null, cancellationToken);
     }
@@ -190,8 +198,12 @@ public sealed class RosterService
         }
     }
 
+    /// <summary>True while a roster waits for its quiet period or for the next group of contacts.</summary>
+    public bool IsPushPending { get; private set; }
+
     public async ValueTask<int> FlushPushAsync(CancellationToken cancellationToken)
     {
+        IsPushPending = false;
         if (!PhoneStore.ReadRosterOn(_db))
             return 0;
         if (_options.Discovery is not { } discovery)
@@ -222,6 +234,7 @@ public sealed class RosterService
                 previous
             )
         );
+        IsPushPending = plan.State.Dirty;
         if (previous is null || plan.State.Dirty || plan.State != previous with { Since = plan.State.Since })
             _db.SetJson(PushState.Setting, plan.State.ToJson());
         var delivered = 0;
@@ -243,6 +256,32 @@ public sealed class RosterService
             _failures[npub] = (hash, Now() + delay, delay);
         }
         return delivered;
+    }
+
+    /// <summary>Offers the roster once a day to each paired machine that did not answer an offer made at <paramref name="since"/> or later. Returns the oldest answered offer.</summary>
+    public async ValueTask<long> AskForReceiptsAsync(long since, CancellationToken cancellationToken)
+    {
+        var oldest = long.MaxValue;
+        List<string> peers = [];
+        foreach (var contact in PhoneStore.ListContacts(_db))
+        {
+            if (contact.Via == "roster")
+                continue;
+            peers.Add(contact.Npub);
+            oldest = Math.Min(oldest, RosterReceipts.ReadAnswered(_db, contact.Npub));
+        }
+        var start = peers.IndexOf(RosterReceipts.ReadLastAsked(_db) ?? "") + 1;
+        var asked = 0;
+        for (var step = 0; step < peers.Count && asked < RosterFlush.Fanout; step++)
+        {
+            var npub = peers[(start + step) % peers.Count];
+            if (RosterReceipts.ReadAnswered(_db, npub) >= since || !RosterReceipts.TryAsk(_db, npub, Now()))
+                continue;
+            asked++;
+            if (!await SendAsync(npub, RosterIntent.Offer, true, null, null, cancellationToken))
+                RosterReceipts.ForgetAsk(_db, npub);
+        }
+        return oldest;
     }
 
     public ValueTask SyncIdentitiesAsync(CancellationToken cancellationToken) =>
@@ -269,6 +308,8 @@ public sealed class RosterService
         {
             if (!have.Contains(agent.Handle))
                 missing.Add(agent);
+            else if (_db.GetKey($"agent-{agent.Handle}") is null)
+                await ensure($"agent-{agent.Handle}", cancellationToken);
         }
         var stored = have.Count;
         if (stored + missing.Count > RosterDocument.HardCap)

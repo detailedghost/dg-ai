@@ -4,10 +4,12 @@ import {
 	addBounded,
 	CALL_TAG,
 	capIds,
+	CATCH_UP_LIMIT,
 	classifyIncoming,
 	fetchNew,
 	type Gate,
 	LOOKBACK_SECONDS,
+	newestEvents,
 	type PhonePool,
 	pickKey,
 	PROBE_TOPIC,
@@ -23,7 +25,7 @@ import {
 import { MESSAGE_TTL_SECONDS } from "../../src/phone/db";
 import { FUTURE_SKEW_SECONDS } from "../../src/phone/thread";
 import { SINCE_MARGIN_SECONDS } from "../../src/phone/since";
-import { createFakePool } from "./fake-pool";
+import { createFakePool, junkWraps } from "./fake-pool";
 
 const RELAYS = ["wss://a.example", "wss://b.example"];
 const CLOCK = Math.floor(Date.now() / 1000);
@@ -221,7 +223,9 @@ describe("fetchNew", () => {
 			kinds: [1059],
 			"#p": [bob.pub],
 			since: cursor - LOOKBACK_SECONDS - SINCE_MARGIN_SECONDS,
+			limit: CATCH_UP_LIMIT,
 		});
+		expect(CATCH_UP_LIMIT).toBe(5000);
 		expect(LOOKBACK_SECONDS).toBe(172800);
 	});
 
@@ -243,6 +247,88 @@ describe("fetchNew", () => {
 		await fetchNew(pool, RELAYS, [bob, work], emptyGate(), { cursor: 0, ids: [] }, () => 1_000);
 
 		expect(pool.filters[0]?.["#p"]).toEqual([bob.pub, work.pub]);
+	});
+
+	it("holds the cursor while an older page is left, and moves it to the start of the read after the last page", async () => {
+		const alice = identity();
+		const bob = identity();
+		const pool = createFakePool();
+		const now = Math.floor(Date.now() / 1000);
+		const cursor = now - 1_000;
+		const oldest = wrap("oldest", alice.sk, bob.pub);
+		pool.events.push(...junkWraps(bob.pub, CATCH_UP_LIMIT, (index) => now + 10 + index));
+		pool.events.push(oldest);
+		const ids = junkWraps(bob.pub, CATCH_UP_LIMIT, () => 0).map((event) => event.id);
+
+		const first = await fetchNew(pool, RELAYS, [bob], gateWithContact(alice.pub), { cursor, ids }, () => now);
+		const second = await fetchNew(pool, RELAYS, [bob], gateWithContact(alice.pub), { ...first.seen, page: first.backlog?.page }, () => now + 30);
+
+		expect(first.messages).toEqual([]);
+		expect(first.seen.cursor).toBe(cursor);
+		expect(first.backlog).toEqual({ relays: RELAYS, page: { readSince: now, until: now + 10 } });
+		expect(pool.filters[1]?.until).toBe(now + 10);
+		expect(second.messages.map((message) => message.text)).toEqual(["oldest"]);
+		expect(second.backlog).toBeUndefined();
+		expect(second.seen.cursor).toBe(now);
+	});
+
+	it("steps before a second that holds more messages than one page", async () => {
+		const bob = identity();
+		const pool = createFakePool();
+		const now = Math.floor(Date.now() / 1000);
+		pool.events.push(...junkWraps(bob.pub, CATCH_UP_LIMIT + 1, () => now));
+		const ids = pool.events.map((event) => event.id);
+
+		const caught = await fetchNew(pool, RELAYS, [bob], emptyGate(), { cursor: 0, ids, page: { readSince: now, until: now } }, () => now);
+
+		expect(caught.backlog?.page?.until).toBe(now - 1);
+	});
+
+	it("keeps the page when no relay answers it, and starts again when it adds a contact", async () => {
+		const caller = identity();
+		const bob = identity();
+		const secret = "ab".repeat(16);
+		const page = { readSince: CLOCK, until: CLOCK + 10 };
+		const silent = { ...createFakePool(), queryAnswered: async () => ({ events: [], complete: false, isSilent: true }) };
+		const gate: Gate = { contacts: new Map(), secrets: { number: secret, invites: [] } };
+		const call = ring("hi", caller.sk, bob.pub, secret, "ada");
+		const ringing = { ...createFakePool(), queryAnswered: async () => ({ events: [call], complete: true }) };
+
+		const unread = await fetchNew(silent, RELAYS, [bob], gate, { cursor: 0, ids: [], page: { ...page, tries: 2 } }, () => CLOCK);
+		const added = await fetchNew(ringing, RELAYS, [bob], gate, { cursor: 0, ids: [], page }, () => CLOCK);
+
+		expect(unread.backlog).toEqual({ relays: RELAYS, page: { ...page, tries: 2 } });
+		expect(added.newContacts).toHaveLength(1);
+		expect(added.backlog).toEqual({ relays: RELAYS });
+	});
+
+	it("reads a page three times while one relay does not finish it, and then goes on", async () => {
+		const bob = identity();
+		const pool = { ...createFakePool(), queryAnswered: async () => ({ events: junkWraps(bob.pub, 1, () => CLOCK), complete: false }) };
+		const readAt = (tries: number) =>
+			fetchNew(pool, RELAYS, [bob], emptyGate(), { cursor: 7, ids: [], page: { readSince: CLOCK, until: CLOCK, tries } }, () => CLOCK);
+
+		expect((await readAt(1)).backlog?.page?.tries).toBe(2);
+		expect((await readAt(1)).seen.cursor).toBe(7);
+		expect((await readAt(2)).backlog).toBeUndefined();
+	});
+
+	it("reads an empty page three times while one relay is offline, and then goes on", async () => {
+		const bob = identity();
+		const pool = { ...createFakePool(), queryAnswered: async () => ({ events: [], complete: false }) };
+		const readAt = (tries: number) =>
+			fetchNew(pool, RELAYS, [bob], emptyGate(), { cursor: 7, ids: [], page: { readSince: CLOCK, until: CLOCK, tries } }, () => CLOCK);
+
+		expect((await readAt(1)).backlog?.page?.tries).toBe(2);
+		const last = await readAt(2);
+		expect(last.backlog).toBeUndefined();
+		expect(last.seen.cursor).toBe(CLOCK);
+	});
+
+	it("keeps the lowest ids of one second when the limit cuts it", () => {
+		const events = junkWraps("p", 4, () => CLOCK).reverse();
+
+		expect(newestEvents(events, 2).map((event) => event.id.slice(-1))).toEqual(["1", "0"]);
 	});
 
 	it("returns contact messages once, drops seen ids, and moves the cursor", async () => {

@@ -36,6 +36,12 @@ internal sealed class MutableKeys : IKeySource
             _secrets.TryAdd(id, secret);
     }
 
+    public void Remove(string id)
+    {
+        lock (_gate)
+            _secrets.Remove(id);
+    }
+
     public void Set(string id, byte[] secret)
     {
         lock (_gate)
@@ -153,6 +159,8 @@ internal sealed class ListenerRig : IDisposable
 
     public Exception? EnsureKeyFailure { get; set; }
 
+    public Func<Func<long, CancellationToken, ValueTask<long>>, CancellationToken, ValueTask>? RetireKeys { get; set; }
+
     public FakeVault Vault { get; } = new();
 
     public FakeWormhole Fake { get; } = new();
@@ -209,6 +217,7 @@ internal sealed class ListenerRig : IDisposable
                 Keys.SetIfAbsent(id, Person.New().Secret);
                 return ValueTask.CompletedTask;
             },
+            RetireKeys = RetireKeys,
             LockSeams = Seams,
         };
 

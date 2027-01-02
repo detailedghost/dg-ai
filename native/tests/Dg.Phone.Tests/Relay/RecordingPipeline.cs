@@ -22,6 +22,8 @@ internal sealed class RecordingPipeline : IInboxPipeline
 
     public Func<IReadOnlyList<OpenedWrap>, IReadOnlyList<string>>? Remember { get; set; }
 
+    public Func<IReadOnlyList<OpenedWrap>, bool>? Adds { get; set; }
+
     public Action? Work { get; set; }
 
     public Func<Exception?>? BeginFault { get; set; }
@@ -80,11 +82,11 @@ internal sealed class RecordingPipeline : IInboxPipeline
                 owner.StartedAt.Add(startedAt);
             }
             if (owner.Remember is { } remember)
-                return new CaughtUp(remember(batch), [], []);
+                return new CaughtUp(remember(batch), [], []) { AddedContact = owner.Adds?.Invoke(batch) ?? false };
             List<string> ids = [];
             foreach (var item in batch)
                 ids.Add(item.Wrap.Id!);
-            return new CaughtUp(ids, ids, []);
+            return new CaughtUp(ids, ids, []) { AddedContact = owner.Adds?.Invoke(batch) ?? false };
         }
     }
 }

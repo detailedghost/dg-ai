@@ -819,6 +819,12 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         Assert.Equal([moved], _pool.LastRelays);
     }
 
+    private void ReplaceExtraKey()
+    {
+        _a.Rig.Keys.Set("extra", Person.New().Secret);
+        PhoneDbHarness.Seed(_a.Rig.Db, "UPDATE keys SET nsec = 'replaced' WHERE id = 'extra'");
+    }
+
     [Fact]
     public async Task Run_NpubLeavesTheListAfterItsKeyIsGone_SendsNoClose()
     {
@@ -832,7 +838,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         _a.Rig.Time.Advance(LinkAttempt.OfferLife);
         await _a.UntilStateAsync(_b.Me, "no-answer");
 
-        _a.Rig.Keys.Set("extra", Person.New().Secret);
+        ReplaceExtraKey();
         _a.Tick();
         await Task.Delay(200, Token);
         _a.OptIn();
@@ -1463,7 +1469,7 @@ public sealed class ListenerLinkTests : IAsyncLifetime
         await _b.StartAsync();
         await _a.UntilStateAsync(_b.Me, "live");
 
-        _a.Rig.Keys.Set("extra", Person.New().Secret);
+        ReplaceExtraKey();
         _a.Tick();
 
         await _b.UntilStateAsync(extra, "closed");

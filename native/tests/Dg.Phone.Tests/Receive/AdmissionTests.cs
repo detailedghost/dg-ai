@@ -227,6 +227,42 @@ public sealed class AdmissionTests : IDisposable
         Assert.Equal(["[image unavailable: bad offer]"], _rig.Texts());
     }
 
+    private NostrEvent Image(Person from, char digit) =>
+        Wraps.Build(
+            from,
+            _rig.Me.Pub,
+            NostrKinds.FileMessage,
+            "dg-wormhole:" + new string(digit, 64),
+            [
+                ["file-type", "image/png"],
+                ["encryption-algorithm", "aes-gcm"],
+                ["decryption-key", new string('c', 64)],
+                ["decryption-nonce", new string('d', 24)],
+                ["x", new string(digit, 64)],
+                ["ox", new string('b', 64)],
+                ["size", "100"],
+            ],
+            Start
+        );
+
+    [Fact]
+    public void AdmitLive_ContactWithEightPendingImages_RefusesTheNinthAndStillTakesAnotherContacts()
+    {
+        _rig.Db.SetJson("files", "true");
+        var alice = _rig.Befriend("alice");
+        var bob = _rig.Befriend("bob");
+        foreach (var digit in "12345678")
+            _rig.Live(Image(alice, digit));
+        Assert.Equal(8, _rig.Rows("image_fetches").Count);
+
+        _rig.Live(Image(alice, '9'));
+        _rig.Live(Image(bob, 'a'));
+
+        Assert.Equal(8, _rig.Rows("image_fetches").Count(row => (string)row["sender"]! == alice.Pub));
+        Assert.Single(_rig.Rows("image_fetches"), row => (string)row["sender"]! == bob.Pub);
+        Assert.Single(_rig.Texts(), static text => text == "[image unavailable: too many pending]");
+    }
+
     [Fact]
     public void AdmitLive_KnownContactChatWithoutASecret_IsNotAReaccept()
     {

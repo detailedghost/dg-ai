@@ -20,7 +20,11 @@ public readonly record struct CaughtUp(
     IReadOnlyList<string> Remembered,
     IReadOnlyList<string> Stored,
     IReadOnlyList<string> Controls
-);
+)
+{
+    /// <summary>True when the batch admitted a caller that was not a contact.</summary>
+    public bool AddedContact { get; init; }
+}
 
 public interface ICatchUpSession
 {

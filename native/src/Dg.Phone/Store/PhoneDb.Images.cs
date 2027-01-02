@@ -65,6 +65,10 @@ public sealed partial class PhoneDb
     public long PendingImageCount() => Count("SELECT COUNT(*) AS n FROM image_fetches");
 
     [MethodImpl(MethodImplOptions.Synchronized)]
+    public long PendingImageCount(string sender) =>
+        Count("SELECT COUNT(*) AS n FROM image_fetches WHERE sender = $sender", ("$sender", sender));
+
+    [MethodImpl(MethodImplOptions.Synchronized)]
     public void RetryImageFetchesFrom(string sender, long now) =>
         Run(
             "UPDATE image_fetches SET next_at = $now WHERE sender = $sender AND next_at > $now",

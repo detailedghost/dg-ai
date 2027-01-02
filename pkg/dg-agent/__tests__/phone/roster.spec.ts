@@ -5,6 +5,7 @@ import { generateSecretKey, getPublicKey, nip19, nip59 } from "nostr-tools";
 import { fetchNew, ROSTER_KIND, wrap, wrapTagged, type KeyEntry } from "../../src/phone/chat";
 import { phoneAccept, phoneClose, phoneNumber, phoneRoster, phoneStatus, type OpenCloseDeps, type PhoneDeps } from "../../src/phone/commands";
 import { createFileKey } from "../../src/phone/keys";
+import { FUTURE_SKEW_SECONDS } from "../../src/phone/thread";
 import {
 	activitySeconds,
 	chooseSessionName,
@@ -25,6 +26,7 @@ import {
 } from "../../src/phone/names";
 import {
 	announceRoster,
+	askForRosterReceipts,
 	applyRoster,
 	clearMachineContacts,
 	handleIncomingRoster,
@@ -1073,6 +1075,107 @@ describe("roster hash", () => {
 		expect(await flushRosterPush(d)).toBe(1);
 		expect(await flushRosterPush(d)).toBe(0);
 		expect(pool.events).toHaveLength(1);
+	});
+
+	it("keeps a newer roster when an older one arrives last", async () => {
+		pool = createFakePool();
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		for (const [handle, createdAt] of [["new", NOW - 10], ["old", NOW - 20]] as const) {
+			await handleIncomingRoster(d, {
+				id: handle,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, "update"], [ROSTER_BODY_TAG, rosterDocument([agent(handle, "claude")])]],
+			});
+		}
+
+		expect(findContactByHandle(d.db, "new")).toBeDefined();
+		expect(findContactByHandle(d.db, "old")).toBeUndefined();
+	});
+
+	it("orders rosters by the sender time, and ignores one far ahead of the clock", async () => {
+		pool = createFakePool();
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		const receive = (handle: string, createdAt: number, intent = "update") =>
+			handleIncomingRoster(d, {
+				id: handle,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, intent], [ROSTER_BODY_TAG, rosterDocument([agent(handle, "claude")])]],
+			});
+
+		await receive("far", NOW + FUTURE_SKEW_SECONDS + 1, "offer");
+		expect(findContactByHandle(d.db, "far")).toBeUndefined();
+		expect(pool.events).toHaveLength(0);
+		await receive("new", NOW + 100);
+		await receive("old", NOW + 50);
+
+		expect(findContactByHandle(d.db, "new")).toBeDefined();
+		expect(findContactByHandle(d.db, "old")).toBeUndefined();
+	});
+
+	it("asks the later machines next when the first ones cannot be reached", async () => {
+		pool = createFakePool();
+		const asked = new Set<string | undefined>();
+		pool.publish = (relays, event) => {
+			for (const tag of event.tags) if (tag[0] === "p") asked.add(tag[1]);
+			return relays.map(() => Promise.reject(new Error("blocked")));
+		};
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const pubs = Array.from({ length: ROSTER_FANOUT + 2 }, (_, index) => {
+			const pub = getPublicKey(generateSecretKey());
+			pairContact(d.db, nip19.npubEncode(pub), `peer-${String(index).padStart(2, "0")}`);
+			return pub;
+		});
+
+		await askForRosterReceipts(d, NOW);
+		await askForRosterReceipts(d, NOW);
+
+		expect(pubs.filter((pub) => !asked.has(pub))).toEqual([]);
+	});
+
+	it("offers the roster once a day until the machine answers an offer", async () => {
+		pool = createFakePool();
+		let clock = NOW;
+		const d = { ...deps(tracker.freshHome()), now: () => clock };
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		const reply = (createdAt: number) =>
+			handleIncomingRoster(d, {
+				id: `reply-${createdAt}`,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, "reply"], [ROSTER_BODY_TAG, rosterDocument([])]],
+			});
+
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		await reply(NOW - 3_600);
+		clock += 24 * 60 * 60 - 1;
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		expect(pool.events).toHaveLength(1);
+		clock += 1;
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		expect(pool.events).toHaveLength(2);
+		await reply(clock + 2);
+		expect(await askForRosterReceipts(d, NOW)).toBe(clock);
+		expect(pool.events).toHaveLength(2);
 	});
 
 	it("changes when an agent is added and ignores order", () => {

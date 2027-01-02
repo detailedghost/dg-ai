@@ -1488,6 +1488,7 @@
 	},
 	"limits": {
 		"maxPendingImages": 32,
+		"maxPendingImagesPerSender": 8,
 		"maxThreadMembers": 16,
 		"heldPerSender": 5,
 		"heldTotal": 50,

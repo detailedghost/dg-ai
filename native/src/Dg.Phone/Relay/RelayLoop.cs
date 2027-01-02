@@ -76,14 +76,17 @@ public sealed partial class RelayLoop : IAsyncDisposable
         await FinishFetchAsync(begin, relays, cancellationToken);
     }
 
-    private FetchStart BeginFetch()
+    private FetchStart BeginFetch(CatchUpPage? page = null)
     {
         var begin = new FetchStart(
             _seen,
             Now(),
             _options.Pipeline.BeginCatchUp(),
             Classifier.PubsOf(_keys)
-        );
+        )
+        {
+            Page = page,
+        };
         _fetchesInFlight++;
         return begin;
     }
@@ -101,12 +104,7 @@ public sealed partial class RelayLoop : IAsyncDisposable
                 cancellationToken,
                 _stop.Token
             );
-            var events = await _options.Pool.QueryAsync(
-                relays,
-                InboxFilters.CatchUp(begin.Pubs, begin.Start.Cursor, begin.StartedAt),
-                QueryWait,
-                linked.Token
-            );
+            var answer = await ReadPageAsync(begin, relays, linked.Token);
             lock (_gate)
             {
                 if (_stopped)
@@ -115,19 +113,21 @@ public sealed partial class RelayLoop : IAsyncDisposable
                     return;
                 }
                 List<string> skipped = [];
-                var opened = Open(events, _seen.Ids, skipped);
-                List<string> remembered =
-                [
-                    .. begin.Session.Apply(opened, _keys, begin.StartedAt).Remembered,
-                    .. skipped,
-                ];
-                var caught = begin.Start.Remember(begin.StartedAt, remembered);
+                var opened = Open(answer.Events, _seen.Ids, skipped);
+                var applied = begin.Session.Apply(opened, _keys, begin.StartedAt);
+                _backlog = After(begin, relays, answer, applied.AddedContact);
+                var caught = begin.Start.Remember(
+                    _backlog is null ? begin.ReadSince : begin.Start.Cursor,
+                    [.. applied.Remembered, .. skipped]
+                );
                 _seen =
                     _fetched || !ReferenceEquals(_seen, begin.Start)
                         ? Seen.Merge(caught, _seen)
                         : caught;
                 _fetched = true;
-                _cursorHeld = false;
+                _cursorHeld = _backlog is not null;
+                if (_cursorHeld)
+                    HoldCursor(begin.Start.Cursor);
                 PhoneStore.WriteCursor(_options.Db, _seen.Cursor);
                 succeeded = true;
             }
@@ -140,11 +140,28 @@ public sealed partial class RelayLoop : IAsyncDisposable
                 if (!succeeded)
                 {
                     _cursorHeld = true;
-                    _seen = _seen with { Cursor = Math.Min(begin.Start.Cursor, _seen.Cursor) };
+                    HoldCursor(begin.Start.Cursor);
+                    if (begin.Page is null && _backlog is not null)
+                        _backlog = new CatchUpBacklog(relays, null);
                 }
             }
         }
     }
+
+    private async ValueTask<RelayAnswer> ReadPageAsync(
+        FetchStart begin,
+        IReadOnlyList<string> relays,
+        CancellationToken cancellationToken
+    )
+    {
+        var filter = InboxFilters.CatchUp(begin.Pubs, begin.Start.Cursor, begin.StartedAt, begin.Page?.Until);
+        return begin.Page is null
+            ? new RelayAnswer(await _options.Pool.QueryAsync(relays, filter, QueryWait, cancellationToken), true)
+            : await _options.Pool.QueryAnsweredAsync(relays, filter, QueryWait, cancellationToken);
+    }
+
+    private void HoldCursor(long cursor) =>
+        _seen = _seen with { Cursor = Math.Min(cursor, _seen.Cursor) };
 
     public void Open()
     {
@@ -346,7 +363,12 @@ public sealed partial class RelayLoop : IAsyncDisposable
         long StartedAt,
         ICatchUpSession Session,
         IReadOnlyList<string> Pubs
-    );
+    )
+    {
+        public CatchUpPage? Page { get; init; }
+
+        public long ReadSince => Page?.ReadSince ?? StartedAt;
+    }
 
     private sealed class LiveState(Seen seen)
     {

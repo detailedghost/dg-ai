@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import {
 	applyConnectionPragmas,
@@ -135,6 +135,21 @@ export const MESSAGE_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** NIP-59 backdates each wrap's `created_at` by up to two days, so `since` must reach that far behind the cursor. */
 export const LOOKBACK_SECONDS = 2 * 24 * 60 * 60;
 
+/** How long a key that nothing uses stays: the life of a message on a relay, and the time a sender can backdate it. */
+export const UNUSED_KEY_SECONDS = MESSAGE_TTL_SECONDS + LOOKBACK_SECONDS;
+/** How long an unused key stays at most, also when a paired machine did not answer a roster offer. */
+export const UNUSED_KEY_LIMIT_SECONDS = 30 * 24 * 60 * 60;
+const UNUSED_KEY_PREFIX = "key_unused_since:";
+const RETIRING_KEY_PREFIX = "key_retiring:";
+export const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
+export const keyStorePending = (id: string): string => `key_store_pending:${id}`;
+const UNUSED_KEYS = `id GLOB 'agent-*' AND id IS NOT $number
+	AND id NOT IN (SELECT key_id FROM identities)
+	AND id NOT IN (SELECT key_id FROM contacts)
+	AND id NOT IN (SELECT key_id FROM threads)
+	AND id NOT IN (SELECT key_id FROM invites)
+	AND id NOT IN (SELECT key_id FROM outbox)
+	AND id NOT IN (SELECT key_id FROM image_fetches)`;
 /** PHI rows, their outbox copies, and outbox files with no row live this long instead of the message TTL. */
 export const PHI_TTL_SECONDS = 24 * 60 * 60;
 
@@ -730,6 +745,48 @@ export class PhoneDb {
 				ON CONFLICT(handle) DO UPDATE SET key_id = $keyId, runtime = $runtime`,
 			)
 			.run({ handle, keyId, runtime });
+		this.unset(UNUSED_KEY_PREFIX + keyId);
+	}
+
+	/** Notes the time each agent key became unused, and returns these times. */
+	noteUnusedKeys(numberKey: string): { id: string; since: number }[] {
+		const ids = (sql: string, args: Record<string, string>) => (this.db.query(sql).all(args) as { id: string }[]).map((row) => row.id);
+		const unused = ids(`SELECT id FROM keys WHERE ${UNUSED_KEYS}`, { number: numberKey });
+		const noted = ids("SELECT substr(key, length($prefix) + 1) AS id FROM settings WHERE key GLOB $prefix || '*'", { prefix: UNUSED_KEY_PREFIX });
+		for (const id of noted) if (!unused.includes(id)) this.unset(UNUSED_KEY_PREFIX + id);
+		for (const id of unused) if (!noted.includes(id)) this.set(UNUSED_KEY_PREFIX + id, this.now());
+		return unused.map((id) => ({ id, since: this.get<number>(UNUSED_KEY_PREFIX + id) ?? this.now() }));
+	}
+
+	/** False when something uses the key again. A key from the store leaves its public key, so a later call can delete the stored secret or take it back. */
+	removeUnusedKey(id: string, numberKey: string, storedPub?: string): boolean {
+		return this.transaction(() => {
+			const removed = this.db.query(`DELETE FROM keys WHERE id = $id AND ${UNUSED_KEYS}`).run({ id, number: numberKey }).changes > 0;
+			if (!removed) return false;
+			if (storedPub === undefined) {
+				this.set(KEY_CHECKPOINT_PENDING, randomUUID());
+				return true;
+			}
+			this.set(keyStorePending(id), storedPub);
+			this.set(RETIRING_KEY_PREFIX + id, storedPub);
+			return true;
+		});
+	}
+
+	/** The stored keys whose row is gone and whose credential delete did not finish. */
+	retiringKeys(): { id: string; pub: string }[] {
+		const rows = this.db.query("SELECT substr(key, length($prefix) + 1) AS id FROM settings WHERE key GLOB $prefix || '*'").all({ prefix: RETIRING_KEY_PREFIX }) as { id: string }[];
+		return rows.map(({ id }) => ({ id, pub: this.get<string>(RETIRING_KEY_PREFIX + id) ?? "" }));
+	}
+
+	forgetRetiringKey(id: string): void {
+		this.unset(RETIRING_KEY_PREFIX + id);
+	}
+
+	/** A hash that changes when a key row is added, removed, or changed. */
+	keysStamp(): string {
+		const rows = this.db.query("SELECT id, in_store, nsec FROM keys ORDER BY id").values();
+		return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 	}
 
 	listIdentities(): IdentityRow[] {
@@ -927,6 +984,10 @@ export class PhoneDb {
 
 	pendingImageCount(): number {
 		return (this.db.query("SELECT COUNT(*) AS n FROM image_fetches").get() as { n: number }).n;
+	}
+
+	pendingImageCountFrom(sender: string): number {
+		return (this.db.query("SELECT COUNT(*) AS n FROM image_fetches WHERE sender = $sender").get({ sender }) as { n: number }).n;
 	}
 
 	/** Moves every deferred fetch from `sender` (hex pubkey) up to `now`. */

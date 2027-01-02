@@ -9,6 +9,7 @@ import * as nip19 from "nostr-tools/nip19";
 import { DG_AGENT_PACKAGE_VERSION } from "../version";
 import {
 	addBounded,
+	type CatchUpBacklog,
 	type DroppedRing,
 	fetchNew,
 	type Gate,
@@ -32,13 +33,13 @@ import {
 } from "./chat";
 import { resolvePublishConfirmMs, PUBLISH_CONFIRM_ENV } from "./delivery";
 import { createHookRunner, type Cancel, type HookRunner, type Schedule } from "./hook";
-import { type KeyDeps, ensureNumberKey, loadAllKeys, retryPendingCheckpoint } from "./keys";
+import { type KeyDeps, ensureNumberKey, loadAllKeys, retireUnusedKeys, retryPendingCheckpoint } from "./keys";
 import { type ImageFetchRow, MESSAGE_TTL_SECONDS, PHI_TTL_SECONDS, type PhoneDb } from "./db";
 import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
 import { createPresence, PRESENCE_MAX_MS, PRESENCE_MIN_MS, type PresenceConfig } from "./presence";
-import { createImageReceiver, MAX_PENDING_IMAGES, receiveStorageFull } from "./receive";
-import { announceRoster, flushRosterPush, handleIncomingRoster, settleCaughtRosters } from "./roster";
+import { createImageReceiver, MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER, receiveStorageFull } from "./receive";
+import { announceRoster, askForRosterReceipts, flushRosterPush, handleIncomingRoster, rosterPushPending, settleCaughtRosters } from "./roster";
 import { createFileRequestHandler } from "./transport";
 import type { WormholeDeps } from "./wormhole";
 import {
@@ -270,8 +271,14 @@ export type ListenerGeneration = "current" | "legacy";
 /** How often a message stuck at the attempt cap gets one fresh try, outside the listener's start-up retry. */
 export const STUCK_RETRY_INTERVAL_MS = 30 * 60 * 1000;
 
-/** How often the running listener re-reads keys and resubscribes when they changed. */
+/** How often the running listener checks the key rows and the admission epoch. */
 export const KEY_WATCH_INTERVAL_MS = 5_000;
+/** How often the running listener loads the keys again when no key row changed. */
+export const KEY_RELOAD_SECONDS = 60;
+/** How often the running listener looks for local agents. A roster that waits to be sent is checked at each key watch. */
+export const DISCOVERY_SECONDS = 30;
+/** How often the running listener deletes keys that nothing uses any more. The first time is this long after the start. */
+export const RETIRE_SECONDS = 30 * 60;
 
 export function listenerPidPath(paths: Pick<DgPaths, "phoneRoot">): string {
 	return join(paths.phoneRoot, "listener.pid");
@@ -759,13 +766,16 @@ function holdThread(db: PhoneDb, held: HeldThread, receivedAt: number): void {
 function imageAdmission(db: PhoneDb, message: Message, direction: "in" | "out", now: number): { text: string; fetch?: Omit<ImageFetchRow, "attempts"> } {
 	if (!message.image || direction === "out") return { text: message.text };
 	if (!readFilesOn(db)) return { text: imageUnavailableText("files are off") };
-	if (db.pendingImageCount() >= MAX_PENDING_IMAGES) return { text: imageUnavailableText("too many pending") };
+	const sender = pubkeyHex(message.from);
+	if (db.pendingImageCount() >= MAX_PENDING_IMAGES || db.pendingImageCountFrom(sender) >= MAX_PENDING_IMAGES_PER_SENDER) {
+		return { text: imageUnavailableText("too many pending") };
+	}
 	const { offer, keyId } = message.image;
 	return {
 		text: IMAGE_PENDING_TEXT,
 		fetch: {
 			message_id: message.id,
-			sender: pubkeyHex(message.from),
+			sender,
 			key_id: keyId,
 			...offer,
 			next_at: now,
@@ -939,9 +949,18 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 	};
 	deps.onStartupSignal("SIGTERM", requestStop);
 	deps.onStartupSignal("SIGINT", requestStop);
+	let keysStamp = "";
+	let keysLoadedAt = 0;
+	const reloadKeys = async (stamp: string) => {
+		const at = deps.now();
+		const loaded = await loadAllKeys(deps);
+		keysStamp = stamp;
+		keysLoadedAt = at;
+		return loaded;
+	};
 	const loadingKeys = (async () => {
 		await ensureNumberKey(deps);
-		return loadAllKeys(deps);
+		return reloadKeys(deps.db.keysStamp());
 	})();
 	loadingKeys.catch(() => undefined);
 	const initialKeys = await Promise.race([loadingKeys, stopWoken]);
@@ -1064,6 +1083,8 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		return;
 	}
 	let seen = applyCaught(first);
+	let backlog: CatchUpBacklog | undefined = first.backlog;
+	let isReplaying = false;
 	rememberAdmission();
 	writeCursor(deps.db, seen.cursor);
 
@@ -1083,14 +1104,14 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 	});
 
 	const onLive = (message: Message, seenNow: Seen, _gate: unknown, extra: SubscribeExtra) => {
-		seen = seenNow;
+		seen = backlog ? { ...seenNow, cursor: seen.cursor } : seenNow;
 		if (admitMessage(deps.db, vault, deps.now, readRelays(deps.db), message, keys, extra.newContact, extra.reaccept) === "stored") {
 			presence.stored(message);
 			if (extra.newContact) void announceRoster(deps, extra.newContact.npub);
 		}
 		images.wake();
 		rememberAdmission();
-		writeCursor(deps.db, seenNow.cursor);
+		if (!isReplaying) writeCursor(deps.db, seen.cursor);
 		void hookRunner.notify();
 	};
 	const cachedGate = (): Gate => {
@@ -1114,14 +1135,31 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		onEvent: (id) => addBounded(deliveredIds, id, STRANGER_ID_LIMIT),
 	};
 	const openSub = () => subscribe(pool, relays, keys, cachedGate, seen, onLive, deps.now, hooks);
-	const catchUp = async (target: string[]) => {
-		const caught = await fetchNew(pool, target, keys, gateFor(deps.db), seen, deps.now, logDrop);
+	const readPage = async (target: string[], page?: CatchUpBacklog["page"]) => {
+		const from = seen;
+		isReplaying = true;
+		const caught = await fetchNew(pool, target, keys, gateFor(deps.db), { ...from, page }, deps.now, logDrop).finally(() => {
+			isReplaying = false;
+		});
 		if (stopped) return;
 		const caughtSeen = applyCaught(caught);
+		backlog = caught.backlog;
 		seen = {
-			cursor: Math.max(caughtSeen.cursor, seen.cursor),
+			cursor: backlog ? from.cursor : Math.max(caughtSeen.cursor, seen.cursor),
 			ids: capIds([...new Set([...caughtSeen.ids, ...seen.ids])], STRANGER_ID_LIMIT),
 		};
+	};
+	const readBacklog = async () => {
+		if (!backlog) return;
+		await readPage(backlog.relays, backlog.page);
+		if (stopped) return;
+		rememberAdmission();
+		writeCursor(deps.db, seen.cursor);
+		void hookRunner.notify();
+	};
+	const catchUp = async (target: string[]) => {
+		await readPage(target);
+		if (stopped) return;
 		writeCursor(deps.db, seen.cursor);
 		void hookRunner.notify();
 		// The live subscription captured `seen` when it opened. Reopen it so a replay cannot
@@ -1138,10 +1176,8 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		const nextEpoch = readAdmissionEpoch(deps.db);
 		const wanted = subscriptionRelays(deps.db);
 		if (nextEpoch === replayedEpoch && sameList(wanted, relays)) return;
-		const caught = await fetchNew(pool, wanted, keys, gateFor(deps.db), seen, deps.now, logDrop);
+		await readPage(wanted);
 		if (stopped) return;
-		const caughtSeen = applyCaught(caught);
-		seen = { cursor: Math.max(caughtSeen.cursor, seen.cursor), ids: capIds([...new Set([...caughtSeen.ids, ...seen.ids])], STRANGER_ID_LIMIT) };
 		replayedEpoch = nextEpoch;
 		rememberAdmission();
 		writeCursor(deps.db, seen.cursor);
@@ -1157,40 +1193,58 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
 	};
 	let keyReleased = true;
+	let retiredAt = since;
+	let discoveredAt = Number.NEGATIVE_INFINITY;
+	const isDue = (last: number, seconds: number) => Math.abs(deps.now() - last) >= seconds;
+	const flushRoster = async () => {
+		if (!isDue(discoveredAt, DISCOVERY_SECONDS) && !rosterPushPending(deps.db)) return;
+		discoveredAt = deps.now();
+		await flushRosterPush(deps).catch(() => undefined);
+	};
+	const retireKeys = async () => {
+		if (backlog || !isDue(retiredAt, RETIRE_SECONDS)) return;
+		retiredAt = deps.now();
+		await retireUnusedKeys(deps, deps.now, (since) => askForRosterReceipts(deps, since));
+	};
+	const watchKeyRows = async () => {
+		const stamp = deps.db.keysStamp();
+		if (stamp === keysStamp && !isDue(keysLoadedAt, KEY_RELOAD_SECONDS)) return;
+		const loaded = await reloadKeys(stamp);
+		if (stopped) return;
+		const merged = mergeHeldKeys(loaded, keys);
+		const nextPrint = keyFingerprint(merged);
+		const unreadable = unreadBefore;
+		unreadBefore = new Set(loaded.unreadable);
+		if (nextPrint === keyFingerprint(keys)) return;
+		const notice = subscriptionNotice(keys, merged, unreadable);
+		sub.close();
+		keys = merged;
+		sub = openSub();
+		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
+		notePhoneDrift(deps.db, `keys:${nextPrint}`, notice, deps.now());
+		try {
+			await catchUp(relays);
+		} catch {
+			// A fetch error must not skip the notice or the pid rewrite above.
+		}
+	};
 	const watchKeys = () => {
 		if (stopped || watching) return;
 		watching = true;
 		void (async () => {
 			try {
-				await flushRosterPush(deps).catch(() => undefined);
+				await flushRoster();
 				if (stopped) return;
 				const released = retryPendingCheckpoint(deps.db);
 				if (!released && keyReleased) {
 					process.stderr.write("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n");
 				}
 				keyReleased = released;
-				const loaded = await loadAllKeys(deps);
+				await retireKeys();
 				if (stopped) return;
-				const merged = mergeHeldKeys(loaded, keys);
-				const nextPrint = keyFingerprint(merged);
-				if (nextPrint !== keyFingerprint(keys)) {
-					const notice = subscriptionNotice(keys, merged, unreadBefore);
-					unreadBefore = new Set(loaded.unreadable);
-					sub.close();
-					if (stopped) return;
-					keys = merged;
-					sub = openSub();
-					writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
-					notePhoneDrift(deps.db, `keys:${nextPrint}`, notice, deps.now());
-					try {
-						await catchUp(relays);
-					} catch {
-						// A fetch error must not skip the notice or the pid rewrite above.
-					}
-				} else {
-					unreadBefore = new Set(loaded.unreadable);
-				}
+				await watchKeyRows();
 				if (!stopped) await watchAdmission();
+				if (!stopped) await readBacklog();
 			} catch {
 			} finally {
 				watching = false;

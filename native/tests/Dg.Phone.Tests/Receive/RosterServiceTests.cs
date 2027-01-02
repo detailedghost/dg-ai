@@ -396,6 +396,145 @@ public sealed class RosterServiceTests : IDisposable
         Assert.Equal(idle, _rig.Db.GetJson(PushState.Setting));
     }
 
+    private Task ReceiveReplyAsync(
+        Person bob,
+        long createdAt,
+        RosterIntent intent = RosterIntent.Reply,
+        params RosterAgent[] agents
+    ) =>
+        Service
+            .HandleIncomingAsync(
+                new ControlRumor(
+                    $"reply-{createdAt}",
+                    "w",
+                    NostrKinds.Roster,
+                    bob.Pub,
+                    "default",
+                    createdAt,
+                    [["dg-roster", intent.ToTag()], ["dg-agents", RosterDocument.Serialize(agents)]]
+                ),
+                CancellationToken.None
+            )
+            .AsTask();
+
+    [Fact]
+    public async Task HandleIncomingAsync_OlderRosterArrivesLast_KeepsTheNewerOne()
+    {
+        var bob = _rig.Befriend("bob");
+        var now = _rig.Time.Seconds;
+
+        await ReceiveReplyAsync(bob, now - 10, RosterIntent.Update, new RosterAgent("new", Person.New().Npub, null));
+        await ReceiveReplyAsync(bob, now - 20, RosterIntent.Update, new RosterAgent("old", Person.New().Npub, null));
+
+        Assert.NotNull(PhoneStore.FindContactByHandle(_rig.Db, "new"));
+        Assert.Null(PhoneStore.FindContactByHandle(_rig.Db, "old"));
+    }
+
+    [Fact]
+    public async Task HandleIncomingAsync_SenderClockIsAhead_KeepsTheNewerRoster()
+    {
+        var bob = _rig.Befriend("bob");
+        var now = _rig.Time.Seconds;
+
+        await ReceiveReplyAsync(bob, now + 100, RosterIntent.Update, new RosterAgent("new", Person.New().Npub, null));
+        await ReceiveReplyAsync(bob, now + 50, RosterIntent.Update, new RosterAgent("old", Person.New().Npub, null));
+
+        Assert.NotNull(PhoneStore.FindContactByHandle(_rig.Db, "new"));
+        Assert.Null(PhoneStore.FindContactByHandle(_rig.Db, "old"));
+    }
+
+    [Fact]
+    public async Task HandleIncomingAsync_RosterFarAheadOfTheClock_IsIgnoredAndDoesNotBlockALaterOne()
+    {
+        var bob = _rig.Befriend("bob");
+        var now = _rig.Time.Seconds;
+
+        await ReceiveReplyAsync(bob, now + ThreadRules.FutureSkewSeconds + 1, RosterIntent.Offer, new RosterAgent("far", Person.New().Npub, null));
+        Assert.Null(PhoneStore.FindContactByHandle(_rig.Db, "far"));
+        Assert.Empty(_rig.Pool.Published);
+        await ReceiveReplyAsync(bob, now, RosterIntent.Update, new RosterAgent("right", Person.New().Npub, null));
+
+        Assert.NotNull(PhoneStore.FindContactByHandle(_rig.Db, "right"));
+    }
+
+    [Fact]
+    public async Task AskForReceiptsAsync_FirstMachinesCannotBeReached_AsksTheLaterOnesNext()
+    {
+        List<string> pubs = [];
+        for (var index = 0; index < RosterFlush.Fanout + 2; index++)
+            pubs.Add(_rig.Befriend($"peer-{index:d2}").Pub);
+        HashSet<string> asked = new(StringComparer.Ordinal);
+        _rig.Pool.Ack = (_, wrap) =>
+        {
+            asked.UnionWith(wrap.Tags.Where(static tag => tag[0] == "p").Select(static tag => tag[1]));
+            return ValueTask.FromResult(new PublishAck(false, "blocked"));
+        };
+
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+
+        Assert.Empty(pubs.Except(asked));
+    }
+
+    [Fact]
+    public async Task AskForReceiptsAsync_MachineAnswersTheOffer_ReturnsTheTimeOfTheOffer()
+    {
+        var bob = _rig.Befriend("bob");
+        var asked = _rig.Time.Seconds;
+
+        Assert.Equal(0, await Service.AskForReceiptsAsync(asked, CancellationToken.None));
+        Assert.Single(_rig.Pool.Published);
+        _rig.Time.Seconds += 60;
+        await ReceiveReplyAsync(bob, asked + 1, RosterIntent.Update);
+        Assert.Equal(0, await Service.AskForReceiptsAsync(asked, CancellationToken.None));
+
+        await ReceiveReplyAsync(bob, asked + 2);
+
+        Assert.Equal(asked, await Service.AskForReceiptsAsync(asked, CancellationToken.None));
+        Assert.Single(_rig.Pool.Published);
+    }
+
+    [Fact]
+    public async Task AskForReceiptsAsync_AnswerToAnEarlierOffer_DoesNotCount()
+    {
+        var bob = _rig.Befriend("bob");
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+
+        await ReceiveReplyAsync(bob, _rig.Time.Seconds - 3_600);
+
+        Assert.Equal(0, await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AskForReceiptsAsync_OfferWasNotSent_IgnoresALateReplyAndOffersAgain()
+    {
+        var bob = _rig.Befriend("bob");
+        _rig.Pool.Ack = static (_, _) => ValueTask.FromResult(new PublishAck(false, "blocked"));
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+        var sent = _rig.Pool.Published.Count;
+
+        await ReceiveReplyAsync(bob, _rig.Time.Seconds + 1);
+
+        Assert.Equal(0, await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None));
+        Assert.True(_rig.Pool.Published.Count > sent);
+    }
+
+    [Fact]
+    public async Task AskForReceiptsAsync_NoAnswer_AsksAgainAfterOneDay()
+    {
+        _rig.Befriend("bob");
+        var since = _rig.Time.Seconds;
+        await Service.AskForReceiptsAsync(since, CancellationToken.None);
+        _rig.Time.Seconds += (24 * 60 * 60) - 1;
+        await Service.AskForReceiptsAsync(since, CancellationToken.None);
+        Assert.Single(_rig.Pool.Published);
+
+        _rig.Time.Seconds += 1;
+        await Service.AskForReceiptsAsync(since, CancellationToken.None);
+
+        Assert.Equal(2, _rig.Pool.Published.Count);
+    }
+
     [Fact]
     public async Task FlushPushAsync_EveryRelayRejects_BacksOffBeforeTheNextAttempt()
     {

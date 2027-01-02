@@ -14,8 +14,8 @@ internal sealed class KeyEnsurer(
     TimeSpan? lockWait = null
 )
 {
-    private const string LockFile = "number-key.lock";
-    private const string LockBusy = "another dg process is making or moving the phone key; try again";
+    internal const string LockFile = "number-key.lock";
+    internal const string LockBusy = "another dg process is making or moving the phone key; try again";
 
     public async ValueTask<LoadedKey> EnsureAsync(string id, CancellationToken cancellationToken)
     {

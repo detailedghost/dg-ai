@@ -39,6 +39,7 @@ import {
 	readPublishConfirmSetting,
 	readRosterOn,
 } from "./store";
+import { FUTURE_SKEW_SECONDS } from "./thread";
 
 export const ROSTER_VERSION = 1;
 export const ROSTER_TAG = "dg-roster";
@@ -350,6 +351,9 @@ export async function syncIdentities(deps: RosterDeps): Promise<void> {
 	const wanted = new Set(found.map((agent) => agent.handle));
 	const have = new Set(deps.db.listIdentities().map((row) => row.handle));
 	const missing = found.filter((agent) => !have.has(agent.handle));
+	for (const agent of found) {
+		if (have.has(agent.handle) && !deps.db.getKey(`agent-${agent.handle}`)) await ensureKey(deps, `agent-${agent.handle}`);
+	}
 	let stored = have.size;
 	if (stored + missing.length > ROSTER_HARD_CAP) {
 		for (const handle of deps.db.identityHandlesByAge()) {
@@ -443,6 +447,8 @@ function noteRosterIgnored(deps: RosterDeps): void {
 	else rosterDebug(line.trimEnd());
 }
 
+const rosterAppliedAt = (npub: string): string => `roster_applied_at:${npub}`;
+
 /** Applies one roster rumor. An offer from a contact gets one reply. A stranger is held, not stored. */
 export async function handleIncomingRoster(deps: RosterDeps, control: ControlRumor): Promise<void> {
 	if (!readRosterOn(deps.db)) {
@@ -451,15 +457,19 @@ export async function handleIncomingRoster(deps: RosterDeps, control: ControlRum
 	}
 	const parsed = rosterFromControl(control);
 	if (!parsed) return;
+	if (control.createdAt > deps.now() + FUTURE_SKEW_SECONDS) return;
 	const sender = npubFromHex(control.from);
 	if (!sender) return;
 	const own = await ownNpubs(deps);
 	if (own.has(sender)) return;
+	if (control.createdAt < (deps.db.get<number>(rosterAppliedAt(sender)) ?? 0)) return;
 	const result = applyRoster(deps.db, sender, parsed.agents, deps.now(), own);
 	if (!result.ok) {
 		if (result.reason === "stranger") deps.db.holdRoster(sender, rosterDocument(parsed.agents), parsed.intent);
 		return;
 	}
+	deps.db.set(rosterAppliedAt(sender), control.createdAt);
+	if (parsed.intent === "reply") noteRosterAnswer(deps.db, sender, control.createdAt);
 	if (parsed.intent === "offer") await sendRoster(deps, sender, "reply", { force: true });
 }
 
@@ -493,6 +503,42 @@ export async function settleCaughtRosters(deps: RosterDeps, controls: readonly C
 	for (const npub of newContacts) {
 		if (!answered.has(npub)) await announceRoster(deps, npub);
 	}
+}
+
+const ASK_AGAIN_SECONDS = 24 * 60 * 60;
+const CLOCK_SKEW_SECONDS = 60;
+const rosterAsked = (npub: string): string => `roster_asked:${npub}`;
+const ROSTER_LAST_ASKED = "roster_last_asked";
+const rosterAnswered = (npub: string): string => `roster_answered:${npub}`;
+
+/** Remembers that a machine applied the last offer. It answers only after it applied the offer. */
+function noteRosterAnswer(db: PhoneDb, npub: string, answeredAt: number): void {
+	const asked = db.get<number>(rosterAsked(npub));
+	if (asked !== undefined && answeredAt >= asked - CLOCK_SKEW_SECONDS) db.set(rosterAnswered(npub), Math.min(asked, answeredAt));
+}
+
+/** Offers the roster once a day to each paired machine that did not answer an offer made at `since` or later. Returns the oldest answered offer. */
+export async function askForRosterReceipts(deps: RosterDeps, since: number): Promise<number> {
+	const peers = listContacts(deps.db).filter((row) => row.via !== "roster").map((row) => row.npub);
+	const answeredAt = (npub: string) => deps.db.get<number>(rosterAnswered(npub)) ?? 0;
+	const oldest = Math.min(...peers.map(answeredAt));
+	const start = peers.indexOf(deps.db.get<string>(ROSTER_LAST_ASKED) ?? "") + 1;
+	let asked = 0;
+	for (const npub of [...peers.slice(start), ...peers.slice(0, start)]) {
+		if (asked === ROSTER_FANOUT) break;
+		const isAsked = Math.abs(deps.now() - (deps.db.get<number>(rosterAsked(npub)) ?? 0)) < ASK_AGAIN_SECONDS;
+		if (answeredAt(npub) >= since || isAsked) continue;
+		asked += 1;
+		deps.db.set(rosterAsked(npub), deps.now());
+		deps.db.set(ROSTER_LAST_ASKED, npub);
+		if (!(await sendRoster(deps, npub, "offer", { force: true }))) deps.db.unset(rosterAsked(npub));
+	}
+	return oldest;
+}
+
+/** True while a roster waits for its quiet period or for the next group of contacts. */
+export function rosterPushPending(db: PhoneDb): boolean {
+	return db.get<PushState>(ROSTER_PUSH_SETTING)?.dirty === true;
 }
 
 // Stryker restore all
