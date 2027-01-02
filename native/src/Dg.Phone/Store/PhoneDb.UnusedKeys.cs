@@ -14,6 +14,9 @@ public sealed partial class PhoneDb
     /// <summary>How long a key that nothing uses stays: the life of a message on a relay, and the time a sender can backdate it.</summary>
     public const long UnusedKeySeconds = MessageTtlSeconds + LookbackSeconds;
 
+    /// <summary>How long an unused key stays at most, also when a paired machine did not answer a roster offer.</summary>
+    public const long UnusedKeyLimitSeconds = 30 * 24 * 60 * 60;
+
     private const string UnusedKeyPrefix = "key_unused_since:";
     private const string UnusedKeys = """
         id GLOB 'agent-*' AND id IS NOT $number

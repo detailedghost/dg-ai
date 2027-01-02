@@ -137,6 +137,8 @@ export const LOOKBACK_SECONDS = 2 * 24 * 60 * 60;
 
 /** How long a key that nothing uses stays: the life of a message on a relay, and the time a sender can backdate it. */
 export const UNUSED_KEY_SECONDS = MESSAGE_TTL_SECONDS + LOOKBACK_SECONDS;
+/** How long an unused key stays at most, also when a paired machine did not answer a roster offer. */
+export const UNUSED_KEY_LIMIT_SECONDS = 30 * 24 * 60 * 60;
 const UNUSED_KEY_PREFIX = "key_unused_since:";
 const UNUSED_KEYS = `id GLOB 'agent-*' AND id IS NOT $number
 	AND id NOT IN (SELECT key_id FROM identities)

@@ -3,7 +3,7 @@ using Dg.Phone.Vault;
 
 namespace Dg.Phone.Keys;
 
-/// <summary>Deletes the keys of old agents that nothing has used for <see cref="PhoneDb.UnusedKeySeconds"/>.</summary>
+/// <summary>Deletes the keys of old agents that nothing has used for <see cref="PhoneDb.UnusedKeySeconds"/>, or <see cref="PhoneDb.UnusedKeyLimitSeconds"/> when a machine does not answer.</summary>
 internal sealed class KeyRetirer(PhoneDb db, KeyStore keys, IKeyVault vault, string phoneRoot)
 {
     /// <param name="askPeers">Returns the time of the oldest roster that a paired machine applied. It asks the machines that have one older than the given time.</param>
@@ -18,7 +18,8 @@ internal sealed class KeyRetirer(PhoneDb db, KeyStore keys, IKeyVault vault, str
         var newest = 0L;
         foreach (var key in unused)
             newest = Math.Max(newest, key.Since);
-        var limit = Math.Min(await askPeers(newest, cancellationToken), db.Now - PhoneDb.UnusedKeySeconds);
+        var answered = Math.Min(await askPeers(newest, cancellationToken), db.Now - PhoneDb.UnusedKeySeconds);
+        var limit = Math.Max(answered, db.Now - PhoneDb.UnusedKeyLimitSeconds);
         foreach (var key in unused)
         {
             if (key.Since > limit)

@@ -4,7 +4,7 @@ import { type CredentialClient, createCredentialClient, type DgPaths, resolveCli
 import * as nip19 from "nostr-tools/nip19";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import type { KeyEntry } from "./chat";
-import { type PhoneDb, UNUSED_KEY_SECONDS } from "./db";
+import { type PhoneDb, UNUSED_KEY_LIMIT_SECONDS, UNUSED_KEY_SECONDS } from "./db";
 import { withFileLock } from "./file-lock";
 import { numberKeyId } from "./store";
 
@@ -283,15 +283,16 @@ async function removeUnusedKey(deps: KeyDeps, id: string): Promise<boolean> {
 }
 
 /**
- * Deletes the keys of old agents that nothing has used for `UNUSED_KEY_SECONDS`.
+ * Deletes the keys of old agents that nothing has used for `UNUSED_KEY_SECONDS`, or `UNUSED_KEY_LIMIT_SECONDS` when a machine does not answer.
  * @param askPeers Returns the time of the oldest roster that a paired machine applied. It asks the machines that have one older than the given time.
  */
 export async function retireUnusedKeys(deps: KeyDeps, now: () => number, askPeers: (since: number) => Promise<number>): Promise<void> {
 	const unused = deps.db.noteUnusedKeys(numberKeyId(deps.db));
 	if (unused.length === 0) return;
 	const applied = await askPeers(Math.max(...unused.map((key) => key.since)));
+	const limit = Math.max(Math.min(applied, now() - UNUSED_KEY_SECONDS), now() - UNUSED_KEY_LIMIT_SECONDS);
 	for (const { id, since } of unused) {
-		if (since > applied || since > now() - UNUSED_KEY_SECONDS) continue;
+		if (since > limit) continue;
 		try {
 			await withFileLock(deps.paths.phoneRoot, KEY_LOCK_FILE, KEY_LOCK_BUSY, () => removeUnusedKey(deps, id));
 		} catch {}

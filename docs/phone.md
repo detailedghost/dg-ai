@@ -650,8 +650,8 @@ after its start. It keeps the key while one of these is true:
 - A paired machine can still know the old agent. Once a day the phone offers its
   roster to each paired machine that did not yet apply one without this agent. A
   machine answers only after it applies the offer. One that is off, or that has
-  `phone roster off`, does not answer. Close the contact of a machine that is
-  gone for good.
+  `phone roster off`, does not answer. This reason ends 30 days after the last
+  use of the key.
 - A catch-up has more pages to read.
 - The key is in the credential store and no dg session can delete it there.
 

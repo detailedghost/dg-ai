@@ -12,7 +12,7 @@ import {
 	writeCredentialGrantToken,
 } from "@dg/common/node";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { PhoneDb, UNUSED_KEY_SECONDS } from "../../src/phone/db";
+import { PhoneDb, UNUSED_KEY_LIMIT_SECONDS, UNUSED_KEY_SECONDS } from "../../src/phone/db";
 import {
 	cleanUpOrphan,
 	createFileKey,
@@ -716,9 +716,21 @@ describe("retireUnusedKeys", () => {
 		db.set("number_key", "agent-cara");
 		addInvite(db, { secret: "s", expiresAt: now, asName: "dg", keyId: "agent-dora", relays: [] });
 
-		await retireAfter(UNUSED_KEY_SECONDS * 2);
+		await retireAfter(UNUSED_KEY_LIMIT_SECONDS * 2);
 
 		expect(db.listKeyIds()).toEqual([...ids].sort());
+	});
+
+	it("deletes a key after thirty days when a machine never answers, and not before", async () => {
+		createFileKey(db, ID);
+		await retire({ session: true }, 0);
+		now += 30 * 24 * 60 * 60 - 1;
+		await retire({ session: true }, 0);
+		expect(db.getKey(ID)).toBeDefined();
+		now += 1;
+		await retire({ session: true }, 0);
+
+		expect(db.getKey(ID)).toBeUndefined();
 	});
 
 	it("starts the time again when the agent comes back", async () => {

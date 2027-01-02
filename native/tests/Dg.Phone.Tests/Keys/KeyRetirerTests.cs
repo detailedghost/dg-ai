@@ -88,7 +88,7 @@ public sealed class KeyRetirerTests : IDisposable
         PutFileKey(Id);
         PhoneDbHarness.Seed(_db, use);
 
-        await RetireAfterAsync(PhoneDb.UnusedKeySeconds * 2);
+        await RetireAfterAsync(PhoneDb.UnusedKeyLimitSeconds * 2);
 
         Assert.NotNull(_db.GetKey(Id));
     }
@@ -114,6 +114,20 @@ public sealed class KeyRetirerTests : IDisposable
         Assert.NotNull(_db.GetKey(Id));
 
         _applied = unusedSince;
+        await RetireAsync();
+        Assert.Null(_db.GetKey(Id));
+    }
+
+    [Fact]
+    public async Task RetireAsync_MachineNeverAnswers_DeletesTheKeyAfterThirtyDays()
+    {
+        PutFileKey(Id);
+        _applied = 0;
+
+        await RetireAfterAsync((30 * 24 * 60 * 60) - 1);
+        Assert.NotNull(_db.GetKey(Id));
+
+        _harness.Time.Seconds += 1;
         await RetireAsync();
         Assert.Null(_db.GetKey(Id));
     }
