@@ -35,7 +35,7 @@ public static class PhoneStore
 
     internal const string DirectLinksSetting = "direct_links";
     private const string KeyConflictWarnedSetting = "key_conflict_warned";
-    private const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
+    internal const string KeyCheckpointPendingSetting = "key_checkpoint_pending";
     private const string KeyStorePendingPrefix = "key_store_pending:";
     private const string NumberSetting = "number";
     private const string RelaysSetting = "relays";

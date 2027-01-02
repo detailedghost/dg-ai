@@ -189,4 +189,126 @@ public sealed class KeyRetirerTests : IDisposable
         Assert.NotNull(_db.GetKey(Id));
         Assert.Contains(Name, _vault.Values.Keys);
     }
+
+    private async Task<string> StopAfterTheRowDeleteAsync()
+    {
+        var made = await _ensurer.EnsureAsync(Id, Token);
+        Assert.True(_db.RemoveUnusedKey(Id, made.ToEntry(Id).Pub));
+        return _vault.Values[Name];
+    }
+
+    [Fact]
+    public async Task RetireAsync_StoppedAfterTheRowDelete_DeletesTheCredentialOnTheNextRun()
+    {
+        await StopAfterTheRowDeleteAsync();
+
+        await RetireAsync();
+
+        Assert.Empty(_vault.Values);
+        Assert.Null(PhoneStore.ReadUnfinishedKey(_db, Id));
+        Assert.Empty(_db.RetiringKeys());
+    }
+
+    [Fact]
+    public async Task RetireAsync_StoppedAfterTheRowDeleteAndNoSession_DeletesWithALaterSession()
+    {
+        await StopAfterTheRowDeleteAsync();
+        _vault.Session = false;
+
+        await RetireAsync();
+        Assert.Contains(Name, _vault.Values.Keys);
+
+        _vault.Session = true;
+        await RetireAsync();
+        Assert.Empty(_vault.Values);
+    }
+
+    [Fact]
+    public async Task RetireAsync_AgentThatCameBackAfterAStop_KeepsItsCredential()
+    {
+        var held = await StopAfterTheRowDeleteAsync();
+        await _ensurer.EnsureAsync(Id, Token);
+
+        await RetireAsync();
+
+        Assert.Equal(held, _vault.Values[Name]);
+        Assert.Empty(_db.RetiringKeys());
+    }
+
+    [Fact]
+    public async Task RetireAsync_NewFileKeyAfterAStop_DeletesTheOldCredential()
+    {
+        await StopAfterTheRowDeleteAsync();
+        PutFileKey(Id);
+
+        await RetireAsync();
+
+        Assert.Empty(_vault.Values);
+        Assert.NotNull(_db.GetKey(Id));
+    }
+
+    [Fact]
+    public async Task RetireAsync_CredentialWithAnotherKey_StaysAfterAStop()
+    {
+        await StopAfterTheRowDeleteAsync();
+        _vault.Values[Name] = FileKey;
+
+        await RetireAsync();
+
+        Assert.Equal(FileKey, _vault.Values[Name]);
+        Assert.Empty(_db.RetiringKeys());
+    }
+
+    private bool DatabaseFilesHold(string text)
+    {
+        var needle = System.Text.Encoding.ASCII.GetBytes(text);
+        foreach (var path in (string[])[_harness.DbPath, _harness.DbPath + "-wal"])
+        {
+            if (!File.Exists(path))
+                continue;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            if (copy.ToArray().AsSpan().IndexOf(needle) >= 0)
+                return true;
+        }
+        return false;
+    }
+
+    [Fact]
+    public async Task RetireAsync_FileKey_LeavesNoSecretInTheDatabaseOrItsLog()
+    {
+        _vault.Session = false;
+        PutFileKey(Id);
+        Assert.True(DatabaseFilesHold(FileKey));
+
+        await RetireAfterAsync(PhoneDb.UnusedKeySeconds);
+
+        Assert.False(DatabaseFilesHold(FileKey));
+    }
+
+    [Fact]
+    public async Task RetireAsync_ReaderHoldsTheLog_ReturnsAndALaterRetryRemovesTheSecret()
+    {
+        _vault.Session = false;
+        PutFileKey(Id);
+        await RetireAsync();
+        _harness.Time.Seconds += PhoneDb.UnusedKeySeconds;
+        using var reader = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_harness.DbPath};Pooling=False");
+        reader.Open();
+        PhoneDbHarness.Execute(reader, "BEGIN");
+        using (var read = reader.CreateCommand())
+        {
+            read.CommandText = "SELECT COUNT(*) FROM keys";
+            read.ExecuteScalar();
+        }
+
+        await RetireAsync();
+
+        Assert.Null(_db.GetKey(Id));
+        Assert.NotNull(_db.GetJson("key_checkpoint_pending"));
+        PhoneDbHarness.Execute(reader, "COMMIT");
+        Assert.True(PhoneStore.RetryPendingCheckpoint(_db));
+        Assert.False(DatabaseFilesHold(FileKey));
+    }
 }

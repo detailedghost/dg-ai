@@ -657,6 +657,11 @@ after its start. It keeps the key while one of these is true:
 - A catch-up has more pages to read.
 - The key is in the credential store and no dg session can delete it there.
 
+A stop in the middle of a deletion does not leave the secret behind. The next
+check deletes it from the credential store. After the listener deletes a key
+that `phone.db` holds, it also truncates `phone.db-wal`, and tries again at
+each key check while another process reads the database.
+
 ## Data model
 
 All state is in one SQLite database, `phone.db` (mode 0600), in the phone

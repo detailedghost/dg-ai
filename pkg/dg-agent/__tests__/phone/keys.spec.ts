@@ -760,4 +760,96 @@ describe("retireUnusedKeys", () => {
 		await retire();
 		expect(db.getKey(ID)).toBeUndefined();
 	});
+
+	async function stopAfterTheRowDelete(): Promise<string> {
+		const made = await ensureKey(deps({ session: true }), ID);
+		expect(db.removeUnusedKey(ID, "default", getPublicKey(made.sk))).toBe(true);
+		return store.get(keyName(ID))!;
+	}
+
+	it("deletes the credential on the next run after a stop between the two deletes", async () => {
+		await stopAfterTheRowDelete();
+
+		await retire();
+
+		expect(store.size).toBe(0);
+		expect(db.get(`key_store_pending:${ID}`)).toBeUndefined();
+		expect(db.get(`key_retiring:${ID}`)).toBeUndefined();
+	});
+
+	it("keeps the pending delete without a session and finishes it with a later one", async () => {
+		await stopAfterTheRowDelete();
+
+		await retire({ session: false });
+		expect(store.size).toBe(1);
+		await retire();
+
+		expect(store.size).toBe(0);
+	});
+
+	it("keeps the credential of an agent that came back after a stop", async () => {
+		const held = await stopAfterTheRowDelete();
+		await ensureKey(deps({ session: true }), ID);
+
+		await retire();
+
+		expect(store.get(keyName(ID)) === held).toBe(true);
+		expect(db.get(`key_retiring:${ID}`)).toBeUndefined();
+	});
+
+	it("deletes the old credential when the agent came back with a new file key", async () => {
+		await stopAfterTheRowDelete();
+		createFileKey(db, ID);
+
+		await retire();
+
+		expect(store.size).toBe(0);
+		expect(db.getKey(ID)).toBeDefined();
+	});
+
+	it("keeps a credential that holds another key after a stop", async () => {
+		await stopAfterTheRowDelete();
+		const other = nip19.nsecEncode(generateSecretKey());
+		store.set(keyName(ID), other);
+
+		await retire();
+
+		expect(store.get(keyName(ID)) === other).toBe(true);
+		expect(db.get(`key_retiring:${ID}`)).toBeUndefined();
+	});
+
+	const databaseFilesHold = (text: string): boolean =>
+		["phone.db", "phone.db-wal"]
+			.map((name) => join(paths.phoneRoot, name))
+			.some((path) => existsSync(path) && readFileSync(path).includes(text));
+
+	it("leaves no secret of a deleted file key in the database or its log", async () => {
+		const sk = generateSecretKey();
+		createFileKey(db, ID, sk);
+		expect(databaseFilesHold(nip19.nsecEncode(sk))).toBe(true);
+
+		await retireAfter(UNUSED_KEY_SECONDS, { session: false });
+
+		expect(databaseFilesHold(nip19.nsecEncode(sk))).toBe(false);
+	});
+
+	it("does not wait for a reader of the log, and a later retry removes the secret", async () => {
+		const sk = generateSecretKey();
+		createFileKey(db, ID, sk);
+		await retire({ session: false });
+		now += UNUSED_KEY_SECONDS;
+		const reader = new Database(join(paths.phoneRoot, "phone.db"), { readonly: true });
+		reader.run("BEGIN");
+		reader.query("SELECT COUNT(*) FROM keys").get();
+		try {
+			await retire({ session: false });
+			expect(db.getKey(ID)).toBeUndefined();
+			expect(typeof db.get("key_checkpoint_pending")).toBe("string");
+		} finally {
+			reader.run("COMMIT");
+			reader.close();
+		}
+		expect(retryPendingCheckpoint(db)).toBe(true);
+		expect(databaseFilesHold(nip19.nsecEncode(sk))).toBe(false);
+	});
 });
