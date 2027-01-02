@@ -64,6 +64,7 @@ import {
 } from "../utils/key-source";
 import { readConfig, readConfigStrict } from "./config-store";
 import { ConnectionManager, isExtensionPeer, sendViaQueue } from "./connection";
+import { markRunning, markStopping, showCrashNotice } from "./crash-notice";
 import { createHttpServer, type HttpServerDeps, newInstanceId } from "./http";
 import { createIdleController, DEFAULT_IDLE_TTL_MS } from "./idle-ttl";
 import { createLogger } from "./log";
@@ -148,6 +149,15 @@ export function migrateJobsConfig(
 		}
 	} catch (err) {
 		logger.warn(`${describeError(err)}; the jobs config was not migrated`);
+	}
+}
+
+function noteRun(paths: DgPaths, logger: ReturnType<typeof createLogger>): void {
+	const warn = (err: unknown): void => logger.warn(`${describeError(err)}; a crash notice was not shown`);
+	try {
+		if (markRunning(paths)) void showCrashNotice(paths).catch(warn);
+	} catch (err) {
+		warn(err);
 	}
 }
 
@@ -371,6 +381,7 @@ export async function cmdServe(): Promise<"serving" | "deferred"> {
 		"closed",
 		({ sessionId, reason }: { sessionId: string; reason: CloseReason }) => {
 			logger.info(`session ${sessionId} closed (${reason})`);
+			connections.endQuestion(sessionId);
 			const payload = JSON.stringify({
 				sessionId,
 				protocolVersion: CHAT_PROTOCOL_VERSION,
@@ -423,6 +434,7 @@ export async function cmdServe(): Promise<"serving" | "deferred"> {
 	async function shutdown(reason: "daemon-shutdown"): Promise<void> {
 		if (shuttingDown) return;
 		shuttingDown = true;
+		markStopping(paths, process.pid);
 		idleController?.stop();
 		jobTicker.stop();
 		await jobRunner.stopAll();
@@ -451,6 +463,7 @@ export async function cmdServe(): Promise<"serving" | "deferred"> {
 			protocol: CHAT_PROTOCOL_VERSION,
 		},
 	});
+	noteRun(paths, logger);
 	claiming = claimSingleInstance(paths, {
 		pid: process.pid,
 		port: boundPortNumber,

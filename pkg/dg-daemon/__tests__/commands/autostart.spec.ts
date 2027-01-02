@@ -34,6 +34,7 @@ import {
 	installDaemonAutostart,
 	rewriteDaemonAutostart,
 } from "../../src/commands/autostart";
+import { markRunning, RUN_MARK_FILE } from "../../src/server/crash-notice";
 
 type Ran = string[];
 type Reply = { code: number; stdout?: string; stderr?: string };
@@ -990,5 +991,25 @@ describe("rewriteDaemonAutostart", () => {
 		missing.add(launcherCommand(paths.dataDir, "dg-daemon", ["serve"])[0] as string);
 		expect((await rewriteDaemonAutostart(deps, paths)).status).toBe("skipped");
 		expect(ran).toEqual([]);
+	});
+});
+
+describe("the run mark when a Windows task ends", () => {
+	const deadPid = (): number => Bun.spawnSync([process.execPath, "--version"]).pid;
+
+	it.each([
+		["runs", () => process.pid, false],
+		["already exited", deadPid, true],
+	] as const)("of a daemon that %s", async (_name, pidOf, keepsMark) => {
+		const deps = makeDeps({ platform: "win32", env: {} });
+		captureLines();
+		await installDaemonAutostart(deps, paths);
+		const pid = pidOf();
+		writePidFileAtomic(paths, { pid, port: 1, instanceId: "i", versions: { package: "1.0.0", protocol: 1 } });
+		markRunning(paths, pid);
+
+		await cmdAutostartRemove(deps);
+
+		expect(existsSync(join(paths.daemonDir, RUN_MARK_FILE))).toBe(keepsMark);
 	});
 });

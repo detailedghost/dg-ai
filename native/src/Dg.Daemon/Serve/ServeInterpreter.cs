@@ -6,7 +6,7 @@ namespace Dg.Daemon.Serve;
 
 public sealed class ServeInterpreter(string pidPath, ServeControl control) : IEffectInterpreter
 {
-    public bool Handles(IDaemonEffect effect) => effect is RemoveOwnPidFile or ExitProcess or FailServe;
+    public bool Handles(IDaemonEffect effect) => effect is RemoveOwnPidFile or ForgetRun or ExitProcess or FailServe;
 
     public IDaemonMessage? Run(IDaemonEffect effect, IMessagePoster poster)
     {
@@ -15,6 +15,9 @@ public sealed class ServeInterpreter(string pidPath, ServeControl control) : IEf
             case RemoveOwnPidFile remove:
                 PidFile.RemoveOwnedBy(pidPath, Environment.ProcessId, remove.InstanceId);
                 return new ShutdownStageDone(ShutdownStage.RemovePidFile);
+            case ForgetRun:
+                RunMark.Forget(Path.GetDirectoryName(pidPath)!, Environment.ProcessId);
+                return null;
             case FailServe fail:
                 control.Fail(fail.Code);
                 return null;

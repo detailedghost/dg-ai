@@ -39,6 +39,32 @@
 			"text": "[Unit]\nDescription=dg daemon\n\n[Service]\nExecStart=\"/data/bin/current/dg\" \"daemon\" \"serve\"\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus=3 78\n\n[Install]\nWantedBy=default.target\n"
 		},
 		{
+			"name": "systemd-gave-up-command",
+			"kind": "systemd",
+			"spec": {
+				"name": "dg-daemon",
+				"argv": [
+					"/data/bin/current/dg",
+					"daemon",
+					"serve"
+				],
+				"dgHome": "/home/u/dg home",
+				"logPath": "/log/a.log",
+				"restartPreventExitStatus": [
+					3,
+					69,
+					78
+				],
+				"gaveUpArgv": [
+					"/data/100%/$dg/dg",
+					"daemon",
+					"__crash-notice",
+					"gave-up"
+				]
+			},
+			"text": "[Unit]\nDescription=dg daemon\n\n[Service]\nExecStart=\"/data/bin/current/dg\" \"daemon\" \"serve\"\nRestart=on-failure\nRestartSec=5\nRestartPreventExitStatus=3 69 78\nExecStopPost=-\"/bin/sh\" \"-c\" \"case \\\"$$EXIT_STATUS\\\" in 3|69|78) exec \\\"$$0\\\" \\\"$$@\\\";; esac\" \"/data/100%%/$$dg/dg\" \"daemon\" \"__crash-notice\" \"gave-up\"\nEnvironment=\"DG_HOME=/home/u/dg home\"\n\n[Install]\nWantedBy=default.target\n"
+		},
+		{
 			"name": "systemd-escapes-without-dg-home",
 			"kind": "systemd",
 			"spec": {

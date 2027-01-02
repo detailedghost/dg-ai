@@ -28,7 +28,7 @@ public static class ServeReducer
                     new WriteActiveDaemon(RecordOf(state.Identity)),
                 ]
             ),
-            ShutdownRequested => state.Shutdown.Stage is null ? Enter(state, ShutdownStages.First) : Unchanged(state),
+            ShutdownRequested requested => Stop(state, requested),
             ShutdownStageDone done => Leave(state, done.Stage),
             EffectFailed { Effect: WriteActiveDaemon } => ClaimFailed(state),
             EffectFailed { Effect: RemoveActiveDaemon } => Leave(state, ShutdownStage.RemoveActiveDaemon),
@@ -36,6 +36,14 @@ public static class ServeReducer
             EffectFailed { Effect: CloseStores } => Leave(state, ShutdownStage.CloseStores),
             _ => throw new InvalidOperationException($"unhandled message {message.GetType().Name}"),
         };
+
+    private static ReduceResult Stop(DaemonState state, ShutdownRequested requested)
+    {
+        if (state.Shutdown.Stage is not null)
+            return Unchanged(state);
+        var entered = Enter(state, ShutdownStages.First);
+        return requested.Signal == ShutdownRequested.HostFailed ? entered : entered with { Effects = [new ForgetRun(), .. entered.Effects] };
+    }
 
     private static ActiveDaemonRecord RecordOf(DaemonIdentity identity) =>
         new(identity.Pid, identity.Port, identity.InstanceId, identity.Home, identity.StateDir, DaemonBuild.PackageVersion);

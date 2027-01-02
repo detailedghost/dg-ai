@@ -278,6 +278,8 @@ notice from other code.
 
 - In TypeScript, call `sendDesktopNotice` from `@dg/common/node`. Make it a dependency that a test can replace, so no
   test shows a real notice.
+- For a notice that dg sends on its own, call `sendAutomaticNotice` from `@dg/common/node/notice-switch`. It obeys the off
+  switch, and it shows nothing under `NODE_ENV=test`.
 - From everything else (skill text, shell, a job), run `dg notify --title <text> --body <text>`.
 
 `sendDesktopNotice` is in `pkg/common/src/node/notice.ts`. It shows a notice with the tool of the platform and never
@@ -294,7 +296,18 @@ A skill sends a notice only when a person must act or a long run ends, and only 
 `|| true`, so a missing tool never stops a step. It writes fixed text: a lock screen can show the notice, and text from
 a PR, a page or a file must not reach the command line. When no notice shows, run `dg doctor notify`.
 
-To turn off every `dg notify` notice, or turn them on again:
+dg sends two notices on its own. Each has fixed text, with no message text and no name:
+
+- **A chat question.** `dg agent progress --state awaiting-input` asks the daemon if the question needs a notice. It does
+  when no visible chat page holds the session. The chat page reports `page-visible` and `page-hidden`. A question gets one
+  notice. The next message of the agent, or a reply of the human, starts a new question.
+- **A daemon crash.** The daemon writes `running.json` in its state folder and removes it when a person, a signal or the
+  idle limit asks it to stop. A start that finds the file shows the notice, at most one each hour. The native daemon and
+  the Bun daemon use the same code, `dg daemon __crash-notice`. A restart of the computer is not a crash. On Linux, the
+  login unit also shows a notice when systemd does not start the daemon again (exit code 3, 69 or 78). Run
+  `dg autostart install` once to add this to a login unit from an older version.
+
+To turn off every `dg notify` notice and both automatic notices, or turn them on again:
 
 ```sh
 dg config set plugins.notify.settings.enabled false

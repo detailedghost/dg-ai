@@ -1,6 +1,8 @@
+using Dg.Core.Daemon;
 using Dg.Core.Files;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Errors;
+using Dg.Daemon.Serve;
 
 namespace Dg.Daemon.Commands;
 
@@ -51,6 +53,7 @@ public static class AutostartVerb
         var hasWslTask = distro is not null && File.Exists(xml);
         if (LoginUnit.Installed(host) is not null && await LoginUnit.DaemonIsLiveAsync(host, ct).ConfigureAwait(false))
             host.Say(StopFirst);
+        NoteTaskEnd(host);
         var removed = await RemoveUnitAsync(host, ct).ConfigureAwait(false);
         if (distro is not null && IsValidDistro(distro) && (removed || hasWslTask))
         {
@@ -96,6 +99,7 @@ public static class AutostartVerb
         if (LoginUnit.Current(host, spec) is { } current and (AutostartKind.Launchd or AutostartKind.Task) && await LoginUnit.DaemonIsLiveAsync(host, ct).ConfigureAwait(false))
             return new AutostartOutcome.Installed(current);
         PrivateFile.EnsureDirectory(host.Paths.LogDir);
+        NoteTaskEnd(host);
         var outcome = await InstallUnitAsync(host, spec, ct).ConfigureAwait(false);
         if (outcome is AutostartOutcome.Unmanaged unmanaged)
         {
@@ -124,7 +128,7 @@ public static class AutostartVerb
         new()
         {
             Name = LoginUnit.Name,
-            Argv = [Path.Combine(host.Paths.DataDir, "bin", "current", host.Platform == "win32" ? "dg.exe" : "dg"), "daemon", "serve"],
+            Argv = [ProgramPath(host), "daemon", "serve"],
             DgHome = host.EnvValue("DG_HOME") is null ? null : host.Paths.LegacyHome,
             LogPath = Path.Combine(host.Paths.LogDir, "dg-daemon-autostart.log"),
             RestartPreventExitStatus =
@@ -133,7 +137,18 @@ public static class AutostartVerb
                 DaemonExitCodes.KeychainUnreachable,
                 DaemonExitCodes.LayoutBlocked,
             ],
+            GaveUpArgv = [ProgramPath(host), .. RunMark.GaveUpArgv],
         };
+
+    private static string ProgramPath(LifecycleHost host) =>
+        Path.Combine(host.Paths.DataDir, "bin", "current", host.Platform == "win32" ? "dg.exe" : "dg");
+
+    /// <summary>schtasks /End kills the daemon of the task, and that is not a crash.</summary>
+    private static void NoteTaskEnd(LifecycleHost host)
+    {
+        if (LoginUnit.Installed(host) == AutostartKind.Task && PidFile.Read(host.Paths.PidPath) is { } handle && ProcessSignals.IsAlive(handle.Pid, host.Control))
+            RunMark.Forget(host.Paths.DaemonDir, (int)handle.Pid);
+    }
 
     private static async Task<T> WrapAsync<T>(Func<Task<T>> body)
     {

@@ -3,6 +3,7 @@ using Dg.Core.Json;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Http;
+using Dg.Daemon.Serve;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Commands;
@@ -94,6 +95,7 @@ public static class StopVerb
             }
         }
         var stopCommands = LoginUnit.Manages(host) is { } kind ? AutostartCommands.ManagedStop(kind, host.Uid, LoginUnit.Name) : [];
+        RunMark.Forget(host.Paths.DaemonDir, pid);
         if (host.Platform == "win32")
         {
             await RunAllAsync(host, stopCommands, ct).ConfigureAwait(false);

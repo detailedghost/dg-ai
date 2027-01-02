@@ -180,6 +180,7 @@ public sealed class StopVerbTests
         rig.Control.Alive.Add(5001);
         rig.Control.Alive.Add(5002);
         var owner = Dg.Core.Daemon.OwnerToken.Ensure(rig.Paths);
+        RunMark.Write(rig.Paths.DaemonDir, DaemonPid);
 
         var exit = await rig.RunAsync("stop", "--force");
 
@@ -191,6 +192,7 @@ public sealed class StopVerbTests
         Assert.Equal(owner, listing.Headers["x-dg-owner-token"]);
         Assert.Equal($"127.0.0.1:{seeded.Daemon.Port}", listing.Headers["host"]);
         Assert.False(File.Exists(rig.Paths.PidPath));
+        Assert.False(File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
     }
 
     [Fact]

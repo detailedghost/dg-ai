@@ -56,6 +56,7 @@ public sealed class DaemonServeFrontDoorTests
     [Theory]
     [InlineData("daemon", "__complete", "x")]
     [InlineData("daemon", "__prestart")]
+    [InlineData("daemon", "__crash-notice", "gave-up")]
     public async Task Run_HiddenWordsOnTheDefaultGate_ExecCoreWithOriginalArgv(params string[] argv)
     {
         var run = await Front(argv, []);

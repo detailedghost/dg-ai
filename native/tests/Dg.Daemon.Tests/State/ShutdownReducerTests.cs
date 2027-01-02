@@ -74,6 +74,7 @@ public sealed class ShutdownReducerTests : IDisposable
         Assert.Equal(
             new IDaemonEffect[]
             {
+                new ForgetRun(),
                 new RemoveActiveDaemon("instance-1"),
                 new RemoveOwnPidFile("instance-1"),
                 new CloseStores(),

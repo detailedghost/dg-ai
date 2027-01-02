@@ -34,6 +34,7 @@ public sealed class DaemonProgram(
                 return 0;
             case ["__complete", ..]:
             case ["__prestart"]:
+            case ["__crash-notice", ..]:
                 return ExitCodes.NotNative;
             case ["serve"]:
                 return await RunVerbAsync(new CliResult.Matched(["serve"], [], new Dictionary<string, OptionValue>(), [.. argv], -1), ct)

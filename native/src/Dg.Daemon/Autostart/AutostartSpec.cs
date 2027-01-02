@@ -19,6 +19,9 @@ public sealed record AutostartSpec
     public required string LogPath { get; init; }
 
     public IReadOnlyList<int>? RestartPreventExitStatus { get; init; }
+
+    /// <summary>Runs when systemd ends the service with one of <see cref="RestartPreventExitStatus"/>.</summary>
+    public IReadOnlyList<string>? GaveUpArgv { get; init; }
 }
 
 public sealed record RunResult(int Code, string Stdout, string Stderr);

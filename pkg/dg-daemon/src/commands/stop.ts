@@ -26,6 +26,7 @@ import {
 } from "@dg/common/node";
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { type DaemonIdentity, isOurDaemon } from "../legacy-daemon-identity";
+import { markStopping } from "../server/crash-notice";
 import { type DaemonStartSeams, startDaemon, startedLine } from "./start";
 
 const POLL_MS = 100;
@@ -136,6 +137,7 @@ async function forceStop(
 	const deps = seams.autostart ?? defaultAutostartDeps();
 	const kind = autostartManages(deps, paths, "dg-daemon");
 	const stopCommands = kind ? managedStopCommands(kind, deps.uid, "dg-daemon") : [];
+	markStopping(paths, handle.pid);
 	if (platform === "win32") {
 		for (const argv of stopCommands) await deps.run(argv);
 		killDaemonOnly(handle.pid, seams);

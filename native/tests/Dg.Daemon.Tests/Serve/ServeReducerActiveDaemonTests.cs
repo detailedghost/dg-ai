@@ -27,10 +27,10 @@ public sealed class ServeReducerActiveDaemonTests
         harness.Send(new ShutdownStageDone(ShutdownStage.RemoveActiveDaemon));
 
         Assert.Equal(
-            [typeof(RemoveActiveDaemon), typeof(RemoveOwnPidFile)],
+            [typeof(ForgetRun), typeof(RemoveActiveDaemon), typeof(RemoveOwnPidFile)],
             harness.Effects.Select(effect => effect.GetType()).ToArray()
         );
-        Assert.Equal(new RemoveActiveDaemon("instance-1"), harness.Effects[0]);
+        Assert.Equal(new RemoveActiveDaemon("instance-1"), harness.Effects[1]);
     }
 
     [Fact]

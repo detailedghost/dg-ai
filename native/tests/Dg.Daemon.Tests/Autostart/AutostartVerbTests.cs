@@ -19,6 +19,7 @@ public sealed class AutostartVerbTests
             DgHome = rig.Env["DG_HOME"],
             LogPath = Path.Combine(rig.Paths.LogDir, "dg-daemon-autostart.log"),
             RestartPreventExitStatus = [3, 69, 78],
+            GaveUpArgv = [ProgramOf(rig), "daemon", "__crash-notice", "gave-up"],
         };
 
     private static Dictionary<string, string> XdgOf(LifecycleRig rig) =>
@@ -431,6 +432,26 @@ public sealed class AutostartVerbTests
             rig.Runner.Ran
         );
         Assert.Equal([(byte)0xFF, 0xFE], File.ReadAllBytes(TaskXmlPath(rig))[..2]);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Remove_WindowsTask_DropsTheRunMarkOnlyOfADaemonThatStillRuns(bool alive, bool keepsMark)
+    {
+        using var rig = new LifecycleRig("win32");
+        rig.Env.Remove("DG_HOME");
+        rig.WriteProgram();
+        await rig.RunAsync("autostart", "install");
+        var handle = LifecycleRig.HandleOn(1);
+        rig.WritePidFile(handle);
+        if (alive)
+            rig.Control.Alive.Add((int)handle.Pid);
+        RunMark.Write(rig.Paths.DaemonDir, (int)handle.Pid);
+
+        await rig.RunAsync("autostart", "remove");
+
+        Assert.Equal(keepsMark, File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
     }
 
     [Theory]
