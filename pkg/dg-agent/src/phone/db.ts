@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { chmodSync, lstatSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import {
 	applyConnectionPragmas,
@@ -730,6 +730,12 @@ export class PhoneDb {
 				ON CONFLICT(handle) DO UPDATE SET key_id = $keyId, runtime = $runtime`,
 			)
 			.run({ handle, keyId, runtime });
+	}
+
+	/** A hash that changes when a key row is added, removed, or changed. */
+	keysStamp(): string {
+		const rows = this.db.query("SELECT id, in_store, nsec FROM keys ORDER BY id").values();
+		return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 	}
 
 	listIdentities(): IdentityRow[] {

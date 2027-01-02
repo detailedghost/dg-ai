@@ -57,6 +57,9 @@ public sealed class ListenerRunner(ListenerOptions options)
         private DirectLinks? _links;
         private string? _lastPushFailure;
         private bool _keyReleased = true;
+        private long? _discoveredAt;
+        private long _keysLoadedAt;
+        private string _keysStamp = "";
 
         public Session(ListenerOptions options, CancellationToken stop)
         {
@@ -177,6 +180,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                     ? await ensure(id, _stopToken)
                     : await _o.Keys.LoadNumberKeyAsync(_stopToken)
                         ?? throw new KeyException("the phone number key is missing");
+            NoteKeyLoad(_o.Db.KeysStamp());
             var loaded = await _o.Keys.LoadAllAsync(_stopToken);
             return id is null
                 ? loaded
@@ -377,6 +381,61 @@ public sealed class ListenerRunner(ListenerOptions options)
             return _loop!.RunExclusiveAsync(WatchAsync, _stopToken).AsTask();
         }
 
+        private void NoteKeyLoad(string stamp)
+        {
+            _keysStamp = stamp;
+            _keysLoadedAt = _o.Time.GetTimestamp();
+        }
+
+        private async ValueTask FlushRosterAsync(CancellationToken cancellationToken)
+        {
+            if (_rosters is not { } rosters)
+                return;
+            if (!rosters.IsPushPending && _discoveredAt is { } last && _o.Time.GetElapsedTime(last) < ListenerOptions.DiscoveryInterval)
+                return;
+            _discoveredAt = _o.Time.GetTimestamp();
+            try
+            {
+                await rosters.FlushPushAsync(cancellationToken);
+                _lastPushFailure = null;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                if (!string.Equals(_lastPushFailure, e.Message, StringComparison.Ordinal))
+                    _log($"phone: roster push failed: {e.Message}");
+                _lastPushFailure = e.Message;
+            }
+        }
+
+        private async ValueTask WatchKeysAsync(CancellationToken cancellationToken)
+        {
+            var stamp = _o.Db.KeysStamp();
+            if (stamp == _keysStamp && _o.Time.GetElapsedTime(_keysLoadedAt) < ListenerOptions.KeyReloadInterval)
+                return;
+            var loaded = await _o.Keys.LoadAllAsync(cancellationToken);
+            if (_stopToken.IsCancellationRequested)
+                return;
+            NoteKeyLoad(stamp);
+            var current = _loop!.Keys;
+            var merged = ListenerKeys.MergeHeld(loaded, current);
+            var next = ListenerKeys.Fingerprint(merged);
+            var unreadBefore = _unreadBefore;
+            _unreadBefore = new HashSet<string>(loaded.Unreadable, StringComparer.Ordinal);
+            if (next == ListenerKeys.Fingerprint(current))
+                return;
+            var notice = ListenerKeys.Notice(current, merged, unreadBefore);
+            Volatile.Write(ref _keys, merged);
+            _links?.Refresh();
+            _loop.Rekey(merged);
+            WritePid();
+            PhoneStore.NotePhoneDrift(_o.Db, $"keys:{next}", notice, Now());
+            try
+            {
+                await _loop.CatchUpAsync(_relays, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        }
+
         private async ValueTask WatchAsync(CancellationToken cancellationToken)
         {
             try
@@ -385,53 +444,14 @@ public sealed class ListenerRunner(ListenerOptions options)
                 if (!keyReleased && _keyReleased)
                     _log("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check");
                 _keyReleased = keyReleased;
-                if (_rosters is { } rosters)
-                {
-                    try
-                    {
-                        await rosters.FlushPushAsync(cancellationToken);
-                        _lastPushFailure = null;
-                    }
-                    catch (Exception e) when (e is not OperationCanceledException)
-                    {
-                        if (!string.Equals(_lastPushFailure, e.Message, StringComparison.Ordinal))
-                            _log($"phone: roster push failed: {e.Message}");
-                        _lastPushFailure = e.Message;
-                    }
-                }
+                await FlushRosterAsync(cancellationToken);
                 if (_stopToken.IsCancellationRequested)
                     return;
-                var loaded = await _o.Keys.LoadAllAsync(cancellationToken);
-                if (_stopToken.IsCancellationRequested)
-                    return;
-                var current = _loop!.Keys;
-                var merged = ListenerKeys.MergeHeld(loaded, current);
-                var next = ListenerKeys.Fingerprint(merged);
-                if (next != ListenerKeys.Fingerprint(current))
-                {
-                    var notice = ListenerKeys.Notice(current, merged, _unreadBefore);
-                    _unreadBefore = new HashSet<string>(loaded.Unreadable, StringComparer.Ordinal);
-                    if (_stopToken.IsCancellationRequested)
-                        return;
-                    Volatile.Write(ref _keys, merged);
-                    _links?.Refresh();
-                    _loop.Rekey(merged);
-                    WritePid();
-                    PhoneStore.NotePhoneDrift(_o.Db, $"keys:{next}", notice, Now());
-                    try
-                    {
-                        await _loop.CatchUpAsync(_relays, cancellationToken);
-                    }
-                    catch (Exception e) when (e is not OperationCanceledException) { }
-                }
-                else
-                {
-                    _unreadBefore = new HashSet<string>(loaded.Unreadable, StringComparer.Ordinal);
-                }
+                await WatchKeysAsync(cancellationToken);
                 if (!_stopToken.IsCancellationRequested)
                     await WatchAdmissionAsync(cancellationToken);
                 if (!_stopToken.IsCancellationRequested)
-                    await _loop.FetchBacklogAsync(cancellationToken);
+                    await _loop!.FetchBacklogAsync(cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException) { }
         }

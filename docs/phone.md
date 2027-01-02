@@ -265,7 +265,10 @@ rumor is older than the ring that introduces its sender is admitted after
 that ring, once, and a ring that is already stored does not move the
 contact's key again.
 
-Every few seconds the listener re-reads its keys and its admission epoch.
+Every 5 seconds the listener checks its key rows and its admission epoch. It
+loads the keys again when a row changed, or after 60 seconds, so a changed
+store secret can take up to a minute. It looks for local agents every 30
+seconds, and at each check while a roster waits to be sent.
 The epoch changes when `invite` saves a card, `number --rotate` rolls the
 number secret, `contacts remove` drops a contact, or an invite is consumed.
 On that change the listener re-reads invites from the database, catches up

@@ -18,6 +18,8 @@ import {
 	holderVerdict,
 	isListenerArgs,
 	isOurListener,
+	DISCOVERY_SECONDS,
+	KEY_RELOAD_SECONDS,
 	KEY_WATCH_INTERVAL_MS,
 	keyFingerprint,
 	listenerClaimPath,
@@ -969,6 +971,55 @@ describe("runListener", () => {
 		expect(db.recentMessages(10).find((m) => m.text === "too slow for the hook")?.attempts).toBeGreaterThan(0);
 	});
 
+	it("loads the keys again only for a changed key row or after the reload time, and looks for agents on a longer gap", async () => {
+		setUpNumber("77".repeat(32));
+		const storeSk = generateSecretKey();
+		markKeyInStore(db, "b", storeSk);
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		let storeReads = 0;
+		const grantClient = (): KeyClient => ({
+			get: async () => {
+				storeReads += 1;
+				return { value: nip19.nsecEncode(storeSk), meta: {}, updatedAt: "" };
+			},
+			set: async () => undefined as never,
+			delete: async () => false,
+			grant: async (prefix) => ({ prefix, path: "" }),
+			close: () => {},
+		});
+		const identities = spyOn(db, "listIdentities");
+		const { onSignal, ready, stop } = captureShutdown();
+		const run = runListener(deps({ onSignal, schedule, grantClient }));
+		await ready;
+		const tick = async () => {
+			scheduled.filter((entry) => entry.delay === KEY_WATCH_INTERVAL_MS).at(-1)?.run();
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		};
+		await tick();
+		const atStart = { reads: storeReads, looks: identities.mock.calls.length };
+		await tick();
+		expect({ reads: storeReads, looks: identities.mock.calls.length }).toEqual(atStart);
+
+		NOW += DISCOVERY_SECONDS;
+		await tick();
+		expect(identities.mock.calls.length).toBeGreaterThan(atStart.looks);
+		expect(storeReads).toBe(atStart.reads);
+
+		db.putKey({ id: "extra", nsec: nip19.nsecEncode(identity().sk), in_store: 0 });
+		await tick();
+		expect(storeReads).toBe(atStart.reads + 1);
+		NOW += KEY_RELOAD_SECONDS;
+		await tick();
+		expect(storeReads).toBe(atStart.reads + 2);
+
+		stop();
+		await run;
+	});
+
 	it("resubscribes when a key appears and records one local notice", async () => {
 		const sk = setUpNumber("11".repeat(32));
 		const scheduled: { delay: number; run: () => void }[] = [];
@@ -1053,6 +1104,7 @@ describe("runListener", () => {
 
 		down = true;
 		const readsWhileDown = storeReads;
+		NOW += KEY_RELOAD_SECONDS;
 		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
 		await waitUntil(() => storeReads > readsWhileDown);
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1187,6 +1239,7 @@ describe("runListener", () => {
 		await ready;
 		expect(pool.filters[1]?.["#p"]).toEqual([getPublicKey(sk)]);
 		down = false;
+		NOW += KEY_RELOAD_SECONDS;
 		const filtersAtStart = pool.filters.length;
 		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
 		await waitUntil(() => pool.filters.length > filtersAtStart);

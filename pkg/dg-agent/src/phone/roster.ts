@@ -495,6 +495,11 @@ export async function settleCaughtRosters(deps: RosterDeps, controls: readonly C
 	}
 }
 
+/** True while a roster waits for its quiet period or for the next group of contacts. */
+export function rosterPushPending(db: PhoneDb): boolean {
+	return db.get<PushState>(ROSTER_PUSH_SETTING)?.dirty === true;
+}
+
 // Stryker restore all
 export async function flushRosterPush(deps: RosterDeps): Promise<number> {
 	if (!readRosterOn(deps.db)) return 0;

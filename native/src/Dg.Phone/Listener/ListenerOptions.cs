@@ -22,6 +22,8 @@ public sealed record PresenceGap
 public sealed record ListenerOptions
 {
     public static readonly TimeSpan KeyWatchInterval = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan KeyReloadInterval = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan StuckRetryInterval = TimeSpan.FromMinutes(30);
 
     public required DgPaths Paths { get; init; }

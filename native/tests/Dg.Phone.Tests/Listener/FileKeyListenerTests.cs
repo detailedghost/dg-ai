@@ -73,10 +73,10 @@ public sealed class FileKeyListenerTests : IDisposable
         return keys;
     }
 
-    private static async Task TickAsync(ListenerRig rig, CountingKeys keys)
+    private static async Task TickAsync(ListenerRig rig, CountingKeys keys, TimeSpan? gap = null)
     {
         var before = keys.LoadAllCalls;
-        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        rig.Time.Advance(gap ?? ListenerOptions.KeyWatchInterval);
         await rig.WaitUntilAsync(() => keys.LoadAllCalls > before);
         await Task.Delay(200, TestContext.Current.CancellationToken);
     }
@@ -177,7 +177,7 @@ public sealed class FileKeyListenerTests : IDisposable
         );
         var keys = Start(rig);
         await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
-        await TickAsync(rig, keys);
+        await TickAsync(rig, keys, ListenerOptions.KeyReloadInterval);
         var pid = await File.ReadAllTextAsync(PidFile.PathIn(rig.Paths), TestContext.Current.CancellationToken);
         await _stop.CancelAsync();
         await _run!.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
@@ -216,7 +216,7 @@ public sealed class FileKeyListenerTests : IDisposable
         var pid = await File.ReadAllTextAsync(PidFile.PathIn(rig.Paths), TestContext.Current.CancellationToken);
         Assert.Contains(rig.Me.Pub, pid, StringComparison.Ordinal);
         var queried = rig.Pool.Queried.Count;
-        await TickAsync(rig, keys);
+        await TickAsync(rig, keys, ListenerOptions.KeyReloadInterval);
         Assert.Equal(queried, rig.Pool.Queried.Count);
         Assert.DoesNotContain(rig.Notices(), static text => text.Contains("key", StringComparison.Ordinal));
     }

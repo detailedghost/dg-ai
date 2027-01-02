@@ -150,6 +150,33 @@ public sealed class ListenerRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_NoKeyRowChanges_LoadsTheKeysAndLooksForAgentsOnTheirOwnGaps()
+    {
+        using var rig = new ListenerRig(roster: true, hook: false);
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+
+        async Task<(int Loads, int Looks)> TickAsync(int times)
+        {
+            for (var tick = 0; tick < times; tick++)
+            {
+                rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+                await Task.Delay(60, TestContext.Current.CancellationToken);
+            }
+            return (rig.Keys.LoadAllCalls, rig.Discovery.Calls);
+        }
+
+        Assert.Equal((1, 1), await TickAsync(1));
+        Assert.Equal((1, 1), await TickAsync(5));
+        Assert.Equal((1, 2), await TickAsync(1));
+        PhoneDbHarness.SeedKey(rig.Db, "extra", ListenerRig.Start);
+        Assert.Equal((2, 2), await TickAsync(1));
+        Assert.Equal((2, 4), await TickAsync(11));
+        Assert.Equal((3, 4), await TickAsync(1));
+        await rig.StopAsync();
+    }
+
+    [Fact]
     public async Task RunAsync_OldKeyCopyCannotLeaveTheWal_ReportsItOnce()
     {
         await StartedAsync();
@@ -166,7 +193,7 @@ public sealed class ListenerRunnerTests : IDisposable
         for (var tick = 0; tick < 3; tick++)
         {
             var before = _rig.Keys.LoadAllCalls;
-            _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            _rig.Time.Advance(ListenerOptions.KeyReloadInterval);
             await _rig.WaitUntilAsync(() => _rig.Keys.LoadAllCalls > before);
         }
 
@@ -179,8 +206,10 @@ public sealed class ListenerRunnerTests : IDisposable
         await StartedAsync();
         _rig.Keys.Failing.Add("default");
         var before = _rig.Pool.Queried.Count;
+        var loads = _rig.Keys.LoadAllCalls;
 
-        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        _rig.Time.Advance(ListenerOptions.KeyReloadInterval);
+        await _rig.WaitUntilAsync(() => _rig.Keys.LoadAllCalls > loads);
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
         Assert.Equal(before, _rig.Pool.Queried.Count);
@@ -389,9 +418,10 @@ public sealed class ListenerRunnerTests : IDisposable
         await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
 
         var before = rig.Keys.LoadAllCalls;
-        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        rig.Time.Advance(ListenerOptions.KeyReloadInterval);
         await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 1);
-        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        PhoneDbHarness.SeedKey(rig.Db, "extra", ListenerRig.Start);
+        rig.Time.Advance(ListenerOptions.DiscoveryInterval);
         await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 2);
 
         Assert.Empty(RosterWraps(rig));
@@ -410,7 +440,7 @@ public sealed class ListenerRunnerTests : IDisposable
         async Task TickAsync()
         {
             var before = rig.Keys.LoadAllCalls;
-            rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+            rig.Time.Advance(ListenerOptions.KeyReloadInterval);
             await rig.WaitUntilAsync(() => rig.Keys.LoadAllCalls >= before + 1);
         }
 

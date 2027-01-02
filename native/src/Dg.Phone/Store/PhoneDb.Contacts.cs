@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -75,6 +77,18 @@ public sealed partial class PhoneDb
         while (reader.Read())
             ids.Add(reader.GetString(0));
         return ids;
+    }
+
+    /// <summary>A hash that changes when a key row is added, removed, or changed.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public string KeysStamp()
+    {
+        using var command = Command("SELECT id, in_store, nsec FROM keys ORDER BY id");
+        using var reader = command.ExecuteReader();
+        var rows = new StringBuilder();
+        while (reader.Read())
+            rows.Append(reader.GetString(0)).Append(':').Append(reader.GetInt64(1)).Append(':').Append(NullableString(reader, 2)).Append('\n');
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rows.ToString())));
     }
 
     [MethodImpl(MethodImplOptions.Synchronized)]

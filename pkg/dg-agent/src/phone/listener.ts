@@ -39,7 +39,7 @@ import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
 import { createPresence, PRESENCE_MAX_MS, PRESENCE_MIN_MS, type PresenceConfig } from "./presence";
 import { createImageReceiver, MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER, receiveStorageFull } from "./receive";
-import { announceRoster, flushRosterPush, handleIncomingRoster, settleCaughtRosters } from "./roster";
+import { announceRoster, flushRosterPush, handleIncomingRoster, rosterPushPending, settleCaughtRosters } from "./roster";
 import { createFileRequestHandler } from "./transport";
 import type { WormholeDeps } from "./wormhole";
 import {
@@ -271,8 +271,12 @@ export type ListenerGeneration = "current" | "legacy";
 /** How often a message stuck at the attempt cap gets one fresh try, outside the listener's start-up retry. */
 export const STUCK_RETRY_INTERVAL_MS = 30 * 60 * 1000;
 
-/** How often the running listener re-reads keys and resubscribes when they changed. */
+/** How often the running listener checks the key rows and the admission epoch. */
 export const KEY_WATCH_INTERVAL_MS = 5_000;
+/** How often the running listener loads the keys again when no key row changed. */
+export const KEY_RELOAD_SECONDS = 60;
+/** How often the running listener looks for local agents. A roster that waits to be sent is checked at each key watch. */
+export const DISCOVERY_SECONDS = 30;
 
 export function listenerPidPath(paths: Pick<DgPaths, "phoneRoot">): string {
 	return join(paths.phoneRoot, "listener.pid");
@@ -943,9 +947,18 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 	};
 	deps.onStartupSignal("SIGTERM", requestStop);
 	deps.onStartupSignal("SIGINT", requestStop);
+	let keysStamp = "";
+	let keysLoadedAt = 0;
+	const reloadKeys = async (stamp: string) => {
+		const at = deps.now();
+		const loaded = await loadAllKeys(deps);
+		keysStamp = stamp;
+		keysLoadedAt = at;
+		return loaded;
+	};
 	const loadingKeys = (async () => {
 		await ensureNumberKey(deps);
-		return loadAllKeys(deps);
+		return reloadKeys(deps.db.keysStamp());
 	})();
 	loadingKeys.catch(() => undefined);
 	const initialKeys = await Promise.race([loadingKeys, stopWoken]);
@@ -1178,39 +1191,48 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
 	};
 	let keyReleased = true;
+	let discoveredAt = Number.NEGATIVE_INFINITY;
+	const isDue = (last: number, seconds: number) => Math.abs(deps.now() - last) >= seconds;
+	const flushRoster = async () => {
+		if (!isDue(discoveredAt, DISCOVERY_SECONDS) && !rosterPushPending(deps.db)) return;
+		discoveredAt = deps.now();
+		await flushRosterPush(deps).catch(() => undefined);
+	};
+	const watchKeyRows = async () => {
+		const stamp = deps.db.keysStamp();
+		if (stamp === keysStamp && !isDue(keysLoadedAt, KEY_RELOAD_SECONDS)) return;
+		const loaded = await reloadKeys(stamp);
+		if (stopped) return;
+		const merged = mergeHeldKeys(loaded, keys);
+		const nextPrint = keyFingerprint(merged);
+		const unreadable = unreadBefore;
+		unreadBefore = new Set(loaded.unreadable);
+		if (nextPrint === keyFingerprint(keys)) return;
+		const notice = subscriptionNotice(keys, merged, unreadable);
+		sub.close();
+		keys = merged;
+		sub = openSub();
+		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
+		notePhoneDrift(deps.db, `keys:${nextPrint}`, notice, deps.now());
+		try {
+			await catchUp(relays);
+		} catch {
+			// A fetch error must not skip the notice or the pid rewrite above.
+		}
+	};
 	const watchKeys = () => {
 		if (stopped || watching) return;
 		watching = true;
 		void (async () => {
 			try {
-				await flushRosterPush(deps).catch(() => undefined);
+				await flushRoster();
 				if (stopped) return;
 				const released = retryPendingCheckpoint(deps.db);
 				if (!released && keyReleased) {
 					process.stderr.write("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n");
 				}
 				keyReleased = released;
-				const loaded = await loadAllKeys(deps);
-				if (stopped) return;
-				const merged = mergeHeldKeys(loaded, keys);
-				const nextPrint = keyFingerprint(merged);
-				if (nextPrint !== keyFingerprint(keys)) {
-					const notice = subscriptionNotice(keys, merged, unreadBefore);
-					unreadBefore = new Set(loaded.unreadable);
-					sub.close();
-					if (stopped) return;
-					keys = merged;
-					sub = openSub();
-					writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
-					notePhoneDrift(deps.db, `keys:${nextPrint}`, notice, deps.now());
-					try {
-						await catchUp(relays);
-					} catch {
-						// A fetch error must not skip the notice or the pid rewrite above.
-					}
-				} else {
-					unreadBefore = new Set(loaded.unreadable);
-				}
+				await watchKeyRows();
 				if (!stopped) await watchAdmission();
 				if (!stopped) await readBacklog();
 			} catch {

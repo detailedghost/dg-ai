@@ -190,8 +190,12 @@ public sealed class RosterService
         }
     }
 
+    /// <summary>True while a roster waits for its quiet period or for the next group of contacts.</summary>
+    public bool IsPushPending { get; private set; }
+
     public async ValueTask<int> FlushPushAsync(CancellationToken cancellationToken)
     {
+        IsPushPending = false;
         if (!PhoneStore.ReadRosterOn(_db))
             return 0;
         if (_options.Discovery is not { } discovery)
@@ -222,6 +226,7 @@ public sealed class RosterService
                 previous
             )
         );
+        IsPushPending = plan.State.Dirty;
         if (previous is null || plan.State.Dirty || plan.State != previous with { Since = plan.State.Since })
             _db.SetJson(PushState.Setting, plan.State.ToJson());
         var delivered = 0;
