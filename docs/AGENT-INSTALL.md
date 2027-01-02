@@ -453,22 +453,27 @@ Pairings are kept in the extension's local storage until you click Unpair or the
 
 ### Checking and unpairing paired sessions
 
-The popup lists each paired agent with its identity, a short session id and a pill:
+The line under the title names the site of the current tab. Below it, the popup shows one line for each agent. Click a line to open or close it. The agent whose tab group holds the current tab comes first. Its line is open and has a **This tab** mark.
 
+Each line shows the group color, the agent identity, the number of tabs the agent drives, and one pill:
+
+- **Working:** the agent has a browser request in flight. The open line lists each run with its age.
+- **Driving:** the agent drives tabs, or holds access in dg's browser.
+- **Stopped:** you stopped the agent while this popup was open.
 - **Connected:** the daemon confirmed the session and the agent's CLI is active.
-- **Working:** the agent has a browser request in flight. The row lists each run with its age.
 - **Idle:** the session is paired, but no agent CLI is active.
 
-Each agent row has these controls:
+Each line has icon buttons:
 
-- **Unpair** removes that session's saved pairing and closes its connection. The agent session keeps running. Other pairings stay connected. The extension does not adopt that session again until it closes.
-- **Menu**, the per-agent menu, holds **Open chat** and **Add this tab**. **Open chat** opens the daemon `/chat` page for that session. **Add this tab** hands the current tab to that agent.
+- **Open chat** opens the daemon `/chat` page for that session.
+- **Stop** ends browser control for an agent that drives tabs.
+- **Unpair** shows in place of Stop when the agent drives no tab. It removes that session's saved pairing and closes its connection. The agent session keeps running. Other pairings stay connected. The extension does not adopt that session again until it closes.
 
-Under each agent, the popup lists its tab group with the group color. The popup scrolls inside a fixed height when the list grows long.
+The open line also shows the short session id and **Add this tab**, which hands the current tab to that agent. For an agent that drives tabs, **Unpair** is there too.
 
 **Add this tab** refuses a tab in a private window and a browser page. It also refuses a tab that another agent owns while that agent has pending runs.
 
-The popup menu in the header holds **Settings** and **Record demo**. The Options page opens from **Settings**.
+The popup menu in the header holds **Grants**, **Settings** and **Record demo**. The Options page opens from **Settings**.
 
 For local extension changes, run `dg install --local --repo <checkout>`.
 This rebuilds and replaces the installed extension even when its version is unchanged.

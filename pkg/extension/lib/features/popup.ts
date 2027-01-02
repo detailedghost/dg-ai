@@ -5,13 +5,12 @@ import {
 	type KeptGroupView,
 	MSG,
 	PRIVATE_TAB_ERROR,
-	type PairingRun,
 	type PairingSession,
 	type RecordDemoReply,
 	type WebMcpGrantView,
 } from "@dg/pages/chat-messages";
 import { browser } from "wxt/browser";
-import { GROUP_SWATCH, type GroupView, parseGroups } from "./agent-groups";
+import { type GroupView, hostOf, parseGroups } from "./agent-groups";
 import {
 	PHI_ALLOWANCE_ENDS,
 	PHI_ALLOWANCE_LABELS,
@@ -24,6 +23,7 @@ import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
+import { accordionRow, type AdoptState, type AgentRow, createAgentRow, type Drive, setText } from "./popup-agent-row";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
@@ -42,16 +42,9 @@ const NO_ACTIVE_TAB = "No active tab found. Open a page and try again.";
 const SESSION_ENDED = "This session no longer controls the browser.";
 const ADD_TAB = "Add this tab";
 const SELECT_TAB = "Select this tab";
+const UNPAIR_FAILED = "Could not unpair this agent. Try again.";
 const NO_SHORTCUT =
 	"No keyboard shortcut is assigned to DeeGee. Assign one in your browser's extension shortcuts.";
-
-const FEATURE_LABELS: Readonly<Record<string, string>> = {
-	"pw-ext": "pw --ext",
-	proto: "Prototype",
-	inbox: "Inbox",
-};
-
-export const DG_BROWSER_USE = "dg's browser";
 
 function parseDgSessions(reply: unknown): Map<string, string> {
 	const sessions = (reply as { sessions?: unknown } | undefined)?.sessions;
@@ -64,16 +57,6 @@ function parseDgSessions(reply: unknown): Map<string, string> {
 	return held;
 }
 
-const PILLS = {
-	working: { label: "Working", variant: "busy" },
-	connected: { label: "Connected", variant: "on" },
-	idle: { label: "Idle", variant: "" },
-	driving: { label: "Driving", variant: "on" },
-	stopped: { label: "Stopped", variant: "" },
-} as const;
-
-
-
 type PopupRuntime = {
 	onMessage: {
 		addListener(listener: (message: unknown) => void): void;
@@ -83,70 +66,25 @@ type PopupRuntime = {
 	sendMessage(message: unknown): Promise<unknown>;
 };
 
+type ActiveTab = { id?: number; url?: string; incognito?: boolean };
+
+type Reply = { ok?: unknown; error?: unknown } | undefined;
+
 export type PopupDeps = {
 	runtime: PopupRuntime;
 	findPort(): Promise<number | undefined>;
 	now(): number;
-	queryActiveTab?(): Promise<
-		Array<{ id?: number; url?: string; incognito?: boolean }>
-	>;
+	queryActiveTab?(): Promise<ActiveTab[]>;
 };
 
 export type PopupHandle = { ready: Promise<void>; destroy(): void };
 
-type CardView = {
-	session: PairingSession;
-	wrapper: HTMLElement;
-	card: HTMLElement;
-	name: HTMLElement;
-	shortId: HTMLElement;
-	swatch: HTMLElement;
-	colorName: HTMLElement;
-	pill: HTMLElement;
-	menu: HTMLButtonElement;
-	unpair: HTMLButtonElement;
-	tree?: HTMLElement;
-	error?: HTMLElement;
-};
-
-type PairedView = {
-	section: HTMLElement;
-	count: HTMLElement;
-	list: HTMLElement;
-	cards: Map<string, CardView>;
-	banner?: HTMLElement;
-};
-
 type OpenMenu = { trigger: HTMLButtonElement; panel: HTMLElement };
-
-type DriveView = {
-	row: HTMLElement;
-	body: HTMLElement;
-	swatch: HTMLElement;
-	name: HTMLElement;
-	tabs: HTMLElement;
-	pill: HTMLElement;
-	stop: HTMLButtonElement;
-	error?: HTMLElement;
-};
-
-function setText(node: HTMLElement, text: string): void {
-	if (node.textContent !== text) node.textContent = text;
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function accordionRow(
-	doc: Document,
-	summaryChildren: readonly HTMLElement[],
-): { row: HTMLDetailsElement; body: HTMLElement } {
-	const row = element(doc, "details", "drive");
-	row.open = true;
-	const summary = element(doc, "summary", "drive-head");
-	summary.append(...summaryChildren);
-	const body = element(doc, "div", "d-body");
-	row.append(summary, body);
-	return { row, body };
+function agentCount(count: number): string {
+	return `${count} agent${count === 1 ? "" : "s"}`;
 }
 
 function parseKept(reply: unknown): KeptGroupView[] {
@@ -187,28 +125,6 @@ function parseRecordReply(reply: unknown): RecordDemoReply | undefined {
 	}
 }
 
-function pillFor(session: PairingSession): (typeof PILLS)[keyof typeof PILLS] {
-	if (session.runs.length > 0) return PILLS.working;
-	return session.connected && session.presence === "cli"
-		? PILLS.connected
-		: PILLS.idle;
-}
-
-export function renderAgentItems(
-	agent: PairingSession,
-	{ doc = document, now = Date.now }: { doc?: Document; now?(): number } = {},
-): HTMLLIElement[] {
-	return agent.runs.map((run) => {
-		const seconds = Math.max(0, Math.floor((now() - run.startedAt) / 1000));
-		const label = Object.hasOwn(FEATURE_LABELS, run.feature)
-			? FEATURE_LABELS[run.feature]
-			: run.feature;
-		const row = element(doc, "li", "it run");
-		row.append(element(doc, "span", "t", `${label} · ${seconds}s`));
-		return row;
-	});
-}
-
 const GRANTS_UNAVAILABLE = "Could not read grants. Try again.";
 const DG_REVOKE_NOTE = "Ends all access in dg's browser and every grant. Agents ask again.";
 const NO_TOOL_GRANTS = "No tool grants.";
@@ -223,15 +139,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	let destroyed = false;
 	let readVersion = 0;
 	let openMenu: OpenMenu | undefined;
-	let empty: { reachable: boolean } | undefined;
-	let paired: PairedView | undefined;
-	let changed: HTMLElement | undefined;
+	let bodyShown: string | undefined;
+	let activeTab: ActiveTab | undefined;
 	let recordNote: HTMLElement | undefined;
 	let groups = new Map<string, GroupView>();
 	let sessions: PairingSession[] = [];
 	let adopting = 0;
 	let ticking = false;
-	const driveViews = new Map<string, DriveView>();
+	const rows = new Map<string, AgentRow>();
 	const stopped = new Set<string>();
 	let webmcpGrants: WebMcpGrantView[] = [];
 	let keptGroups: KeptGroupView[] = [];
@@ -249,10 +164,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	const menuHost = element(doc, "div", "menu-host");
 	const header = element(doc, "div", "row head");
 	const body = element(doc, "div", "body");
-	const driving = element(doc, "section", "driving");
-	driving.setAttribute("aria-label", "Agents driving tabs");
-	const drivingList = element(doc, "div", "agents");
-	driving.append(element(doc, "div", "cnt", "Agents driving tabs"), drivingList);
+	const roster = element(doc, "section", "roster");
+	const rosterList = element(doc, "div", "agents");
+	roster.append(rosterList);
 	const dgNote = element(doc, "p", "note");
 	dgNote.setAttribute("role", "status");
 	const dgFoot = element(doc, "div", "row");
@@ -403,20 +317,6 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	header.append(title, menuHost);
 	root.replaceChildren(header, body);
 
-	function showCardError(view: CardView, text: string | undefined): void {
-		if (text === undefined) {
-			view.error?.remove();
-			view.error = undefined;
-			return;
-		}
-		if (!view.error) {
-			view.error = element(doc, "p", "note err");
-			view.error.setAttribute("role", "status");
-			view.card.append(view.error);
-		}
-		setText(view.error, text);
-	}
-
 	const phiBox = element(doc, "section", "phi");
 	phiBox.setAttribute("aria-label", "PHI allowance");
 	let phiShown = "";
@@ -511,13 +411,15 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	async function readAgents(): Promise<void> {
 		void readPhi();
 		const version = ++readVersion;
-		const [reply, tabsReply, grantsReply, dgReply] = await Promise.all([
+		const [reply, tabsReply, grantsReply, dgReply, tabs] = await Promise.all([
 			runtime.sendMessage({ type: MSG.connectionRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.agentTabsRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: MSG.webmcpGrantsRequest }).catch(() => undefined),
 			runtime.sendMessage({ type: DG_BROWSER_MSG.use }).catch(() => undefined),
+			queryActiveTab().catch(() => []),
 		]);
 		if (destroyed || version !== readVersion) return;
+		activeTab = tabs[0];
 		dgAgents = parseDgSessions(dgReply);
 		groups = parseGroups(tabsReply) ?? groups;
 		keptGroups = parseKept(tabsReply);
@@ -526,19 +428,19 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		webmcpGrants = parseWebMcpGrants(grantsReply);
 		webmcpKnown = Array.isArray((grantsReply as { grants?: unknown } | undefined)?.grants);
 		if ((reply as { daemonChanged?: unknown } | undefined)?.daemonChanged === true) {
-			showDriving();
+			showAgents([]);
 			const shown = (reply as { daemonId?: unknown }).daemonId;
 			showDaemonChanged(typeof shown === "string" ? shown : undefined);
 			return;
 		}
 		sessions = parseSessions(reply);
-		showDriving();
+		showAgents(sessions);
 		const daemonReachable =
 			sessions.some((session) => session.connected) ||
 			(await findPort()) !== undefined;
 		if (destroyed || version !== readVersion) return;
 		if (sessions.length === 0) showEmpty(daemonReachable);
-		else showPaired(sessions, !daemonReachable);
+		else showPaired(!daemonReachable);
 	}
 
 	function driveLabel(sessionId: string): string {
@@ -546,103 +448,117 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		return agent !== undefined && !sessions.some((session) => session.sessionId === sessionId) ? `${agent} (${sessionId.slice(0, 8)})` : agentLabel(sessions, sessionId);
 	}
 
-	function showDriveError(view: DriveView, text: string | undefined): void {
-		if (text === undefined) {
-			view.error?.remove();
-			view.error = undefined;
-			return;
-		}
-		if (!view.error) {
-			view.error = element(doc, "p", "note err");
-			view.error.setAttribute("role", "status");
-			view.body.append(view.error);
-		}
-		setText(view.error, text);
+	function rowLabel(sessionId: string): string {
+		const identity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
+		const shared = sessions.filter((session) => session.agentIdentity === identity).length > 1;
+		return identity === undefined || shared ? driveLabel(sessionId) : identity;
 	}
 
-	async function stopSession(sessionId: string, view: DriveView): Promise<void> {
-		view.stop.disabled = true;
-		showDriveError(view, undefined);
-		const reply = (await runtime
-			.sendMessage({ type: MSG.pwExtStop, sessionId })
-			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
+	async function stopSession(sessionId: string): Promise<void> {
+		rows.get(sessionId)?.showError(undefined);
+		const reply = (await runtime.sendMessage({ type: MSG.pwExtStop, sessionId }).catch(() => undefined)) as Reply;
 		if (destroyed) return;
-		view.stop.disabled = false;
 		const error = replyError(reply);
 		if (error === undefined) stopped.add(sessionId);
-		showDriveError(view, error);
+		rows.get(sessionId)?.showError(error);
 		await readAgents();
 	}
 
-	function createDriveView(sessionId: string): DriveView {
-		const swatch = element(doc, "span", "swatch");
-		swatch.setAttribute("aria-hidden", "true");
-		const name = element(doc, "b", "grow");
-		const tabs = element(doc, "span", "mono tabs");
-		const pill = element(doc, "span", "pill on", PILLS.driving.label);
-		pill.setAttribute("role", "status");
-		const { row, body } = accordionRow(doc, [swatch, name, tabs, pill]);
-		const view: DriveView = {
-			row,
-			body,
-			swatch,
-			name,
-			tabs,
-			pill,
-			stop: button(doc, "btn btn-sm btn-danger", "Stop", () => {
-				void stopSession(sessionId, view);
-			}),
-		};
-		body.append(view.stop);
-		return view;
+	async function unpair(sessionId: string): Promise<void> {
+		const reply = (await runtime.sendMessage({ type: MSG.sessionDisconnect, sessionId }).catch(() => undefined)) as Reply;
+		if (destroyed) return;
+		rows.get(sessionId)?.showError(reply?.ok === true ? undefined : UNPAIR_FAILED);
+		await readAgents();
 	}
 
-	function updateDriveView(view: DriveView, sessionId: string, count: number): void {
-		const label = driveLabel(sessionId);
-		setText(view.name, label);
-		view.stop.setAttribute("aria-label", `Stop ${label}`);
-		const color = groups.get(sessionId)?.color;
-		if (color !== undefined) view.swatch.className = `swatch ${GROUP_SWATCH[color]}`;
-		const isStopped = count === 0;
-		setText(view.tabs, isStopped ? "" : count < 0 ? DG_BROWSER_USE : `${count} tab${count === 1 ? "" : "s"}`);
-		view.tabs.hidden = isStopped;
-		const { label: status, variant } = isStopped ? PILLS.stopped : PILLS.driving;
-		view.pill.className = `pill ${variant}`.trim();
-		setText(view.pill, status);
-		if (isStopped) view.stop.remove();
-		else if (!view.stop.isConnected) view.body.prepend(view.stop);
+	async function openChat(sessionId: string): Promise<void> {
+		const reply = (await runtime.sendMessage({ type: MSG.openChat, sessionId }).catch(() => undefined)) as Reply;
+		if (!destroyed) rows.get(sessionId)?.showError(replyError(reply));
 	}
 
-	function showDriving(): void {
-		const counts = new Map<string, number>();
+	async function adoptTab(sessionId: string, tabId: number): Promise<void> {
+		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
+		adopting += 1;
+		const reply = (await runtime
+			.sendMessage({ type: MSG.agentTabAdopt, sessionId, agentIdentity, tabId })
+			.catch(() => undefined)) as Reply;
+		adopting -= 1;
+		if (destroyed) return;
+		rows.get(sessionId)?.showError(replyError(reply));
+		await readAgents();
+	}
+
+	function holdsActiveTab(sessionId: string): boolean {
+		return activeTab?.id !== undefined && groups.get(sessionId)?.tabs.some((tab) => tab.tabId === activeTab?.id) === true;
+	}
+
+	function adoptState(session: PairingSession): AdoptState {
+		const tabId = activeTab?.id;
+		if (endedSessions.has(session.sessionId)) return { label: ADD_TAB, reason: SESSION_ENDED };
+		if (tabId === undefined) return { label: ADD_TAB, reason: NO_ACTIVE_TAB };
+		if (activeTab?.incognito) return { label: ADD_TAB, reason: PRIVATE_TAB_ERROR };
+		if (!allowedPage(activeTab?.url) || mailbox(activeTab?.url)) return { label: ADD_TAB, reason: BLOCKED_TAB_ERROR };
+		if (holdsActiveTab(session.sessionId)) return { label: SELECT_TAB, tabId };
+		const owner = sessions.find((other) => holdsActiveTab(other.sessionId));
+		return owner && owner.runs.length > 0
+			? { label: ADD_TAB, reason: `${owner.agentIdentity} is using this tab` }
+			: { label: ADD_TAB, tabId };
+	}
+
+	function readDrives(): Map<string, Drive> {
+		const drives = new Map<string, Drive>();
 		for (const [sessionId, group] of groups) {
 			if (group.tabs.length === 0) continue;
-			counts.set(sessionId, group.tabs.length);
+			drives.set(sessionId, { kind: "tabs", count: group.tabs.length });
 			stopped.delete(sessionId);
 		}
-		for (const sessionId of dgAgents.keys()) if (!counts.has(sessionId)) counts.set(sessionId, -1);
-		for (const sessionId of stopped) counts.set(sessionId, 0);
-		for (const [sessionId, view] of driveViews) {
-			if (counts.has(sessionId)) continue;
-			view.row.remove();
-			driveViews.delete(sessionId);
+		for (const sessionId of dgAgents.keys()) if (!drives.has(sessionId)) drives.set(sessionId, { kind: "dg-browser" });
+		for (const sessionId of stopped) drives.set(sessionId, { kind: "stopped" });
+		return drives;
+	}
+
+	function createRow(sessionId: string): AgentRow {
+		const actions = {
+			chat: () => openChat(sessionId),
+			stop: () => stopSession(sessionId),
+			unpair: () => unpair(sessionId),
+			adopt: (tabId: number) => adoptTab(sessionId, tabId),
+		};
+		const row = createAgentRow(doc, sessionId, actions, now);
+		rows.set(sessionId, row);
+		return row;
+	}
+
+	function showAgents(paired: readonly PairingSession[]): void {
+		const drives = readDrives();
+		const bySession = new Map(paired.map((session) => [session.sessionId, session]));
+		const rank = (sessionId: string) => (holdsActiveTab(sessionId) ? 0 : drives.has(sessionId) ? 1 : 2);
+		const order = [...new Set([...bySession.keys(), ...drives.keys()])].sort((a, b) => rank(a) - rank(b));
+		for (const [sessionId, { row }] of rows) {
+			if (order.includes(sessionId)) continue;
+			row.remove();
+			rows.delete(sessionId);
 		}
-		[...counts].forEach(([sessionId, count], index) => {
-			let view = driveViews.get(sessionId);
-			if (!view) {
-				view = createDriveView(sessionId);
-				driveViews.set(sessionId, view);
-			}
-			updateDriveView(view, sessionId, count);
-			if (drivingList.children[index] !== view.row)
-				drivingList.insertBefore(view.row, drivingList.children[index] ?? null);
-		});
+		for (const [index, sessionId] of order.entries()) {
+			const view = rows.get(sessionId) ?? createRow(sessionId);
+			const session = bySession.get(sessionId);
+			view.update({
+				label: rowLabel(sessionId),
+				here: holdsActiveTab(sessionId),
+				color: groups.get(sessionId)?.color,
+				drive: drives.get(sessionId),
+				session,
+				adopt: session && adoptState(session),
+			});
+			if (rosterList.children[index] !== view.row) rosterList.insertBefore(view.row, rosterList.children[index] ?? null);
+		}
 		setText(dgNote, dgError ?? DG_REVOKE_NOTE);
 		dgNote.classList.toggle("err", dgError !== undefined);
 		if (dgAgents.size === 0) dgFoot.remove();
-		else if (!dgFoot.isConnected || dgFoot.parentElement !== driving) driving.append(dgFoot);
-		if (counts.size === 0) driving.remove();
-		else if (!driving.isConnected) header.after(driving);
+		else if (dgFoot.parentElement !== roster) roster.append(dgFoot);
+		roster.setAttribute("aria-label", paired.length === 0 ? "Agents driving tabs" : `${agentCount(paired.length)} connected to this browser`);
+		if (order.length === 0) roster.remove();
+		else if (roster.parentElement !== root) body.after(roster);
 		showWebMcp();
 		showKept();
 	}
@@ -667,6 +583,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			element(doc, "b", "grow", group.title),
 			element(doc, "span", "mono tabs", age),
 		]);
+		row.open = true;
 		const close = button(doc, "btn btn-sm btn-danger", "Close group", () => void closeKept(group.groupKey, close));
 		close.setAttribute("aria-label", `Close group ${group.title}`);
 		body.append(close);
@@ -686,7 +603,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			keptList.replaceChildren(...keptGroups.map(keptRow));
 		}
 		if (keptGroups.length === 0) kept.remove();
-		else if (!kept.isConnected) (driving.isConnected ? driving : header).after(kept);
+		else if (!kept.isConnected) (roster.parentElement === root ? roster : body).after(kept);
 	}
 
 	async function revokeWebMcp(message: { type: string; grant?: WebMcpGrantView }): Promise<void> {
@@ -721,187 +638,19 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		webmcpFoot.hidden = webmcpKnown !== true;
 	}
 
-	async function unpair(view: CardView): Promise<void> {
-		view.unpair.disabled = true;
-		const reply = (await runtime
-			.sendMessage({
-				type: MSG.sessionDisconnect,
-				sessionId: view.session.sessionId,
-			})
-			.catch(() => undefined)) as { ok?: unknown } | undefined;
-		if (destroyed) return;
-		showCardError(
-			view,
-			reply?.ok === true ? undefined : "Could not unpair this agent. Try again.",
-		);
-		view.unpair.disabled = false;
-		await readAgents();
-	}
-
-	function replyError(
-		reply: { ok?: unknown; error?: unknown } | undefined,
-	): string | undefined {
+	function replyError(reply: Reply): string | undefined {
 		if (reply?.ok === true) return undefined;
 		return typeof reply?.error === "string" ? reply.error : BACKGROUND_UNREACHABLE;
 	}
 
-	async function openChat(view: CardView): Promise<void> {
-		const reply = (await runtime
-			.sendMessage({ type: MSG.openChat, sessionId: view.session.sessionId })
-			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
-		if (destroyed) return;
-		showCardError(view, replyError(reply));
+	function showBody(state: string, text: string, content: () => HTMLElement[]): void {
+		setText(sub, text);
+		if (bodyShown === state) return;
+		bodyShown = state;
+		body.replaceChildren(...content());
 	}
 
-	async function adoptTab(view: CardView, tabId: number): Promise<void> {
-		adopting += 1;
-		const reply = (await runtime
-			.sendMessage({
-				type: MSG.agentTabAdopt,
-				sessionId: view.session.sessionId,
-				agentIdentity: view.session.agentIdentity,
-				tabId,
-			})
-			.catch(() => undefined)) as { ok?: unknown; error?: unknown } | undefined;
-		adopting -= 1;
-		if (destroyed) return;
-		showCardError(view, replyError(reply));
-		await readAgents();
-	}
-
-	function adoptState(
-		session: PairingSession,
-		tab: { id?: number; url?: string; incognito?: boolean } | undefined,
-	): { label: string; tabId?: number; reason?: string } {
-		const tabId = tab?.id;
-		if (endedSessions.has(session.sessionId)) return { label: ADD_TAB, reason: SESSION_ENDED };
-		if (tabId === undefined) return { label: ADD_TAB, reason: NO_ACTIVE_TAB };
-		if (tab?.incognito) return { label: ADD_TAB, reason: PRIVATE_TAB_ERROR };
-		if (!allowedPage(tab?.url) || mailbox(tab?.url))
-			return { label: ADD_TAB, reason: BLOCKED_TAB_ERROR };
-		const holds = (sessionId: string) =>
-			groups.get(sessionId)?.tabs.some((other) => other.tabId === tabId);
-		if (holds(session.sessionId)) return { label: SELECT_TAB, tabId };
-		const owner = sessions.find(
-			(other) => other.sessionId !== session.sessionId && holds(other.sessionId),
-		);
-		return owner && owner.runs.length > 0
-			? { label: ADD_TAB, reason: `${owner.agentIdentity} is using this tab` }
-			: { label: ADD_TAB, tabId };
-	}
-
-	function adoptItem(view: CardView): HTMLButtonElement {
-		let target: number | undefined;
-		const item = menuItem(ADD_TAB, () => {
-			if (target !== undefined) void adoptTab(view, target);
-		});
-		item.setAttribute("aria-disabled", "true");
-		void queryActiveTab()
-			.catch(() => [])
-			.then(([tab]) => {
-				if (destroyed) return;
-				const { label, reason, tabId } = adoptState(view.session, tab);
-				target = tabId;
-				if (tabId === undefined) item.setAttribute("aria-disabled", "true");
-				else item.removeAttribute("aria-disabled");
-				item.replaceChildren(
-					...(reason ? [label, " ", element(doc, "span", "why", reason)] : [label]),
-				);
-				if (reason) item.setAttribute("title", reason);
-			});
-		return item;
-	}
-
-	function createCard(session: PairingSession): CardView {
-		const wrapper = element(doc, "div", "agent");
-		const card = element(doc, "div", "ag");
-		const name = element(doc, "b");
-		const shortId = element(doc, "div", "mono");
-		const swatch = element(doc, "span", "swatch");
-		swatch.setAttribute("aria-hidden", "true");
-		const colorName = element(doc, "span", "sr");
-		const identity = element(doc, "div", "grow");
-		identity.append(name, colorName, shortId);
-		const pill = element(doc, "span", "pill");
-		const menuAnchor = element(doc, "div", "menu-host");
-		const row = element(doc, "div", "row");
-		const view: CardView = {
-			session,
-			wrapper,
-			card,
-			name,
-			shortId,
-			swatch,
-			colorName,
-			pill,
-			menu: menuTrigger(`Menu for ${session.agentIdentity}`, menuAnchor, () => [
-				menuItem("Open chat", () => void openChat(view)),
-				adoptItem(view),
-			]),
-			unpair: button(doc, "btn btn-sm btn-danger", "Unpair", () => {
-				void unpair(view);
-			}),
-		};
-		menuAnchor.append(view.menu);
-		row.append(swatch, identity, pill, menuAnchor, view.unpair);
-		card.append(row);
-		wrapper.append(card);
-		return view;
-	}
-
-	function updateCard(view: CardView, session: PairingSession): void {
-		view.session = session;
-		setText(view.name, session.agentIdentity);
-		setText(view.shortId, session.sessionId.slice(0, 8));
-		const { label, variant } = pillFor(session);
-		view.pill.className = variant ? `pill ${variant}` : "pill";
-		setText(view.pill, label);
-		view.menu.setAttribute("aria-label", `Menu for ${session.agentIdentity}`);
-		view.unpair.setAttribute("aria-label", `Unpair ${session.agentIdentity}`);
-		const group = groups.get(session.sessionId);
-		view.swatch.hidden = group === undefined;
-		if (group) {
-			view.swatch.className = `swatch ${GROUP_SWATCH[group.color]}`;
-			setText(view.colorName, `, ${group.color} group`);
-		} else {
-			setText(view.colorName, "");
-		}
-		const rows = renderAgentItems(session, { doc, now });
-		view.card.classList.toggle("nokids", rows.length === 0);
-		if (rows.length === 0) {
-			view.tree?.remove();
-			view.tree = undefined;
-			return;
-		}
-		if (!view.tree) {
-			view.tree = element(doc, "ul", "tree");
-			view.wrapper.append(view.tree);
-		}
-		view.tree.setAttribute("aria-label", `Items for ${session.agentIdentity}`);
-		view.tree.replaceChildren(...rows);
-	}
-
-	function createPaired(): PairedView {
-		const section = element(doc, "div", "paired");
-		const count = element(doc, "div", "cnt");
-		const list = element(doc, "div", "agents");
-		section.append(count, list);
-		const view: PairedView = {
-			section,
-			count,
-			list,
-			cards: new Map(),
-		};
-		return view;
-	}
-
-	function showBanner(view: PairedView, visible: boolean): void {
-		if (!visible) {
-			view.banner?.remove();
-			view.banner = undefined;
-			return;
-		}
-		if (view.banner) return;
+	function daemonDownBanner(): HTMLElement {
 		const banner = element(doc, "p", "note");
 		banner.setAttribute("role", "status");
 		banner.append(
@@ -914,42 +663,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 					.then(() => readAgents());
 			}),
 		);
-		view.count.after(banner);
-		view.banner = banner;
+		return banner;
 	}
 
-	function showPaired(sessions: PairingSession[], daemonDown: boolean): void {
-		if (!paired) {
-			changed = undefined;
-			empty = undefined;
-			paired = createPaired();
-			body.replaceChildren(paired.section);
-			setText(sub, "pairing");
-		}
-		const view = paired;
-		setText(
-			view.count,
-			`${sessions.length} agent${sessions.length === 1 ? "" : "s"} connected to this browser`,
+	function showPaired(daemonDown: boolean): void {
+		const site = hostOf(activeTab?.url ?? "");
+		showBody(daemonDown ? "paired-down" : "paired", site ? `${site} · this tab` : agentCount(sessions.length), () =>
+			daemonDown ? [daemonDownBanner()] : [],
 		);
-		showBanner(view, daemonDown);
-		const wanted = new Set(sessions.map((session) => session.sessionId));
-		for (const [id, card] of view.cards) {
-			if (wanted.has(id)) continue;
-			if (openMenu && card.wrapper.contains(openMenu.panel)) closeMenu(false);
-			card.wrapper.remove();
-			view.cards.delete(id);
-		}
-		sessions.forEach((session, index) => {
-			let card = view.cards.get(session.sessionId);
-			if (!card) {
-				card = createCard(session);
-				view.cards.set(session.sessionId, card);
-			}
-			updateCard(card, session);
-			if (view.list.children[index] !== card.wrapper) {
-				view.list.insertBefore(card.wrapper, view.list.children[index] ?? null);
-			}
-		});
 	}
 
 	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement, daemonId: string | undefined): Promise<void> {
@@ -963,13 +684,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		await readAgents();
 	}
 
-	function showDaemonChanged(daemonId: string | undefined): void {
-		if (changed) return;
-		empty = undefined;
-		if (paired) {
-			if (openMenu && paired.section.contains(openMenu.panel)) closeMenu(false);
-			paired = undefined;
-		}
+	function daemonChangedNotice(daemonId: string | undefined): HTMLElement {
 		const section = element(doc, "div", "changed");
 		const error = element(doc, "p", "note err");
 		error.setAttribute("role", "status");
@@ -982,30 +697,27 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			trust,
 			error,
 		);
-		changed = section;
-		body.replaceChildren(section);
-		setText(sub, "daemon changed");
+		return section;
 	}
 
-	function showEmpty(daemonReachable: boolean): void {
-		changed = undefined;
-		if (empty?.reachable === daemonReachable) return;
-		if (paired) {
-			if (openMenu && paired.section.contains(openMenu.panel)) closeMenu(false);
-			paired = undefined;
-		}
+	function showDaemonChanged(daemonId: string | undefined): void {
+		showBody("changed", "daemon changed", () => [daemonChangedNotice(daemonId)]);
+	}
+
+	function emptyNotice(daemonReachable: boolean): HTMLElement {
 		const section = element(doc, "div", "empty");
 		const note = element(doc, "p", "note");
 		note.setAttribute("role", "status");
-		if (daemonReachable) {
-			note.append("Start an agent with ", element(doc, "code", "", "dg agent start"), ".");
-		} else {
-			note.textContent = DAEMON_DOWN;
-		}
+		if (daemonReachable) note.append("Start an agent with ", element(doc, "code", "", "dg agent start"), ".");
+		else note.textContent = DAEMON_DOWN;
 		section.append(note);
-		empty = { reachable: daemonReachable };
-		body.replaceChildren(section);
-		setText(sub, daemonReachable ? "no agents" : "daemon down");
+		return section;
+	}
+
+	function showEmpty(daemonReachable: boolean): void {
+		showBody(daemonReachable ? "empty" : "empty-down", daemonReachable ? "no agents" : "daemon down", () => [
+			emptyNotice(daemonReachable),
+		]);
 	}
 
 	function tick(): void {

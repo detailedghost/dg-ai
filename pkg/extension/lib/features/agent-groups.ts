@@ -54,7 +54,7 @@ export function parseGroups(reply: unknown): Map<string, GroupView> | undefined 
 	return groups;
 }
 
-function hostOf(url: string): string {
+export function hostOf(url: string): string {
 	try {
 		const parsed = new URL(url);
 		return HOSTLESS_PROTOCOLS.has(parsed.protocol) ? "" : parsed.host;
