@@ -24,7 +24,7 @@ import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
-import { accordionRow, type AdoptState, type AgentRow, createAgentRow, type Drive, setChildren, setText } from "./popup-agent-row";
+import { accordionRow, type AdoptState, type AdoptTarget, type AgentRow, createAgentRow, type Drive, setChildren, setText } from "./popup-agent-row";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
@@ -478,12 +478,11 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (!destroyed) rows.get(sessionId)?.showError(replyError(reply));
 	}
 
-	async function adoptTab(sessionId: string, tabId: number): Promise<void> {
+	async function adoptTab(sessionId: string, { tabId, origin }: AdoptTarget): Promise<void> {
 		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
-		const origin = siteOrigin(activeTab?.url);
 		adopting += 1;
 		const [tab] = await queryActiveTab().catch(() => []);
-		if (!origin || tab?.id !== tabId || siteOrigin(tab.url) !== origin) {
+		if (tab?.id !== tabId || siteOrigin(tab.url) !== origin) {
 			adopting -= 1;
 			if (destroyed) return;
 			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED_ERROR);
@@ -508,12 +507,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		if (endedSessions.has(session.sessionId)) return { label: ADD_TAB, reason: SESSION_ENDED };
 		if (tabId === undefined) return { label: ADD_TAB, reason: NO_ACTIVE_TAB };
 		if (activeTab?.incognito) return { label: ADD_TAB, reason: PRIVATE_TAB_ERROR };
-		if (!allowedPage(activeTab?.url) || mailbox(activeTab?.url)) return { label: ADD_TAB, reason: BLOCKED_TAB_ERROR };
-		if (holdsActiveTab(session.sessionId)) return { label: SELECT_TAB, tabId };
+		const url = activeTab?.url;
+		if (!allowedPage(url) || mailbox(url)) return { label: ADD_TAB, reason: BLOCKED_TAB_ERROR };
+		const target = { tabId, origin: new URL(url).origin };
+		if (holdsActiveTab(session.sessionId)) return { label: SELECT_TAB, target };
 		const owner = sessions.find((other) => holdsActiveTab(other.sessionId));
 		return owner && owner.runs.length > 0
 			? { label: ADD_TAB, reason: `${owner.agentIdentity} is using this tab` }
-			: { label: ADD_TAB, tabId };
+			: { label: ADD_TAB, target };
 	}
 
 	function readDrives(): Map<string, Drive> {
@@ -533,7 +534,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 			chat: () => openChat(sessionId),
 			stop: () => stopSession(sessionId),
 			unpair: () => unpair(sessionId),
-			adopt: (tabId: number) => adoptTab(sessionId, tabId),
+			adopt: (target: AdoptTarget) => adoptTab(sessionId, target),
 		};
 		const row = createAgentRow(doc, sessionId, actions, now);
 		rows.set(sessionId, row);

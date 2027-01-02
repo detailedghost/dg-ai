@@ -9,7 +9,9 @@ export type Drive =
 	| { readonly kind: "dg-browser" }
 	| { readonly kind: "stopped" };
 
-export type AdoptState = { readonly label: string; readonly tabId?: number; readonly reason?: string };
+export type AdoptTarget = { readonly tabId: number; readonly origin: string };
+
+export type AdoptState = { readonly label: string; readonly target?: AdoptTarget; readonly reason?: string };
 
 export type AgentRowState = {
 	readonly label: string;
@@ -24,7 +26,7 @@ export type AgentRowActions = {
 	chat(): Promise<void>;
 	stop(): Promise<void>;
 	unpair(): Promise<void>;
-	adopt(tabId: number): Promise<void>;
+	adopt(target: AdoptTarget): Promise<void>;
 };
 
 export type AgentRow = {
@@ -160,6 +162,7 @@ export function createAgentRow(doc: Document, sessionId: string, actions: AgentR
 	let state: AgentRowState | undefined;
 	let stopping = false;
 	let adoptShown = "";
+	let offered: AdoptTarget | undefined;
 	let failure: string | undefined;
 
 	async function runStop(): Promise<void> {
@@ -179,8 +182,10 @@ export function createAgentRow(doc: Document, sessionId: string, actions: AgentR
 	}
 
 	async function runAdopt(): Promise<void> {
-		const tabId = state?.adopt?.tabId;
-		if (tabId !== undefined) await actions.adopt(tabId);
+		const target = offered;
+		if (!target || !state?.adopt?.target) return;
+		offered = undefined;
+		await actions.adopt(target);
 	}
 
 	chat.addEventListener("click", () => void actions.chat());
@@ -200,12 +205,13 @@ export function createAgentRow(doc: Document, sessionId: string, actions: AgentR
 
 	function showAdopt(wanted: AdoptState | undefined): void {
 		if (!wanted) return;
+		offered ??= wanted.target;
 		const key = JSON.stringify(wanted);
 		if (key === adoptShown) return;
 		adoptShown = key;
-		const { label, reason, tabId } = wanted;
+		const { label, reason, target } = wanted;
 		adopt.replaceChildren(...(reason ? [label, " ", element(doc, "span", "why", reason)] : [label]));
-		if (tabId === undefined) adopt.setAttribute("aria-disabled", "true");
+		if (!target) adopt.setAttribute("aria-disabled", "true");
 		else adopt.removeAttribute("aria-disabled");
 	}
 
