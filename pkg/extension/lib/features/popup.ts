@@ -1,6 +1,7 @@
-import { allowedPage, mailbox } from "@/lib/background/tab-guards";
+import { allowedPage, mailbox, siteOrigin } from "@/lib/background/tab-guards";
 import { videoRecordingSupported } from "@/lib/features/demo-recorder";
 import {
+	ADOPT_TAB_CHANGED_ERROR,
 	BLOCKED_TAB_ERROR,
 	type KeptGroupView,
 	MSG,
@@ -43,7 +44,6 @@ const SESSION_ENDED = "This session no longer controls the browser.";
 const ADD_TAB = "Add this tab";
 const SELECT_TAB = "Select this tab";
 const UNPAIR_FAILED = "Could not unpair this agent. Try again.";
-const ADOPT_TAB_CHANGED = "The tab changed. Try again.";
 const NO_SHORTCUT =
 	"No keyboard shortcut is assigned to DeeGee. Assign one in your browser's extension shortcuts.";
 
@@ -480,18 +480,18 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 
 	async function adoptTab(sessionId: string, tabId: number): Promise<void> {
 		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
-		const shownSite = hostOf(activeTab?.url ?? "");
+		const origin = siteOrigin(activeTab?.url);
 		adopting += 1;
 		const [tab] = await queryActiveTab().catch(() => []);
-		if (tab?.id !== tabId || hostOf(tab.url ?? "") !== shownSite) {
+		if (!origin || tab?.id !== tabId || siteOrigin(tab.url) !== origin) {
 			adopting -= 1;
 			if (destroyed) return;
-			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED);
+			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED_ERROR);
 			await readAgents();
 			return;
 		}
 		const reply = (await runtime
-			.sendMessage({ type: MSG.agentTabAdopt, sessionId, agentIdentity, tabId })
+			.sendMessage({ type: MSG.agentTabAdopt, sessionId, agentIdentity, tabId, origin })
 			.catch(() => undefined)) as Reply;
 		adopting -= 1;
 		if (destroyed) return;

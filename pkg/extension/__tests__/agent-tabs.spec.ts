@@ -1499,6 +1499,72 @@ describe("agent tabs messages", () => {
 	}
 
 
+	describe("adopt with the site the popup showed", () => {
+		const SHOWN = "https://shown.example.test";
+		const OTHER = "https://other.example.test/page";
+		const CHANGED = { ok: false, error: "The tab changed. Try again." };
+
+		function navigateAfterFirstRead(fake: ReturnType<typeof boot>["fake"], tabId: number) {
+			const read = fake.api.tabs.get;
+			let reads = 0;
+			fake.api.tabs.get = async (id: number) => {
+				const tab = { ...(await read(id)) };
+				if (id === tabId && ++reads === 1) fake.tabs.get(id)!.url = OTHER;
+				return tab;
+			};
+		}
+
+		const adoptFrom = (send: ReturnType<typeof boot>["send"], tabId: number, origin: unknown) =>
+			send({ type: MSG.agentTabAdopt, sessionId: SESSION_A, agentIdentity: "agent", tabId, origin });
+
+		it("does not group a tab that goes to another site during the adopt", async () => {
+			const { fake, send, list } = boot({ tabs: [tabOf({ id: 5, url: `${SHOWN}/a` })] });
+			navigateAfterFirstRead(fake, 5);
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+			expect((await list()).reply?.groups).toEqual([]);
+		});
+
+		it("does not select a group tab that goes to another site during the adopt", async () => {
+			const { fake, send, list } = boot({
+				tabs: [tabOf({ id: 5, url: `${SHOWN}/a` }), tabOf({ id: 6, url: `${SHOWN}/b` })],
+			});
+			await adoptFrom(send, 5, SHOWN);
+			await adoptFrom(send, 6, SHOWN);
+			navigateAfterFirstRead(fake, 5);
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			const groups = (await list()).reply?.groups as { tabs: { tabId: number; selected: boolean }[] }[];
+			expect(groups[0]?.tabs.filter((tab) => tab.selected).map((tab) => tab.tabId)).toEqual([6]);
+		});
+
+		it.each([
+			["the tab is on another path of that site", SHOWN],
+			["the request names no site", undefined],
+		])("hands over the tab when %s", async (_name, origin) => {
+			const { fake, send } = boot({ tabs: [tabOf({ id: 5, url: `${SHOWN}/deep/path?q=1` })] });
+
+			const { reply } = await adoptFrom(send, 5, origin);
+
+			expect(reply).toEqual({ ok: true });
+			expect(fake.tabs.get(5)?.groupId).toBeGreaterThanOrEqual(0);
+		});
+
+		it("refuses a site that is not a string", async () => {
+			const { fake, send } = boot({ tabs: [tabOf({ id: 5, url: `${SHOWN}/a` })] });
+
+			const { reply } = await adoptFrom(send, 5, 7);
+
+			expect(reply).toEqual({ ok: false, error: "invalid request" });
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+	});
+
 	it("registers exactly one runtime message listener", () => {
 		boot();
 

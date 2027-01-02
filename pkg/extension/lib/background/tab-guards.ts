@@ -20,6 +20,10 @@ export function allowedPage(url: string | undefined): url is string {
 	return !STORE_HOSTS.has(new URL(url).hostname);
 }
 
+export function siteOrigin(url: string | undefined): string | undefined {
+	return url && URL.canParse(url) ? new URL(url).origin : undefined;
+}
+
 export function mailbox(url: string | undefined): boolean {
 	try {
 		return isProtonMailOrigin(new URL(url ?? "").origin);

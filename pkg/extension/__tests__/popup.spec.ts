@@ -1146,7 +1146,7 @@ describe("mountPopup agent tabs", () => {
 			await settle();
 
 			expect(harness.sent(MSG.agentTabAdopt)).toEqual([
-				{ type: MSG.agentTabAdopt, sessionId: BETA_ID, agentIdentity: "beta", tabId: 7 },
+				{ type: MSG.agentTabAdopt, sessionId: BETA_ID, agentIdentity: "beta", tabId: 7, origin: new URL(PAGE_URL).origin },
 			]);
 			expect(harness.sent(MSG.agentTabsRequest).length).toBeGreaterThan(before);
 			harness.handle.destroy();
@@ -1279,7 +1279,7 @@ describe("mountPopup agent tabs", () => {
 			item?.click();
 			await settle();
 			expect(harness.sent(MSG.agentTabAdopt)).toEqual([
-				{ type: MSG.agentTabAdopt, sessionId: ALPHA_ID, agentIdentity: "alpha", tabId: 7 },
+				{ type: MSG.agentTabAdopt, sessionId: ALPHA_ID, agentIdentity: "alpha", tabId: 7, origin: new URL(PAGE_URL).origin },
 			]);
 			harness.handle.destroy();
 		});

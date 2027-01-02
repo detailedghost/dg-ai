@@ -1,5 +1,6 @@
 import { describeError } from "@dg/common";
 import {
+	ADOPT_TAB_CHANGED_ERROR,
 	type AgentTabAdoptReply,
 	type AgentTabsReply,
 	BLOCKED_TAB_ERROR,
@@ -11,7 +12,7 @@ import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
 import { createSessionControl, ENDED_MESSAGE, readLocalByPrefix, stopExpired } from "./session-control";
 import { isOwnPageSender } from "./popup-sender";
-import { allowedPage, mailbox } from "./tab-guards";
+import { allowedPage, mailbox, siteOrigin } from "./tab-guards";
 
 export type BrowserTab = {
 	id?: number;
@@ -606,6 +607,12 @@ export function createAgentTabs({
 		return { sessionId, agentIdentity, groupId, title, color };
 	}
 
+	async function requireShownSite({ tabId, origin }: { tabId: number; origin: string | undefined }): Promise<void> {
+		if (origin === undefined) return;
+		const tab = await api.tabs.get(tabId).catch(() => undefined);
+		if (siteOrigin(tab?.url) !== origin) throw new Error(ADOPT_TAB_CHANGED_ERROR);
+	}
+
 	return {
 		open({
 			sessionId,
@@ -669,10 +676,13 @@ export function createAgentTabs({
 			sessionId,
 			agentIdentity,
 			tabId,
+			origin,
 		}: {
 			sessionId: string;
 			agentIdentity: string;
 			tabId: number;
+			/** The site the person saw; the tab must still be on it. */
+			origin?: string;
 		}): Promise<{ recoveredTabIds: number[] }> {
 			return locked(async () => {
 				requireLive(sessionId);
@@ -689,6 +699,7 @@ export function createAgentTabs({
 				const record = found ?? recovered?.record;
 				const recoveredTabIds = recovered?.tabIds ?? [];
 				if (record && tab.groupId === record.groupId) {
+					await requireShownSite({ tabId, origin });
 					await write({ ...record, selectedTabId: tabId, lastActiveAt: now() });
 					return { recoveredTabIds };
 				}
@@ -705,6 +716,7 @@ export function createAgentTabs({
 						MAX_AGENT_TABS
 				)
 					throw new AgentGroupFullError();
+				await requireShownSite({ tabId, origin });
 				const joined = await joinGroup({
 					record,
 					groupWindow,
@@ -1136,11 +1148,12 @@ export function createAgentTabs({
 export type AgentTabs = ReturnType<typeof createAgentTabs>;
 
 function adoptRequest(message: unknown) {
-	const { sessionId, agentIdentity, tabId } = message as Record<string, unknown>;
+	const { sessionId, agentIdentity, tabId, origin } = message as Record<string, unknown>;
 	return typeof sessionId === "string" &&
 		typeof agentIdentity === "string" &&
-		typeof tabId === "number"
-		? { sessionId, agentIdentity, tabId }
+		typeof tabId === "number" &&
+		(origin === undefined || typeof origin === "string")
+		? { sessionId, agentIdentity, tabId, origin }
 		: undefined;
 }
 
