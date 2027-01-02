@@ -1325,6 +1325,22 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
+		test("sends nothing when this tab returns to the first site before the popup reads it again", async () => {
+			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
+			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
+			options.tab = { id: 7, url: "https://other.test/page" };
+			harness.broadcast({});
+			await settle();
+			options.tab = { id: 7, url: PAGE_URL };
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("The tab changed. Try again.");
+			harness.handle.destroy();
+		});
+
 		test("never moves a tab itself: the popup source calls neither tabs.group nor innerHTML", () => {
 			const source = readFileSync(
 				new URL("../lib/features/popup.ts", import.meta.url),

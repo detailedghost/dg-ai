@@ -480,9 +480,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 
 	async function adoptTab(sessionId: string, { tabId, origin }: AdoptTarget): Promise<void> {
 		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
+		const drawn = activeTab;
 		adopting += 1;
 		const [tab] = await queryActiveTab().catch(() => []);
-		if (tab?.id !== tabId || siteOrigin(tab.url) !== origin) {
+		if ([drawn, tab].some((seen) => seen?.id !== tabId || siteOrigin(seen.url) !== origin)) {
 			adopting -= 1;
 			if (destroyed) return;
 			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED_ERROR);
