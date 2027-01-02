@@ -59,6 +59,24 @@ test("the command of the login unit shows one notice when the daemon does not st
 	expect(tool.count()).toBe(1);
 }, 40_000);
 
+test.each(["the same port", "another port"])("a second daemon on %s that gives up is not a crash of the first", async (where) => {
+	dgHome = freshDgHome();
+	const port = allocatePort();
+	const tool = fakeNoticeTool(dgHome);
+
+	const first = await start(port, tool.env);
+	const second = spawnServe(dgHome, where === "the same port" ? port : allocatePort(), tool.env);
+	await Promise.race([second.exited, Bun.sleep(5_000)]);
+	second.kill("SIGTERM");
+	await second.exited;
+	first.kill("SIGTERM");
+	await first.exited;
+	await start(port, tool.env);
+	await Bun.sleep(QUIET_MS);
+
+	expect(tool.count()).toBe(0);
+}, 40_000);
+
 test("dg daemon stop --force is not a crash", async () => {
 	dgHome = freshDgHome();
 	const port = allocatePort();
