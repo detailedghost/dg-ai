@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { uptime } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "@dg/common";
@@ -104,13 +104,23 @@ function shownRecently(path: string, now: number): boolean {
 	}
 }
 
+function reserveHour(path: string, now: number): boolean {
+	if (shownRecently(path, now)) return false;
+	rmSync(path, { force: true });
+	try {
+		writeFileSync(path, String(now), { flag: "wx", mode: 0o600 });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 async function sendHourly(paths: DgPaths, notice: DesktopNotice, seams: CrashNoticeSeams): Promise<NoticeResult> {
 	const path = join(paths.daemonDir, CRASH_NOTICE_FILE);
 	const now = seams.now ?? Date.now();
-	if (shownRecently(path, now)) return "off";
 	const { sendAutomaticNotice } = await import("@dg/common/node/notice-switch");
 	ensurePrivateDir(paths.daemonDir);
-	writeFileAtomic(path, String(now));
+	if (!reserveHour(path, now)) return "off";
 	const result = await sendAutomaticNotice(notice, { env: seams.env, paths, send: seams.send });
 	if (result !== "sent") rmSync(path, { force: true });
 	return result;

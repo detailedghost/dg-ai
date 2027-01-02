@@ -167,6 +167,13 @@ describe("showCrashNotice", () => {
 });
 
 describe("showGaveUpNotice", () => {
+	test("two calls at the same time show one notice", async () => {
+		const results = await Promise.all([showGaveUpNotice(paths, seams()), showGaveUpNotice(paths, seams())]);
+
+		expect(results.sort()).toEqual(["off", "sent"]);
+		expect(sent).toHaveLength(1);
+	});
+
 	test("says that the daemon does not run, and shares the hour with the crash notice", async () => {
 		expect(await showGaveUpNotice(paths, seams())).toBe("sent");
 		crash();
