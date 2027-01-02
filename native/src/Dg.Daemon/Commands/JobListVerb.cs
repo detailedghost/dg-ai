@@ -38,9 +38,9 @@ public static class JobListVerb
             return;
         }
         foreach (var row in rows)
-            host.Say(row.Line);
+            host.Say(Sanitize.Apply(row.Line));
         foreach (var row in scheduled)
-            host.Say(row.Line);
+            host.Say(Sanitize.Apply(row.Line));
     }
 
     private static async Task<(List<Row> Rows, List<Row> Scheduled)> CollectAsync(JobHost host, CancellationToken ct)

@@ -23,11 +23,14 @@ public sealed class JobListVerbTests
         public void Dispose() { }
     }
 
-    private static async Task<(LifecycleRig Rig, int Exit)> RunAsync(params string[] extra)
+    private static Task<(LifecycleRig Rig, int Exit)> RunAsync(params string[] extra) =>
+        RunWithConfigAsync("""{"jobsVersion":2,"jobs":{}}""", extra);
+
+    private static async Task<(LifecycleRig Rig, int Exit)> RunWithConfigAsync(string config, params string[] extra)
     {
         var rig = new LifecycleRig();
         Directory.CreateDirectory(rig.Paths.DaemonDir);
-        File.WriteAllText(rig.Paths.DaemonConfigPath, """{"jobsVersion":2,"jobs":{}}""");
+        File.WriteAllText(rig.Paths.DaemonConfigPath, config);
         var host = new JobHost
         {
             Lifecycle = rig.Host,
@@ -53,6 +56,33 @@ public sealed class JobListVerbTests
         var line = rig.Stdout.Split('\n').Single(entry => entry.StartsWith("fresh", StringComparison.Ordinal));
         Assert.Equal(0, exit);
         Assert.True(line.IndexOf("was \"old\"", StringComparison.Ordinal) >= "fresh".Length);
+    }
+
+    [Fact]
+    public async Task List_LineBreakInAScheduledRow_KeepsTheRowOnOneLine()
+    {
+        var (rig, exit) = await RunWithConfigAsync(
+            """{"jobsVersion":2,"jobs":{"bad\nforged":{"argv":["a"],"cwd":"/","schedule":"0 9 * * *\nforged  enabled"}}}""");
+        using var _ = rig;
+
+        var rows = rig.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(entry => entry.Contains("forged", StringComparison.Ordinal)).ToList();
+        Assert.Equal(0, exit);
+        var row = Assert.Single(rows);
+        Assert.StartsWith("bad\\u{a}forged", row, StringComparison.Ordinal);
+        Assert.Contains("0 9 * * *\\u{a}forged  enabled", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task List_LineBreakInAContinuousRow_KeepsTheRowOnOneLine()
+    {
+        var (rig, exit) = await RunWithConfigAsync(
+            """{"jobsVersion":2,"jobs":{"bad\r\nforged":{"continuous":true,"argv":["a"],"cwd":"/"}}}""");
+        using var _ = rig;
+
+        var rows = rig.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(entry => entry.Contains("forged", StringComparison.Ordinal)).ToList();
+        Assert.Equal(0, exit);
+        var row = Assert.Single(rows);
+        Assert.StartsWith("bad\\u{d}\\u{a}forged", row, StringComparison.Ordinal);
     }
 
     [Fact]
