@@ -59,9 +59,12 @@ export function setText(node: HTMLElement, text: string): void {
 	if (node.textContent !== text) node.textContent = text;
 }
 
-function setChildren(parent: HTMLElement, wanted: readonly HTMLElement[]): void {
-	const same = parent.children.length === wanted.length && wanted.every((node, index) => parent.children[index] === node);
-	if (!same) parent.replaceChildren(...wanted);
+/** Nodes that stay are not detached, so they keep the focus. */
+export function setChildren(parent: HTMLElement, wanted: readonly HTMLElement[]): void {
+	for (const child of [...parent.children]) if (!wanted.includes(child as HTMLElement)) child.remove();
+	for (const [index, node] of wanted.entries()) {
+		if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] ?? null);
+	}
 }
 
 export function accordionRow(
@@ -209,10 +212,10 @@ export function createAgentRow(doc: Document, sessionId: string, actions: AgentR
 	function showBody({ session, drive }: AgentRowState): void {
 		const items = session ? renderAgentItems(session, { doc, now }) : [];
 		tree.replaceChildren(...items);
-		setChildren(foot, drive ? [id, adopt, unpairLine] : [id, adopt]);
+		setChildren(foot, [id, ...(session ? [adopt] : []), ...(session && drive ? [unpairLine] : [])]);
 		setChildren(body, [
 			...(items.length > 0 ? [tree] : []),
-			...(session ? [foot] : []),
+			foot,
 			...(failure === undefined ? [] : [error]),
 		]);
 	}

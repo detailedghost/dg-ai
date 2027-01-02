@@ -977,6 +977,20 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
+		test("keeps the focus on the chat icon when its row starts to drive, gets the mark and moves", async () => {
+			const harness = await mounted(withTabs([alpha, beta], []), { tabId: 7 });
+			const chat = iconOf(harness.root, "Open chat with beta");
+			chat?.focus();
+			harness.world.agentTabs = { groups: [groups[1]] };
+
+			harness.broadcast({});
+			await settle();
+
+			expect(openRows(harness.root)[0]).toEqual(["beta", true, true]);
+			expect(harness.root.ownerDocument.activeElement).toBe(chat);
+			harness.handle.destroy();
+		});
+
 		test("moves the mark when the tab goes to another agent", async () => {
 			const harness = await mounted(withTabs([alpha, beta], groups), { tabId: 7 });
 			harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "blue", [tabRow(11), tabRow(7)]), groupOf(BETA_ID, "red", [tabRow(8)])] };
@@ -1257,6 +1271,23 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
+		test("sends nothing and says why when this tab changed after the last read", async () => {
+			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
+			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
+			options.tab = { id: 8, url: PAGE_URL };
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("The tab changed. Try again.");
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt).map((message) => message.tabId)).toEqual([8]);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")).toBeNull();
+			harness.handle.destroy();
+		});
+
 		test("never moves a tab itself: the popup source calls neither tabs.group nor innerHTML", () => {
 			const source = readFileSync(
 				new URL("../lib/features/popup.ts", import.meta.url),
@@ -1527,6 +1558,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		const harness = await mounted(withTabs([], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 
 		expect(harness.root.querySelector(".sub")?.textContent).toBe("no agents");
+		expect(driving(harness.root)?.querySelector(".d-body")?.textContent).toBe(ALPHA_ID.slice(0, 8));
 		expect(driving(harness.root)?.querySelector("b")?.textContent).toBe(ALPHA_ID.slice(0, 8));
 		expect([...(driving(harness.root)?.querySelectorAll("button") ?? [])]).toEqual([
 			stopButton(harness.root, ALPHA_ID.slice(0, 8)) as HTMLButtonElement,

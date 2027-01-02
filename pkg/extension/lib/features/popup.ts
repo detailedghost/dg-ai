@@ -23,7 +23,7 @@ import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 import { brandMark } from "./brand";
 import { button, element } from "./dom";
 import { agentLabel, parseSessions } from "./pairing-sessions";
-import { accordionRow, type AdoptState, type AgentRow, createAgentRow, type Drive, setText } from "./popup-agent-row";
+import { accordionRow, type AdoptState, type AgentRow, createAgentRow, type Drive, setChildren, setText } from "./popup-agent-row";
 import { parseWebMcpGrants, webMcpGrantRow } from "./webmcp-grants";
 
 const TICK_MS = 2000;
@@ -43,6 +43,7 @@ const SESSION_ENDED = "This session no longer controls the browser.";
 const ADD_TAB = "Add this tab";
 const SELECT_TAB = "Select this tab";
 const UNPAIR_FAILED = "Could not unpair this agent. Try again.";
+const ADOPT_TAB_CHANGED = "The tab changed. Try again.";
 const NO_SHORTCUT =
 	"No keyboard shortcut is assigned to DeeGee. Assign one in your browser's extension shortcuts.";
 
@@ -479,6 +480,14 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 	async function adoptTab(sessionId: string, tabId: number): Promise<void> {
 		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
 		adopting += 1;
+		const [tab] = await queryActiveTab().catch(() => []);
+		if (tab?.id !== tabId) {
+			adopting -= 1;
+			if (destroyed) return;
+			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED);
+			await readAgents();
+			return;
+		}
 		const reply = (await runtime
 			.sendMessage({ type: MSG.agentTabAdopt, sessionId, agentIdentity, tabId })
 			.catch(() => undefined)) as Reply;
@@ -534,12 +543,9 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		const bySession = new Map(paired.map((session) => [session.sessionId, session]));
 		const rank = (sessionId: string) => (holdsActiveTab(sessionId) ? 0 : drives.has(sessionId) ? 1 : 2);
 		const order = [...new Set([...bySession.keys(), ...drives.keys()])].sort((a, b) => rank(a) - rank(b));
-		for (const [sessionId, { row }] of rows) {
-			if (order.includes(sessionId)) continue;
-			row.remove();
-			rows.delete(sessionId);
-		}
-		for (const [index, sessionId] of order.entries()) {
+		const focused = doc.activeElement as HTMLElement | null;
+		for (const sessionId of rows.keys()) if (!order.includes(sessionId)) rows.delete(sessionId);
+		const shown = order.map((sessionId) => {
 			const view = rows.get(sessionId) ?? createRow(sessionId);
 			const session = bySession.get(sessionId);
 			view.update({
@@ -550,8 +556,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 				session,
 				adopt: session && adoptState(session),
 			});
-			if (rosterList.children[index] !== view.row) rosterList.insertBefore(view.row, rosterList.children[index] ?? null);
-		}
+			return view.row;
+		});
+		setChildren(rosterList, shown);
+		if (focused?.isConnected && doc.activeElement !== focused) focused.focus();
 		setText(dgNote, dgError ?? DG_REVOKE_NOTE);
 		dgNote.classList.toggle("err", dgError !== undefined);
 		if (dgAgents.size === 0) dgFoot.remove();

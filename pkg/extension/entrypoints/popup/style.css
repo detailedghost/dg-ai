@@ -368,10 +368,6 @@ summary:focus-visible,
 	padding-left: calc(1ch + 8px);
 }
 
-.d-body:empty {
-	margin: 0;
-}
-
 .d-body .note {
 	margin: 4px 0 0;
 }
