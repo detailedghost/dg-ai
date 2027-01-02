@@ -11,6 +11,12 @@ internal static partial class TableDump
 
     public static List<Dictionary<string, object?>> Rows(PhoneDb db, string sql)
     {
+        lock (db)
+            return ReadRows(db, sql);
+    }
+
+    private static List<Dictionary<string, object?>> ReadRows(PhoneDb db, string sql)
+    {
         using var command = db.Connection.CreateCommand();
         command.CommandText = sql;
         using var reader = command.ExecuteReader();

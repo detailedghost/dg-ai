@@ -13,7 +13,7 @@ public sealed class TimerInterpreterTests : IDisposable
         _probe.Note($"msg:{message.GetType().Name}");
         return message switch
         {
-            Step { Name: "arm" } => new ReduceResult(state, [new StartTimer("rival", Due)]),
+            Step { Name: "arm" } => new ReduceResult(state, [new StartTimer("rival", Due), new Mark("armed")]),
             Step { Name: "disarm" } => new ReduceResult(state, [new CancelTimer("rival")]),
             TimerFired fired => new ReduceResult(state, [new Mark($"fired:{fired.Key}")]),
             _ => new ReduceResult(state, []),
@@ -87,10 +87,10 @@ public sealed class TimerInterpreterTests : IDisposable
         var runtime = Start(out var run);
 
         runtime.Post(new Step("arm"));
-        await WaitForSeenAsync("msg:Step");
+        await WaitForSeenAsync("effect:armed");
         _probe.Time.Advance(Due - TimeSpan.FromMilliseconds(1));
         runtime.Post(new Step("arm"));
-        await WaitForSeenCountAsync("msg:Step", 2);
+        await WaitForSeenCountAsync("effect:armed", 2);
         _probe.Time.Advance(TimeSpan.FromMilliseconds(1));
         var afterFirstDue = _probe.Seen.Count(entry => entry == "msg:TimerFired");
         _probe.Time.Advance(Due);
