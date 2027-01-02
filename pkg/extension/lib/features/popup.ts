@@ -436,6 +436,7 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		}
 		sessions = parseSessions(reply);
 		showAgents(sessions);
+		if (sessions.length > 0) setText(sub, tabLine());
 		const daemonReachable =
 			sessions.some((session) => session.connected) ||
 			(await findPort()) !== undefined;
@@ -675,11 +676,13 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 		return banner;
 	}
 
-	function showPaired(daemonDown: boolean): void {
+	function tabLine(): string {
 		const site = hostOf(activeTab?.url ?? "");
-		showBody(daemonDown ? "paired-down" : "paired", site ? `${site} · this tab` : agentCount(sessions.length), () =>
-			daemonDown ? [daemonDownBanner()] : [],
-		);
+		return site ? `${site} · this tab` : agentCount(sessions.length);
+	}
+
+	function showPaired(daemonDown: boolean): void {
+		showBody(daemonDown ? "paired-down" : "paired", tabLine(), () => (daemonDown ? [daemonDownBanner()] : []));
 	}
 
 	async function trustDaemon(error: HTMLElement, trust: HTMLButtonElement, daemonId: string | undefined): Promise<void> {

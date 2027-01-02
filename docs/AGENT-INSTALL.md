@@ -469,7 +469,7 @@ Each line has icon buttons:
 - **Stop** ends browser control for an agent that drives tabs.
 - **Unpair** shows in place of Stop when the agent drives no tab. It removes that session's saved pairing and closes its connection. The agent session keeps running. Other pairings stay connected. The extension does not adopt that session again until it closes.
 
-The open line also shows the short session id and **Add this tab**, which hands the current tab to that agent. For an agent that drives tabs, or that you just stopped, **Unpair** is there and not in the line. The extension does not hand over the tab when it changed after the popup read it. Click again.
+The open line also shows the short session id and **Add this tab**, which hands the current tab to that agent. For an agent that drives tabs, or that you just stopped, **Unpair** is there and not in the line. The extension does not hand over a tab when another tab or another site is there since the popup read it. Click again.
 
 **Add this tab** refuses a tab in a private window and a browser page. It also refuses a tab that another agent owns while that agent has pending runs.
 

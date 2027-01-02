@@ -370,6 +370,19 @@ describe("mountPopup paired view", () => {
 		handle.destroy();
 	});
 
+	test("names the new site together with the rows, before the daemon probe answers", async () => {
+		const options: BootOptions = { tab: { id: 7, url: "https://old.test/" } };
+		const harness = await mounted(paired(beta), options);
+		options.tab = { id: 8, url: "https://new.test/" };
+		harness.world.port = new Promise(() => undefined) as never;
+
+		harness.broadcast({});
+		await settle();
+
+		expect(harness.root.querySelector(".sub")?.textContent).toBe("new.test · this tab");
+		harness.handle.destroy();
+	});
+
 	test("renders one row per agent with identity, chat and Unpair icons, and the short session id inside", async () => {
 		const { root, handle } = await mounted(paired(alpha, beta));
 
