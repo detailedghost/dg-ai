@@ -262,18 +262,24 @@ public sealed class RosterService
     public async ValueTask<long> AskForReceiptsAsync(long since, CancellationToken cancellationToken)
     {
         var oldest = long.MaxValue;
-        var asked = 0;
+        List<string> peers = [];
         foreach (var contact in PhoneStore.ListContacts(_db))
         {
             if (contact.Via == "roster")
                 continue;
-            var answered = RosterReceipts.ReadAnswered(_db, contact.Npub);
-            oldest = Math.Min(oldest, answered);
-            if (answered >= since || asked == RosterFlush.Fanout || !RosterReceipts.TryAsk(_db, contact.Npub, Now()))
+            peers.Add(contact.Npub);
+            oldest = Math.Min(oldest, RosterReceipts.ReadAnswered(_db, contact.Npub));
+        }
+        var start = peers.IndexOf(RosterReceipts.ReadLastAsked(_db) ?? "") + 1;
+        var asked = 0;
+        for (var step = 0; step < peers.Count && asked < RosterFlush.Fanout; step++)
+        {
+            var npub = peers[(start + step) % peers.Count];
+            if (RosterReceipts.ReadAnswered(_db, npub) >= since || !RosterReceipts.TryAsk(_db, npub, Now()))
                 continue;
             asked++;
-            if (!await SendAsync(contact.Npub, RosterIntent.Offer, true, null, null, cancellationToken))
-                RosterReceipts.ForgetAsk(_db, contact.Npub);
+            if (!await SendAsync(npub, RosterIntent.Offer, true, null, null, cancellationToken))
+                RosterReceipts.ForgetAsk(_db, npub);
         }
         return oldest;
     }

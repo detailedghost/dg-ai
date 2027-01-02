@@ -508,6 +508,7 @@ export async function settleCaughtRosters(deps: RosterDeps, controls: readonly C
 const ASK_AGAIN_SECONDS = 24 * 60 * 60;
 const CLOCK_SKEW_SECONDS = 60;
 const rosterAsked = (npub: string): string => `roster_asked:${npub}`;
+const ROSTER_LAST_ASKED = "roster_last_asked";
 const rosterAnswered = (npub: string): string => `roster_answered:${npub}`;
 
 /** Remembers that a machine applied the last offer. It answers only after it applied the offer. */
@@ -518,16 +519,19 @@ function noteRosterAnswer(db: PhoneDb, npub: string, answeredAt: number): void {
 
 /** Offers the roster once a day to each paired machine that did not answer an offer made at `since` or later. Returns the oldest answered offer. */
 export async function askForRosterReceipts(deps: RosterDeps, since: number): Promise<number> {
-	let oldest = Number.POSITIVE_INFINITY;
+	const peers = listContacts(deps.db).filter((row) => row.via !== "roster").map((row) => row.npub);
+	const answeredAt = (npub: string) => deps.db.get<number>(rosterAnswered(npub)) ?? 0;
+	const oldest = Math.min(...peers.map(answeredAt));
+	const start = peers.indexOf(deps.db.get<string>(ROSTER_LAST_ASKED) ?? "") + 1;
 	let asked = 0;
-	for (const contact of listContacts(deps.db).filter((row) => row.via !== "roster")) {
-		const answered = deps.db.get<number>(rosterAnswered(contact.npub)) ?? 0;
-		oldest = Math.min(oldest, answered);
-		const isAsked = Math.abs(deps.now() - (deps.db.get<number>(rosterAsked(contact.npub)) ?? 0)) < ASK_AGAIN_SECONDS;
-		if (answered >= since || asked === ROSTER_FANOUT || isAsked) continue;
+	for (const npub of [...peers.slice(start), ...peers.slice(0, start)]) {
+		if (asked === ROSTER_FANOUT) break;
+		const isAsked = Math.abs(deps.now() - (deps.db.get<number>(rosterAsked(npub)) ?? 0)) < ASK_AGAIN_SECONDS;
+		if (answeredAt(npub) >= since || isAsked) continue;
 		asked += 1;
-		deps.db.set(rosterAsked(contact.npub), deps.now());
-		if (!(await sendRoster(deps, contact.npub, "offer", { force: true }))) deps.db.unset(rosterAsked(contact.npub));
+		deps.db.set(rosterAsked(npub), deps.now());
+		deps.db.set(ROSTER_LAST_ASKED, npub);
+		if (!(await sendRoster(deps, npub, "offer", { force: true }))) deps.db.unset(rosterAsked(npub));
 	}
 	return oldest;
 }

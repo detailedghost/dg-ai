@@ -1126,6 +1126,27 @@ describe("roster hash", () => {
 		expect(findContactByHandle(d.db, "old")).toBeUndefined();
 	});
 
+	it("asks the later machines next when the first ones cannot be reached", async () => {
+		pool = createFakePool();
+		const asked = new Set<string | undefined>();
+		pool.publish = (relays, event) => {
+			for (const tag of event.tags) if (tag[0] === "p") asked.add(tag[1]);
+			return relays.map(() => Promise.reject(new Error("blocked")));
+		};
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const pubs = Array.from({ length: ROSTER_FANOUT + 2 }, (_, index) => {
+			const pub = getPublicKey(generateSecretKey());
+			pairContact(d.db, nip19.npubEncode(pub), `peer-${String(index).padStart(2, "0")}`);
+			return pub;
+		});
+
+		await askForRosterReceipts(d, NOW);
+		await askForRosterReceipts(d, NOW);
+
+		expect(pubs.filter((pub) => !asked.has(pub))).toEqual([]);
+	});
+
 	it("offers the roster once a day until the machine answers an offer", async () => {
 		pool = createFakePool();
 		let clock = NOW;

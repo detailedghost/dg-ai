@@ -458,6 +458,25 @@ public sealed class RosterServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AskForReceiptsAsync_FirstMachinesCannotBeReached_AsksTheLaterOnesNext()
+    {
+        List<string> pubs = [];
+        for (var index = 0; index < RosterFlush.Fanout + 2; index++)
+            pubs.Add(_rig.Befriend($"peer-{index:d2}").Pub);
+        HashSet<string> asked = new(StringComparer.Ordinal);
+        _rig.Pool.Ack = (_, wrap) =>
+        {
+            asked.UnionWith(wrap.Tags.Where(static tag => tag[0] == "p").Select(static tag => tag[1]));
+            return ValueTask.FromResult(new PublishAck(false, "blocked"));
+        };
+
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+        await Service.AskForReceiptsAsync(_rig.Time.Seconds, CancellationToken.None);
+
+        Assert.Empty(pubs.Except(asked));
+    }
+
+    [Fact]
     public async Task AskForReceiptsAsync_MachineAnswersTheOffer_ReturnsTheTimeOfTheOffer()
     {
         var bob = _rig.Befriend("bob");
