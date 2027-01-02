@@ -1,25 +1,18 @@
-import {
-	CHAT_CODE_PATH,
-	OWNER_TOKEN_HEADER,
-	type SessionBootstrap,
-} from "../index";
+import { CHAT_CODE_PATH, type SessionBootstrap } from "../index";
 import { DgCliError } from "../errors";
 import { resolveDgPaths } from "./dg-paths";
 import { requireOwnerToken } from "./owner-token";
-import { loopbackHostHeader } from "./pidfile";
+import { fetchDaemon } from "./daemon-fetch";
 
 /** Trade the owner token for a one-time page code, so no URL carries the session token. */
 export async function mintPageCode({
 	port,
 	sessionId,
 }: Pick<SessionBootstrap, "port" | "sessionId">): Promise<string> {
-	const resp = await fetch(`http://127.0.0.1:${port}${CHAT_CODE_PATH}`, {
+	const resp = await fetchDaemon(port, CHAT_CODE_PATH, {
 		method: "POST",
-		headers: {
-			...loopbackHostHeader(port),
-			"Content-Type": "application/json",
-			[OWNER_TOKEN_HEADER]: requireOwnerToken(resolveDgPaths()),
-		},
+		owner: requireOwnerToken(resolveDgPaths()),
+		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ sessionId }),
 	});
 	if (!resp.ok) {

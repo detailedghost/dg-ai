@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { CHAT_PROTOCOL_VERSION, type DaemonHandle } from "../src/chat-format";
 import { resolveDgPaths } from "../src/node/dg-paths";
 import {
+	findLiveDaemon,
+	isDaemonLive,
 	readPidFile,
 	removePidFileOwnedBy,
 	resolveLiveDaemon,
@@ -90,6 +92,54 @@ describe("resolveLiveDaemon", () => {
 				handle,
 				live: true,
 			});
+		} finally {
+			restore();
+			server.stop(true);
+		}
+	});
+});
+
+describe("isDaemonLive", () => {
+	it("does not follow a /healthz redirect to a server that names the instance", async () => {
+		const target = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: () => Response.json({ instanceId: "abc" }),
+		});
+		const listener = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: (request) =>
+				Response.redirect(`http://127.0.0.1:${target.port}${new URL(request.url).pathname}`, 307),
+		});
+		try {
+			const handle = handleFor(listener.port as number, process.pid);
+			expect(await isDaemonLive(handle)).toBe(false);
+			const { paths, restore } = setup();
+			restore();
+			writePidFileAtomic(paths, handle);
+			expect(await findLiveDaemon(paths)).toBeUndefined();
+		} finally {
+			listener.stop(true);
+			target.stop(true);
+		}
+	});
+});
+
+describe("findLiveDaemon", () => {
+	it.each([
+		[0, false],
+		[1, true],
+	])("with process id %p in the pid file finds a daemon: %p", async (pid, found) => {
+		const server = Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch: () => Response.json({ instanceId: "abc" }),
+		});
+		const { paths, restore } = setup();
+		try {
+			writePidFileAtomic(paths, handleFor(server.port as number, pid));
+			expect((await findLiveDaemon(paths)) !== undefined).toBe(found);
 		} finally {
 			restore();
 			server.stop(true);
