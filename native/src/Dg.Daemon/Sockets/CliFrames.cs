@@ -15,6 +15,8 @@ public sealed record CliSendFrame(string Body, string? To) : ACliFrame;
 
 public sealed record CliProgressFrame(string State) : ACliFrame;
 
+public sealed record CliNoticeClaimFrame : ACliFrame;
+
 public sealed record CliPublishFrame(JsValue Commands, JsValue? Subagents) : ACliFrame;
 
 internal static class CliFrames
@@ -36,6 +38,7 @@ internal static class CliFrames
             "cli-progress" => Member(parsed, "state") is { Kind: JsKind.String } state && state.AsString() is "running" or "awaiting-input"
                 ? new CliProgressFrame(state.AsString())
                 : null,
+            "cli-notice-claim" => new CliNoticeClaimFrame(),
             "cli-manifest-publish" => Publish(parsed),
             var other => Dg.Daemon.Overwatch.OverwatchCli.Read(other, parsed),
         };
@@ -79,6 +82,11 @@ internal static class CliFrames
         }
         return new CliPublishFrame(commands!, subagents);
     }
+
+    public static byte[] NoticeClaimResult(bool notify) =>
+        notify
+            ? """{"type":"cli-notice-claim-result","notify":true}"""u8.ToArray()
+            : """{"type":"cli-notice-claim-result","notify":false}"""u8.ToArray();
 
     public static byte[] RecvResult(string outcome) => Write(outcome, static _ => { });
 

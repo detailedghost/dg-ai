@@ -21,6 +21,8 @@ public sealed record ConnectionRecord
 
     public bool LocalPage { get; init; }
 
+    public bool PageHidden { get; init; }
+
     public IReadOnlyList<Capability> Capabilities { get; init; } = [];
 
     public string? ExtensionVersion { get; init; }

@@ -175,7 +175,7 @@ public static partial class SocketsReducer
     {
         var payload = SocketFrames.SessionClosed(closed.SessionId);
         var keepsExtensionState = closed.Reason == CloseReason.DaemonShutdown;
-        var sockets = state.Sockets;
+        var sockets = state.Sockets.WithoutNoticed(closed.SessionId);
         var notified = new HashSet<long>();
         var awaited = new List<long>(sockets.Awaited);
         var effects = new List<IDaemonEffect>();

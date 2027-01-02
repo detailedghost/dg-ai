@@ -24,6 +24,7 @@ export type SocketState = {
 	pwExtVerbs?: readonly string[];
 	phiSitesSent?: string;
 	localPage: boolean;
+	pageHidden?: boolean;
 	stillPinned?: () => boolean;
 };
 
@@ -160,6 +161,7 @@ export function registerInvalidFrame(state: SocketState): boolean {
 
 export class ConnectionManager {
 	private readonly sockets = new Set<ServerWebSocket<SocketState>>();
+	private readonly noticed = new Set<string>();
 	private readonly peerWaiters = new Map<string, Set<() => void>>();
 
 	add(ws: ServerWebSocket<SocketState>): void {
@@ -206,6 +208,26 @@ export class ConnectionManager {
 	pushSessionAdopt(record: AdoptableSession, link: DaemonLink): number {
 		const payload = sessionAdoptPayload(record, link);
 		return this.forEachExtension((ws) => void sendViaQueue(ws, payload));
+	}
+
+	/** True once for each question, and only when no visible chat page holds the session. */
+	claimQuestionNotice(sessionId: string): boolean {
+		if (this.noticed.has(sessionId) || this.hasVisiblePage(sessionId)) return false;
+		this.noticed.add(sessionId);
+		return true;
+	}
+
+	/** Ends the current question, so the next one can show its own notice. */
+	endQuestion(sessionId: string): void {
+		this.noticed.delete(sessionId);
+	}
+
+	private hasVisiblePage(sessionId: string): boolean {
+		let visible = false;
+		this.forEachCapableOf(sessionId, (ws) => {
+			if (ws.data.localPage && !ws.data.pageHidden) visible = true;
+		});
+		return visible;
 	}
 
 	hasExtensionPeer(sessionId: string): boolean {

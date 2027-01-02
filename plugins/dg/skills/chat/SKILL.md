@@ -118,7 +118,8 @@ a crash mid-print re-delivers. Without `--block` it returns at once.
   next session under the same identity, possibly a different process. Treat a
   repeated `from`/`body` pair as a repeat, not a second instruction.
 - `progress --state <running|awaiting-input>` — publish an explicit state. Any
-  other value is rejected.
+  other value is rejected. `awaiting-input` shows one desktop notice for each
+  question while the chat page is hidden or closed, so send no notice yourself.
 - `spawn [--workset <label>] [--orchestrator] [--agent-identity <name>] [-- <command...>]` —
   spawn another background chat session. Without `--`, it prints
   `{"sessionId":"<id>"}` and no token. With `--`, it runs `<command...>` with `DG_SESSION_ID` set to the new

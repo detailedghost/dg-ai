@@ -413,6 +413,31 @@ describe("chat page entry wiring", () => {
 		expect(storedHeld(net)).toHaveLength(1);
 	});
 
+	test("tells the daemon if the page is visible, on connect and on each change, through the newest socket", async () => {
+		const net = installGlobals(
+			`http://127.0.0.1:${BOOTSTRAP.port}/chat#${fragment(BOOTSTRAP)}`,
+		);
+		const reports = () =>
+			net.sent.map((raw) => JSON.parse(raw).type).filter((type: string) => type.startsWith("page-"));
+		const show = (state: string) => {
+			Object.defineProperty(net.win.document, "visibilityState", { configurable: true, value: state });
+			net.win.document.dispatchEvent(new net.win.Event("visibilitychange"));
+		};
+		await loadEntry("../src/chat/page");
+
+		show("hidden");
+		expect(reports()).toEqual([]);
+		net.socketHandles[0]?.fire("open");
+		show("visible");
+		net.socketHandles[0]?.fire("close");
+		await settle();
+		await runTimeouts(net);
+		net.socketHandles[1]?.fire("open");
+		show("hidden");
+
+		expect(reports()).toEqual(["page-hidden", "page-visible", "page-visible", "page-hidden"]);
+	});
+
 	test("reconnects with a session it still holds after New chat and the original session closes", async () => {
 		const net = installGlobals(
 			`http://127.0.0.1:${BOOTSTRAP.port}/chat#${fragment(BOOTSTRAP)}`,

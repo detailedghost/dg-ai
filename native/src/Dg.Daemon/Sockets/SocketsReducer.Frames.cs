@@ -53,6 +53,11 @@ public static partial class SocketsReducer
             work.Raise(new HandshakeReceived(id, ConnectFrame.Read(parsed)));
             return;
         }
+        if (record.LocalPage && TypeOf(parsed) is "page-hidden" or "page-visible")
+        {
+            work.Sockets = work.Sockets.Put(record with { PageHidden = TypeOf(parsed) == "page-hidden" });
+            return;
+        }
         if (ChatFormat.IsLinkFrame(parsed))
         {
             Link(work, record, parsed);
@@ -424,7 +429,7 @@ public static partial class SocketsReducer
             );
             return;
         }
-        work.Sockets = work.Sockets.WithPending(new PendingOp(id, PendingKind.Ack, frame.SessionId, messageId));
+        work.Sockets = work.Sockets.WithoutNoticed(frame.SessionId).WithPending(new PendingOp(id, PendingKind.Ack, frame.SessionId, messageId));
         work.Effects.Add(new ReadSubagentNames(frame.SessionId, messageId, body, work.Facts.Now));
     }
 
