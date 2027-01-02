@@ -36,6 +36,11 @@ body {
 	white-space: nowrap;
 }
 
+.phi .sub {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
 .note {
 	font-size: 12px;
 	margin: 0 0 8px;
