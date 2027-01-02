@@ -17,7 +17,7 @@ public sealed record CliProgressFrame(string State) : ACliFrame;
 
 public sealed record CliNoticeClaimFrame : ACliFrame;
 
-public sealed record CliNoticeReleaseFrame : ACliFrame;
+public sealed record CliNoticeShownFrame : ACliFrame;
 
 public sealed record CliPublishFrame(JsValue Commands, JsValue? Subagents) : ACliFrame;
 
@@ -41,7 +41,7 @@ internal static class CliFrames
                 ? new CliProgressFrame(state.AsString())
                 : null,
             "cli-notice-claim" => new CliNoticeClaimFrame(),
-            "cli-notice-release" => new CliNoticeReleaseFrame(),
+            "cli-notice-shown" => new CliNoticeShownFrame(),
             "cli-manifest-publish" => Publish(parsed),
             var other => Dg.Daemon.Overwatch.OverwatchCli.Read(other, parsed),
         };

@@ -22,7 +22,7 @@ export async function showQuestionNotice(
 		const answer = await client.request({ type: "cli-notice-claim" }, isClaimAnswer, CLAIM_TIMEOUT_MS);
 		if (answer.type === "error" || !answer.notify) return;
 		const { sendAutomaticNotice } = await import("@dg/common/node/notice-switch");
-		if ((await sendAutomaticNotice(QUESTION, seams)) !== "sent") client.send({ type: "cli-notice-release" });
+		if ((await sendAutomaticNotice(QUESTION, seams)) === "sent") client.send({ type: "cli-notice-shown" });
 	} catch {
 		return;
 	}

@@ -54,8 +54,8 @@ public static partial class SocketsReducer
             case CliNoticeClaimFrame:
                 ClaimNotice(work, id, sessionId);
                 break;
-            case CliNoticeReleaseFrame:
-                work.Sockets = work.Sockets.WithoutNoticed(sessionId);
+            case CliNoticeShownFrame:
+                work.Sockets = work.Sockets.WithNoticeShown(sessionId, id);
                 break;
             case CliPublishFrame publish:
                 CliPublish(work, id, sessionId, publish);
@@ -70,7 +70,7 @@ public static partial class SocketsReducer
     {
         var notify = work.Sockets.NeedsNotice(sessionId);
         if (notify)
-            work.Sockets = work.Sockets with { Noticed = [.. work.Sockets.Noticed, sessionId] };
+            work.Sockets = work.Sockets with { Noticed = [.. work.Sockets.Noticed, new QuestionNotice(sessionId, id)] };
         work.Send(id, CliFrames.NoticeClaimResult(notify));
     }
 

@@ -55,7 +55,7 @@ async function report(page: WebSocket, state: "hidden" | "visible"): Promise<voi
 	await Bun.sleep(100);
 }
 
-async function claim(): Promise<unknown> {
+async function claim(shown = true): Promise<unknown> {
 	const cli = await connectCli(port, session);
 	const frames = collectFrames(cli);
 	send(cli, { type: "cli-notice-claim" });
@@ -64,6 +64,7 @@ async function claim(): Promise<unknown> {
 		3000,
 		"an answer to cli-notice-claim",
 	);
+	if (shown) send(cli, { type: "cli-notice-shown" });
 	cli.close();
 	return answer;
 }
@@ -84,11 +85,8 @@ test("with no chat page, one question gets one notice", async () => {
 });
 
 test("a notice that did not show gives the question back", async () => {
-	await claim();
-	const cli = await connectCli(port, session);
-	send(cli, { type: "cli-notice-release" });
+	expect(await claim(false)).toEqual(NOTIFY);
 	await Bun.sleep(100);
-	cli.close();
 
 	expect(await claim()).toEqual(NOTIFY);
 });

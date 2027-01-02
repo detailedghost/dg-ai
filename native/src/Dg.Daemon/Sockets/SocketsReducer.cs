@@ -115,7 +115,7 @@ public static partial class SocketsReducer
         if (state.Sockets.Get(closed.SocketId) is not { } record)
             return Unchanged(state);
         List<IDaemonEffect> effects = [];
-        var sockets = DropRecvsOf(state.Sockets, recv => recv.SocketId == closed.SocketId, null, effects).WithoutPendingOf(closed.SocketId).Remove(closed.SocketId);
+        var sockets = DropRecvsOf(state.Sockets, recv => recv.SocketId == closed.SocketId, null, effects).WithoutPendingOf(closed.SocketId).WithoutClaimsOf(closed.SocketId).Remove(closed.SocketId);
         effects.Add(new Raise(new ActivityNoted()));
         if (record.Kind == SocketKind.Cli)
         {

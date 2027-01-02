@@ -65,16 +65,38 @@ public sealed class QuestionNoticeTests
         Assert.Equal(notify, Claim(rig, cli));
     }
 
-    [Fact]
-    public void Release_AfterANoticeThatDidNotShow_LetsTheQuestionClaimAgain()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Close_OfTheCliThatClaimed_KeepsTheClaimOnlyWhenTheNoticeWasShown(bool shown, bool notifyAgain)
     {
         using var rig = new CliRig();
-        var cli = rig.Open(rig.Start());
+        var session = rig.Start();
+        var cli = rig.Open(session);
         Claim(rig, cli);
 
-        rig.Send(cli, "cli-notice-release", []);
+        if (shown)
+            rig.Send(cli, "cli-notice-shown", []);
+        rig.Sockets.Close(cli);
 
-        Assert.True(Claim(rig, cli));
+        Assert.Equal(notifyAgain, Claim(rig, rig.Open(session)));
+    }
+
+    [Fact]
+    public void Close_OfAnOldClaim_KeepsTheClaimOfTheNextQuestion()
+    {
+        using var rig = new CliRig();
+        var session = rig.Start();
+        var old = rig.Open(session);
+        var next = rig.Open(session);
+        Claim(rig, old);
+        rig.Send(next, "cli-send", new JsonObject { ["body"] = "next" });
+        Assert.True(Claim(rig, next));
+
+        rig.Send(old, "cli-notice-shown", []);
+        rig.Sockets.Close(old);
+
+        Assert.False(Claim(rig, next));
     }
 
     [Fact]

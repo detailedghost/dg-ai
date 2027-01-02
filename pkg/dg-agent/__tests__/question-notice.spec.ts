@@ -33,10 +33,10 @@ describe("showQuestionNotice", () => {
 	});
 
 	it.each([
-		["sent", []],
-		["failed", [{ type: "cli-notice-release" }]],
-		["off", [{ type: "cli-notice-release" }]],
-	] as const)("gives the claim back only when no notice was shown: %s", async (result: NoticeResult, released) => {
+		["sent", [{ type: "cli-notice-shown" }]],
+		["failed", []],
+		["off", []],
+	] as const)("keeps the claim only when the notice was shown: %s", async (result: NoticeResult, kept) => {
 		const frames: unknown[] = [];
 
 		await showQuestionNotice(client(async () => ({ type: "cli-notice-claim-result", notify: true }), frames), {
@@ -44,7 +44,7 @@ describe("showQuestionNotice", () => {
 			send: async () => result,
 		});
 
-		expect(frames).toEqual([...released]);
+		expect(frames).toEqual([...kept]);
 	});
 
 	it.each([
