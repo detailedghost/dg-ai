@@ -39,6 +39,7 @@ import {
 	readPublishConfirmSetting,
 	readRosterOn,
 } from "./store";
+import { FUTURE_SKEW_SECONDS } from "./thread";
 
 export const ROSTER_VERSION = 1;
 export const ROSTER_TAG = "dg-roster";
@@ -456,6 +457,7 @@ export async function handleIncomingRoster(deps: RosterDeps, control: ControlRum
 	}
 	const parsed = rosterFromControl(control);
 	if (!parsed) return;
+	if (control.createdAt > deps.now() + FUTURE_SKEW_SECONDS) return;
 	const sender = npubFromHex(control.from);
 	if (!sender) return;
 	const own = await ownNpubs(deps);
@@ -466,7 +468,7 @@ export async function handleIncomingRoster(deps: RosterDeps, control: ControlRum
 		if (result.reason === "stranger") deps.db.holdRoster(sender, rosterDocument(parsed.agents), parsed.intent);
 		return;
 	}
-	deps.db.set(rosterAppliedAt(sender), Math.min(control.createdAt, deps.now()));
+	deps.db.set(rosterAppliedAt(sender), control.createdAt);
 	if (parsed.intent === "reply") noteRosterAnswer(deps.db, sender, control.createdAt);
 	if (parsed.intent === "offer") await sendRoster(deps, sender, "reply", { force: true });
 }

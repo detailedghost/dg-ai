@@ -431,6 +431,33 @@ public sealed class RosterServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task HandleIncomingAsync_SenderClockIsAhead_KeepsTheNewerRoster()
+    {
+        var bob = _rig.Befriend("bob");
+        var now = _rig.Time.Seconds;
+
+        await ReceiveReplyAsync(bob, now + 100, RosterIntent.Update, new RosterAgent("new", Person.New().Npub, null));
+        await ReceiveReplyAsync(bob, now + 50, RosterIntent.Update, new RosterAgent("old", Person.New().Npub, null));
+
+        Assert.NotNull(PhoneStore.FindContactByHandle(_rig.Db, "new"));
+        Assert.Null(PhoneStore.FindContactByHandle(_rig.Db, "old"));
+    }
+
+    [Fact]
+    public async Task HandleIncomingAsync_RosterFarAheadOfTheClock_IsIgnoredAndDoesNotBlockALaterOne()
+    {
+        var bob = _rig.Befriend("bob");
+        var now = _rig.Time.Seconds;
+
+        await ReceiveReplyAsync(bob, now + ThreadRules.FutureSkewSeconds + 1, RosterIntent.Offer, new RosterAgent("far", Person.New().Npub, null));
+        Assert.Null(PhoneStore.FindContactByHandle(_rig.Db, "far"));
+        Assert.Empty(_rig.Pool.Published);
+        await ReceiveReplyAsync(bob, now, RosterIntent.Update, new RosterAgent("right", Person.New().Npub, null));
+
+        Assert.NotNull(PhoneStore.FindContactByHandle(_rig.Db, "right"));
+    }
+
+    [Fact]
     public async Task AskForReceiptsAsync_MachineAnswersTheOffer_ReturnsTheTimeOfTheOffer()
     {
         var bob = _rig.Befriend("bob");

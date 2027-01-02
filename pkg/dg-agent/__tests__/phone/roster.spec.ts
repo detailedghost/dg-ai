@@ -5,6 +5,7 @@ import { generateSecretKey, getPublicKey, nip19, nip59 } from "nostr-tools";
 import { fetchNew, ROSTER_KIND, wrap, wrapTagged, type KeyEntry } from "../../src/phone/chat";
 import { phoneAccept, phoneClose, phoneNumber, phoneRoster, phoneStatus, type OpenCloseDeps, type PhoneDeps } from "../../src/phone/commands";
 import { createFileKey } from "../../src/phone/keys";
+import { FUTURE_SKEW_SECONDS } from "../../src/phone/thread";
 import {
 	activitySeconds,
 	chooseSessionName,
@@ -1093,6 +1094,33 @@ describe("roster hash", () => {
 				tags: [[ROSTER_TAG, "update"], [ROSTER_BODY_TAG, rosterDocument([agent(handle, "claude")])]],
 			});
 		}
+
+		expect(findContactByHandle(d.db, "new")).toBeDefined();
+		expect(findContactByHandle(d.db, "old")).toBeUndefined();
+	});
+
+	it("orders rosters by the sender time, and ignores one far ahead of the clock", async () => {
+		pool = createFakePool();
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		const receive = (handle: string, createdAt: number, intent = "update") =>
+			handleIncomingRoster(d, {
+				id: handle,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, intent], [ROSTER_BODY_TAG, rosterDocument([agent(handle, "claude")])]],
+			});
+
+		await receive("far", NOW + FUTURE_SKEW_SECONDS + 1, "offer");
+		expect(findContactByHandle(d.db, "far")).toBeUndefined();
+		expect(pool.events).toHaveLength(0);
+		await receive("new", NOW + 100);
+		await receive("old", NOW + 50);
 
 		expect(findContactByHandle(d.db, "new")).toBeDefined();
 		expect(findContactByHandle(d.db, "old")).toBeUndefined();

@@ -110,6 +110,8 @@ public sealed class RosterService
         }
         if (RosterDocument.FromControl(control) is not { } parsed)
             return;
+        if (control.CreatedAt > Now() + ThreadRules.FutureSkewSeconds)
+            return;
         if (NpubCodec.TryFromHex(control.From) is not { } sender)
             return;
         if (PhoneStore.FindContactByNpub(_db, sender) is null)
@@ -144,7 +146,7 @@ public sealed class RosterService
                 );
             return;
         }
-        _db.SetJson(AppliedPrefix + sender, SettingsJson.Number(Math.Min(control.CreatedAt, Now())));
+        _db.SetJson(AppliedPrefix + sender, SettingsJson.Number(control.CreatedAt));
         if (parsed.Intent == RosterIntent.Reply)
             RosterReceipts.NoteAnswer(_db, sender, control.CreatedAt);
         if (parsed.Intent == RosterIntent.Offer)
