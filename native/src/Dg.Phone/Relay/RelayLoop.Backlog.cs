@@ -35,7 +35,9 @@ public sealed partial class RelayLoop
         var page = begin.Page;
         if (page is not null && addedContact)
             return new CatchUpBacklog(relays, null);
-        if (page is not null && !answer.Complete && (answer.Events.Count == 0 || page.Tries + 1 < PageTries))
+        if (page is not null && !answer.Complete && answer.IsSilent && answer.Events.Count == 0)
+            return new CatchUpBacklog(relays, page);
+        if (page is not null && !answer.Complete && page.Tries + 1 < PageTries)
             return new CatchUpBacklog(relays, page with { Tries = page.Tries + 1 });
         if (answer.Events.Count < InboxFilters.CatchUpLimit)
             return null;

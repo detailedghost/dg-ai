@@ -108,6 +108,18 @@ public sealed class RelayPoolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task QueryAnsweredAsync_OfflineRelay_IsSilentOnlyWhenNoOtherRelayAnswers()
+    {
+        await using var offline = new FakeRelay { Refuse = true };
+
+        var some = await _pool.QueryAnsweredAsync([_relay.Url, offline.Url], Inbox(), QueryWait, TestContext.Current.CancellationToken);
+        var none = await _pool.QueryAnsweredAsync([offline.Url], Inbox(), QueryWait, TestContext.Current.CancellationToken);
+
+        Assert.Equal((false, false), (some.Complete, some.IsSilent));
+        Assert.Equal((false, true), (none.Complete, none.IsSilent));
+    }
+
+    [Fact]
     public async Task QueryAsync_LimitAndTwoRelays_ReturnsTheNewestOfBoth()
     {
         await using var other = new FakeRelay();

@@ -44,4 +44,8 @@ public interface IRelayPool
 }
 
 /// <summary>Query events, and if every relay ended its answer.</summary>
-public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Complete);
+public sealed record RelayAnswer(IReadOnlyList<NostrEvent> Events, bool Complete)
+{
+    /// <summary>True when no relay ended its answer.</summary>
+    public bool IsSilent { get; init; }
+}

@@ -255,7 +255,9 @@ message text.
 One catch-up query reads at most 5,000 messages, the newest first. When
 more are waiting, the cursor stays where it was. Each key check, 5 seconds
 apart, reads one older page. The cursor moves only after the last page, so a
-restart in the middle reads the rest again. A relay that sends fewer messages
+restart in the middle reads the rest again. When one relay does not finish its
+answer, the listener reads the page 3 times and then goes on. When no relay
+answers, it reads the same page until one does. A relay that sends fewer messages
 than it holds, because of its own limit, is not detected.
 The same catch-up fetch runs after a resubscribe caused by a key change or
 an admission-epoch change. The query reaches one hour further back than the

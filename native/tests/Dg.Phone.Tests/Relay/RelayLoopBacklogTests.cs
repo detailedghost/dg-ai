@@ -148,15 +148,36 @@ public sealed class RelayLoopBacklogTests : IAsyncLifetime
         Flood(5_000, static index => Start - 500 + (index / 50));
         await _rig.Loop.FetchAsync([Own], Token);
         _pool.AnswersEveryQuery = false;
+        _pool.IsSilent = true;
         _pool.OnQuery = static (_, _, _) => ValueTask.FromResult<IReadOnlyList<NostrEvent>>([]);
 
-        await _rig.Loop.FetchBacklogAsync(Token);
+        for (var read = 0; read < 5; read++)
+            await _rig.Loop.FetchBacklogAsync(Token);
 
         Assert.True(_rig.Loop.HasBacklog);
         Assert.Equal(Cursor, _rig.Cursor);
+        _pool.IsSilent = false;
         _pool.OnQuery = null;
         await DrainAsync();
         Assert.Equal(["oldest"], Delivered());
+    }
+
+    [Fact]
+    public async Task FetchBacklogAsync_EmptyPageWhileOneRelayIsOffline_ReadsThePageThreeTimesAndThenGoesOn()
+    {
+        Flood(5_000, static index => Start - 500 + (index / 50));
+        await _rig.Loop.FetchAsync([Own], Token);
+        _pool.AnswersEveryQuery = false;
+        _pool.OnQuery = static (_, _, _) => ValueTask.FromResult<IReadOnlyList<NostrEvent>>([]);
+
+        await _rig.Loop.FetchBacklogAsync(Token);
+        await _rig.Loop.FetchBacklogAsync(Token);
+        Assert.True(_rig.Loop.HasBacklog);
+        Assert.Equal(Cursor, _rig.Cursor);
+        await _rig.Loop.FetchBacklogAsync(Token);
+
+        Assert.False(_rig.Loop.HasBacklog);
+        Assert.Equal(Start, _rig.Cursor);
     }
 
     [Fact]

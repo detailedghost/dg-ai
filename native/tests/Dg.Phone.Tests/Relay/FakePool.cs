@@ -43,12 +43,14 @@ internal sealed class FakePool : IRelayPool, IAsyncDisposable
 
     public bool AnswersEveryQuery { get; set; } = true;
 
+    public bool IsSilent { get; set; }
+
     public async ValueTask<RelayAnswer> QueryAnsweredAsync(
         IReadOnlyList<string> relays,
         RelayFilter filter,
         TimeSpan maxWait,
         CancellationToken cancellationToken
-    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), AnswersEveryQuery);
+    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), AnswersEveryQuery) { IsSilent = IsSilent };
 
     public Func<Exception?>? PublishFault { get; set; }
 

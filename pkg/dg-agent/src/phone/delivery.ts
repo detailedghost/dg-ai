@@ -262,7 +262,7 @@ export function createPhonePool(): PhonePool & { close(relays: string[]): void; 
 					askRelay(() => pool.ensureRelay(url, { connectionTimeout: maxWait }), filter, maxWait, found),
 				),
 			);
-			return { events: newestEvents([...found.values()], filter.limit ?? found.size), complete: answers.every(Boolean) };
+			return { events: newestEvents([...found.values()], filter.limit ?? found.size), complete: answers.every(Boolean), isSilent: !answers.some(Boolean) };
 		},
 		async armPublishTimeout(relays: string[], confirmMs: number): Promise<void> {
 			await Promise.all(

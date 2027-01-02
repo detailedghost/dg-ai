@@ -82,7 +82,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         var complete =
             relays.All(static relay => RelayUrl.Normalize(relay) is not null)
             && Array.TrueForAll(ended, static answered => answered);
-        return new RelayAnswer(found.InArrivalOrder(), complete);
+        return new RelayAnswer(found.InArrivalOrder(), complete) { IsSilent = !Array.Exists(ended, static answered => answered) };
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(

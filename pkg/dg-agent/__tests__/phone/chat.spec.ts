@@ -289,15 +289,15 @@ describe("fetchNew", () => {
 		const bob = identity();
 		const secret = "ab".repeat(16);
 		const page = { readSince: CLOCK, until: CLOCK + 10 };
-		const silent = { ...createFakePool(), queryAnswered: async () => ({ events: [], complete: false }) };
+		const silent = { ...createFakePool(), queryAnswered: async () => ({ events: [], complete: false, isSilent: true }) };
 		const gate: Gate = { contacts: new Map(), secrets: { number: secret, invites: [] } };
 		const call = ring("hi", caller.sk, bob.pub, secret, "ada");
 		const ringing = { ...createFakePool(), queryAnswered: async () => ({ events: [call], complete: true }) };
 
-		const unread = await fetchNew(silent, RELAYS, [bob], gate, { cursor: 0, ids: [], page }, () => CLOCK);
+		const unread = await fetchNew(silent, RELAYS, [bob], gate, { cursor: 0, ids: [], page: { ...page, tries: 2 } }, () => CLOCK);
 		const added = await fetchNew(ringing, RELAYS, [bob], gate, { cursor: 0, ids: [], page }, () => CLOCK);
 
-		expect(unread.backlog).toEqual({ relays: RELAYS, page: { ...page, tries: 1 } });
+		expect(unread.backlog).toEqual({ relays: RELAYS, page: { ...page, tries: 2 } });
 		expect(added.newContacts).toHaveLength(1);
 		expect(added.backlog).toEqual({ relays: RELAYS });
 	});
@@ -311,6 +311,18 @@ describe("fetchNew", () => {
 		expect((await readAt(1)).backlog?.page?.tries).toBe(2);
 		expect((await readAt(1)).seen.cursor).toBe(7);
 		expect((await readAt(2)).backlog).toBeUndefined();
+	});
+
+	it("reads an empty page three times while one relay is offline, and then goes on", async () => {
+		const bob = identity();
+		const pool = { ...createFakePool(), queryAnswered: async () => ({ events: [], complete: false }) };
+		const readAt = (tries: number) =>
+			fetchNew(pool, RELAYS, [bob], emptyGate(), { cursor: 7, ids: [], page: { readSince: CLOCK, until: CLOCK, tries } }, () => CLOCK);
+
+		expect((await readAt(1)).backlog?.page?.tries).toBe(2);
+		const last = await readAt(2);
+		expect(last.backlog).toBeUndefined();
+		expect(last.seen.cursor).toBe(CLOCK);
 	});
 
 	it("keeps the lowest ids of one second when the limit cuts it", () => {

@@ -80,8 +80,8 @@ export type PhonePool = Pick<AbstractSimplePool, "publish" | "querySync" | "subs
 	queryAnswered?(relays: string[], filter: Filter, maxWait: number): Promise<RelayAnswer>;
 };
 
-/** Query events, and if every relay ended its answer. */
-export type RelayAnswer = { events: NostrEvent[]; complete: boolean };
+/** Query events, and if every relay ended its answer. `isSilent` is true when none did. */
+export type RelayAnswer = { events: NostrEvent[]; complete: boolean; isSilent?: boolean };
 
 export const GIFT_WRAP_KIND = 1059;
 /** Ephemeral gift wrap: the same seal and encryption as kind 1059, but relays forward it without storing it. Carries presence beats only. */
@@ -537,8 +537,9 @@ async function readPage(pool: PhonePool, relays: string[], filter: Filter): Prom
 
 function backlogAfter(relays: string[], readSince: number, page: CatchUpPage | undefined, answer: RelayAnswer, addedContact: boolean): CatchUpBacklog | undefined {
 	if (page && addedContact) return { relays };
+	if (page && !answer.complete && answer.isSilent && answer.events.length === 0) return { relays, page };
 	const tries = (page?.tries ?? 0) + 1;
-	if (page && !answer.complete && (answer.events.length === 0 || tries < PAGE_TRIES)) return { relays, page: { ...page, tries } };
+	if (page && !answer.complete && tries < PAGE_TRIES) return { relays, page: { ...page, tries } };
 	if (answer.events.length < CATCH_UP_LIMIT) return undefined;
 	const oldest = answer.events.reduce((least, event) => Math.min(least, event.created_at), Number.POSITIVE_INFINITY);
 	if (oldest !== page?.until) return { relays, page: { readSince, until: oldest } };
