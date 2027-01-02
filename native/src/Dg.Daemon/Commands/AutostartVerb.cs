@@ -53,7 +53,6 @@ public static class AutostartVerb
         var hasWslTask = distro is not null && File.Exists(xml);
         if (LoginUnit.Installed(host) is not null && await LoginUnit.DaemonIsLiveAsync(host, ct).ConfigureAwait(false))
             host.Say(StopFirst);
-        NoteTaskEnd(host);
         var removed = await RemoveUnitAsync(host, ct).ConfigureAwait(false);
         if (distro is not null && IsValidDistro(distro) && (removed || hasWslTask))
         {
@@ -99,7 +98,6 @@ public static class AutostartVerb
         if (LoginUnit.Current(host, spec) is { } current and (AutostartKind.Launchd or AutostartKind.Task) && await LoginUnit.DaemonIsLiveAsync(host, ct).ConfigureAwait(false))
             return new AutostartOutcome.Installed(current);
         PrivateFile.EnsureDirectory(host.Paths.LogDir);
-        NoteTaskEnd(host);
         var outcome = await InstallUnitAsync(host, spec, ct).ConfigureAwait(false);
         if (outcome is AutostartOutcome.Unmanaged unmanaged)
         {
@@ -143,12 +141,10 @@ public static class AutostartVerb
     private static string ProgramPath(LifecycleHost host) =>
         Path.Combine(host.Paths.DataDir, "bin", "current", host.Platform == "win32" ? "dg.exe" : "dg");
 
-    /// <summary>schtasks /End kills the daemon of the task, and that is not a crash.</summary>
-    private static void NoteTaskEnd(LifecycleHost host)
-    {
-        if (LoginUnit.Installed(host) == AutostartKind.Task && PidFile.Read(host.Paths.PidPath) is { } handle && ProcessSignals.IsAlive(handle.Pid, host.Control))
-            RunMark.Forget(host.Paths.DaemonDir, (int)handle.Pid);
-    }
+    private static int TaskDaemonPid(LifecycleHost host) =>
+        LoginUnit.Installed(host) == AutostartKind.Task && PidFile.Read(host.Paths.PidPath) is { } handle && ProcessSignals.IsAlive(handle.Pid, host.Control)
+            ? (int)handle.Pid
+            : 0;
 
     private static async Task<T> WrapAsync<T>(Func<Task<T>> body)
     {
@@ -207,7 +203,7 @@ public static class AutostartVerb
                     ? Unavailable(path, LoginUnit.FirstLine(bootstrap.Stderr), "launchctl bootstrap failed")
                     : new AutostartOutcome.Installed(kind);
             default:
-                await host.Runner.RunAsync(["schtasks", "/End", "/TN", spec.Name], ct).ConfigureAwait(false);
+                await StopVerb.RunAllAsync(host, AutostartCommands.ManagedStop(kind, host.Uid, spec.Name), TaskDaemonPid(host), ct).ConfigureAwait(false);
                 var create = await host.Runner.RunAsync(["schtasks", "/Create", "/TN", spec.Name, "/XML", path, "/F"], ct).ConfigureAwait(false);
                 if (create.Code != 0)
                     return Unavailable(path, LoginUnit.FirstLine(create.Stderr), "schtasks /Create failed");
@@ -310,8 +306,7 @@ public static class AutostartVerb
     {
         if (LoginUnit.Location(host) is not { } location || !File.Exists(location.Path))
             return false;
-        foreach (var argv in AutostartCommands.Remove(location.Kind, host.Uid, LoginUnit.Name))
-            await host.Runner.RunAsync(argv, ct).ConfigureAwait(false);
+        await StopVerb.RunAllAsync(host, AutostartCommands.Remove(location.Kind, host.Uid, LoginUnit.Name), TaskDaemonPid(host), ct).ConfigureAwait(false);
         File.Delete(location.Path);
         return true;
     }

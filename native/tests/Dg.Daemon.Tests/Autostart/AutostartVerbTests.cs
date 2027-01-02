@@ -435,9 +435,12 @@ public sealed class AutostartVerbTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Remove_WindowsTask_DropsTheRunMarkOnlyOfADaemonThatStillRuns(bool alive, bool keepsMark)
+    [InlineData("remove", true, true, false)]
+    [InlineData("remove", true, false, true)]
+    [InlineData("remove", false, false, true)]
+    [InlineData("install", true, true, false)]
+    [InlineData("install", true, false, true)]
+    public async Task WindowsTaskEnd_DropsTheRunMarkOnlyOfADaemonThatItStopped(string verb, bool alive, bool stops, bool keepsMark)
     {
         using var rig = new LifecycleRig("win32");
         rig.Env.Remove("DG_HOME");
@@ -447,11 +450,22 @@ public sealed class AutostartVerbTests
         rig.WritePidFile(handle);
         if (alive)
             rig.Control.Alive.Add((int)handle.Pid);
+        var mark = Path.Combine(rig.Paths.DaemonDir, RunMark.FileName);
         RunMark.Write(rig.Paths.DaemonDir, (int)handle.Pid);
+        bool? markAtRun = null;
+        rig.Runner.Reply = argv =>
+        {
+            if (stops && argv[1] == "/End")
+                rig.Control.Alive.Remove((int)handle.Pid);
+            if (argv[1] == "/Run")
+                markAtRun = File.Exists(mark);
+            return new RunResult(0, "", "");
+        };
 
-        await rig.RunAsync("autostart", "remove");
+        await rig.RunAsync("autostart", verb);
 
-        Assert.Equal(keepsMark, File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
+        Assert.Equal(keepsMark, File.Exists(mark));
+        Assert.Equal(verb == "install" ? keepsMark : null, markAtRun);
     }
 
     [Theory]

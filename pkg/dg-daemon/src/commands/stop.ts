@@ -31,7 +31,7 @@ import { type DaemonStartSeams, startDaemon, startedLine } from "./start";
 
 const POLL_MS = 100;
 const REGULAR_STOP_WAIT_MS = 255_000;
-const FORCE_WAIT_MS = 5_000;
+export const FORCE_WAIT_MS = 5_000;
 const LIST_TIMEOUT_MS = 3_000;
 
 export type StopSeams = DaemonStartSeams & {
@@ -61,10 +61,10 @@ function signalDaemon(
 	}
 }
 
-async function waitUntilGone(
+export async function waitUntilGone(
 	pids: number[],
 	waitMs: number,
-	probe: (pid: number, signal: 0) => void,
+	probe?: (pid: number, signal: 0) => void,
 ): Promise<boolean> {
 	const deadline = Date.now() + waitMs;
 	for (;;) {

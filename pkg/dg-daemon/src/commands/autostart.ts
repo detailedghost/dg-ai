@@ -108,11 +108,19 @@ export async function rewriteDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	return rewriteAutostartFile(deps, paths, spec);
 }
 
-/** `schtasks /End` kills the daemon of the task, and that is not a crash. */
-function noteTaskEnd(deps: AutostartDeps, paths: DgPaths): void {
-	const pid = readPidFile(paths)?.pid;
-	if (pid === undefined || !isAlive(pid)) return;
-	if (autostartInstalled(deps, paths, NAME) === "task") markStopping(paths, pid);
+/** Clears the run mark when `schtasks /End` stopped the recorded daemon, because that is not a crash. */
+function notingTaskEnd(deps: AutostartDeps, paths: DgPaths): AutostartDeps {
+	return {
+		...deps,
+		run: async (argv) => {
+			const pid = argv[1] === "/End" ? readPidFile(paths)?.pid : undefined;
+			if (pid === undefined || !isAlive(pid)) return deps.run(argv);
+			const result = await deps.run(argv);
+			const { FORCE_WAIT_MS, waitUntilGone } = await import("./stop");
+			if (await waitUntilGone([pid], FORCE_WAIT_MS)) markStopping(paths, pid);
+			return result;
+		},
+	};
 }
 
 export type DaemonAutostartResult =
@@ -154,8 +162,7 @@ export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	const current = autostartCurrent(deps, paths, spec);
 	if ((current === "launchd" || current === "task") && (await daemonIsLive(paths))) return { kind: current };
 	ensurePrivateDir(paths.logDir);
-	noteTaskEnd(deps, paths);
-	const outcome = await installAutostart(deps, paths, spec).catch((err: unknown) => {
+	const outcome = await installAutostart(notingTaskEnd(deps, paths), paths, spec).catch((err: unknown) => {
 		throw new DgCliError(err instanceof Error ? err.message : String(err), EXIT_GENERAL_FAILURE);
 	});
 	if (!outcome.ok) {
@@ -208,8 +215,7 @@ export async function cmdAutostartRemove(deps: AutostartDeps = defaultAutostartD
 	const hasWslTask = distro !== undefined && deps.fileExists(wslTaskXmlPath(paths));
 	const installed = autostartInstalled(deps, paths, NAME);
 	if (installed && (await daemonIsLive(paths))) console.log(STOP_FIRST);
-	noteTaskEnd(deps, paths);
-	const result = await removeAutostart(deps, paths, NAME);
+	const result = await removeAutostart(notingTaskEnd(deps, paths), paths, NAME);
 	if (distro !== undefined && DISTRO_PATTERN.test(distro) && (result === "removed" || hasWslTask)) {
 		await deps.run(["schtasks.exe", "/Delete", "/TN", wslTaskName(distro), "/F"]);
 		deps.removeFile(wslTaskXmlPath(paths));
