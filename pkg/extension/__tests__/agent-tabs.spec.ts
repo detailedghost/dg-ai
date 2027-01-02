@@ -1543,6 +1543,23 @@ describe("agent tabs messages", () => {
 			expect(groups[0]?.tabs.filter((tab) => tab.selected).map((tab) => tab.tabId)).toEqual([6]);
 		});
 
+		it("does not group a tab that is on its way to another site", async () => {
+			const { fake, send } = boot({ tabs: [tabOf({ id: 5, url: `${SHOWN}/a`, pendingUrl: OTHER })] });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+
+		it("hands over a tab that is loading another page of that site", async () => {
+			const { send } = boot({ tabs: [tabOf({ id: 5, url: `${SHOWN}/a`, pendingUrl: `${SHOWN}/b` })] });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual({ ok: true });
+		});
+
 		it.each([
 			["the tab is on another path of that site", SHOWN],
 			["the request names no site", undefined],

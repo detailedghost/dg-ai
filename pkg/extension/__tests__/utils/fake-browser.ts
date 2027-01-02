@@ -14,6 +14,7 @@ export type FakeTab = {
 	windowId: number;
 	groupId: number;
 	url: string;
+	pendingUrl?: string;
 	title: string;
 	active: boolean;
 	incognito?: boolean;

@@ -610,7 +610,8 @@ export function createAgentTabs({
 	async function requireShownSite({ tabId, origin }: { tabId: number; origin: string | undefined }): Promise<void> {
 		if (origin === undefined) return;
 		const tab = await api.tabs.get(tabId).catch(() => undefined);
-		if (siteOrigin(tab?.url) !== origin) throw new Error(ADOPT_TAB_CHANGED_ERROR);
+		if ([tab?.url, tab?.pendingUrl || tab?.url].some((url) => siteOrigin(url) !== origin))
+			throw new Error(ADOPT_TAB_CHANGED_ERROR);
 	}
 
 	return {
