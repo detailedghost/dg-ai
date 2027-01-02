@@ -9,6 +9,7 @@ public sealed class RosterService
 {
     public const string IgnoredNote = "phone: roster is off; ignoring a roster";
 
+    private const string AppliedPrefix = "roster_applied_at:";
     private const long FirstRetrySeconds = 10;
     private const long MaxRetrySeconds = 60 * 60;
 
@@ -124,6 +125,8 @@ public sealed class RosterService
         var own = await OwnNpubsAsync(cancellationToken);
         if (own.Contains(sender))
             return;
+        if (_db.GetJson(AppliedPrefix + sender) is { } applied && control.CreatedAt < SettingsJson.ReadLong(applied))
+            return;
         var result = RosterApply.Apply(
             _db,
             sender,
@@ -141,6 +144,9 @@ public sealed class RosterService
                 );
             return;
         }
+        _db.SetJson(AppliedPrefix + sender, SettingsJson.Number(Math.Min(control.CreatedAt, Now())));
+        if (parsed.Intent == RosterIntent.Reply)
+            RosterReceipts.NoteAnswer(_db, sender, control.CreatedAt);
         if (parsed.Intent == RosterIntent.Offer)
             await SendAsync(sender, RosterIntent.Reply, true, null, null, cancellationToken);
     }
@@ -250,6 +256,26 @@ public sealed class RosterService
         return delivered;
     }
 
+    /// <summary>Offers the roster once a day to each paired machine that did not answer an offer made at <paramref name="since"/> or later. Returns the oldest answered offer.</summary>
+    public async ValueTask<long> AskForReceiptsAsync(long since, CancellationToken cancellationToken)
+    {
+        var oldest = long.MaxValue;
+        var asked = 0;
+        foreach (var contact in PhoneStore.ListContacts(_db))
+        {
+            if (contact.Via == "roster")
+                continue;
+            var answered = RosterReceipts.ReadAnswered(_db, contact.Npub);
+            oldest = Math.Min(oldest, answered);
+            if (answered >= since || asked == RosterFlush.Fanout || !RosterReceipts.TryAsk(_db, contact.Npub, Now()))
+                continue;
+            asked++;
+            if (!await SendAsync(contact.Npub, RosterIntent.Offer, true, null, null, cancellationToken))
+                RosterReceipts.ForgetAsk(_db, contact.Npub);
+        }
+        return oldest;
+    }
+
     public ValueTask SyncIdentitiesAsync(CancellationToken cancellationToken) =>
         _options.Discovery is { } discovery
             ? SyncIdentitiesAsync(discovery.Discover(), cancellationToken)
@@ -274,6 +300,8 @@ public sealed class RosterService
         {
             if (!have.Contains(agent.Handle))
                 missing.Add(agent);
+            else if (_db.GetKey($"agent-{agent.Handle}") is null)
+                await ensure($"agent-{agent.Handle}", cancellationToken);
         }
         var stored = have.Count;
         if (stored + missing.Count > RosterDocument.HardCap)

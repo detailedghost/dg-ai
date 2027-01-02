@@ -12,7 +12,7 @@ import {
 	writeCredentialGrantToken,
 } from "@dg/common/node";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { PhoneDb } from "../../src/phone/db";
+import { PhoneDb, UNUSED_KEY_SECONDS } from "../../src/phone/db";
 import {
 	cleanUpOrphan,
 	createFileKey,
@@ -25,8 +25,10 @@ import {
 	loadKey,
 	markKeyInStore,
 	readFileKey,
+	retireUnusedKeys,
 	retryPendingCheckpoint,
 } from "../../src/phone/keys";
+import { addInvite } from "../../src/phone/store";
 
 let home: string;
 let paths: DgPaths;
@@ -669,5 +671,81 @@ describe("loadAllKeys", () => {
 
 		expect(loaded.keys.map((key) => key.id)).toEqual(["default"]);
 		expect(loaded.unreadable).toEqual(["work"]);
+	});
+});
+
+describe("retireUnusedKeys", () => {
+	const ID = "agent-ada";
+	let now: number;
+
+	beforeEach(() => {
+		now = 1_800_000_000;
+		db.close();
+		db = PhoneDb.open(paths, () => now);
+	});
+
+	const retire = (options: Parameters<typeof deps>[0] = { session: true }, applied = Number.POSITIVE_INFINITY) =>
+		retireUnusedKeys(deps(options), () => now, async () => applied);
+
+	async function retireAfter(seconds: number, options: Parameters<typeof deps>[0] = { session: true }): Promise<void> {
+		await retire(options);
+		now += seconds;
+		await retire(options);
+	}
+
+	it("deletes the row and the credential of a key that was unused for nine days, and not before", async () => {
+		await ensureKey(deps({ session: true }), ID);
+
+		await retireAfter(9 * 24 * 60 * 60 - 1);
+		expect(db.getKey(ID)).toBeDefined();
+		now += 1;
+		await retire({ session: true }, now - UNUSED_KEY_SECONDS - 1);
+		expect(db.getKey(ID)).toBeDefined();
+		await retire();
+
+		expect(db.getKey(ID)).toBeUndefined();
+		expect(store.size).toBe(0);
+		expect(db.get(`key_store_pending:${ID}`)).toBeUndefined();
+	});
+
+	it("keeps the key of an agent, a contact, an invite, the number, and a key that is not of an agent", async () => {
+		const ids = [ID, "agent-bob", "agent-cara", "agent-dora", "work"];
+		for (const id of ids) createFileKey(db, id);
+		db.putIdentity("ada", ID, "claude");
+		db.putContact({ npub: "npub1x", handle: "bob", relays: "[]", key_id: "agent-bob", added_at: now, via: "accept" });
+		db.set("number_key", "agent-cara");
+		addInvite(db, { secret: "s", expiresAt: now, asName: "dg", keyId: "agent-dora", relays: [] });
+
+		await retireAfter(UNUSED_KEY_SECONDS * 2);
+
+		expect(db.listKeyIds()).toEqual([...ids].sort());
+	});
+
+	it("starts the time again when the agent comes back", async () => {
+		createFileKey(db, ID);
+		await retireAfter(UNUSED_KEY_SECONDS - 60);
+		db.putIdentity("ada", ID, "claude");
+		db.removeIdentity("ada");
+
+		await retireAfter(120);
+		expect(db.getKey(ID)).toBeDefined();
+		await retireAfter(UNUSED_KEY_SECONDS);
+		expect(db.getKey(ID)).toBeUndefined();
+	});
+
+	it("keeps a stored key that it cannot delete from the store, and tries again", async () => {
+		const made = await ensureKey(deps({ session: true }), ID);
+		await retireAfter(UNUSED_KEY_SECONDS, { session: false });
+		expect(db.getKey(ID)).toBeDefined();
+		const failing = {
+			delete: async () => {
+				throw new Error("daemon gone");
+			},
+		};
+		await retire({ session: true, client: failing });
+		expect(Buffer.from((await loadKey(deps(), ID))?.sk ?? []).equals(Buffer.from(made.sk))).toBe(true);
+
+		await retire();
+		expect(db.getKey(ID)).toBeUndefined();
 	});
 });

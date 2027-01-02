@@ -24,6 +24,7 @@ public sealed record ListenerOptions
     public static readonly TimeSpan KeyWatchInterval = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan KeyReloadInterval = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan RetireInterval = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan StuckRetryInterval = TimeSpan.FromMinutes(30);
 
     public required DgPaths Paths { get; init; }
@@ -61,6 +62,8 @@ public sealed record ListenerOptions
     public IAgentDiscovery? Discovery { get; init; }
 
     public Func<string, CancellationToken, ValueTask>? EnsureKey { get; init; }
+
+    public Func<Func<long, CancellationToken, ValueTask<long>>, CancellationToken, ValueTask>? RetireKeys { get; init; }
 
     public Func<string, CancellationToken, ValueTask<LoadedKey>>? EnsureNumberKey { get; init; }
 

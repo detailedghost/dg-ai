@@ -226,15 +226,19 @@ public sealed partial class PhoneDb
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public void PutIdentity(string handle, string keyId, string runtime) =>
-        Run(
-            """
-            INSERT INTO identities (handle, key_id, runtime) VALUES ($handle, $keyId, $runtime)
-            ON CONFLICT(handle) DO UPDATE SET key_id = $keyId, runtime = $runtime
-            """,
-            ("$handle", handle),
-            ("$keyId", keyId),
-            ("$runtime", runtime)
-        );
+        Transaction(() =>
+        {
+            Run(
+                """
+                INSERT INTO identities (handle, key_id, runtime) VALUES ($handle, $keyId, $runtime)
+                ON CONFLICT(handle) DO UPDATE SET key_id = $keyId, runtime = $runtime
+                """,
+                ("$handle", handle),
+                ("$keyId", keyId),
+                ("$runtime", runtime)
+            );
+            DeleteJson(UnusedKeyPrefix + keyId);
+        });
 
     [MethodImpl(MethodImplOptions.Synchronized)]
     public List<IdentityRow> ListIdentities()

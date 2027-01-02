@@ -8,7 +8,7 @@ import { type DgPaths, resolveDgPaths } from "@dg/common/node";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
 import { CATCH_UP_LIMIT, publish, ring, wrap } from "../../src/phone/chat";
 import { phoneAccept, phoneContactsRemove, phoneInbox, phoneInvite, phoneNumber, type PhoneDeps } from "../../src/phone/commands";
-import { PhoneDb } from "../../src/phone/db";
+import { PhoneDb, UNUSED_KEY_SECONDS } from "../../src/phone/db";
 import type { Schedule } from "../../src/phone/hook";
 import { createFileKey, ensureKey, keyName, markKeyInStore, type KeyClient } from "../../src/phone/keys";
 import {
@@ -21,6 +21,7 @@ import {
 	DISCOVERY_SECONDS,
 	KEY_RELOAD_SECONDS,
 	KEY_WATCH_INTERVAL_MS,
+	RETIRE_SECONDS,
 	keyFingerprint,
 	listenerClaimPath,
 	listenerPidPath,
@@ -1016,6 +1017,34 @@ describe("runListener", () => {
 		await tick();
 		expect(storeReads).toBe(atStart.reads + 2);
 
+		stop();
+		await run;
+	});
+
+	it("deletes an old agent key after nine days and drops it from the subscription", async () => {
+		setUpNumber("78".repeat(32));
+		const old = getPublicKey(createFileKey(db, "agent-old-one") as Uint8Array);
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		const { onSignal, ready, stop } = captureShutdown();
+		const run = runListener(deps({ onSignal, schedule }));
+		await ready;
+		const tick = async (seconds: number) => {
+			NOW += seconds;
+			scheduled.filter((entry) => entry.delay === KEY_WATCH_INTERVAL_MS).at(-1)?.run();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		};
+
+		await tick(RETIRE_SECONDS);
+		await tick(UNUSED_KEY_SECONDS - 1);
+		expect(db.getKey("agent-old-one")).toBeDefined();
+		await tick(RETIRE_SECONDS);
+
+		expect(db.getKey("agent-old-one")).toBeUndefined();
+		expect(pool.filters.at(-1)?.["#p"]).not.toContain(old);
 		stop();
 		await run;
 	});

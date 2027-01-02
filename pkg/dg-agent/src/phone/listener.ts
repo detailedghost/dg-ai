@@ -33,13 +33,13 @@ import {
 } from "./chat";
 import { resolvePublishConfirmMs, PUBLISH_CONFIRM_ENV } from "./delivery";
 import { createHookRunner, type Cancel, type HookRunner, type Schedule } from "./hook";
-import { type KeyDeps, ensureNumberKey, loadAllKeys, retryPendingCheckpoint } from "./keys";
+import { type KeyDeps, ensureNumberKey, loadAllKeys, retireUnusedKeys, retryPendingCheckpoint } from "./keys";
 import { type ImageFetchRow, MESSAGE_TTL_SECONDS, PHI_TTL_SECONDS, type PhoneDb } from "./db";
 import { IMAGE_PENDING_TEXT, imageUnavailableText } from "./image";
 import type { CommandPushTarget } from "./push";
 import { createPresence, PRESENCE_MAX_MS, PRESENCE_MIN_MS, type PresenceConfig } from "./presence";
 import { createImageReceiver, MAX_PENDING_IMAGES, MAX_PENDING_IMAGES_PER_SENDER, receiveStorageFull } from "./receive";
-import { announceRoster, flushRosterPush, handleIncomingRoster, rosterPushPending, settleCaughtRosters } from "./roster";
+import { announceRoster, askForRosterReceipts, flushRosterPush, handleIncomingRoster, rosterPushPending, settleCaughtRosters } from "./roster";
 import { createFileRequestHandler } from "./transport";
 import type { WormholeDeps } from "./wormhole";
 import {
@@ -277,6 +277,8 @@ export const KEY_WATCH_INTERVAL_MS = 5_000;
 export const KEY_RELOAD_SECONDS = 60;
 /** How often the running listener looks for local agents. A roster that waits to be sent is checked at each key watch. */
 export const DISCOVERY_SECONDS = 30;
+/** How often the running listener deletes keys that nothing uses any more. The first time is this long after the start. */
+export const RETIRE_SECONDS = 30 * 60;
 
 export function listenerPidPath(paths: Pick<DgPaths, "phoneRoot">): string {
 	return join(paths.phoneRoot, "listener.pid");
@@ -1191,12 +1193,18 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		writeListenerPid(deps.paths, listenerPidRecord(deps, relays, keys, since));
 	};
 	let keyReleased = true;
+	let retiredAt = since;
 	let discoveredAt = Number.NEGATIVE_INFINITY;
 	const isDue = (last: number, seconds: number) => Math.abs(deps.now() - last) >= seconds;
 	const flushRoster = async () => {
 		if (!isDue(discoveredAt, DISCOVERY_SECONDS) && !rosterPushPending(deps.db)) return;
 		discoveredAt = deps.now();
 		await flushRosterPush(deps).catch(() => undefined);
+	};
+	const retireKeys = async () => {
+		if (backlog || !isDue(retiredAt, RETIRE_SECONDS)) return;
+		retiredAt = deps.now();
+		await retireUnusedKeys(deps, deps.now, (since) => askForRosterReceipts(deps, since));
 	};
 	const watchKeyRows = async () => {
 		const stamp = deps.db.keysStamp();
@@ -1232,6 +1240,8 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 					process.stderr.write("phone: the old copy of the phone key is still in phone.db-wal; dg tries again at each key check\n");
 				}
 				keyReleased = released;
+				await retireKeys();
+				if (stopped) return;
 				await watchKeyRows();
 				if (!stopped) await watchAdmission();
 				if (!stopped) await readBacklog();

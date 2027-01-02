@@ -189,6 +189,8 @@ public static class PhoneStore
         db.SetJson(KeyStorePendingPrefix + id, SettingsJson.Quote(pubkey));
     }
 
+    internal static void ForgetUnfinishedKey(PhoneDb db, string id) => db.DeleteJson(KeyStorePendingPrefix + id);
+
     public static bool TakeKeyConflictWarning(PhoneDb db, string id)
     {
         ArgumentNullException.ThrowIfNull(db);

@@ -59,6 +59,7 @@ public sealed class ListenerRunner(ListenerOptions options)
         private bool _keyReleased = true;
         private long? _discoveredAt;
         private long _keysLoadedAt;
+        private long _retiredAt;
         private string _keysStamp = "";
 
         public Session(ListenerOptions options, CancellationToken stop)
@@ -98,6 +99,7 @@ public sealed class ListenerRunner(ListenerOptions options)
             _relays = PhoneStore.SubscriptionRelays(_o.Db);
             _pool = _o.CreatePool();
             _since = Now();
+            _retiredAt = _o.Time.GetTimestamp();
             _replayedEpoch = PhoneStore.ReadAdmissionEpoch(_o.Db);
             var liveness = _o.Liveness ?? new LivenessOptions
             {
@@ -407,6 +409,16 @@ public sealed class ListenerRunner(ListenerOptions options)
             }
         }
 
+        private async ValueTask RetireKeysAsync(CancellationToken cancellationToken)
+        {
+            if (_o.RetireKeys is not { } retire || _loop!.HasBacklog || _rosters is not { } rosters)
+                return;
+            if (_o.Time.GetElapsedTime(_retiredAt) < ListenerOptions.RetireInterval)
+                return;
+            _retiredAt = _o.Time.GetTimestamp();
+            await retire(rosters.AskForReceiptsAsync, cancellationToken);
+        }
+
         private async ValueTask WatchKeysAsync(CancellationToken cancellationToken)
         {
             var stamp = _o.Db.KeysStamp();
@@ -447,6 +459,7 @@ public sealed class ListenerRunner(ListenerOptions options)
                 await FlushRosterAsync(cancellationToken);
                 if (_stopToken.IsCancellationRequested)
                     return;
+                await RetireKeysAsync(cancellationToken);
                 await WatchKeysAsync(cancellationToken);
                 if (!_stopToken.IsCancellationRequested)
                     await WatchAdmissionAsync(cancellationToken);

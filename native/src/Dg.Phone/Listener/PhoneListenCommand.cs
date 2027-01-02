@@ -45,10 +45,11 @@ public sealed class PhoneListenCommand : IPhoneVerb
             return ExitCodes.NotNative;
         var seams = DgPathSeams.Current(env);
         var session = new SessionCredentialClient(paths, env);
+        var vault = new SessionKeyVault(session);
         var ensurer = new KeyEnsurer(
             db,
             keys,
-            new SessionKeyVault(session),
+            vault,
             paths.PhoneRoot,
             static line => OutputWriter.Err.WriteLine(line)
         );
@@ -83,6 +84,7 @@ public sealed class PhoneListenCommand : IPhoneVerb
             ),
             EnsureKey = async (id, token) => await ensurer.EnsureAsync(id, token),
             EnsureNumberKey = ensurer.EnsureAsync,
+            RetireKeys = new KeyRetirer(db, keys, vault, paths.PhoneRoot).RetireAsync,
             Debug = debug,
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);

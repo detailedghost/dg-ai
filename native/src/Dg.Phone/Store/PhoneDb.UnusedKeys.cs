@@ -1,0 +1,69 @@
+using System.Runtime.CompilerServices;
+
+namespace Dg.Phone.Store;
+
+public sealed class UnusedKey(string id, long since)
+{
+    public string Id => id;
+
+    public long Since => since;
+}
+
+public sealed partial class PhoneDb
+{
+    /// <summary>How long a key that nothing uses stays: the life of a message on a relay, and the time a sender can backdate it.</summary>
+    public const long UnusedKeySeconds = MessageTtlSeconds + LookbackSeconds;
+
+    private const string UnusedKeyPrefix = "key_unused_since:";
+    private const string UnusedKeys = """
+        id GLOB 'agent-*' AND id IS NOT $number
+        AND id NOT IN (SELECT key_id FROM identities)
+        AND id NOT IN (SELECT key_id FROM contacts)
+        AND id NOT IN (SELECT key_id FROM threads)
+        AND id NOT IN (SELECT key_id FROM invites)
+        AND id NOT IN (SELECT key_id FROM outbox)
+        AND id NOT IN (SELECT key_id FROM image_fetches)
+        """;
+
+    /// <summary>Notes the time each agent key became unused, and returns these times.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    public List<UnusedKey> NoteUnusedKeys()
+    {
+        var unused = Strings($"SELECT id FROM keys WHERE {UnusedKeys}", ("$number", PhoneStore.NumberKeyId(this)));
+        var noted = Strings("SELECT substr(key, length($prefix) + 1) FROM settings WHERE key GLOB $prefix || '*'", ("$prefix", UnusedKeyPrefix));
+        foreach (var id in noted)
+        {
+            if (!unused.Contains(id))
+                DeleteJson(UnusedKeyPrefix + id);
+        }
+        List<UnusedKey> keys = [];
+        foreach (var id in unused)
+        {
+            SetOnce(UnusedKeyPrefix + id, SettingsJson.Number(Now));
+            keys.Add(new UnusedKey(id, SettingsJson.ReadLong(GetJson(UnusedKeyPrefix + id)) ?? Now));
+        }
+        return keys;
+    }
+
+    /// <summary>False when something uses the key again. A key from the store leaves its public key, so a later call can take the stored secret back.</summary>
+    [MethodImpl(MethodImplOptions.Synchronized)]
+    internal bool RemoveUnusedKey(string id, string? storedPub) =>
+        Transaction(() =>
+        {
+            if (Run($"DELETE FROM keys WHERE id = $id AND {UnusedKeys}", ("$id", id), ("$number", PhoneStore.NumberKeyId(this))) == 0)
+                return false;
+            if (storedPub is not null)
+                PhoneStore.SaveUnfinishedKey(this, id, storedPub);
+            return true;
+        });
+
+    private List<string> Strings(string sql, params ReadOnlySpan<(string Name, object? Value)> args)
+    {
+        using var command = Command(sql, args);
+        using var reader = command.ExecuteReader();
+        List<string> values = [];
+        while (reader.Read())
+            values.Add(reader.GetString(0));
+        return values;
+    }
+}

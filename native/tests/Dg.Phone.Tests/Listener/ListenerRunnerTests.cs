@@ -177,6 +177,40 @@ public sealed class ListenerRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_ThirtyMinutes_RetiresKeysAndDropsThemFromTheSubscriptionInTheSameCheck()
+    {
+        using var rig = new ListenerRig(roster: true, hook: false);
+        PhoneDbHarness.SeedKey(rig.Db, "agent-old", ListenerRig.Start);
+        rig.Keys.Set("agent-old", Person.New().Secret);
+        var calls = 0;
+        rig.RetireKeys = (_, _) =>
+        {
+            calls++;
+            rig.Keys.Remove("agent-old");
+            PhoneDbHarness.Seed(rig.Db, "DELETE FROM keys WHERE id = 'agent-old'");
+            return ValueTask.CompletedTask;
+        };
+        rig.Start_();
+        await rig.WaitUntilAsync(() => rig.Pool.Queried.Count >= 2);
+        Assert.Contains("agent-old", await File.ReadAllTextAsync(PidFile.PathIn(rig.Paths), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+        rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await rig.WaitUntilAsync(() => rig.Discovery.Calls == 1);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(0, calls);
+        for (var tick = 0; tick < 20 && calls == 0; tick++)
+        {
+            rig.Time.Advance(ListenerOptions.RetireInterval);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(1, calls);
+        await rig.WaitUntilAsync(() => !File.ReadAllText(PidFile.PathIn(rig.Paths)).Contains("agent-old", StringComparison.Ordinal));
+        Assert.Contains(rig.Notices(), static text => text == "key changed");
+        await rig.StopAsync();
+    }
+
+    [Fact]
     public async Task RunAsync_OldKeyCopyCannotLeaveTheWal_ReportsItOnce()
     {
         await StartedAsync();

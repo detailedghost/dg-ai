@@ -6112,6 +6112,14 @@
 						{
 							"key": "relays",
 							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster_applied_at:npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"value": "1799999930"
+						},
+						{
+							"key": "roster_applied_at:npub1qgcf0k5lungxgds8n0q3g28usezw8c56huynwa05y4u6e7rfcsjsdc7ys2",
+							"value": "1799999905"
 						}
 					]
 				},
@@ -6615,6 +6623,10 @@
 						{
 							"key": "relays",
 							"value": "[\"wss://a.example\"]"
+						},
+						{
+							"key": "roster_applied_at:npub19t4qq485e6d0ygma4w0q9mwecklxap0p5v2h8jwx36z27ta6wqxqk4h7ka",
+							"value": "1799999950"
 						}
 					]
 				},

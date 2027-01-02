@@ -638,6 +638,23 @@ nothing to the store), and the listener reads it through the `phone-friend`
 grant. With no daemon, it is kept in the database (mode 0600). A later
 session moves it into the store.
 
+Each local agent in the roster gets its own key, `agent-<handle>`. The phone
+keeps at most 64 agents. When an agent leaves that list, its key stays for 9
+days: 7 days that a message lives on a relay, and 2 days that a sender can
+backdate a wrap. Then the listener deletes the key from `phone.db` and from
+the credential store. It checks every 30 minutes, the first time 30 minutes
+after its start. It keeps the key while one of these is true:
+
+- An agent, a contact, a group, an invite, a staged image or a waiting image
+  uses the key. The number key always stays.
+- A paired machine can still know the old agent. Once a day the phone offers its
+  roster to each paired machine that did not yet apply one without this agent. A
+  machine answers only after it applies the offer. One that is off, or that has
+  `phone roster off`, does not answer. Close the contact of a machine that is
+  gone for good.
+- A catch-up has more pages to read.
+- The key is in the credential store and no dg session can delete it there.
+
 ## Data model
 
 All state is in one SQLite database, `phone.db` (mode 0600), in the phone

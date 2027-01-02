@@ -4,7 +4,7 @@ import { type CredentialClient, createCredentialClient, type DgPaths, resolveCli
 import * as nip19 from "nostr-tools/nip19";
 import { generateSecretKey, getPublicKey } from "nostr-tools/pure";
 import type { KeyEntry } from "./chat";
-import type { PhoneDb } from "./db";
+import { type PhoneDb, UNUSED_KEY_SECONDS } from "./db";
 import { withFileLock } from "./file-lock";
 import { numberKeyId } from "./store";
 
@@ -26,6 +26,7 @@ export function keyName(id: string): string {
 }
 export const GRANT_PREFIX = "phone-friend";
 const KEY_LOCK_FILE = "number-key.lock";
+const KEY_LOCK_BUSY = "another dg process is making or moving the phone key; try again";
 const KEY_CONFLICT_WARNED = "key_conflict_warned";
 const KEY_CHECKPOINT_PENDING = "key_checkpoint_pending";
 const keyStorePending = (id: string): string => `key_store_pending:${id}`;
@@ -247,11 +248,53 @@ export async function ensureKey(deps: KeyDeps, id: string): Promise<LoadedKey> {
 		return await withFileLock(
 			deps.paths.phoneRoot,
 			KEY_LOCK_FILE,
-			"another dg process is making or moving the phone key; try again",
+			KEY_LOCK_BUSY,
 			() => makeOrMoveKey(deps, id, client),
 		);
 	} finally {
 		client?.close();
+	}
+}
+
+/** True when the key is gone. A key from the store leaves its public key, so a later call can take the stored secret back. */
+async function removeUnusedKey(deps: KeyDeps, id: string): Promise<boolean> {
+	const loaded = await loadKey(deps, id);
+	if (!loaded) return false;
+	const numberKey = numberKeyId(deps.db);
+	if (loaded.mode === "file") return deps.db.removeUnusedKey(id, numberKey);
+	const client = await deps.sessionClient();
+	if (!client) return false;
+	try {
+		const removed = deps.db.transaction(() => {
+			if (!deps.db.removeUnusedKey(id, numberKey)) return false;
+			deps.db.set(keyStorePending(id), getPublicKey(loaded.sk));
+			return true;
+		});
+		if (!removed) return false;
+		await client.delete(keyName(id));
+		deps.db.unset(keyStorePending(id));
+		return true;
+	} catch (err) {
+		markKeyInStore(deps.db, id, loaded.sk);
+		throw err;
+	} finally {
+		client.close();
+	}
+}
+
+/**
+ * Deletes the keys of old agents that nothing has used for `UNUSED_KEY_SECONDS`.
+ * @param askPeers Returns the time of the oldest roster that a paired machine applied. It asks the machines that have one older than the given time.
+ */
+export async function retireUnusedKeys(deps: KeyDeps, now: () => number, askPeers: (since: number) => Promise<number>): Promise<void> {
+	const unused = deps.db.noteUnusedKeys(numberKeyId(deps.db));
+	if (unused.length === 0) return;
+	const applied = await askPeers(Math.max(...unused.map((key) => key.since)));
+	for (const { id, since } of unused) {
+		if (since > applied || since > now() - UNUSED_KEY_SECONDS) continue;
+		try {
+			await withFileLock(deps.paths.phoneRoot, KEY_LOCK_FILE, KEY_LOCK_BUSY, () => removeUnusedKey(deps, id));
+		} catch {}
 	}
 }
 

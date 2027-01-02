@@ -135,6 +135,16 @@ export const MESSAGE_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** NIP-59 backdates each wrap's `created_at` by up to two days, so `since` must reach that far behind the cursor. */
 export const LOOKBACK_SECONDS = 2 * 24 * 60 * 60;
 
+/** How long a key that nothing uses stays: the life of a message on a relay, and the time a sender can backdate it. */
+export const UNUSED_KEY_SECONDS = MESSAGE_TTL_SECONDS + LOOKBACK_SECONDS;
+const UNUSED_KEY_PREFIX = "key_unused_since:";
+const UNUSED_KEYS = `id GLOB 'agent-*' AND id IS NOT $number
+	AND id NOT IN (SELECT key_id FROM identities)
+	AND id NOT IN (SELECT key_id FROM contacts)
+	AND id NOT IN (SELECT key_id FROM threads)
+	AND id NOT IN (SELECT key_id FROM invites)
+	AND id NOT IN (SELECT key_id FROM outbox)
+	AND id NOT IN (SELECT key_id FROM image_fetches)`;
 /** PHI rows, their outbox copies, and outbox files with no row live this long instead of the message TTL. */
 export const PHI_TTL_SECONDS = 24 * 60 * 60;
 
@@ -730,6 +740,22 @@ export class PhoneDb {
 				ON CONFLICT(handle) DO UPDATE SET key_id = $keyId, runtime = $runtime`,
 			)
 			.run({ handle, keyId, runtime });
+		this.unset(UNUSED_KEY_PREFIX + keyId);
+	}
+
+	/** Notes the time each agent key became unused, and returns these times. */
+	noteUnusedKeys(numberKey: string): { id: string; since: number }[] {
+		const ids = (sql: string, args: Record<string, string>) => (this.db.query(sql).all(args) as { id: string }[]).map((row) => row.id);
+		const unused = ids(`SELECT id FROM keys WHERE ${UNUSED_KEYS}`, { number: numberKey });
+		const noted = ids("SELECT substr(key, length($prefix) + 1) AS id FROM settings WHERE key GLOB $prefix || '*'", { prefix: UNUSED_KEY_PREFIX });
+		for (const id of noted) if (!unused.includes(id)) this.unset(UNUSED_KEY_PREFIX + id);
+		for (const id of unused) if (!noted.includes(id)) this.set(UNUSED_KEY_PREFIX + id, this.now());
+		return unused.map((id) => ({ id, since: this.get<number>(UNUSED_KEY_PREFIX + id) ?? this.now() }));
+	}
+
+	/** False when something uses the key again. */
+	removeUnusedKey(id: string, numberKey: string): boolean {
+		return this.db.query(`DELETE FROM keys WHERE id = $id AND ${UNUSED_KEYS}`).run({ id, number: numberKey }).changes > 0;
 	}
 
 	/** A hash that changes when a key row is added, removed, or changed. */

@@ -25,6 +25,7 @@ import {
 } from "../../src/phone/names";
 import {
 	announceRoster,
+	askForRosterReceipts,
 	applyRoster,
 	clearMachineContacts,
 	handleIncomingRoster,
@@ -1073,6 +1074,59 @@ describe("roster hash", () => {
 		expect(await flushRosterPush(d)).toBe(1);
 		expect(await flushRosterPush(d)).toBe(0);
 		expect(pool.events).toHaveLength(1);
+	});
+
+	it("keeps a newer roster when an older one arrives last", async () => {
+		pool = createFakePool();
+		const d = deps(tracker.freshHome());
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		for (const [handle, createdAt] of [["new", NOW - 10], ["old", NOW - 20]] as const) {
+			await handleIncomingRoster(d, {
+				id: handle,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, "update"], [ROSTER_BODY_TAG, rosterDocument([agent(handle, "claude")])]],
+			});
+		}
+
+		expect(findContactByHandle(d.db, "new")).toBeDefined();
+		expect(findContactByHandle(d.db, "old")).toBeUndefined();
+	});
+
+	it("offers the roster once a day until the machine answers an offer", async () => {
+		pool = createFakePool();
+		let clock = NOW;
+		const d = { ...deps(tracker.freshHome()), now: () => clock };
+		createFileKey(d.db, "default");
+		const peer = generateSecretKey();
+		pairContact(d.db, nip19.npubEncode(getPublicKey(peer)), "box");
+		const reply = (createdAt: number) =>
+			handleIncomingRoster(d, {
+				id: `reply-${createdAt}`,
+				wrapId: "w",
+				kind: ROSTER_KIND,
+				from: getPublicKey(peer),
+				keyId: "default",
+				createdAt,
+				tags: [[ROSTER_TAG, "reply"], [ROSTER_BODY_TAG, rosterDocument([])]],
+			});
+
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		await reply(NOW - 3_600);
+		clock += 24 * 60 * 60 - 1;
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		expect(pool.events).toHaveLength(1);
+		clock += 1;
+		expect(await askForRosterReceipts(d, NOW)).toBe(0);
+		expect(pool.events).toHaveLength(2);
+		await reply(clock + 2);
+		expect(await askForRosterReceipts(d, NOW)).toBe(clock);
+		expect(pool.events).toHaveLength(2);
 	});
 
 	it("changes when an agent is added and ignores order", () => {
