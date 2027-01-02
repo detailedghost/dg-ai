@@ -136,9 +136,9 @@ function parseSetup(args: string[]): SetupRequest {
 		for (const flag of ["secret-id", "secret-key"] as const)
 			if (/[{}\s]/.test(values[flag] ?? ""))
 				throw new Error(`--${flag} must not hold braces or whitespace`);
-		meta.secretSource = "aws-sm";
-		put(meta, "secretId", values["secret-id"]);
-		put(meta, "secretKey", values["secret-key"]);
+		meta.dbAuthSource = "aws-sm";
+		put(meta, "awsSmId", values["secret-id"]);
+		put(meta, "awsSmKey", values["secret-key"]);
 		put(meta, "awsProfile", values["aws-profile"]);
 		put(meta, "awsRegion", values["aws-region"]);
 	}

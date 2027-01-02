@@ -14,9 +14,9 @@ const PG_META: CredentialMeta = {
 	host: "127.0.0.1",
 	database: "app",
 	user: "ro",
-	secretSource: "aws-sm",
-	secretId: "db/prod",
-	secretKey: "password",
+	dbAuthSource: "aws-sm",
+	awsSmId: "db/prod",
+	awsSmKey: "password",
 };
 
 function client(meta: CredentialMeta): DbCredentialClient {

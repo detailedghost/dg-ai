@@ -39,9 +39,9 @@ describe("db skill setup flow", () => {
 	test("connections.md lists the setup meta keys", () => {
 		for (const key of [
 			"readOnly",
-			"secretSource",
-			"secretId",
-			"secretKey",
+			"dbAuthSource",
+			"awsSmId",
+			"awsSmKey",
 			"awsProfile",
 			"awsRegion",
 		]) {

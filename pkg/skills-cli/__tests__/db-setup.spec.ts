@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import type { CredentialMeta } from "@dg/common";
+import { type CredentialMeta, validateCredentialMeta } from "@dg/common";
 import type { SessionTokenRecord } from "@dg/common/node";
 import { createDbSpec, type DbDeps } from "../src/db";
 import type { DbCredentialClient } from "../src/db/credentials";
@@ -63,7 +63,9 @@ describe("ensureCwdSession", () => {
 function setupHarness(overrides: Partial<DbDeps> = {}) {
 	const stdout: string[] = [];
 	const stderr: string[] = [];
-	const set = mock(async (_name: string, _value: string, _meta?: CredentialMeta) => {});
+	const set = mock(async (_name: string, _value: string, meta?: CredentialMeta) => {
+		validateCredentialMeta(meta ?? {});
+	});
 	const credentialClient: DbCredentialClient = {
 		get: mock(async () => {
 			const [, value, meta] = set.mock.calls.at(-1) ?? [];
@@ -131,11 +133,12 @@ describe("db setup", () => {
 		expect(meta).toMatchObject({
 			engine: "postgresql",
 			readOnly: "true",
-			secretSource: "aws-sm",
-			secretId: "prod/pg",
-			secretKey: "password",
+			dbAuthSource: "aws-sm",
+			awsSmId: "prod/pg",
+			awsSmKey: "password",
 		});
 		expect(rerunUnderAsm).toHaveBeenCalledTimes(1);
+		expect(rerunUnderAsm.mock.calls[0]?.[0]).toEqual({ id: "prod/pg", key: "password" });
 		expect(rerunUnderAsm.mock.calls[0]?.slice(1)).toEqual(["test", ["pg1", "--session", "sess-1"]]);
 		expect(h.stdout.filter((l) => l.startsWith("Next:"))).toEqual(["Next: dg db tables pg1"]);
 		expect(h.createCredentialClient).toHaveBeenCalledWith("sess-1");
