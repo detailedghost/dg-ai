@@ -485,7 +485,7 @@ export function createAgentTabs({
 		return free.length === 1 ? free[0] : undefined;
 	}
 
-	async function recover(
+	async function savedGroup(
 		sessionId: string,
 	): Promise<{ record: AgentRecord; tabIds: number[] } | undefined> {
 		const taken = await agentGroupIds({ storage });
@@ -507,9 +507,13 @@ export function createAgentTabs({
 			return undefined;
 		}
 		const { windowId: _window, groupTitle: _title, ...kept } = saved;
-		const record: AgentRecord = { ...kept, lastActiveAt: now() };
-		await write(record);
-		return { record, tabIds };
+		return { record: { ...kept, lastActiveAt: now() }, tabIds };
+	}
+
+	async function recover(sessionId: string) {
+		const saved = await savedGroup(sessionId);
+		if (saved) await write(saved.record);
+		return saved;
 	}
 
 	async function rows(record: AgentRecord): Promise<AgentTab[]> {
@@ -607,10 +611,11 @@ export function createAgentTabs({
 		return { sessionId, agentIdentity, groupId, title, color };
 	}
 
-	async function requireShownSite({ tabId, origin }: { tabId: number; origin: string | undefined }): Promise<void> {
+	async function requireShownTab({ tabId, origin }: { tabId: number; origin: string | undefined }): Promise<void> {
 		if (origin === undefined) return;
 		const tab = await api.tabs.get(tabId).catch(() => undefined);
-		if ([tab?.url, tab?.pendingUrl || tab?.url].some((url) => siteOrigin(url) !== origin))
+		const urls = [tab?.url, tab?.pendingUrl || tab?.url];
+		if (!tab?.active || urls.some((url) => !allowedPage(url) || siteOrigin(url) !== origin))
 			throw new Error(ADOPT_TAB_CHANGED_ERROR);
 	}
 
@@ -682,7 +687,7 @@ export function createAgentTabs({
 			sessionId: string;
 			agentIdentity: string;
 			tabId: number;
-			/** The site the person saw; the tab must still be on it. */
+			/** The site the person saw; the tab must still be active and on it. */
 			origin?: string;
 		}): Promise<{ recoveredTabIds: number[] }> {
 			return locked(async () => {
@@ -696,11 +701,11 @@ export function createAgentTabs({
 					throw new Error(BLOCKED_TAB_ERROR);
 				const records = await readRecords(storage);
 				const found = records.find((other) => other.sessionId === sessionId);
-				const recovered = found ? undefined : await recover(sessionId);
+				const recovered = found ? undefined : await savedGroup(sessionId);
 				const record = found ?? recovered?.record;
 				const recoveredTabIds = recovered?.tabIds ?? [];
 				if (record && tab.groupId === record.groupId) {
-					await requireShownSite({ tabId, origin });
+					await requireShownTab({ tabId, origin });
 					await write({ ...record, selectedTabId: tabId, lastActiveAt: now() });
 					return { recoveredTabIds };
 				}
@@ -717,7 +722,7 @@ export function createAgentTabs({
 						MAX_AGENT_TABS
 				)
 					throw new AgentGroupFullError();
-				await requireShownSite({ tabId, origin });
+				await requireShownTab({ tabId, origin });
 				const joined = await joinGroup({
 					record,
 					groupWindow,
