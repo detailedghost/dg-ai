@@ -31,6 +31,8 @@ export type AutostartSpec = {
 	dgHome?: string;
 	logPath: string;
 	restartPreventExitStatus?: number[];
+	/** Runs when systemd ends the service with one of `restartPreventExitStatus`. */
+	gaveUpArgv?: string[];
 };
 
 const XDG_KEYS = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] as const;
@@ -64,6 +66,11 @@ export function systemdUnitPath(homeDir: string, env: Record<string, string | un
 	return join(configHome, "systemd", "user", systemdUnitName(name));
 }
 
+function gaveUpLine(argv: string[], codes: number[]): string {
+	const script = `case "$EXIT_STATUS" in ${codes.join("|")}) exec "$0" "$@";; esac`;
+	return `ExecStopPost=-${systemdQuoted(["/bin/sh", "-c", script, ...argv])}`;
+}
+
 export function systemdUnitText(spec: AutostartSpec, xdgEnv: Record<string, string> = {}): string {
 	const lines = [
 		"[Unit]",
@@ -75,6 +82,7 @@ export function systemdUnitText(spec: AutostartSpec, xdgEnv: Record<string, stri
 		"RestartSec=5",
 	];
 	if (spec.restartPreventExitStatus?.length) lines.push(`RestartPreventExitStatus=${spec.restartPreventExitStatus.join(" ")}`);
+	if (spec.gaveUpArgv) lines.push(gaveUpLine(spec.gaveUpArgv, spec.restartPreventExitStatus ?? []));
 	if (spec.dgHome) lines.push(`Environment="DG_HOME=${environmentEscape(spec.dgHome)}"`);
 	for (const [key, value] of Object.entries(xdgEnv)) lines.push(`Environment="${key}=${environmentEscape(value)}"`);
 	lines.push("", "[Install]", "WantedBy=default.target", "");

@@ -39,6 +39,14 @@ export type CliProgressRequest = {
 	state: "running" | "awaiting-input";
 };
 
+/** Asks the daemon whether the question that waits now still needs its one desktop notice. */
+export type CliNoticeClaimRequest = { type: "cli-notice-claim" };
+
+/** Keeps the claim. A claim ends with its connection when this frame did not arrive. */
+export type CliNoticeShownRequest = { type: "cli-notice-shown" };
+
+export type CliNoticeClaimResult = { type: "cli-notice-claim-result"; notify: boolean };
+
 export type CliManifestPublishRequest = {
 	type: "cli-manifest-publish";
 	commands: CommandEntry[];
@@ -90,6 +98,8 @@ export type CliFrame =
 	| CliAckRequest
 	| CliSendRequest
 	| CliProgressRequest
+	| CliNoticeClaimRequest
+	| CliNoticeShownRequest
 	| CliManifestPublishRequest
 	| CliOverwatchSetRequest
 	| CliOverwatchRemoveRequest

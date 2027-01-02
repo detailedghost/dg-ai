@@ -702,6 +702,18 @@ const UNIT_INPUTS: Array<{ name: string; kind: string; spec: AutostartSpec; xdgE
 		spec: { name: "dg-daemon", argv: ["/data/bin/current/dg", "daemon", "serve"], logPath: "/log/a.log", restartPreventExitStatus: [3, 78] },
 	},
 	{
+		name: "systemd-gave-up-command",
+		kind: "systemd",
+		spec: {
+			name: "dg-daemon",
+			argv: ["/data/bin/current/dg", "daemon", "serve"],
+			dgHome: "/home/u/dg home",
+			logPath: "/log/a.log",
+			restartPreventExitStatus: [3, 69, 78],
+			gaveUpArgv: ["/data/100%/$dg/dg", "daemon", "__crash-notice", "gave-up"],
+		},
+	},
+	{
 		name: "systemd-escapes-without-dg-home",
 		kind: "systemd",
 		spec: { name: "dg-daemon", argv: ["/opt/$HOME/dg", 'say "hi"', "50%", "back\\slash"], logPath: "/log/a.log" },

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { noticeTool } from "@dg/common/node";
+import { noticeToolCheck } from "../src/doctor/checks";
 import { DOCTOR_REGISTRY } from "../src/doctor/registry";
 import type { DoctorContext } from "../src/doctor/types";
 import { snipeChecks } from "../src/snipe/doctor";
@@ -32,16 +34,29 @@ describe("dg doctor snipe", () => {
 });
 
 describe("dg doctor snipe notice tool", () => {
-	test("lists tool-notice as a warning, not a failure, on a machine with no notice tool", async () => {
-		const check = snipeChecks.find((item) => item.id === "tool-notice");
+	const WHY = "no desktop notice tool is available";
+
+	function emptyPath(): DoctorContext {
 		const empty = join(home.root, "empty-bin");
 		mkdirSync(empty);
-		const context = { home: home.root, env: { PATH: empty }, paths: home.paths, memo: (_key: string, make: () => unknown) => make() } as unknown as DoctorContext;
+		return { home: home.root, env: { PATH: empty }, paths: home.paths, memo: (_key: string, make: () => unknown) => make() } as unknown as DoctorContext;
+	}
 
-		const result = await check?.run(context);
+	test("is one of the snipe checks", () => {
+		expect(snipeChecks.map((check) => check.id)).toContain("tool-notice");
+	});
 
-		expect(check).toBeDefined();
+	test("gives a warning, not a failure, on a machine with no notice tool", async () => {
+		const result = await noticeToolCheck(WHY, () => null).run(emptyPath());
+
 		expect(result).toMatchObject({ status: "warn" });
-		expect(JSON.stringify(result)).toContain("no desktop notice tool is available, so a run sends only the phone alert");
+		expect(JSON.stringify(result)).toContain(WHY);
+	});
+
+	test.skipIf(noticeTool() === undefined)("accepts the fixed path that a notice uses when the tool is not in PATH", async () => {
+		const result = await noticeToolCheck(WHY, () => "/fixed/tool").run(emptyPath());
+
+		expect(result).toMatchObject({ status: "ok" });
+		expect(JSON.stringify(result)).toContain("/fixed/tool");
 	});
 });

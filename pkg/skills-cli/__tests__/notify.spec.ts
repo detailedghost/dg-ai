@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DesktopNotice, type NoticeResult, resolveDgPaths } from "@dg/common/node";
 import type { DoctorContext } from "../src/doctor/types";
-import { main, noticesEnabled } from "../src/notify";
+import { noticesEnabled } from "@dg/common/node/notice-switch";
+import { main } from "../src/notify";
 import { notifyChecks } from "../src/notify-doctor";
 
 const on = () => true;

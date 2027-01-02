@@ -63,6 +63,16 @@ async function failure(err: unknown): Promise<number> {
 	return err instanceof DgCliError ? err.exitCode : EXIT_GENERAL_FAILURE;
 }
 
+async function crashNotice(reason: string | undefined): Promise<void> {
+	const [{ GAVE_UP, showCrashNotice, showGaveUpNotice }, { resolveDgPaths }] = await Promise.all([
+		import("./server/crash-notice"),
+		import("@dg/common/node/dg-paths"),
+	]);
+	const paths = resolveDgPaths();
+	if (reason === GAVE_UP) await showGaveUpNotice(paths);
+	else await showCrashNotice(paths);
+}
+
 const exitCode = (): number => (typeof process.exitCode === "number" ? process.exitCode : 0);
 
 /** The dg daemon program with every command registered and nothing parsed. */
@@ -182,6 +192,14 @@ export async function main(argv: readonly string[]): Promise<number> {
 		try {
 			const { runPrestart } = await import("./prestart");
 			return await runPrestart();
+		} catch (err) {
+			return failure(err);
+		}
+	}
+	if (argv[0] === "__crash-notice") {
+		try {
+			await crashNotice(argv[1]);
+			return 0;
 		} catch (err) {
 			return failure(err);
 		}

@@ -384,6 +384,7 @@ public static class DaemonServe
                 new DaemonVersions(DaemonBuild.PackageVersion, ChatFormat.ProtocolVersion)
             );
             PidFile.Write(paths.PidPath, handle);
+            NoteRun(options, paths, logger);
             DaemonStartFailure.Clear(paths);
             await ClearBreakerAsync(paths, logger).ConfigureAwait(false);
             runtime.Post(store.Run(new LoadSessions(), runtime) ?? throw new InvalidOperationException("the session load gave no result"));
@@ -398,6 +399,19 @@ public static class DaemonServe
         {
             foreach (var interpreter in interpreters)
                 (interpreter as IDisposable)?.Dispose();
+        }
+    }
+
+    private static void NoteRun(ServeOptions options, DgPaths paths, DaemonLogger logger)
+    {
+        try
+        {
+            if (RunMark.Write(paths.DaemonDir, Environment.ProcessId) && options.CoreRunner is { } runner)
+                _ = Task.Run(() => runner.Run(["daemon", RunMark.NoticeCommand]));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.Warn($"{ex.Message}; a crash notice was not shown");
         }
     }
 
@@ -453,7 +467,7 @@ public static class DaemonServe
         if (hostStop.IsCancellationRequested)
             return;
         control.Fail(DaemonExitCodes.GeneralFailure);
-        runtime.Post(new ShutdownRequested("host-failed"));
+        runtime.Post(new ShutdownRequested(ShutdownRequested.HostFailed));
     }
 
     private static async Task WaitForHostAsync(Task serving, DaemonLogger logger)

@@ -24,6 +24,7 @@ export type SocketState = {
 	pwExtVerbs?: readonly string[];
 	phiSitesSent?: string;
 	localPage: boolean;
+	pageHidden?: boolean;
 	stillPinned?: () => boolean;
 };
 
@@ -160,6 +161,7 @@ export function registerInvalidFrame(state: SocketState): boolean {
 
 export class ConnectionManager {
 	private readonly sockets = new Set<ServerWebSocket<SocketState>>();
+	private readonly noticed = new Map<string, ServerWebSocket<SocketState> | "shown">();
 	private readonly peerWaiters = new Map<string, Set<() => void>>();
 
 	add(ws: ServerWebSocket<SocketState>): void {
@@ -168,6 +170,7 @@ export class ConnectionManager {
 
 	remove(ws: ServerWebSocket<SocketState>): void {
 		this.sockets.delete(ws);
+		for (const [sessionId, holder] of this.noticed) if (holder === ws) this.noticed.delete(sessionId);
 	}
 
 	openCount(): number {
@@ -206,6 +209,30 @@ export class ConnectionManager {
 	pushSessionAdopt(record: AdoptableSession, link: DaemonLink): number {
 		const payload = sessionAdoptPayload(record, link);
 		return this.forEachExtension((ws) => void sendViaQueue(ws, payload));
+	}
+
+	/** True when no visible chat page holds the session and no other CLI holds or showed the notice of this question. */
+	claimQuestionNotice(ws: ServerWebSocket<SocketState>, sessionId: string): boolean {
+		if (this.noticed.has(sessionId) || this.hasVisiblePage(sessionId)) return false;
+		this.noticed.set(sessionId, ws);
+		return true;
+	}
+
+	questionNoticeShown(ws: ServerWebSocket<SocketState>, sessionId: string): void {
+		if (this.noticed.get(sessionId) === ws) this.noticed.set(sessionId, "shown");
+	}
+
+	/** Ends the current question, so the next one can show its own notice. */
+	endQuestion(sessionId: string): void {
+		this.noticed.delete(sessionId);
+	}
+
+	private hasVisiblePage(sessionId: string): boolean {
+		let visible = false;
+		this.forEachCapableOf(sessionId, (ws) => {
+			if (ws.data.localPage && !ws.data.pageHidden) visible = true;
+		});
+		return visible;
 	}
 
 	hasExtensionPeer(sessionId: string): boolean {

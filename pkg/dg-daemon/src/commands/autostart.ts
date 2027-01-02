@@ -15,6 +15,7 @@ import {
 	defaultAutostartDeps,
 	ensurePrivateDir,
 	firstLine,
+	isAlive,
 	type DgPaths,
 	installAutostart,
 	isDaemonLive,
@@ -30,6 +31,7 @@ import {
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { launcherCommand } from "@dg/common/node/program";
 import { join } from "node:path";
+import { CRASH_NOTICE_COMMAND, GAVE_UP, markStopping } from "../server/crash-notice";
 
 const NAME = "dg-daemon";
 const HAND_OVER = "a daemon is already running outside the service manager; run dg daemon restart to hand it over";
@@ -91,6 +93,7 @@ function daemonSpec(deps: AutostartDeps, paths: DgPaths): AutostartSpec {
 		dgHome: deps.env.DG_HOME || undefined,
 		logPath: join(paths.logDir, "dg-daemon-autostart.log"),
 		restartPreventExitStatus: [EXIT_WSL_NAT_NETWORKING, EXIT_KEYCHAIN_UNREACHABLE, EXIT_LAYOUT_BLOCKED],
+		gaveUpArgv: launcherCommand(paths.dataDir, NAME, [CRASH_NOTICE_COMMAND, GAVE_UP]),
 	};
 }
 
@@ -103,6 +106,21 @@ export async function rewriteDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	const spec = daemonSpec(deps, paths);
 	if (!deps.fileExists(spec.argv[0] as string)) return { status: "skipped" };
 	return rewriteAutostartFile(deps, paths, spec);
+}
+
+/** Clears the run mark when `schtasks /End` stopped the recorded daemon, because that is not a crash. */
+function notingTaskEnd(deps: AutostartDeps, paths: DgPaths): AutostartDeps {
+	return {
+		...deps,
+		run: async (argv) => {
+			const pid = argv[1] === "/End" ? readPidFile(paths)?.pid : undefined;
+			if (pid === undefined || !isAlive(pid)) return deps.run(argv);
+			const result = await deps.run(argv);
+			const { FORCE_WAIT_MS, waitUntilGone } = await import("./stop");
+			if (await waitUntilGone([pid], FORCE_WAIT_MS)) markStopping(paths, pid);
+			return result;
+		},
+	};
 }
 
 export type DaemonAutostartResult =
@@ -144,7 +162,7 @@ export async function installDaemonAutostart(deps: AutostartDeps, paths: DgPaths
 	const current = autostartCurrent(deps, paths, spec);
 	if ((current === "launchd" || current === "task") && (await daemonIsLive(paths))) return { kind: current };
 	ensurePrivateDir(paths.logDir);
-	const outcome = await installAutostart(deps, paths, spec).catch((err: unknown) => {
+	const outcome = await installAutostart(notingTaskEnd(deps, paths), paths, spec).catch((err: unknown) => {
 		throw new DgCliError(err instanceof Error ? err.message : String(err), EXIT_GENERAL_FAILURE);
 	});
 	if (!outcome.ok) {
@@ -197,7 +215,7 @@ export async function cmdAutostartRemove(deps: AutostartDeps = defaultAutostartD
 	const hasWslTask = distro !== undefined && deps.fileExists(wslTaskXmlPath(paths));
 	const installed = autostartInstalled(deps, paths, NAME);
 	if (installed && (await daemonIsLive(paths))) console.log(STOP_FIRST);
-	const result = await removeAutostart(deps, paths, NAME);
+	const result = await removeAutostart(notingTaskEnd(deps, paths), paths, NAME);
 	if (distro !== undefined && DISTRO_PATTERN.test(distro) && (result === "removed" || hasWslTask)) {
 		await deps.run(["schtasks.exe", "/Delete", "/TN", wslTaskName(distro), "/F"]);
 		deps.removeFile(wslTaskXmlPath(paths));

@@ -18,6 +18,7 @@ import {
 	writePidFileAtomic,
 } from "@dg/common/node";
 import { cmdRestart, cmdStop } from "../../src/commands/stop";
+import { markRunning, RUN_MARK_FILE } from "../../src/server/crash-notice";
 import { asContinuous } from "../utils/job-table";
 import {
 	allocatePort,
@@ -648,6 +649,7 @@ describe("dg daemon stop seams", () => {
 		const { paths } = seamHome();
 		const table = fakeProcessTable([424242, 424243, 424244]);
 		fakeDaemonWithServices(paths, 424242, [424243, 424244]);
+		markRunning(paths, 424242);
 		const lines = captureStdout();
 
 		await cmdStop(
@@ -670,6 +672,7 @@ describe("dg daemon stop seams", () => {
 		]);
 		expect(table.signals()).toEqual([]);
 		expect(lines()).toEqual(["dg daemon stopped (pid 424242, forced)"]);
+		expect(existsSync(join(paths.daemonDir, RUN_MARK_FILE))).toBe(false);
 	});
 
 	it.each([0])(

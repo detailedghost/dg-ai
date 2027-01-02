@@ -74,6 +74,7 @@ internal static class AutostartFixtures
                 RestartPreventExitStatus = spec.TryGetProperty("restartPreventExitStatus", out var codes)
                     ? [.. codes.EnumerateArray().Select(value => value.GetInt32())]
                     : null,
+                GaveUpArgv = spec.TryGetProperty("gaveUpArgv", out var gaveUp) ? [.. gaveUp.EnumerateArray().Select(value => value.GetString()!)] : null,
             },
             xdg,
             item.TryGetProperty("text", out var text) ? text.GetString() : null,

@@ -1,4 +1,4 @@
-import { emitRedacted, type SessionBootstrap } from "@dg/common";
+import { describeError, emitRedacted, type SessionBootstrap } from "@dg/common";
 import { createOverwatchApi, OverwatchHttpError } from "../board/overwatch";
 import {
 	attachLocalSession,
@@ -17,6 +17,7 @@ const root = document.getElementById("app");
 
 if (root) {
 	void exchangeChatCode(window).then((exchanged) => {
+	const { origin } = window.location;
 	const storage = localStorageOrMemory();
 	const bootstrapStorage = sessionStorageOrMemory();
 	const bootstraps = loadLocalBootstraps(window, bootstrapStorage, exchanged);
@@ -37,7 +38,7 @@ if (root) {
 		root.prepend(ended);
 	};
 	const forgetIfRefused = (token: string): void => {
-		createOverwatchApi(window.location.origin, token)
+		createOverwatchApi(origin, token)
 			.getBoard()
 			.catch((error: unknown) => {
 				if (!(error instanceof OverwatchHttpError) || error.status !== 403) {
@@ -52,7 +53,7 @@ if (root) {
 		root,
 		runtime: { storage },
 		pruneStalePositions: false,
-		assetOrigin: window.location.origin,
+		assetOrigin: origin,
 		createClient: () => {
 			client = createChatClient({
 				openSocket: (url, held) => {
@@ -61,8 +62,12 @@ if (root) {
 						`${url}?token=${encodeURIComponent(token)}`,
 					);
 					let opened = false;
+					const report = (): void =>
+						socket.send(`{"type":"page-${document.visibilityState}"}`);
 					socket.addEventListener("open", () => {
 						opened = true;
+						report();
+						document.onvisibilitychange = report;
 					});
 					socket.addEventListener("close", () => {
 						if (!opened) forgetIfRefused(token);
@@ -74,7 +79,7 @@ if (root) {
 		},
 		loadBootstraps: () => Promise.resolve(bootstraps),
 		attachSession: (sessionId, held) =>
-			attachLocalSession(window.location.origin, sessionId, held),
+			attachLocalSession(origin, sessionId, held),
 		onHeldAdopted: (bootstrap: SessionBootstrap) => {
 			heldTokens.set(bootstrap.sessionId, bootstrap.token);
 			storeLocalBootstrap(bootstrapStorage, bootstrap);
@@ -96,7 +101,7 @@ if (root) {
 		.catch((error: unknown) => {
 			emitRedacted(
 				(line) => console.error(line),
-				`[dg-chat] could not render the chat page: ${error instanceof Error ? error.message : String(error)}`,
+				`[dg-chat] could not render the chat page: ${describeError(error)}`,
 			);
 		});
 	});

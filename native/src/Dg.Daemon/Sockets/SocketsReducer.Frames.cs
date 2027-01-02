@@ -53,6 +53,11 @@ public static partial class SocketsReducer
             work.Raise(new HandshakeReceived(id, ConnectFrame.Read(parsed)));
             return;
         }
+        if (record.LocalPage && TypeOf(parsed) is "page-hidden" or "page-visible")
+        {
+            work.Sockets = work.Sockets.Put(record with { PageHidden = TypeOf(parsed) == "page-hidden" });
+            return;
+        }
         if (ChatFormat.IsLinkFrame(parsed))
         {
             Link(work, record, parsed);
@@ -491,7 +496,7 @@ public static partial class SocketsReducer
         if (op is null)
             return new ReduceResult(state, [new Raise(new MessageStored())]);
         return new ReduceResult(
-            state with { Sockets = sockets },
+            state with { Sockets = sockets.WithoutNoticed(op.SessionId) },
             [new Raise(new MessageStored()), new SendFrame(op.SocketId, SocketFrames.Ack(op.SessionId, op.MessageId!))]
         );
     }

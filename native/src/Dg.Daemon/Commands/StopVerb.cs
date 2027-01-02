@@ -3,6 +3,7 @@ using Dg.Core.Json;
 using Dg.Daemon.Autostart;
 using Dg.Daemon.Errors;
 using Dg.Daemon.Http;
+using Dg.Daemon.Serve;
 using Dg.Daemon.Wire;
 
 namespace Dg.Daemon.Commands;
@@ -94,15 +95,16 @@ public static class StopVerb
             }
         }
         var stopCommands = LoginUnit.Manages(host) is { } kind ? AutostartCommands.ManagedStop(kind, host.Uid, LoginUnit.Name) : [];
+        RunMark.Forget(host.Paths.DaemonDir, pid);
         if (host.Platform == "win32")
         {
-            await RunAllAsync(host, stopCommands, ct).ConfigureAwait(false);
+            await RunAllAsync(host, stopCommands, 0, ct).ConfigureAwait(false);
             host.Control.Taskkill(pid, false);
         }
         else
         {
             SignalDaemon(host, pid, ProcessSignal.Kill);
-            await RunAllAsync(host, stopCommands, ct).ConfigureAwait(false);
+            await RunAllAsync(host, stopCommands, 0, ct).ConfigureAwait(false);
         }
         foreach (var servicePid in servicePids)
             KillProcessTree(host, servicePid);
@@ -172,10 +174,13 @@ public static class StopVerb
             host.Control.Send(pid, ProcessSignal.Kill);
     }
 
-    private static async Task RunAllAsync(LifecycleHost host, IReadOnlyList<string[]> commands, CancellationToken ct)
+    /// <summary>Clears the run mark when the commands stopped the daemon <paramref name="pid"/>; 0 names no daemon.</summary>
+    internal static async Task RunAllAsync(LifecycleHost host, IReadOnlyList<string[]> commands, int pid, CancellationToken ct)
     {
         foreach (var argv in commands)
             await host.Runner.RunAsync(argv, ct).ConfigureAwait(false);
+        if (pid > 0 && await WaitUntilGoneAsync(host, [pid], host.Timeouts.ForceStopWait, ct).ConfigureAwait(false))
+            RunMark.Forget(host.Paths.DaemonDir, pid);
     }
 
     private static async Task<bool> WaitUntilGoneAsync(LifecycleHost host, int[] pids, TimeSpan wait, CancellationToken ct)

@@ -13,6 +13,7 @@ import {
 	type ChatErrorCode,
 	type ChatFrame,
 	type CliFrame,
+	type CliNoticeClaimResult,
 	type CredentialsCliRequest,
 	describeError,
 	isLinkFrame,
@@ -473,6 +474,9 @@ function parseCliFrame(
 			return value.state === "running" || value.state === "awaiting-input"
 				? (value as CliFrame)
 				: undefined;
+		case "cli-notice-claim":
+		case "cli-notice-shown":
+			return value as CliFrame;
 		case "cli-manifest-publish":
 			try {
 				validateCommandManifest(value.commands);
@@ -704,6 +708,7 @@ async function handleCliFrame(
 				role: "agent",
 				body: frame.body,
 			});
+			deps.connections.endQuestion(sessionId);
 			await broadcastPageFrame(deps, sessionId, {
 				type: "agent-message",
 				body: frame.body,
@@ -719,6 +724,18 @@ async function handleCliFrame(
 				type: "progress",
 				state: frame.state,
 			});
+			return;
+		case "cli-notice-claim":
+			await sendViaQueue(
+				ws,
+				JSON.stringify({
+					type: "cli-notice-claim-result",
+					notify: deps.connections.claimQuestionNotice(ws, sessionId),
+				} satisfies CliNoticeClaimResult),
+			);
+			return;
+		case "cli-notice-shown":
+			deps.connections.questionNoticeShown(ws, sessionId);
 			return;
 		case "cli-manifest-publish": {
 			const manifestBytes = Buffer.byteLength(
@@ -1186,6 +1203,7 @@ async function handleUserMessage(
 		body: frame.body,
 		...(subagentName ? { subagentName } : {}),
 	});
+	deps.connections.endQuestion(frame.sessionId);
 	await sendFrame(ws, frame.sessionId, {
 		type: "ack",
 		messageId: frame.messageId,
@@ -1361,6 +1379,11 @@ export async function handleSocketMessage(
 
 	if (isConnectHandshake(parsed)) {
 		await handleConnectHandshake(ws, parsed, deps);
+		return;
+	}
+
+	if (ws.data.localPage && isRecord(parsed) && (parsed.type === "page-hidden" || parsed.type === "page-visible")) {
+		ws.data.pageHidden = parsed.type === "page-hidden";
 		return;
 	}
 

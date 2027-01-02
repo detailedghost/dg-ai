@@ -34,6 +34,7 @@ import {
 	installDaemonAutostart,
 	rewriteDaemonAutostart,
 } from "../../src/commands/autostart";
+import { markRunning, RUN_MARK_FILE } from "../../src/server/crash-notice";
 
 type Ran = string[];
 type Reply = { code: number; stdout?: string; stderr?: string };
@@ -991,4 +992,46 @@ describe("rewriteDaemonAutostart", () => {
 		expect((await rewriteDaemonAutostart(deps, paths)).status).toBe("skipped");
 		expect(ran).toEqual([]);
 	});
+});
+
+describe("the run mark when a Windows task ends", () => {
+	it.each([
+		["remove", "stops with the task", { alive: true, stops: true }, false],
+		["remove", "a person started", { alive: true, stops: false }, true],
+		["remove", "already exited", { alive: false, stops: false }, true],
+		["install", "stops with the task", { alive: true, stops: true }, false],
+		["install", "a person started", { alive: true, stops: false }, true],
+	] as const)(
+		"%s, a daemon that %s",
+		async (verb, _name, { alive, stops: ends }, keepsMark) => {
+			const mark = join(paths.daemonDir, RUN_MARK_FILE);
+			const daemon = Bun.spawn(["sleep", "60"]);
+			stops.push(() => daemon.kill("SIGKILL"));
+			const end = async (): Promise<void> => {
+				daemon.kill("SIGKILL");
+				await daemon.exited;
+			};
+			const base = makeDeps({ platform: "win32", env: {} });
+			let markAtRun: boolean | undefined;
+			const deps = {
+				...base,
+				run: async (argv: string[]) => {
+					if (ends && argv[1] === "/End") await end();
+					if (argv[1] === "/Run") markAtRun = existsSync(mark);
+					return base.run(argv);
+				},
+			};
+			captureLines();
+			await installDaemonAutostart(base, paths);
+			if (!alive) await end();
+			writePidFileAtomic(paths, { pid: daemon.pid, port: 1, instanceId: "i", versions: { package: "1.0.0", protocol: 1 } });
+			markRunning(paths, daemon.pid);
+
+			await (verb === "remove" ? cmdAutostartRemove(deps) : installDaemonAutostart(deps, paths));
+
+			expect(existsSync(mark)).toBe(keepsMark);
+			expect(markAtRun).toBe(verb === "install" ? keepsMark : undefined);
+		},
+		15_000,
+	);
 });

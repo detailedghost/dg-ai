@@ -180,6 +180,7 @@ public sealed class StopVerbTests
         rig.Control.Alive.Add(5001);
         rig.Control.Alive.Add(5002);
         var owner = Dg.Core.Daemon.OwnerToken.Ensure(rig.Paths);
+        RunMark.Write(rig.Paths.DaemonDir, DaemonPid);
 
         var exit = await rig.RunAsync("stop", "--force");
 
@@ -191,6 +192,7 @@ public sealed class StopVerbTests
         Assert.Equal(owner, listing.Headers["x-dg-owner-token"]);
         Assert.Equal($"127.0.0.1:{seeded.Daemon.Port}", listing.Headers["host"]);
         Assert.False(File.Exists(rig.Paths.PidPath));
+        Assert.False(File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
     }
 
     [Fact]
@@ -279,6 +281,7 @@ public sealed class StopVerbTests
         using var rig = new LifecycleRig("win32");
         using var seeded = new Seeded(rig, request => request.Path == "/jobs" ? JobsOf(LifecycleRig.Instance, """[{"pid":5001}]""") : null);
         rig.Control.Alive.Add(5001);
+        RunMark.Write(rig.Paths.DaemonDir, DaemonPid);
 
         var exit = await rig.RunAsync(line.Split(' '));
 
@@ -286,6 +289,7 @@ public sealed class StopVerbTests
         Assert.Equal("dg daemon stopped (pid 4242, forced)\n", rig.Stdout);
         Assert.Equal([(DaemonPid, false), (5001, true)], rig.Control.Taskkills);
         Assert.Empty(rig.Control.Signals);
+        Assert.False(File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
     }
 
     [Fact]

@@ -51,6 +51,12 @@ public static partial class SocketsReducer
                 work.Effects.Add(new InsertStatusEvent(sessionId, progress.State, work.Facts.Now));
                 Fanout.ToPagesOf(work.Sockets, sessionId, SocketFrames.Progress(sessionId, progress.State), work.Effects);
                 break;
+            case CliNoticeFrame { Shown: true }:
+                NoticeShown(work, id, sessionId);
+                break;
+            case CliNoticeFrame:
+                ClaimNotice(work, id, sessionId);
+                break;
             case CliPublishFrame publish:
                 CliPublish(work, id, sessionId, publish);
                 break;
@@ -58,6 +64,20 @@ public static partial class SocketsReducer
                 work.Raise(new Dg.Daemon.Overwatch.OverwatchRequested(id, sessionId, frame));
                 break;
         }
+    }
+
+    private static void ClaimNotice(Work work, long id, string sessionId)
+    {
+        var notify = work.Sockets.NeedsNotice(sessionId);
+        if (notify && work.Sockets.Get(id) is { } cli)
+            work.Sockets = work.Sockets.Put(cli with { NoticeClaim = sessionId });
+        work.Send(id, CliFrames.NoticeClaimResult(notify));
+    }
+
+    private static void NoticeShown(Work work, long id, string sessionId)
+    {
+        if (work.Sockets.Get(id) is { } cli && cli.NoticeClaim == sessionId)
+            work.Sockets = work.Sockets.Put(cli with { NoticeClaim = null }) with { Noticed = [.. work.Sockets.Noticed, sessionId] };
     }
 
     private static void CliSend(Work work, long id, string sessionId, CliSendFrame send)
@@ -78,6 +98,7 @@ public static partial class SocketsReducer
             work.Raise(new CliSendAccepted(sessionId, send.Body, JsWhiteSpace.Trim(to), sender.AgentIdentity));
             return;
         }
+        work.Sockets = work.Sockets.WithoutNoticed(sessionId);
         work.Raise(new CliSendAccepted(sessionId, send.Body, null, null));
     }
 

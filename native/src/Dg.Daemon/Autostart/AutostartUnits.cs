@@ -12,16 +12,28 @@ public static class AutostartUnits
         ArgumentNullException.ThrowIfNull(xdgEnv);
         var text = new StringBuilder();
         text.Append("[Unit]\nDescription=").Append(Description(spec.Name)).Append("\n\n[Service]\nExecStart=");
-        for (var i = 0; i < spec.Argv.Count; i++)
-            text.Append(i == 0 ? "\"" : " \"").Append(EnvironmentEscape(spec.Argv[i]).Replace("$", "$$", StringComparison.Ordinal)).Append('"');
+        AppendQuoted(text, spec.Argv);
         text.Append("\nRestart=on-failure\nRestartSec=5\n");
-        if (spec.RestartPreventExitStatus is { Count: > 0 } codes)
-            text.Append("RestartPreventExitStatus=").AppendJoin(' ', codes.Select(code => code.ToString(CultureInfo.InvariantCulture))).Append('\n');
+        var codes = string.Join(' ', (spec.RestartPreventExitStatus ?? []).Select(code => code.ToString(CultureInfo.InvariantCulture)));
+        if (codes.Length > 0)
+            text.Append("RestartPreventExitStatus=").Append(codes).Append('\n');
+        if (spec.GaveUpArgv is { } gaveUp)
+        {
+            text.Append("ExecStopPost=-");
+            AppendQuoted(text, ["/bin/sh", "-c", $"case \"$EXIT_STATUS\" in {codes.Replace(' ', '|')}) exec \"$0\" \"$@\";; esac", .. gaveUp]);
+            text.Append('\n');
+        }
         if (!string.IsNullOrEmpty(spec.DgHome))
             text.Append("Environment=\"DG_HOME=").Append(EnvironmentEscape(spec.DgHome)).Append("\"\n");
         foreach (var (key, value) in xdgEnv)
             text.Append("Environment=\"").Append(key).Append('=').Append(EnvironmentEscape(value)).Append("\"\n");
         return text.Append("\n[Install]\nWantedBy=default.target\n").ToString();
+    }
+
+    private static void AppendQuoted(StringBuilder text, IReadOnlyList<string> argv)
+    {
+        for (var i = 0; i < argv.Count; i++)
+            text.Append(i == 0 ? "\"" : " \"").Append(EnvironmentEscape(argv[i]).Replace("$", "$$", StringComparison.Ordinal)).Append('"');
     }
 
     public static string LaunchdText(AutostartSpec spec)

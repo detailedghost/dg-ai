@@ -26,11 +26,12 @@ import {
 } from "@dg/common/node";
 import { assertNotBlocked } from "@dg/common/node/layout";
 import { type DaemonIdentity, isOurDaemon } from "../legacy-daemon-identity";
+import { markStopping } from "../server/crash-notice";
 import { type DaemonStartSeams, startDaemon, startedLine } from "./start";
 
 const POLL_MS = 100;
 const REGULAR_STOP_WAIT_MS = 255_000;
-const FORCE_WAIT_MS = 5_000;
+export const FORCE_WAIT_MS = 5_000;
 const LIST_TIMEOUT_MS = 3_000;
 
 export type StopSeams = DaemonStartSeams & {
@@ -60,10 +61,10 @@ function signalDaemon(
 	}
 }
 
-async function waitUntilGone(
+export async function waitUntilGone(
 	pids: number[],
 	waitMs: number,
-	probe: (pid: number, signal: 0) => void,
+	probe?: (pid: number, signal: 0) => void,
 ): Promise<boolean> {
 	const deadline = Date.now() + waitMs;
 	for (;;) {
@@ -136,6 +137,7 @@ async function forceStop(
 	const deps = seams.autostart ?? defaultAutostartDeps();
 	const kind = autostartManages(deps, paths, "dg-daemon");
 	const stopCommands = kind ? managedStopCommands(kind, deps.uid, "dg-daemon") : [];
+	markStopping(paths, handle.pid);
 	if (platform === "win32") {
 		for (const argv of stopCommands) await deps.run(argv);
 		killDaemonOnly(handle.pid, seams);

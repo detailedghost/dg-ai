@@ -594,6 +594,8 @@ A login unit has a minimal environment, and these rules follow from it:
   its `envFile`.
 - A job under a login unit gets `envFile` values and grants, not `passEnv`
   values, because a login unit has a minimal environment.
+- After a crash, the next start of the daemon shows one desktop notice, at most one each hour. On Linux, the login
+  unit also shows one when systemd does not start the daemon again. A stop, an upgrade or a restart shows none.
 - With a login unit, `dg daemon start` and `dg daemon restart` start the daemon
   through the service manager. This daemon has the environment of the login
   unit, not the environment of the shell that ran the command.

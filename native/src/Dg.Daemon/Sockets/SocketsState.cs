@@ -50,6 +50,9 @@ public sealed record SocketsState
 
     public IReadOnlyList<GoneNote> Gone { get; init; } = [];
 
+    /// <summary>The sessions whose current question already had its notice.</summary>
+    public IReadOnlyList<string> Noticed { get; init; } = [];
+
     public long NextKey { get; init; }
 
     public FrameTouch? Touch { get; init; }
@@ -59,6 +62,31 @@ public sealed record SocketsState
     public IReadOnlyList<ManifestBroadcast> Broadcasts { get; init; } = [];
 
     public ACliCursor? Cursor { get; init; }
+
+    public bool NeedsNotice(string sessionId)
+    {
+        if (Noticed.Contains(sessionId, StringComparer.Ordinal))
+            return false;
+        foreach (var connection in Connections)
+        {
+            if (connection.NoticeClaim == sessionId || (connection is { LocalPage: true, PageHidden: false } && connection.HasCapability(sessionId)))
+                return false;
+        }
+        return true;
+    }
+
+    public SocketsState WithoutNoticed(string sessionId)
+    {
+        var next = this;
+        foreach (var connection in Connections)
+        {
+            if (connection.NoticeClaim == sessionId)
+                next = next.Put(connection with { NoticeClaim = null });
+        }
+        return Noticed.Contains(sessionId, StringComparer.Ordinal)
+            ? next with { Noticed = [.. Noticed.Where(held => !string.Equals(held, sessionId, StringComparison.Ordinal))] }
+            : next;
+    }
 
     public PendingRecv? FindRecv(long recvId)
     {

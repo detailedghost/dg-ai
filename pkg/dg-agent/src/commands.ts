@@ -25,6 +25,7 @@ import {
 	writeStdout,
 } from "@dg/common/node";
 import type { Command } from "commander";
+import { showQuestionNotice } from "./question-notice";
 import { registerOverwatchCommands } from "./overwatch";
 import { tryOpenAgentUrl } from "./start";
 
@@ -199,6 +200,7 @@ export function registerAgentCommands(program: Command): void {
 			}
 			const client = await connectFor(command);
 			client.send({ type: "cli-progress", state: options.state });
+			if (options.state === "awaiting-input") await showQuestionNotice(client);
 			client.close();
 		});
 
