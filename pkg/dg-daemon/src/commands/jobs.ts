@@ -11,6 +11,7 @@ import {
 	autostartManages,
 	credentialGrantTokenPath,
 	type DgPaths,
+	findLiveDaemon,
 	isJobName,
 	jobStateDir,
 	resolveDgPaths,
@@ -42,7 +43,6 @@ import {
 	DaemonCallError,
 	defaultJobVerbDeps,
 	ensureMigrated,
-	findLiveDaemon,
 	formatStatus,
 	guardConfig,
 	isInTable,
@@ -84,7 +84,7 @@ const collect = (value: string, previous: string[] = []): string[] => [
 	value,
 ];
 
-const jobPath = (name: string, verb: "start" | "stop") =>
+const jobPath = (name: string, verb: "start" | "stop"): `/${string}` =>
 	`${CHAT_JOBS_PATH}/${encodeURIComponent(name)}/${verb}`;
 
 const isActive = (state: string | undefined): boolean =>

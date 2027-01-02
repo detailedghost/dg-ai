@@ -1,8 +1,8 @@
-import { CHAT_SESSIONS_CLEAR_PATH, OWNER_TOKEN_HEADER, redactText } from "@dg/common";
+import { CHAT_SESSIONS_CLEAR_PATH, redactText } from "@dg/common";
 import {
-	loopbackHostHeader,
+	fetchDaemon,
+	findLiveDaemon,
 	readOwnerToken,
-	readPidFile,
 	resolveDgPaths,
 } from "@dg/common/node";
 import type { Command } from "commander";
@@ -17,23 +17,16 @@ export function registerSessionCommands(program: Command): void {
 		.description("close sessions no CLI is attached to")
 		.action(async () => {
 			const paths = resolveDgPaths();
-			const handle = readPidFile(paths);
+			const handle = await findLiveDaemon(paths);
 			if (!handle) {
 				console.error("dg daemon: no daemon is running");
 				process.exitCode = 1;
 				return;
 			}
-			const owner = readOwnerToken(paths);
-			const response = await fetch(
-				`http://127.0.0.1:${handle.port}${CHAT_SESSIONS_CLEAR_PATH}`,
-				{
-					method: "POST",
-					headers: {
-						...loopbackHostHeader(handle.port),
-						...(owner === undefined ? {} : { [OWNER_TOKEN_HEADER]: owner }),
-					},
-				},
-			);
+			const response = await fetchDaemon(handle.port, CHAT_SESSIONS_CLEAR_PATH, {
+				method: "POST",
+				owner: readOwnerToken(paths),
+			});
 			if (!response.ok) {
 				const body = await response.text();
 				console.error(

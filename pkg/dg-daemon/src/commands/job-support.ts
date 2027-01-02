@@ -4,10 +4,10 @@ import {
 	type AutostartDeps,
 	checkExecutableResolves,
 	defaultAutostartDeps,
+	fetchDaemon,
+	findLiveDaemon,
 	isAlive,
-	isDaemonLive,
 	isSignalablePid,
-	loopbackHostHeader,
 	readLine,
 	readOwnerToken,
 	readPidFile,
@@ -21,7 +21,6 @@ import {
 	describeError,
 	EXIT_GENERAL_FAILURE,
 	isRecord,
-	OWNER_TOKEN_HEADER,
 	wait,
 } from "@dg/common";
 import { isContinuousEntry, JOBS_CONFIG_KEY } from "../jobs/config";
@@ -146,15 +145,8 @@ export function readInstancePid(file: string): number | undefined {
 	}
 }
 
-export async function findLiveDaemon(
-	paths: DgPaths,
-): Promise<ReturnType<typeof readPidFile>> {
-	const handle = readPidFile(paths);
-	return handle && (await isDaemonLive(handle)) ? handle : undefined;
-}
-
 export async function callDaemon(
-	path: string,
+	path: `/${string}`,
 	method: "GET" | "POST",
 ): Promise<unknown> {
 	const paths = resolveDgPaths();
@@ -162,13 +154,9 @@ export async function callDaemon(
 	if (!handle) {
 		throw new DgCliError(NO_DAEMON_TEXT, EXIT_GENERAL_FAILURE);
 	}
-	const owner = readOwnerToken(paths);
-	const resp = await fetch(`http://127.0.0.1:${handle.port}${path}`, {
+	const resp = await fetchDaemon(handle.port, path, {
 		method,
-		headers: {
-			...loopbackHostHeader(handle.port),
-			...(owner === undefined ? {} : { [OWNER_TOKEN_HEADER]: owner }),
-		},
+		owner: readOwnerToken(paths),
 	});
 	if (!resp.ok) {
 		throw new DaemonCallError((await resp.text()).trim(), resp.status);
@@ -259,7 +247,7 @@ const OLDER_DAEMON =
 
 /** A 404 whose body does not name a job means the daemon has no such route. */
 export async function callJobRoute(
-	path: string,
+	path: `/${string}`,
 	method: "GET" | "POST",
 ): Promise<unknown> {
 	try {

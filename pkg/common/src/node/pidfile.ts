@@ -105,6 +105,14 @@ export async function isTrustedDaemon(handle: DaemonHandle): Promise<boolean> {
 	return handle.pid >= 1 && (await isDaemonLive(handle));
 }
 
+/** The pid file handle, only when its daemon is trusted. */
+export async function findLiveDaemon(
+	paths: Pick<DgPaths, "pidPath">,
+): Promise<DaemonHandle | undefined> {
+	const handle = readPidFile(paths);
+	return handle && (await isTrustedDaemon(handle)) ? handle : undefined;
+}
+
 /** Reads the pid file; `live` is false for a pid that still runs but does not answer /healthz. A dead pid loses its file. */
 export async function resolveLiveDaemon(
 	paths: DgPaths,

@@ -1,12 +1,12 @@
 import { jobCredentialsPath } from "../chat-format";
-import { OWNER_TOKEN_HEADER } from "../cli-wire";
 import type { CredentialMeta, CredentialSummary } from "../credentials-format";
 import { DgCliError, EXIT_GENERAL_FAILURE } from "../errors";
 import { noteSecret } from "../redact";
 import { DaemonNotRunningError } from "./credentials-client";
 import { requireOwnerToken } from "./owner-token";
 import type { DgPaths } from "./dg-paths";
-import { loopbackHostHeader, readPidFile } from "./pidfile";
+import { fetchDaemon } from "./daemon-fetch";
+import { findLiveDaemon } from "./pidfile";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 export const OLDER_DAEMON_TEXT =
@@ -47,25 +47,20 @@ export function createJobCredentialClient(options: {
 }): JobCredentialClient {
 	const { paths, job } = options;
 	const request = async (body: Record<string, unknown>): Promise<unknown> => {
-		const handle = readPidFile(paths);
+		const handle = await findLiveDaemon(paths);
 		if (!handle) throw new DaemonNotRunningError();
 		const owner = requireOwnerToken(paths);
 		let response: Response;
 		try {
-			response = await fetch(
-				`http://127.0.0.1:${handle.port}${jobCredentialsPath(job)}`,
-				{
-					method: "POST",
-					headers: {
-						...loopbackHostHeader(handle.port),
-						"Content-Type": "application/json",
-						[OWNER_TOKEN_HEADER]: owner,
-					},
-					body: JSON.stringify(body),
-					signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-				},
-			);
+			response = await fetchDaemon(handle.port, jobCredentialsPath(job), {
+				method: "POST",
+				owner,
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body),
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+			});
 		} catch (err) {
+			if (err instanceof DgCliError) throw err;
 			if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
 				const suffix = body.operation === "status" ? "" : "; the change may have been stored";
 				throw new DgCliError(

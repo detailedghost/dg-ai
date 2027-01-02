@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	CHAT_HEALTH_PATH,
 	CHAT_PROTOCOL_VERSION,
 	DgCliError,
 	jobCredentialsPath,
@@ -45,12 +46,17 @@ afterEach(() => {
 	rmSync(dgHome, { recursive: true, force: true });
 });
 
-function fixtureDaemon(reply: Reply) {
+function fixtureDaemon(
+	reply: Reply,
+	{ health = "fixture-job-daemon" }: { health?: string } = {},
+) {
 	const requests: Seen[] = [];
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		async fetch(request) {
+			if (new URL(request.url).pathname === CHAT_HEALTH_PATH)
+				return Response.json({ instanceId: health });
 			const text = await request.text();
 			const seen: Seen = {
 				path: new URL(request.url).pathname,
@@ -75,6 +81,14 @@ function fixtureDaemon(reply: Reply) {
 }
 
 const ok = (body: unknown) => () => Response.json(body);
+
+function rejectAfterHealth(error: Error) {
+	const realFetch = globalThis.fetch;
+	return spyOn(globalThis, "fetch").mockImplementation(((input: string | URL | Request, init?: RequestInit) =>
+		String(input).endsWith(CHAT_HEALTH_PATH)
+			? realFetch(input, init)
+			: Promise.reject(error)) as typeof fetch);
+}
 
 describe("jobCredentialsPath", () => {
 	it("encodes the job name as one path segment", () => {
@@ -211,7 +225,7 @@ describe("createJobCredentialClient", () => {
 
 	it.each(["TimeoutError", "AbortError"])("reports a %s as no answer and not as a stopped daemon", async (name) => {
 		fixtureDaemon(ok({}));
-		const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("late", name));
+		const fetchSpy = rejectAfterHealth(new DOMException("late", name));
 		try {
 			const failure = (await createJobCredentialClient({ paths, job: "bot" })
 				.set("bot/api", VALUE)
@@ -229,7 +243,7 @@ describe("createJobCredentialClient", () => {
 
 	it("leaves the stored-change clause out of the timeout text of a read", async () => {
 		fixtureDaemon(ok({}));
-		const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("late", "TimeoutError"));
+		const fetchSpy = rejectAfterHealth(new DOMException("late", "TimeoutError"));
 		try {
 			const failure = (await createJobCredentialClient({ paths, job: "bot" })
 				.status()
@@ -238,6 +252,15 @@ describe("createJobCredentialClient", () => {
 		} finally {
 			fetchSpy.mockRestore();
 		}
+	});
+
+	it("sends no request with the owner token when the pid file names another daemon instance", async () => {
+		const daemon = fixtureDaemon(ok({}), { health: "another-instance" });
+		const failure = await createJobCredentialClient({ paths, job: "bot" })
+			.status()
+			.catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(DaemonNotRunningError);
+		expect(daemon.requests).toEqual([]);
 	});
 
 	it("throws when there is no owner token", async () => {

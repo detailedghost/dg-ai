@@ -3,14 +3,14 @@ import {
 	CLI_SESSION_ID_HEADER,
 	CLI_SESSION_TOKEN_HEADER,
 	type CliRequest,
-	OWNER_TOKEN_HEADER,
 } from "../cli-wire";
 import { CHAT_SESSIONS_LOCAL_PATH } from "../session-connect";
 import { DgCliError, describeError } from "../errors";
 import { noteSecret } from "../redact";
 import { readOwnerToken } from "./owner-token";
 import { type DgPaths, resolveDgPaths } from "./dg-paths";
-import { isTrustedDaemon, loopbackHostHeader, readPidFile, requireMatchingProtocol } from "./pidfile";
+import { fetchDaemon } from "./daemon-fetch";
+import { isTrustedDaemon, readPidFile, requireMatchingProtocol } from "./pidfile";
 import {
 	findSessionByRef,
 	readSessionFiles,
@@ -48,17 +48,10 @@ async function fetchLocalSessions(
 	const timer = setTimeout(() => controller.abort(), LOCAL_SESSION_LOOKUP_MS);
 	let response: Response;
 	try {
-		response = await fetch(
-			`http://127.0.0.1:${port}${CHAT_SESSIONS_LOCAL_PATH}${query}`,
-			{
-				headers: {
-					...loopbackHostHeader(port),
-					[OWNER_TOKEN_HEADER]: owner,
-				},
-				redirect: "error",
-				signal: controller.signal,
-			},
-		);
+		response = await fetchDaemon(port, `${CHAT_SESSIONS_LOCAL_PATH}${query}`, {
+			owner,
+			signal: controller.signal,
+		});
 	} catch {
 		return [];
 	} finally {

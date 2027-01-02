@@ -73,7 +73,7 @@ export const CHAT_JOBS_PATH = "/jobs";
 export const SERVICE_API_CREDENTIALS_PATH = "/service-api/v1/credentials";
 export const JOB_CREDENTIALS_PATH_PATTERN = /^\/jobs\/([^/]+)\/credentials$/;
 
-export function jobCredentialsPath(job: string): string {
+export function jobCredentialsPath(job: string): `/${string}` {
 	return `${CHAT_JOBS_PATH}/${encodeURIComponent(job)}/credentials`;
 }
 

@@ -6,7 +6,6 @@ import {
 	type DaemonHandle,
 	DgCliError,
 	EXIT_PROTOCOL_MISMATCH,
-	OWNER_TOKEN_HEADER,
 	type SessionBootstrap,
 	type SessionRole,
 	validateSessionBootstrap,
@@ -15,6 +14,7 @@ import {
 	buildCodeUrl,
 	type DgPaths,
 	ensureDaemonRunning,
+	fetchDaemon,
 	loopbackHostHeader,
 	mintPageCode,
 	type OpenSeams,
@@ -46,13 +46,10 @@ async function registerSession(
 	input: RegisterInput,
 ) {
 	const owner = requireOwnerToken(paths);
-	const resp = await fetch(`http://127.0.0.1:${port}${CHAT_START_PATH}`, {
+	const resp = await fetchDaemon(port, CHAT_START_PATH, {
 		method: "POST",
-		headers: {
-			...loopbackHostHeader(port),
-			"Content-Type": "application/json",
-			[OWNER_TOKEN_HEADER]: owner,
-		},
+		owner,
+		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ ...input, waitForExtension: true }),
 	});
 	if (!resp.ok) {
