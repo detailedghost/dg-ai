@@ -42,7 +42,11 @@ public static class ServeReducer
         if (state.Shutdown.Stage is not null)
             return Unchanged(state);
         var entered = Enter(state, ShutdownStages.First);
-        return requested.Signal == ShutdownRequested.HostFailed ? entered : entered with { Effects = [new ForgetRun(), .. entered.Effects] };
+        if (requested.Signal == ShutdownRequested.HostFailed)
+            return entered;
+        List<IDaemonEffect> effects = [new ForgetRun()];
+        effects.AddRange(entered.Effects);
+        return entered with { Effects = effects };
     }
 
     private static ActiveDaemonRecord RecordOf(DaemonIdentity identity) =>

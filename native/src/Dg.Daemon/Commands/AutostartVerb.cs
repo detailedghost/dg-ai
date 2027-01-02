@@ -137,7 +137,7 @@ public static class AutostartVerb
                 DaemonExitCodes.KeychainUnreachable,
                 DaemonExitCodes.LayoutBlocked,
             ],
-            GaveUpArgv = [ProgramPath(host), .. RunMark.GaveUpArgv],
+            GaveUpArgv = [ProgramPath(host), "daemon", RunMark.NoticeCommand, RunMark.GaveUp],
         };
 
     private static string ProgramPath(LifecycleHost host) =>

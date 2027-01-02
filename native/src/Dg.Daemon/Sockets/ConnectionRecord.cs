@@ -23,6 +23,9 @@ public sealed record ConnectionRecord
 
     public bool PageHidden { get; init; }
 
+    /// <summary>The session whose notice this CLI shows now.</summary>
+    public string? NoticeClaim { get; init; }
+
     public IReadOnlyList<Capability> Capabilities { get; init; } = [];
 
     public string? ExtensionVersion { get; init; }

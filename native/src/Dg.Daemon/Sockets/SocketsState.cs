@@ -22,11 +22,6 @@ public sealed record PendingCreate(
 );
 
 /// <summary>A frame whose touch save is in flight; a failed save rolls the relay back to <c>RelayBefore</c>.</summary>
-public sealed record QuestionNotice(string SessionId, long? Holder)
-{
-    public bool IsOf(string sessionId) => string.Equals(SessionId, sessionId, StringComparison.Ordinal);
-}
-
 public sealed record FrameTouch(long SocketId, string SessionId, bool Failed = false)
 {
     public RelayState? RelayBefore { get; init; }
@@ -55,8 +50,8 @@ public sealed record SocketsState
 
     public IReadOnlyList<GoneNote> Gone { get; init; } = [];
 
-    /// <summary>The notice of the current question of each session.</summary>
-    public IReadOnlyList<QuestionNotice> Noticed { get; init; } = [];
+    /// <summary>The sessions whose current question already had its notice.</summary>
+    public IReadOnlyList<string> Noticed { get; init; } = [];
 
     public long NextKey { get; init; }
 
@@ -70,28 +65,28 @@ public sealed record SocketsState
 
     public bool NeedsNotice(string sessionId)
     {
-        if (Noticed.Any(held => held.IsOf(sessionId)))
+        if (Noticed.Contains(sessionId, StringComparer.Ordinal))
             return false;
         foreach (var connection in Connections)
         {
-            if (connection is { LocalPage: true, PageHidden: false } && connection.HasCapability(sessionId))
+            if (connection.NoticeClaim == sessionId || (connection is { LocalPage: true, PageHidden: false } && connection.HasCapability(sessionId)))
                 return false;
         }
         return true;
     }
 
-    public SocketsState WithoutNoticed(string sessionId) =>
-        Noticed.Any(held => held.IsOf(sessionId)) ? this with { Noticed = [.. Noticed.Where(held => !held.IsOf(sessionId))] } : this;
-
-    public SocketsState WithNoticeShown(string sessionId, long holder)
+    public SocketsState WithoutNoticed(string sessionId)
     {
-        var claim = new QuestionNotice(sessionId, holder);
-        return Noticed.Contains(claim) ? this with { Noticed = [.. Noticed.Select(held => held == claim ? held with { Holder = null } : held)] } : this;
+        var next = this;
+        foreach (var connection in Connections)
+        {
+            if (connection.NoticeClaim == sessionId)
+                next = next.Put(connection with { NoticeClaim = null });
+        }
+        return Noticed.Contains(sessionId, StringComparer.Ordinal)
+            ? next with { Noticed = [.. Noticed.Where(held => !string.Equals(held, sessionId, StringComparison.Ordinal))] }
+            : next;
     }
-
-    /// <summary>Drops the claims of a closed connection that showed no notice.</summary>
-    public SocketsState WithoutClaimsOf(long holder) =>
-        Noticed.Any(held => held.Holder == holder) ? this with { Noticed = [.. Noticed.Where(held => held.Holder != holder)] } : this;
 
     public PendingRecv? FindRecv(long recvId)
     {

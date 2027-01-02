@@ -407,7 +407,7 @@ public static class DaemonServe
         try
         {
             if (RunMark.Write(paths.DaemonDir, Environment.ProcessId) && options.CoreRunner is { } runner)
-                _ = Task.Run(() => runner.Run([.. RunMark.NoticeArgv]));
+                _ = Task.Run(() => runner.Run(["daemon", RunMark.NoticeCommand]));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

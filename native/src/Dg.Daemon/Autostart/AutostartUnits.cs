@@ -14,12 +14,13 @@ public static class AutostartUnits
         text.Append("[Unit]\nDescription=").Append(Description(spec.Name)).Append("\n\n[Service]\nExecStart=");
         AppendQuoted(text, spec.Argv);
         text.Append("\nRestart=on-failure\nRestartSec=5\n");
-        if (spec.RestartPreventExitStatus is { Count: > 0 } codes)
-            text.Append("RestartPreventExitStatus=").AppendJoin(' ', codes.Select(code => code.ToString(CultureInfo.InvariantCulture))).Append('\n');
+        var codes = string.Join(' ', (spec.RestartPreventExitStatus ?? []).Select(code => code.ToString(CultureInfo.InvariantCulture)));
+        if (codes.Length > 0)
+            text.Append("RestartPreventExitStatus=").Append(codes).Append('\n');
         if (spec.GaveUpArgv is { } gaveUp)
         {
             text.Append("ExecStopPost=-");
-            AppendQuoted(text, ["/bin/sh", "-c", GaveUpScript(spec.RestartPreventExitStatus ?? []), .. gaveUp]);
+            AppendQuoted(text, ["/bin/sh", "-c", $"case \"$EXIT_STATUS\" in {codes.Replace(' ', '|')}) exec \"$0\" \"$@\";; esac", .. gaveUp]);
             text.Append('\n');
         }
         if (!string.IsNullOrEmpty(spec.DgHome))
@@ -28,9 +29,6 @@ public static class AutostartUnits
             text.Append("Environment=\"").Append(key).Append('=').Append(EnvironmentEscape(value)).Append("\"\n");
         return text.Append("\n[Install]\nWantedBy=default.target\n").ToString();
     }
-
-    private static string GaveUpScript(IReadOnlyList<int> codes) =>
-        $"case \"$EXIT_STATUS\" in {string.Join('|', codes.Select(code => code.ToString(CultureInfo.InvariantCulture)))}) exec \"$0\" \"$@\";; esac";
 
     private static void AppendQuoted(StringBuilder text, IReadOnlyList<string> argv)
     {
