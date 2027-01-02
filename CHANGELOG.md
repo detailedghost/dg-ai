@@ -1,5 +1,11 @@
 # Changelog
 
+## v10.17.1 (2027-01-02)
+
+### Fixes
+
+- fix(pw): keep headless calls local and run proto browser steps headless ([#383](https://github.com/detailedghost/dg-ai/pull/383))
+
 ## v10.17.0 (2027-01-01)
 
 ### Features
