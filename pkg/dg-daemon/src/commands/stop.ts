@@ -6,17 +6,16 @@ import {
 	describeError,
 	EXIT_GENERAL_FAILURE,
 	isRecord,
-	OWNER_TOKEN_HEADER,
 	wait,
 } from "@dg/common";
 import {
 	type DgPaths,
 	autostartManages,
 	defaultAutostartDeps,
+	fetchDaemon,
 	isAlive,
 	isSignalablePid,
 	killProcessTree,
-	loopbackHostHeader,
 	managedStopCommands,
 	readOwnerToken,
 	readPidFile,
@@ -86,15 +85,10 @@ async function listServicePids(
 	seams: StopSeams,
 ): Promise<number[]> {
 	const owner = readOwnerToken(paths);
-	const list = (path: string) =>
-		fetch(`http://127.0.0.1:${handle.port}${path}`, {
-			headers: {
-				...loopbackHostHeader(handle.port),
-				...(owner === undefined ? {} : { [OWNER_TOKEN_HEADER]: owner }),
-			},
-			signal: AbortSignal.timeout(seams.listTimeoutMs ?? LIST_TIMEOUT_MS),
-		});
-	const resp = await list(CHAT_JOBS_PATH);
+	const resp = await fetchDaemon(handle.port, CHAT_JOBS_PATH, {
+		owner,
+		signal: AbortSignal.timeout(seams.listTimeoutMs ?? LIST_TIMEOUT_MS),
+	});
 	if (!resp.ok) throw new Error(`${resp.status} ${(await resp.text()).trim()}`);
 	const body: unknown = await resp.json().catch(() => undefined);
 	if (

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { CHAT_PROTOCOL_VERSION, OWNER_TOKEN_HEADER } from "@dg/common";
+import { CHAT_HEALTH_PATH, CHAT_PROTOCOL_VERSION, OWNER_TOKEN_HEADER } from "@dg/common";
 import {
 	readOwnerToken,
 	resolveDgPaths,
@@ -340,7 +340,9 @@ describe("manual cleanup", () => {
 		const secret = "sk-clearerr-should-not-leak";
 		const server = Bun.serve({
 			port: 0,
-			fetch() {
+			fetch(request) {
+				if (new URL(request.url).pathname === CHAT_HEALTH_PATH)
+					return Response.json({ instanceId: "clear-error" });
 				return new Response(secret, { status: 503 });
 			},
 		});

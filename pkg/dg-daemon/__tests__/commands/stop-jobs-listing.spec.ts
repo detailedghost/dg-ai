@@ -12,6 +12,7 @@ import {
 	resolveDgPaths,
 	writePidFileAtomic,
 } from "@dg/common/node";
+import { redirectingDaemon } from "../../../common/__tests__/utils/redirect-daemon";
 import { cmdStop } from "../../src/commands/stop";
 import { cleanupDgHome, freshDgHome } from "../utils/daemon-harness";
 
@@ -158,6 +159,20 @@ describe("dg daemon stop --force job listing", () => {
 		const failure = await rejection(() => cmdStop({ force: true }, seams(table)));
 		expect(failure).toBeInstanceOf(DgCliError);
 		expect((failure as Error).message).toContain("could not list the jobs (403");
+	});
+
+	it("refuses a redirect on /jobs and sends the owner token nowhere else", async () => {
+		const table = fakeProcessTable([424242]);
+		const dgHome = freshDgHome();
+		cleanups.push(() => cleanupDgHome(dgHome));
+		process.env.DG_HOME = dgHome;
+		const fake = redirectingDaemon(resolveDgPaths({ env: { DG_HOME: dgHome } }), { pid: 424242 });
+		cleanups.push(fake.stop);
+		const failure = await rejection(() => cmdStop({ force: true }, seams(table)));
+		expect(failure).toBeInstanceOf(DgCliError);
+		expect((failure as Error).message).toContain("redirect");
+		expect(fake.daemonPaths).toContain(CHAT_JOBS_PATH);
+		expect(fake.trapRequests).toEqual([]);
 	});
 
 	it("names the failure on a network error", async () => {
