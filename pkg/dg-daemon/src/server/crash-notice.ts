@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { uptime } from "node:os";
 import { join } from "node:path";
 import { isRecord } from "@dg/common";
@@ -8,6 +8,7 @@ import {
 	ensurePrivateDir,
 	isAlive,
 	type NoticeResult,
+	withFileLock,
 	writeFileAtomic,
 } from "@dg/common/node";
 
@@ -104,25 +105,24 @@ function shownRecently(path: string, now: number): boolean {
 	}
 }
 
-function reserveHour(path: string, now: number): boolean {
-	if (shownRecently(path, now)) return false;
-	rmSync(path, { force: true });
-	try {
-		writeFileSync(path, String(now), { flag: "wx", mode: 0o600 });
-		return true;
-	} catch {
-		return false;
-	}
+function reserveHour(path: string, now: number): number | undefined {
+	if (shownRecently(path, now)) return undefined;
+	writeFileAtomic(path, String(now), 0o600);
+	return now;
+}
+
+function releaseHour(path: string, reserved: number): void {
+	if (existsSync(path) && readFileSync(path, "utf8") === String(reserved)) rmSync(path);
 }
 
 async function sendHourly(paths: DgPaths, notice: DesktopNotice, seams: CrashNoticeSeams): Promise<NoticeResult> {
 	const path = join(paths.daemonDir, CRASH_NOTICE_FILE);
-	const now = seams.now ?? Date.now();
 	const { sendAutomaticNotice } = await import("@dg/common/node/notice-switch");
 	ensurePrivateDir(paths.daemonDir);
-	if (!reserveHour(path, now)) return "off";
+	const reserved = await withFileLock(path, () => reserveHour(path, seams.now ?? Date.now()));
+	if (reserved === undefined) return "off";
 	const result = await sendAutomaticNotice(notice, { env: seams.env, paths, send: seams.send });
-	if (result !== "sent") rmSync(path, { force: true });
+	if (result !== "sent") await withFileLock(path, () => releaseHour(path, reserved));
 	return result;
 }
 

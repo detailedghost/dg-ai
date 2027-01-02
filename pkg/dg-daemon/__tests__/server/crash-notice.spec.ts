@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type DesktopNotice, type DgPaths, resolveDgPaths } from "@dg/common/node";
+import { type DesktopNotice, type DgPaths, resolveDgPaths, withFileLock } from "@dg/common/node";
 import {
 	CRASH_MARK_FILE,
+	CRASH_NOTICE_FILE,
 	type CrashNoticeSeams,
 	markRunning,
 	markStopping,
@@ -172,6 +173,32 @@ describe("showGaveUpNotice", () => {
 
 		expect(results.sort()).toEqual(["off", "sent"]);
 		expect(sent).toHaveLength(1);
+	});
+
+	test("waits for a helper that reserves the hour at the same time", async () => {
+		const path = join(paths.daemonDir, CRASH_NOTICE_FILE);
+		mkdirSync(paths.daemonDir, { recursive: true });
+		let second: Promise<unknown> | undefined;
+		await withFileLock(path, async () => {
+			second = showGaveUpNotice(paths, seams({ now: undefined }));
+			await Bun.sleep(50);
+			writeFileSync(path, String(Date.now()));
+		});
+
+		expect(await second).toBe("off");
+		expect(sent).toEqual([]);
+	});
+
+	test("a failed notice removes only its own reservation", async () => {
+		const path = join(paths.daemonDir, CRASH_NOTICE_FILE);
+		const newer = String(NOW + HOUR_MS);
+		const send = async () => {
+			writeFileSync(path, newer);
+			return "failed" as const;
+		};
+
+		expect(await showGaveUpNotice(paths, seams({ send }))).toBe("failed");
+		expect(readFileSync(path, "utf8")).toBe(newer);
 	});
 
 	test("says that the daemon does not run, and shares the hour with the crash notice", async () => {
