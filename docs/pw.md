@@ -91,7 +91,9 @@ Order of choice, first match wins:
 
 1. A local-only verb runs local. `--ext` with one is an error and exits 2. See
    the table below.
-2. `--local` runs local. `--ext` runs ext.
+2. `--local` runs local. `--ext` runs ext. A call with `--headless` runs local
+   in every mode, and `--ext` with it exits 2: your real browser has no
+   headless window.
 3. `DG_PW_MODE=ext` or `DG_PW_MODE=local`. `DG_PW_MODE=auto` forces nothing and falls through.
 4. `pw.mode` in `config.toml`: `ext`, `local` or `auto` (default).
 5. `auto`: ext when a paired extension is connected to a running daemon and

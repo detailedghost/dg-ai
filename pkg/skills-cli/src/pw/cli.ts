@@ -71,7 +71,8 @@ async function chooseBrowser(
 		!flags.local && !flags.ext && !["ext", "local"].includes(process.env["DG_PW_MODE"] ?? "");
 	try {
 		const config = needsConfig ? configuredMode(verb) : undefined;
-		const input = { flags, env: process.env, config, extConnected: false, verb };
+		const headless = optionArgs(argv).includes("--headless");
+		const input = { flags, env: process.env, config, extConnected: false, verb, headless };
 		const forced = forcedBrowserMode(input) !== undefined;
 		const mapped = autoExtArgv(argv);
 		const probe = !forced && mapped !== undefined;
@@ -81,7 +82,7 @@ async function chooseBrowser(
 			extConnected: probe && (await extConnected()),
 		});
 		if (flags.ext && !flags.local && decision.mode === "local") {
-			env.err(`pw ${verb} runs only in local mode. Next: run it without --ext.`);
+			env.err(`pw ${verb}${headless ? " --headless" : ""} runs only in local mode. Next: run it without --ext.`);
 			return 2;
 		}
 		const debug = process.env["DG_DEBUG"];

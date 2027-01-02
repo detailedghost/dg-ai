@@ -80,6 +80,17 @@ describe("resolveBrowserMode", () => {
 		);
 	});
 
+	test("--headless never resolves to the extension, which has no headless browser", () => {
+		expect(resolve({ verb: "open", headless: true })).toEqual({ mode: "local", reason: "--headless" });
+		expect(resolve({ verb: "open", headless: true, config: "ext" }).mode).toBe("local");
+		expect(resolve({ verb: "open", headless: true, env: { DG_PW_MODE: "ext" } }).mode).toBe("local");
+		expect(resolve({ verb: "open", headless: true, flags: { ext: true } }).mode).toBe("local");
+	});
+
+	test("--headless still rejects an invalid DG_PW_MODE", () => {
+		expect(() => resolve({ verb: "open", headless: true, env: { DG_PW_MODE: "chrome" } })).toThrow("DG_PW_MODE must be");
+	});
+
 	test("is pure: the same input gives the same answer and leaves the input alone", () => {
 		const input: BrowserModeInput = { ...base, env: { DG_PW_MODE: "auto" } };
 		const frozen = structuredClone(input);
@@ -202,6 +213,30 @@ describe("pw main browser mode", () => {
 
 		expect(await main(["--ext", "route", "**/*"], env)).toBe(2);
 		expect(env.stderr.join("\n")).toContain("route runs only in local mode");
+	});
+
+	test("--headless runs local even with DG_PW_MODE=ext", async () => {
+		const previous = { mode: process.env.DG_PW_MODE, debug: process.env.DG_DEBUG };
+		process.env.DG_PW_MODE = "ext";
+		process.env.DG_DEBUG = "1";
+		try {
+			const env = clientEnv();
+			expect(await main(["open", "--headless", "--help"], env)).toBe(0);
+			expect(env.stderr.join("\n")).toContain("dg pw: local browser (--headless)");
+			expect(env.stdout.join("\n")).toContain("--headless");
+		} finally {
+			if (previous.mode === undefined) delete process.env.DG_PW_MODE;
+			else process.env.DG_PW_MODE = previous.mode;
+			if (previous.debug === undefined) delete process.env.DG_DEBUG;
+			else process.env.DG_DEBUG = previous.debug;
+		}
+	});
+
+	test("--ext with --headless stops and names --headless", async () => {
+		const env = clientEnv();
+
+		expect(await main(["--ext", "open", "--headless", "https://example.com"], env)).toBe(2);
+		expect(env.stderr.join("\n")).toContain("pw open --headless runs only in local mode. Next: run it without --ext.");
 	});
 
 	test("auto sends an ext-capable verb to the extension when it is connected", async () => {
