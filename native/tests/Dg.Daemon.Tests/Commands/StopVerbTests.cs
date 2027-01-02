@@ -281,6 +281,7 @@ public sealed class StopVerbTests
         using var rig = new LifecycleRig("win32");
         using var seeded = new Seeded(rig, request => request.Path == "/jobs" ? JobsOf(LifecycleRig.Instance, """[{"pid":5001}]""") : null);
         rig.Control.Alive.Add(5001);
+        RunMark.Write(rig.Paths.DaemonDir, DaemonPid);
 
         var exit = await rig.RunAsync(line.Split(' '));
 
@@ -288,6 +289,7 @@ public sealed class StopVerbTests
         Assert.Equal("dg daemon stopped (pid 4242, forced)\n", rig.Stdout);
         Assert.Equal([(DaemonPid, false), (5001, true)], rig.Control.Taskkills);
         Assert.Empty(rig.Control.Signals);
+        Assert.False(File.Exists(Path.Combine(rig.Paths.DaemonDir, RunMark.FileName)));
     }
 
     [Fact]
