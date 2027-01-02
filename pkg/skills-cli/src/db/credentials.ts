@@ -113,10 +113,10 @@ function awsSecretFromMeta(
 	meta: CredentialMeta,
 	name: string,
 ): AwsSecretRef | undefined {
-	if (optionalString(meta, "secretSource", name) !== "aws-sm") return undefined;
+	if (optionalString(meta, "dbAuthSource", name) !== "aws-sm") return undefined;
 	return {
-		id: requireMetadata(optionalString(meta, "secretId", name), "secretId", name),
-		key: requireMetadata(optionalString(meta, "secretKey", name), "secretKey", name),
+		id: requireMetadata(optionalString(meta, "awsSmId", name), "awsSmId", name),
+		key: requireMetadata(optionalString(meta, "awsSmKey", name), "awsSmKey", name),
 		profile: optionalString(meta, "awsProfile", name),
 		region: optionalString(meta, "awsRegion", name),
 	};
