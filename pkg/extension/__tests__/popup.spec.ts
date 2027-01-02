@@ -1271,10 +1271,13 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
-		test("sends nothing and says why when this tab changed after the last read", async () => {
+		test.each([
+			["became another tab", { id: 8, url: PAGE_URL }],
+			["went to another site", { id: 7, url: "https://other.test/page" }],
+		])("sends nothing and says why when this tab %s after the last read", async (_name, tab) => {
 			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
 			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
-			options.tab = { id: 8, url: PAGE_URL };
+			options.tab = tab;
 
 			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
 			await settle();
@@ -1283,7 +1286,7 @@ describe("mountPopup agent tabs", () => {
 
 			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
 			await settle();
-			expect(harness.sent(MSG.agentTabAdopt).map((message) => message.tabId)).toEqual([8]);
+			expect(harness.sent(MSG.agentTabAdopt).map((message) => message.tabId)).toEqual([tab.id]);
 			expect(cardOf(harness.root, "alpha").querySelector(".err")).toBeNull();
 			harness.handle.destroy();
 		});

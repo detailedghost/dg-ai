@@ -479,9 +479,10 @@ export function mountPopup(root: HTMLElement, deps: PopupDeps): PopupHandle {
 
 	async function adoptTab(sessionId: string, tabId: number): Promise<void> {
 		const agentIdentity = sessions.find((session) => session.sessionId === sessionId)?.agentIdentity;
+		const shownSite = hostOf(activeTab?.url ?? "");
 		adopting += 1;
 		const [tab] = await queryActiveTab().catch(() => []);
-		if (tab?.id !== tabId) {
+		if (tab?.id !== tabId || hostOf(tab.url ?? "") !== shownSite) {
 			adopting -= 1;
 			if (destroyed) return;
 			rows.get(sessionId)?.showError(ADOPT_TAB_CHANGED);
