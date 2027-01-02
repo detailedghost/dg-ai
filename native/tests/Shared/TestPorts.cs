@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 namespace Dg.Tests.Shared;
@@ -14,16 +15,14 @@ internal static class TestPorts
 
     internal static int BlockStart => ((IPEndPoint)s_claim.LocalEndpoint).Port;
 
-    /// <summary>Returns a free loopback port from the block that this test process holds.</summary>
+    /// <summary>Returns a port with no listener from this process's block, and opens no socket on it.</summary>
     public static int Free()
     {
         for (var attempt = 1; attempt < BlockSize; attempt++)
         {
             var port = BlockStart + 1 + (int)((uint)Interlocked.Increment(ref s_next) % (BlockSize - 1));
-            if (TryListen(port) is not { } probe)
-                continue;
-            probe.Dispose();
-            return port;
+            if (!HasListener(port))
+                return port;
         }
         throw new InvalidOperationException("no free loopback port for a test");
     }
@@ -37,6 +36,9 @@ internal static class TestPorts
         }
         throw new InvalidOperationException("other processes hold every block of test ports");
     }
+
+    private static bool HasListener(int port) =>
+        Array.Exists(IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners(), endpoint => endpoint.Port == port);
 
     private static TcpListener? TryListen(int port)
     {
