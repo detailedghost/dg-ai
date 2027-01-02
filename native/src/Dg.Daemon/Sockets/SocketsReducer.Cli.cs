@@ -54,6 +54,9 @@ public static partial class SocketsReducer
             case CliNoticeClaimFrame:
                 ClaimNotice(work, id, sessionId);
                 break;
+            case CliNoticeReleaseFrame:
+                work.Sockets = work.Sockets.WithoutNoticed(sessionId);
+                break;
             case CliPublishFrame publish:
                 CliPublish(work, id, sessionId, publish);
                 break;

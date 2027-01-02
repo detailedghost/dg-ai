@@ -42,6 +42,9 @@ export type CliProgressRequest = {
 /** Asks the daemon whether the question that waits now still needs its one desktop notice. */
 export type CliNoticeClaimRequest = { type: "cli-notice-claim" };
 
+/** Gives the claim back, because no notice was shown. */
+export type CliNoticeReleaseRequest = { type: "cli-notice-release" };
+
 export type CliNoticeClaimResult = { type: "cli-notice-claim-result"; notify: boolean };
 
 export type CliManifestPublishRequest = {
@@ -96,6 +99,7 @@ export type CliFrame =
 	| CliSendRequest
 	| CliProgressRequest
 	| CliNoticeClaimRequest
+	| CliNoticeReleaseRequest
 	| CliManifestPublishRequest
 	| CliOverwatchSetRequest
 	| CliOverwatchRemoveRequest

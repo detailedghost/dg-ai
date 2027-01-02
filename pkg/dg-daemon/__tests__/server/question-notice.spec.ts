@@ -83,6 +83,16 @@ test("with no chat page, one question gets one notice", async () => {
 	expect(await claim()).toEqual(QUIET);
 });
 
+test("a notice that did not show gives the question back", async () => {
+	await claim();
+	const cli = await connectCli(port, session);
+	send(cli, { type: "cli-notice-release" });
+	await Bun.sleep(100);
+	cli.close();
+
+	expect(await claim()).toEqual(NOTIFY);
+});
+
 test("a visible chat page gets no notice, and a hidden one does", async () => {
 	const page = await openChatPage();
 	expect(await claim()).toEqual(QUIET);

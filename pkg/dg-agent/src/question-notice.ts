@@ -15,14 +15,14 @@ function isClaimAnswer(value: unknown): value is ClaimAnswer {
 
 /** Shows one notice for the question of this session when the daemon sees no visible chat page. Never fails the command. */
 export async function showQuestionNotice(
-	client: Pick<CliClient, "request">,
+	client: Pick<CliClient, "request" | "send">,
 	seams: AutomaticNoticeSeams = {},
 ): Promise<void> {
 	try {
 		const answer = await client.request({ type: "cli-notice-claim" }, isClaimAnswer, CLAIM_TIMEOUT_MS);
 		if (answer.type === "error" || !answer.notify) return;
 		const { sendAutomaticNotice } = await import("@dg/common/node/notice-switch");
-		await sendAutomaticNotice(QUESTION, seams);
+		if ((await sendAutomaticNotice(QUESTION, seams)) !== "sent") client.send({ type: "cli-notice-release" });
 	} catch {
 		return;
 	}

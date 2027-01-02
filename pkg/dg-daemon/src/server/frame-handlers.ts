@@ -475,6 +475,7 @@ function parseCliFrame(
 				? (value as CliFrame)
 				: undefined;
 		case "cli-notice-claim":
+		case "cli-notice-release":
 			return value as CliFrame;
 		case "cli-manifest-publish":
 			try {
@@ -732,6 +733,9 @@ async function handleCliFrame(
 					notify: deps.connections.claimQuestionNotice(sessionId),
 				} satisfies CliNoticeClaimResult),
 			);
+			return;
+		case "cli-notice-release":
+			deps.connections.endQuestion(sessionId);
 			return;
 		case "cli-manifest-publish": {
 			const manifestBytes = Buffer.byteLength(

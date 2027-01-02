@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import type { CliClient, DesktopNotice } from "@dg/common/node";
+import type { CliClient, DesktopNotice, NoticeResult } from "@dg/common/node";
 import { showQuestionNotice } from "../src/question-notice";
 
-function client(answer: () => Promise<unknown>): Pick<CliClient, "request"> {
+function client(answer: () => Promise<unknown>, frames: unknown[] = []): Pick<CliClient, "request" | "send"> {
 	return {
+		send: (frame) => void frames.push(frame),
 		request: (async (_frame: unknown, accept: (value: unknown) => boolean) => {
 			const value = await answer();
 			if (!accept(value)) throw new Error("dg daemon did not answer the CLI request");
@@ -29,6 +30,21 @@ describe("showQuestionNotice", () => {
 		expect(await noticesFor(async () => ({ type: "cli-notice-claim-result", notify: true }))).toEqual([
 			{ title: "dg chat", body: "An agent waits for your answer in the chat page." },
 		]);
+	});
+
+	it.each([
+		["sent", []],
+		["failed", [{ type: "cli-notice-release" }]],
+		["off", [{ type: "cli-notice-release" }]],
+	] as const)("gives the claim back only when no notice was shown: %s", async (result: NoticeResult, released) => {
+		const frames: unknown[] = [];
+
+		await showQuestionNotice(client(async () => ({ type: "cli-notice-claim-result", notify: true }), frames), {
+			env: { DG_HOME: "/nonexistent-dg-home" },
+			send: async () => result,
+		});
+
+		expect(frames).toEqual([...released]);
 	});
 
 	it.each([

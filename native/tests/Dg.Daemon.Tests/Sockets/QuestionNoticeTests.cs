@@ -66,6 +66,18 @@ public sealed class QuestionNoticeTests
     }
 
     [Fact]
+    public void Release_AfterANoticeThatDidNotShow_LetsTheQuestionClaimAgain()
+    {
+        using var rig = new CliRig();
+        var cli = rig.Open(rig.Start());
+        Claim(rig, cli);
+
+        rig.Send(cli, "cli-notice-release", []);
+
+        Assert.True(Claim(rig, cli));
+    }
+
+    [Fact]
     public void Close_OfTheSession_DropsItsQuestion()
     {
         using var rig = new CliRig();
