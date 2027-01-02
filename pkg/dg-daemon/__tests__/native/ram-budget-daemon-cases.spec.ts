@@ -16,8 +16,10 @@ describe("native-daemon-ram-linux-x64.json", () => {
 		expect(budgets.cases["daemon idle on a live home"]?.peakMB).toBe(30);
 	});
 
-	it("limits the 15 jobs case to 31 MB peak and 1 MB growth", () => {
-		expect(budgets.cases["daemon with 15 jobs"]).toEqual({ peakMB: 31, growthMB: 1 });
+	it("limits the 15 jobs case to at most 40 MB peak, in 10 MB steps, and 1 MB growth", () => {
+		const jobs = budgets.cases["daemon with 15 jobs"];
+		expect([10, 20, 30, 40]).toContain(jobs?.peakMB ?? 0);
+		expect(jobs?.growthMB).toBe(1);
 	});
 
 	it("keeps the idle case at 30 MB peak", () => {
@@ -31,9 +33,9 @@ describe("native-daemon-ram-linux-x64.json", () => {
 	it("marks a sample over its limit as OVER, and the gate then exits nonzero", () => {
 		const budget = budgets.cases["daemon with 15 jobs"];
 		if (!budget) throw new Error("the 15 jobs case is missing");
-		const over = judge({ peak: 31.1 * MB, ms: 0, growth: 0 }, budget, false);
-		const leaking = judge({ peak: 20 * MB, ms: 0, growth: 2 * MB }, budget, false);
-		const inside = judge({ peak: 29 * MB, ms: 0, growth: 0.5 * MB }, budget, false);
+		const over = judge({ peak: (budget.peakMB + 0.1) * MB, ms: 0, growth: 0 }, budget, false);
+		const leaking = judge({ peak: (budget.peakMB - 1) * MB, ms: 0, growth: 2 * MB }, budget, false);
+		const inside = judge({ peak: (budget.peakMB - 1) * MB, ms: 0, growth: 0.5 * MB }, budget, false);
 
 		expect(over.over).toBe(true);
 		expect(leaking.leaking).toBe(true);

@@ -33,7 +33,7 @@ function flag(command: string, name: string): string | undefined {
 
 describe("native-daemon-ram-linux-x64.json", () => {
 	test("keeps both daemon cases, a peak at or under its hard ceiling, and the owner growth ceilings", () => {
-		for (const [name, ceiling] of [[IDLE, 30], [JOBS, 31]] as const) {
+		for (const [name, ceiling] of [[IDLE, 30], [JOBS, 40]] as const) {
 			const peak = repoBudgets.cases[name]?.peakMB as number;
 			expect(peak).toBeGreaterThan(0);
 			expect(peak).toBeLessThanOrEqual(ceiling);
@@ -96,12 +96,12 @@ describe("the budget ratchet over native-daemon-ram-linux-x64.json", () => {
 		expect(failures).not.toContain(`cases/${JOBS}/peakMB`);
 	});
 
-	test("lowers a peakMB to the measured value times 1.05 floored to 3 digits and leaves growthMB alone", () => {
+	test("lowers a peakMB to the next 10 MB step over the measured value and leaves growthMB alone", () => {
 		const { root, measuredDir } = tree({ [IDLE]: { peakMB: 17.3, growthMB: 0.2 }, [JOBS]: { peakMB: 29.5, growthMB: 0.1 } });
 		const lowered = lowerBudgets({ root, measuredDir });
-		expect(lowered).toEqual([{ budget: `native-daemon-ram-linux-x64:cases/${IDLE}/peakMB`, old: 30, next: 18.1 }]);
+		expect(lowered).toEqual([{ budget: `native-daemon-ram-linux-x64:cases/${IDLE}/peakMB`, old: 30, next: 20 }]);
 		const after = JSON.parse(readFileSync(join(root, BUDGET_PATH), "utf8")).cases;
-		expect(after[IDLE]).toEqual({ peakMB: 18.1, growthMB: 4.31 });
+		expect(after[IDLE]).toEqual({ peakMB: 20, growthMB: 4.31 });
 		expect(after[JOBS]).toEqual({ peakMB: 30, growthMB: 1 });
 	});
 });
@@ -110,7 +110,7 @@ describe("the Budget-Increase lines for the moved native budgets", () => {
 	const keys = {
 		"native-linux-x64:rawBytes": [1000, 1100],
 		"native-linux-x64:zstdBytes": [400, 430],
-		"native-ram-linux-x64:version/peakRssBytes": [10_000, 10_500],
+		"native-ram-linux-x64:version/peakRssBytes": [13_900_000, 20_000_000],
 		"native-ram-linux-x64:listener/p50Ms": [50, 60],
 	} as const;
 	const files = (pick: 0 | 1) => ({

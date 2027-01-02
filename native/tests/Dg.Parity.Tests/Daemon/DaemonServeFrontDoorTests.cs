@@ -1,4 +1,5 @@
 using Dg.Cli;
+using Dg.Core.Paths;
 using Dg.Parity.Tests.Harness;
 using Dg.Routing;
 
@@ -14,7 +15,7 @@ public sealed class DaemonServeFrontDoorTests
     [Fact]
     public void Resolve_DaemonServe_IsTheNativeDaemonCommand()
     {
-        var target = CompositionRoot.BuildRoute().Resolve(Serve);
+        var target = CompositionRoot.BuildRoute(ProcessEnvironment.Capture()).Resolve(Serve);
 
         Assert.Equal("daemon", Assert.IsType<Route.Native>(target).Command.Name);
     }

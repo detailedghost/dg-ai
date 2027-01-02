@@ -10,10 +10,11 @@ internal static class FrontDoor
 {
     public static async ValueTask<int> RunAsync(string[] args, CancellationToken ct)
     {
-        if (!FrontGate.IsNative(ProcessEnvironment.Capture()))
+        var env = ProcessEnvironment.Capture();
+        if (!FrontGate.IsNative(env))
             return LaunchCore(args);
 
-        if (CompositionRoot.BuildRoute().Resolve(args) is not Route.Native native)
+        if (CompositionRoot.BuildRoute(env).Resolve(args) is not Route.Native native)
             return LaunchCore(args);
 
         CoreHandoff.Begin();

@@ -12,6 +12,6 @@ covers: ["native/src/Dg.Daemon/**","native/tests/Dg.Daemon.Tests/**","native/bud
 - Register through `DaemonCommands.Create(...)`. Never add `AddX()` on IServiceCollection.
 - Daemon state is sealed records. Each change is a message record through the pure `RootReducer`; effects run in emission order (rule K1 limits this to the serve runtime).
 - Keep keys, tokens and credentials in `Secret`. No reflection and no `System.Text.RegularExpressions` in `Dg.Daemon`.
-- Keep the 30 MB peak gate for `daemon idle` and `daemon with 15 jobs`. Never raise it without a `Budget-Increase:` line.
+- Keep the peak gates: 30 MB for `daemon idle`, 40 MB for `daemon with 15 jobs`. The owner approves each raise, one 10 MB step at a time, with a `Budget-Increase:` line.
 - `release.yml` must keep both daemon smoke steps (`scripts/native-daemon-smoke.ts`) in the pair layout on all 6 platforms.
 - This ends stage 2 of [ADR 0058](../../docs/adr/0058-dg-moves-to-c-nativeaot-in-stages.md), after [ADR 0067](../../docs/adr/0067-the-phone-listener-runs-native.md).

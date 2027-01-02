@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dg.Cli;
 using Dg.Core.Abstractions;
+using Dg.Core.Paths;
 using Dg.Parity.Tests.Harness;
 using Dg.Routing;
 
@@ -291,7 +292,7 @@ public sealed class DaemonHelpFrontDoorTests
     [Fact]
     public void Resolve_FlatWordsAndTheDaemonWord_AreNativeCommandsThatKeepTheRestOfArgv()
     {
-        var route = CompositionRoot.BuildRoute();
+        var route = CompositionRoot.BuildRoute(ProcessEnvironment.Capture());
 
         var job = Assert.IsType<Route.Native>(route.Resolve(["job", "x"]));
         var autostart = Assert.IsType<Route.Native>(route.Resolve(["autostart", "status"]));
@@ -308,7 +309,7 @@ public sealed class DaemonHelpFrontDoorTests
     [Fact]
     public void Commands_DoNotRegisterTheOldDaemonServeName()
     {
-        var names = CompositionRoot.Commands().Select(command => command.Name).ToArray();
+        var names = CompositionRoot.Commands(ProcessEnvironment.Capture()).Select(command => command.Name).ToArray();
 
         Assert.DoesNotContain("daemon serve", names);
         Assert.Contains("daemon", names);

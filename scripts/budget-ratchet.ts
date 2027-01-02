@@ -62,8 +62,21 @@ function floorSignificant(value: number): number {
 	return Math.floor(value * scale) / scale;
 }
 
-function loweredBudget(value: number, slackPct: number): number {
-	return floorSignificant(value * (1 + slackPct / 100));
+/** The step of a memory limit: 10 MB, in the unit of the budget. */
+function memoryStep(name: string): number | undefined {
+	const last = name.slice(name.lastIndexOf("/") + 1);
+	if (last === "peakMB") return 10;
+	if (last === "peakRssBytes") return 10_000_000;
+	return undefined;
+}
+
+function lowerTarget(name: string, limit: number, value: number, slackPct: number): number | undefined {
+	if (value <= 0 || isCeiling(name)) return undefined;
+	if ((limit - value) * 100 <= slackPct * value) return undefined;
+	const withSlack = value * (1 + slackPct / 100);
+	const step = memoryStep(name);
+	const next = step === undefined ? floorSignificant(withSlack) : Math.ceil(withSlack / step) * step;
+	return next < limit ? next : undefined;
 }
 
 /** True for a latency or memory-growth budget, which gates overruns only. */
@@ -99,6 +112,12 @@ export function ratchet(input: {
 				);
 		}
 
+		const step = memoryStep(budget);
+		if (step !== undefined && limit % step !== 0)
+			failures.push(`${budget}: a memory limit must be a multiple of 10 MB, not ${limit}`);
+		if (step !== undefined && base !== undefined && limit > (Math.floor(base / step) + 1) * step)
+			failures.push(`${budget}: raise a memory limit one 10 MB step at a time, not ${base} -> ${limit}`);
+
 		const value = input.measured[budget];
 		if (value === undefined) {
 			warnings.push(`${budget}: no measurement, skipped`);
@@ -110,10 +129,10 @@ export function ratchet(input: {
 			);
 			continue;
 		}
-		if (isCeiling(budget)) continue;
-		if (value > 0 && (limit - value) * 100 > slackPct * value)
+		const next = lowerTarget(budget, limit, value, slackPct);
+		if (next !== undefined)
 			warnings.push(
-				`${budget}: measured ${value} leaves more than ${slackPct}% slack under the budget ${limit}; lower the budget to ${loweredBudget(value, slackPct)}`,
+				`${budget}: measured ${value} leaves more than ${slackPct}% slack under the budget ${limit}; lower the budget to ${next}`,
 			);
 	}
 
@@ -142,10 +161,8 @@ export function lowerTree(input: {
 		if (typeof node === "number") {
 			const budget = `${input.prefix}:${path}`;
 			const value = input.measured[budget];
-			if (value === undefined || value <= 0 || isCeiling(budget)) return node;
-			if ((node - value) * 100 <= slackPct * value) return node;
-			const next = loweredBudget(value, slackPct);
-			if (next >= node) return node;
+			const next = value === undefined ? undefined : lowerTarget(budget, node, value, slackPct);
+			if (next === undefined) return node;
 			lowered.push({ budget, old: node, next });
 			return next;
 		}

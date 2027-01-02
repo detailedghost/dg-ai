@@ -2,6 +2,7 @@ using Dg.Cli;
 using Dg.Config;
 using Dg.Core.Abstractions;
 using Dg.Core.Errors;
+using Dg.Core.Paths;
 using Dg.Hooks.Engine;
 using Dg.Plugins;
 using Dg.Routing;
@@ -37,7 +38,7 @@ public sealed class CompositionRootTests
     [MemberData(nameof(NativeCommands))]
     public void Resolve_StageOneCommand_IsNative(string argv, string name)
     {
-        var target = CompositionRoot.BuildRoute().Resolve(argv.Split(' '));
+        var target = CompositionRoot.BuildRoute(ProcessEnvironment.Capture()).Resolve(argv.Split(' '));
 
         Assert.Equal(name, Assert.IsType<Route.Native>(target).Command.Name);
     }
@@ -55,7 +56,7 @@ public sealed class CompositionRootTests
     {
         var words = argv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        var target = CompositionRoot.BuildRoute().Resolve(words);
+        var target = CompositionRoot.BuildRoute(ProcessEnvironment.Capture()).Resolve(words);
 
         Assert.Equal(words, Assert.IsType<Route.Core>(target).Argv);
     }
@@ -63,7 +64,7 @@ public sealed class CompositionRootTests
     [Fact]
     public void Commands_AfterComposition_HaveUniqueNonEmptyNames()
     {
-        var names = CompositionRoot.Commands().Select(static c => c.Name).ToArray();
+        var names = CompositionRoot.Commands(ProcessEnvironment.Capture()).Select(static c => c.Name).ToArray();
 
         Assert.All(names, static name => Assert.False(string.IsNullOrWhiteSpace(name)));
         Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());

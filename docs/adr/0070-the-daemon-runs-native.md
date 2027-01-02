@@ -93,3 +93,9 @@ flowchart LR
 - A stamp alone with no checks: a new `config.json` breaks each job verb, and a `DG_HOME` change leaves two daemons.
 - A budget from the first measurement plus slack: replaced by the owner's 30 MB hard gate.
 - A separate `dg-daemon` binary: not taken, so `dg` stays one binary.
+
+## Amended 2027-01-01: memory limits move in steps of 10 MB
+
+The owner decided that every memory limit is a multiple of 10 MB and that each raise needs approval. So
+the `daemon with 15 jobs` peak limit is now 40 MB, and `daemon idle` stays at 30 MB. The weekly lowering
+keeps the same steps. The growth limits do not change.

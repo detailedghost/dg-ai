@@ -33,6 +33,7 @@ const LOADED_RUNS = 3;
 const LINKED_RUNS = 3;
 const PLACEHOLDER_OUTPUT = "dg";
 const MARKER = "dg-measure";
+const OWN_MARKER = "dg-measure-own";
 export const EXACT_RSS_FLAG = "DG_MEASURE_EXACT_RSS";
 const HELPER_SOURCE = `#include <signal.h>
 #include <stdio.h>
@@ -43,13 +44,15 @@ const HELPER_SOURCE = `#include <signal.h>
 #include <sys/resource.h>
 #ifdef __linux__
 #include <sys/ptrace.h>
-static long mapped_kb(pid_t pid) {
+static long mapped_kb(pid_t pid, long *own) {
 	char path[64], line[256];
 	long kb = 0;
 	snprintf(path, sizeof path, "/proc/%d/smaps_rollup", (int)pid);
 	FILE *rollup = fopen(path, "r");
-	while (rollup && fgets(line, sizeof line, rollup))
-		if (sscanf(line, "Rss: %ld", &kb) == 1) break;
+	while (rollup && fgets(line, sizeof line, rollup)) {
+		sscanf(line, "Rss: %ld", &kb);
+		sscanf(line, "Anonymous: %ld", own);
+	}
 	if (rollup) fclose(rollup);
 	return kb;
 }
@@ -58,7 +61,7 @@ int main(int argc, char **argv) {
 	struct timespec start, end;
 	struct rusage usage;
 	int status, exact = getenv("${EXACT_RSS_FLAG}") != NULL;
-	long at_exit = 0;
+	long at_exit = 0, own = 0;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	pid_t pid = fork();
 	if (pid == 0) {
@@ -81,7 +84,7 @@ int main(int argc, char **argv) {
 		ptrace(PTRACE_CONT, pid, 0, 0);
 		while (wait4(pid, &status, 0, &usage) == pid && WIFSTOPPED(status)) {
 			int signal = WSTOPSIG(status);
-			if (status >> 8 == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))) at_exit = mapped_kb(pid);
+			if (status >> 8 == (SIGTRAP | (PTRACE_EVENT_EXIT << 8))) at_exit = mapped_kb(pid, &own);
 			ptrace(PTRACE_CONT, pid, 0, signal == SIGTRAP ? 0 : signal);
 		}
 		if (at_exit == 0) {
@@ -94,6 +97,7 @@ int main(int argc, char **argv) {
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	long long ns = (end.tv_sec - start.tv_sec) * 1000000000LL + (end.tv_nsec - start.tv_nsec);
 	long peak = usage.ru_maxrss > at_exit ? usage.ru_maxrss : at_exit;
+	if (own > 0) fprintf(stderr, "\\n${OWN_MARKER} %ld\\n", own);
 	fprintf(stderr, "\\n${MARKER} %d %ld %lld\\n", WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), peak, ns);
 	return 0;
 }
@@ -237,14 +241,16 @@ async function run(
 		child.exited,
 	]);
 	const wall = performance.now() - started;
-	if (!helper) return { code: exited, stdout, ms: wall, peak: undefined };
+	if (!helper) return { code: exited, stdout, ms: wall, peak: undefined, own: undefined };
 	const reported = new RegExp(`^${MARKER} (\\d+) (\\d+) (\\d+)$`, "m").exec(stderr);
 	if (!reported) throw new Error(`the RSS helper reported nothing for ${c.name}: ${stderr}`);
+	const own = new RegExp(`^${OWN_MARKER} (\\d+)$`, "m").exec(stderr);
 	return {
 		code: Number(reported[1]),
 		stdout,
 		ms: Number(reported[3]) / 1e6,
 		peak: Number(reported[2]) * RSS_UNIT_BYTES,
+		own: own ? Number(own[1]) * RSS_UNIT_BYTES : undefined,
 	};
 }
 
@@ -271,6 +277,8 @@ export async function measureCase(
 			return undefined;
 		}
 	if (traced.some(failed)) return undefined;
+	const own = traced.flatMap((s) => (s.own ? [s.own] : []));
+	if (own.length > 0) console.log(`${c.name}: anonymous memory at exit ${median(own)} B`);
 	const peaks = (traced.length > 0 ? traced : samples).flatMap((s) => (s.peak === undefined ? [] : [s.peak]));
 	return {
 		...(peaks.length > 0 ? { peakRssBytes: median(peaks) } : {}),
