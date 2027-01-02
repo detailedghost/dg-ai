@@ -212,6 +212,33 @@ describe("job list", () => {
 		expect(result.code).toBe(0);
 		expect(lines(result.stdout).some((line) => /^x\b.*\bstopped\b/.test(line))).toBe(true);
 	});
+
+	it("keeps a scheduled row with a line break in its name and schedule on one line", async () => {
+		const dgHome = homes.fresh();
+		seedJobs(dgHome, {
+			"bad\nforged": {
+				argv: ["printf", ""],
+				cwd: freshTempDir("job-cwd"),
+				schedule: "0 9 * * *\nforged  enabled",
+			},
+		});
+
+		const result = await runCli(dgHome, ["job", "list"]);
+
+		expect(result.code).toBe(0);
+		expect(lines(result.stdout)).toEqual([expect.stringMatching(/^bad\\u\{a\}forged  /)]);
+		expect(result.stdout).toContain(String.raw`cron "0 9 * * *\u{a}forged  enabled"`);
+	});
+
+	it("keeps a continuous row with a line break in its name on one line", async () => {
+		const dgHome = homes.fresh();
+		seedJobs(dgHome, { "bad\r\nforged": sleeperEntry(freshTempDir("job-cwd")) });
+
+		const result = await runCli(dgHome, ["job", "list"]);
+
+		expect(result.code).toBe(0);
+		expect(lines(result.stdout)).toEqual([expect.stringMatching(/^bad\\u\{d\}\\u\{a\}forged  /)]);
+	});
 });
 
 describe("job status", () => {

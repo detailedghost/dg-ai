@@ -23,6 +23,7 @@ import {
 	parseJobEntry,
 } from "../jobs/config";
 import { jobLogFile } from "../jobs/launcher";
+import { sanitize } from "../jobs/sanitize";
 import type { NamedRegistry, PathSourceRecord } from "../jobs/sources";
 import { readConfig, readConfigStrict, writeConfig, writeJobEntry } from "../server/config-store";
 import type { ServiceStatus } from "../services/supervisor";
@@ -409,8 +410,8 @@ async function listVerb(
 		console.log("no jobs — add one with `dg job add`");
 		return;
 	}
-	for (const row of rows) console.log(rowLine(row));
-	for (const row of scheduled) console.log(scheduledLine(row));
+	for (const row of rows) console.log(sanitize(rowLine(row)));
+	for (const row of scheduled) console.log(sanitize(scheduledLine(row)));
 }
 
 async function startVerb(name: string): Promise<void> {
