@@ -15,7 +15,7 @@ import {
 	skillsInstallDest,
 } from "@dg/common/node";
 import { DgCliError, EXIT_PROTOCOL_MISMATCH, describeError } from "@dg/common";
-import { noticeTool } from "@dg/common/node";
+import { findNoticeTool, noticeTool } from "@dg/common/node";
 import {
 	allowRuleFor,
 	connectedExtensionVersion,
@@ -210,12 +210,15 @@ export function toolCheck(
 }
 
 /** Warns when the desktop notice tool of this platform is missing. */
-export function noticeToolCheck(why: string): DoctorCheck {
+export function noticeToolCheck(why: string, find: typeof findNoticeTool = findNoticeTool): DoctorCheck {
 	return {
 		id: "tool-notice",
 		run(ctx) {
 			const tool = noticeTool();
-			return tool ? anyToolCheck("tool-notice", [{ tool }], { required: false, why }).run(ctx) : warn(why);
+			if (!tool) return warn(why);
+			const fallback = find(tool, () => null);
+			if (fallback && !probeTool({ tool }, ctx)) return ok(fallback);
+			return anyToolCheck("tool-notice", [{ tool }], { required: false, why }).run(ctx);
 		},
 	};
 }
