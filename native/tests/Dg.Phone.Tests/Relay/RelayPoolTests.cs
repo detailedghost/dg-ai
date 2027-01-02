@@ -108,6 +108,65 @@ public sealed class RelayPoolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task QueryAsync_LimitAndTwoRelays_ReturnsTheNewestOfBoth()
+    {
+        await using var other = new FakeRelay();
+        var times = new long[] { 10, 40, 20, 30 };
+        var wraps = times.Select(offset => Wrapped($"at-{offset}", ManualTime.Start + offset)).ToArray();
+        _relay.Store(wraps[0]);
+        _relay.Store(wraps[1]);
+        other.Store(wraps[2]);
+        other.Store(wraps[3]);
+
+        var found = await _pool.QueryAsync(
+            [_relay.Url, other.Url],
+            Inbox() with { Limit = 2 },
+            QueryWait,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal([wraps[3].Id, wraps[1].Id], found.OrderBy(static value => value.CreatedAt).Select(static value => value.Id));
+    }
+
+    [Fact]
+    public async Task QueryAsync_MoreEventsInOneSecondThanTheLimit_KeepsTheLowestId()
+    {
+        NostrEvent[] wraps = [.. Enumerable.Range(0, 6).Select(index => Wrapped($"tie-{index}"))];
+        await using var other = new FakeRelay();
+        foreach (var wrap in wraps[..3])
+            _relay.Store(wrap);
+        foreach (var wrap in wraps[3..])
+            other.Store(wrap);
+
+        var found = await _pool.QueryAsync(
+            [_relay.Url, other.Url],
+            Inbox() with { Limit = 3 },
+            QueryWait,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(wraps.Select(static value => value.Id).Order(StringComparer.Ordinal).Take(3), found.Select(static value => value.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task QueryAsync_Until_LeavesOutEachNewerEventOfARelayThatIgnoresIt()
+    {
+        _relay.SendUnfiltered = true;
+        var older = Wrapped("older", ManualTime.Start + 10);
+        _relay.Store(older);
+        _relay.Store(Wrapped("newer", ManualTime.Start + 40));
+
+        var found = await _pool.QueryAsync(
+            [_relay.Url],
+            Inbox() with { Until = older.CreatedAt },
+            QueryWait,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal([older.Id], found.Select(static value => value.Id));
+    }
+
+    [Fact]
     public async Task QueryAsync_EventWithAnAlteredSignature_IsDropped()
     {
         var good = Wrapped("good");

@@ -430,6 +430,8 @@ public sealed class ListenerRunner(ListenerOptions options)
                 }
                 if (!_stopToken.IsCancellationRequested)
                     await WatchAdmissionAsync(cancellationToken);
+                if (!_stopToken.IsCancellationRequested)
+                    await _loop.FetchBacklogAsync(cancellationToken);
             }
             catch (Exception e) when (e is not OperationCanceledException) { }
         }

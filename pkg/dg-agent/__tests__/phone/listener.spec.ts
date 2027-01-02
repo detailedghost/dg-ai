@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DgPaths, resolveDgPaths } from "@dg/common/node";
 import { generateSecretKey, getPublicKey, nip19 } from "nostr-tools";
-import { publish, ring, wrap } from "../../src/phone/chat";
+import { CATCH_UP_LIMIT, publish, ring, wrap } from "../../src/phone/chat";
 import { phoneAccept, phoneContactsRemove, phoneInbox, phoneInvite, phoneNumber, type PhoneDeps } from "../../src/phone/commands";
 import { PhoneDb } from "../../src/phone/db";
 import type { Schedule } from "../../src/phone/hook";
@@ -41,11 +41,12 @@ import {
 	numberKeyId,
 	readNumber,
 	DEFAULT_RELAYS,
+	writeCursor,
 	writeListener,
 	writeNumber,
 	writeRelays,
 } from "../../src/phone/store";
-import { blockingSleep, createFakePool, makePhoneDeps, type FakePool } from "./fake-pool";
+import { blockingSleep, createFakePool, junkWraps, makePhoneDeps, type FakePool } from "./fake-pool";
 
 const RELAYS = ["wss://a.example", "wss://b.example"];
 let home: string;
@@ -526,6 +527,33 @@ describe("runListener", () => {
 		expect(findContactByHandle(db, "barron")).toMatchObject({ via: "invite" });
 	});
 
+	it("reads the messages past the first page on the next tick, and holds the cursor until then", async () => {
+		const numberSk = setUpNumber("ee".repeat(32));
+		const alice = identity();
+		addContact(db, { npub: alice.npub, handle: "alice", relays: DEFAULT_RELAYS, keyId: numberKeyId(db), addedAt: NOW, via: "accept" });
+		writeCursor(db, NOW - 1_000);
+		pool.events.push(...junkWraps(getPublicKey(numberSk), CATCH_UP_LIMIT, (index) => NOW + 10 + index));
+		pool.events.push(wrap("oldest", alice.sk, getPublicKey(numberSk)));
+		const { onSignal, ready, stop } = captureShutdown();
+		const scheduled: { delay: number; run: () => void }[] = [];
+		const schedule: Schedule = (delay, run) => {
+			scheduled.push({ delay, run });
+			return () => {};
+		};
+		const run = runListener(deps({ onSignal, schedule }));
+		await ready;
+		const texts = () => db.recentMessages(10).map((row) => row.text);
+		expect(texts()).toEqual([]);
+		expect(readCursor(db)).toBe(NOW - 1_000);
+
+		scheduled.find((entry) => entry.delay === KEY_WATCH_INTERVAL_MS)?.run();
+		await waitUntil(() => readCursor(db) === NOW, 20_000);
+
+		expect(texts()).toEqual(["oldest"]);
+		stop();
+		await run;
+	});
+
 	it("admits one caller for a one-time invite when a live ring lands while catch-up holds a stale snapshot", async () => {
 		const numberSk = setUpNumber("ee".repeat(32));
 		const secret = "cd".repeat(32);
@@ -643,7 +671,7 @@ describe("runListener", () => {
 		await run;
 	});
 
-	it("keeps the live cursor when catch-up finishes after a live message advanced it", async () => {
+	it("holds the stored cursor while catch-up runs and then stores the one of a live message", async () => {
 		const numberSk = setUpNumber("ee".repeat(32));
 		const caller = identity();
 		addContact(db, { npub: caller.npub, handle: "barron", relays: DEFAULT_RELAYS, keyId: numberKeyId(db), addedAt: NOW, via: "accept" });
@@ -658,7 +686,8 @@ describe("runListener", () => {
 		await waitUntil(() => held.queried());
 		clock = NOW + 100;
 		await publish(pool, RELAYS, wrap("live while catching up", caller.sk, getPublicKey(numberSk)));
-		await waitUntil(() => readCursor(db) === NOW + 100);
+		await waitUntil(() => db.recentMessages(10).some((row) => row.text === "live while catching up"));
+		expect(readCursor(db)).toBe(NOW);
 		held.release();
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		stop();

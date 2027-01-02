@@ -2,7 +2,7 @@ import { SimplePool } from "nostr-tools/pool";
 import type { Filter } from "nostr-tools/filter";
 import { type NostrEvent, verifyEvent } from "nostr-tools/pure";
 import { isCardRelays } from "./card";
-import type { PhonePool, RelayAnswer } from "./chat";
+import { newestEvents, type PhonePool, type RelayAnswer } from "./chat";
 import type { PhoneDb } from "./db";
 import { readInboxRelayCache, writeInboxRelayCache } from "./store";
 
@@ -200,6 +200,15 @@ export async function lookupInboxRelays(
 
 type PoolRelay = Awaited<ReturnType<SimplePool["ensureRelay"]>>;
 
+/** Adds `event`, and drops the oldest once twice `limit` are held, so a relay that ignores the limit cannot fill memory. */
+function holdNewest(found: Map<string, NostrEvent>, event: NostrEvent, limit = Number.POSITIVE_INFINITY): void {
+	found.set(event.id, event);
+	if (found.size < limit * 2) return;
+	const kept = newestEvents([...found.values()], limit);
+	found.clear();
+	for (const held of kept) found.set(held.id, held);
+}
+
 /** Asks one relay within `maxWait`, the connection included; true when the relay ended its answer. */
 async function askRelay(
 	connect: () => Promise<PoolRelay>,
@@ -223,7 +232,7 @@ async function askRelay(
 					if (ended) return;
 					subscription = relay.subscribe([filter], {
 						alreadyHaveEvent: (id) => found.has(id),
-						onevent: (event) => void found.set(event.id, event),
+						onevent: (event) => holdNewest(found, event, filter.limit),
 						oneose: () => end(true),
 						onclose: () => {
 							closed = true;
@@ -253,7 +262,7 @@ export function createPhonePool(): PhonePool & { close(relays: string[]): void; 
 					askRelay(() => pool.ensureRelay(url, { connectionTimeout: maxWait }), filter, maxWait, found),
 				),
 			);
-			return { events: [...found.values()], complete: answers.every(Boolean) };
+			return { events: newestEvents([...found.values()], filter.limit ?? found.size), complete: answers.every(Boolean) };
 		},
 		async armPublishTimeout(relays: string[], confirmMs: number): Promise<void> {
 			await Promise.all(

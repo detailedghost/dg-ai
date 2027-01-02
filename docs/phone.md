@@ -252,6 +252,11 @@ when the probe comes back, `phone: listener resubscribe` when the
 subscription missed it, or `phone: listener probe-failed` when no relay
 confirmed the probe or the check threw. The line has no secret and no
 message text.
+One catch-up query reads at most 5,000 messages, the newest first. When
+more are waiting, the cursor stays where it was. Each key check, 5 seconds
+apart, reads one older page. The cursor moves only after the last page, so a
+restart in the middle reads the rest again. A relay that sends fewer messages
+than it holds, because of its own limit, is not detected.
 The same catch-up fetch runs after a resubscribe caused by a key change or
 an admission-epoch change. The query reaches one hour further back than the
 two-day gift-wrap backdate, so a cursor saved at wall-clock time does not

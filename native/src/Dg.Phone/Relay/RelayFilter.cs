@@ -16,6 +16,8 @@ public sealed record RelayFilter
 
     public long? Since { get; init; }
 
+    public long? Until { get; init; }
+
     public int? Limit { get; init; }
 
     public bool Matches(NostrEvent value)
@@ -28,6 +30,8 @@ public sealed record RelayFilter
         if (Authors is not null && !Holds(Authors, value.Pubkey))
             return false;
         if (PTags is not null && !AddressesAny(value.Tags))
+            return false;
+        if (Until is { } until && value.CreatedAt > until)
             return false;
         return Since is not { } since || since == 0 || value.CreatedAt >= since;
     }
@@ -58,6 +62,8 @@ public sealed record RelayFilter
             WriteStrings(writer, "#p"u8, PTags);
         if (Since is { } since)
             writer.WriteNumber("since"u8, since);
+        if (Until is { } until)
+            writer.WriteNumber("until"u8, until);
         if (Limit is { } limit)
             writer.WriteNumber("limit"u8, limit);
         writer.WriteEndObject();

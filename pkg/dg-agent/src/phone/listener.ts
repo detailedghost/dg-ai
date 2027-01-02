@@ -9,6 +9,7 @@ import * as nip19 from "nostr-tools/nip19";
 import { DG_AGENT_PACKAGE_VERSION } from "../version";
 import {
 	addBounded,
+	type CatchUpBacklog,
 	type DroppedRing,
 	fetchNew,
 	type Gate,
@@ -1067,6 +1068,8 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		return;
 	}
 	let seen = applyCaught(first);
+	let backlog: CatchUpBacklog | undefined = first.backlog;
+	let isReplaying = false;
 	rememberAdmission();
 	writeCursor(deps.db, seen.cursor);
 
@@ -1086,14 +1089,14 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 	});
 
 	const onLive = (message: Message, seenNow: Seen, _gate: unknown, extra: SubscribeExtra) => {
-		seen = seenNow;
+		seen = backlog ? { ...seenNow, cursor: seen.cursor } : seenNow;
 		if (admitMessage(deps.db, vault, deps.now, readRelays(deps.db), message, keys, extra.newContact, extra.reaccept) === "stored") {
 			presence.stored(message);
 			if (extra.newContact) void announceRoster(deps, extra.newContact.npub);
 		}
 		images.wake();
 		rememberAdmission();
-		writeCursor(deps.db, seenNow.cursor);
+		if (!isReplaying) writeCursor(deps.db, seen.cursor);
 		void hookRunner.notify();
 	};
 	const cachedGate = (): Gate => {
@@ -1117,14 +1120,31 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		onEvent: (id) => addBounded(deliveredIds, id, STRANGER_ID_LIMIT),
 	};
 	const openSub = () => subscribe(pool, relays, keys, cachedGate, seen, onLive, deps.now, hooks);
-	const catchUp = async (target: string[]) => {
-		const caught = await fetchNew(pool, target, keys, gateFor(deps.db), seen, deps.now, logDrop);
+	const readPage = async (target: string[], page?: CatchUpBacklog["page"]) => {
+		const from = seen;
+		isReplaying = true;
+		const caught = await fetchNew(pool, target, keys, gateFor(deps.db), { ...from, page }, deps.now, logDrop).finally(() => {
+			isReplaying = false;
+		});
 		if (stopped) return;
 		const caughtSeen = applyCaught(caught);
+		backlog = caught.backlog;
 		seen = {
-			cursor: Math.max(caughtSeen.cursor, seen.cursor),
+			cursor: backlog ? from.cursor : Math.max(caughtSeen.cursor, seen.cursor),
 			ids: capIds([...new Set([...caughtSeen.ids, ...seen.ids])], STRANGER_ID_LIMIT),
 		};
+	};
+	const readBacklog = async () => {
+		if (!backlog) return;
+		await readPage(backlog.relays, backlog.page);
+		if (stopped) return;
+		rememberAdmission();
+		writeCursor(deps.db, seen.cursor);
+		void hookRunner.notify();
+	};
+	const catchUp = async (target: string[]) => {
+		await readPage(target);
+		if (stopped) return;
 		writeCursor(deps.db, seen.cursor);
 		void hookRunner.notify();
 		// The live subscription captured `seen` when it opened. Reopen it so a replay cannot
@@ -1141,10 +1161,8 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 		const nextEpoch = readAdmissionEpoch(deps.db);
 		const wanted = subscriptionRelays(deps.db);
 		if (nextEpoch === replayedEpoch && sameList(wanted, relays)) return;
-		const caught = await fetchNew(pool, wanted, keys, gateFor(deps.db), seen, deps.now, logDrop);
+		await readPage(wanted);
 		if (stopped) return;
-		const caughtSeen = applyCaught(caught);
-		seen = { cursor: Math.max(caughtSeen.cursor, seen.cursor), ids: capIds([...new Set([...caughtSeen.ids, ...seen.ids])], STRANGER_ID_LIMIT) };
 		replayedEpoch = nextEpoch;
 		rememberAdmission();
 		writeCursor(deps.db, seen.cursor);
@@ -1194,6 +1212,7 @@ async function runClaimedListener(deps: ListenerDeps): Promise<void> {
 					unreadBefore = new Set(loaded.unreadable);
 				}
 				if (!stopped) await watchAdmission();
+				if (!stopped) await readBacklog();
 			} catch {
 			} finally {
 				watching = false;

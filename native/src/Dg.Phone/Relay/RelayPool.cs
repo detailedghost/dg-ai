@@ -73,15 +73,8 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
     {
         ArgumentNullException.ThrowIfNull(relays);
         ArgumentNullException.ThrowIfNull(filter);
-        List<NostrEvent> found = [];
-        var sink = new EventSink(
-            value =>
-            {
-                lock (found)
-                    found.Add(value);
-            },
-            int.MaxValue
-        );
+        var found = new NewestPage(filter.Limit ?? int.MaxValue);
+        var sink = new EventSink(found.Add, filter.Limit is null ? int.MaxValue : Seen.IdLimit);
         List<Task<bool>> queries = [];
         foreach (var key in UniqueKeys(relays))
             queries.Add(QueryRelayAsync(key, filter, sink, maxWait, dialCounts, cancellationToken));
@@ -89,8 +82,7 @@ public sealed class RelayPool(TimeProvider time, Func<double>? random = null)
         var complete =
             relays.All(static relay => RelayUrl.Normalize(relay) is not null)
             && Array.TrueForAll(ended, static answered => answered);
-        lock (found)
-            return new RelayAnswer([.. found], complete);
+        return new RelayAnswer(found.InArrivalOrder(), complete);
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(

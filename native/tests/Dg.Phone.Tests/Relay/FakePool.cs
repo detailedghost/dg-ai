@@ -41,6 +41,15 @@ internal sealed class FakePool : IRelayPool, IAsyncDisposable
         ValueTask<IReadOnlyList<NostrEvent>>
     >? OnQuery { get; set; }
 
+    public bool AnswersEveryQuery { get; set; } = true;
+
+    public async ValueTask<RelayAnswer> QueryAnsweredAsync(
+        IReadOnlyList<string> relays,
+        RelayFilter filter,
+        TimeSpan maxWait,
+        CancellationToken cancellationToken
+    ) => new(await QueryAsync(relays, filter, maxWait, cancellationToken), AnswersEveryQuery);
+
     public Func<Exception?>? PublishFault { get; set; }
 
     public bool IsDisposed { get; private set; }
@@ -92,7 +101,11 @@ internal sealed class FakePool : IRelayPool, IAsyncDisposable
             if (filter.Matches(value))
                 found.Add(value);
         }
-        return ValueTask.FromResult<IReadOnlyList<NostrEvent>>(found);
+        return ValueTask.FromResult<IReadOnlyList<NostrEvent>>(
+            filter.Limit is { } limit && found.Count > limit
+                ? [.. found.OrderByDescending(static value => value.CreatedAt).Take(limit)]
+                : found
+        );
     }
 
     public async ValueTask<IReadOnlyList<PublishAck>> PublishAsync(

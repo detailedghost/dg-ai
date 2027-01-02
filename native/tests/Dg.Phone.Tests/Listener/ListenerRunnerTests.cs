@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dg.Phone.Listener;
 using Dg.Phone.Nostr;
 using Dg.Phone.Receive;
+using Dg.Phone.Relay;
 using Dg.Phone.Store;
 using Dg.Phone.Tests.Receive;
 using Dg.Phone.Tests.Relay;
@@ -245,6 +246,31 @@ public sealed class ListenerRunnerTests : IDisposable
         await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count > before);
 
         Assert.All(_rig.Pool.Closed, static relays => Assert.Empty(relays));
+    }
+
+    [Fact]
+    public async Task RunAsync_MoreWaitingMessagesThanOnePage_ReadsTheRestOnTheNextTick()
+    {
+        _rig.Pool.Events.Add(_rig.FromPeer("oldest", ListenerRig.Start - 9000));
+        for (var index = 0; index < InboxFilters.CatchUpLimit; index++)
+            _rig.Pool.Events.Add(
+                new NostrEvent
+                {
+                    Id = $"{index:x64}",
+                    Pubkey = new string('a', 64),
+                    CreatedAt = ListenerRig.Start - 500,
+                    Kind = NostrKinds.GiftWrap,
+                    Tags = [["p", new string('b', 64)], ["p", _rig.Me.Pub]],
+                    Content = "junk",
+                }
+            );
+        await StartedAsync();
+        Assert.Equal(0, _rig.Count("SELECT COUNT(*) AS n FROM messages WHERE sender != 'phone'"));
+
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => _rig.Pool.Queried.Count >= 3);
+        _rig.Time.Advance(ListenerOptions.KeyWatchInterval);
+        await _rig.WaitUntilAsync(() => _rig.Count("SELECT COUNT(*) AS n FROM messages WHERE text = 'oldest'") == 1);
     }
 
     [Fact]

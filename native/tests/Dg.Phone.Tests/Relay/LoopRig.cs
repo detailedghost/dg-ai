@@ -15,12 +15,15 @@ internal sealed class LoopRig : IAsyncDisposable
         IReadOnlyList<string> relays,
         IReadOnlyList<KeyEntry>? keys = null,
         LivenessOptions? liveness = null,
-        KeyEntry? me = null
+        KeyEntry? me = null,
+        long cursor = 0
     )
     {
         Me = me ?? TestKeys.New(PhoneStore.DefaultNumberKeyId);
         Time = time;
         Db = _harness.Open();
+        if (cursor > 0)
+            PhoneStore.WriteCursor(Db, cursor);
         Loop = new RelayLoop(
             new RelayLoopOptions
             {

@@ -18,7 +18,7 @@ public sealed partial class InboxPipeline
             lock (owner._state)
             {
                 var chosen = owner.Choose(batch, keys, startedAt, snapshot);
-                var stored = owner.ApplyCaught(chosen, keys);
+                var (stored, added) = owner.ApplyCaught(chosen, keys);
                 List<string> remembered = new(chosen.Messages.Count + chosen.Skipped.Count);
                 foreach (var message in chosen.Messages)
                     remembered.Add(message.Id);
@@ -27,7 +27,10 @@ public sealed partial class InboxPipeline
                     remembered,
                     stored,
                     [.. chosen.Controls.Select(static control => control.WrapId)]
-                );
+                )
+                {
+                    AddedContact = added,
+                };
             }
         }
     }
@@ -151,7 +154,7 @@ public sealed partial class InboxPipeline
         }
     }
 
-    private List<string> ApplyCaught(Chosen chosen, IReadOnlyList<KeyEntry> keys)
+    private (List<string> Stored, bool AddedContact) ApplyCaught(Chosen chosen, IReadOnlyList<KeyEntry> keys)
     {
         Dictionary<string, NewContact> newContactByNpub = new(StringComparer.Ordinal);
         foreach (var added in chosen.NewContacts)
@@ -195,7 +198,7 @@ public sealed partial class InboxPipeline
             _background.Run(() =>
                 rosters.SettleCaughtAsync(chosen.Controls, freshContacts, CancellationToken.None)
             );
-        return storedWraps;
+        return (storedWraps, freshContacts.Count > 0);
     }
 
     private static void SortByTime(List<Message> messages)

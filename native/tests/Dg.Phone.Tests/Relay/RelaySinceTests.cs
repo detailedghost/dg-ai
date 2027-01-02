@@ -49,7 +49,7 @@ public sealed class RelaySinceTests
         var filter = InboxFilters.CatchUp(["aa", "bb"], 1_800_000_000, 1_800_000_010);
 
         Assert.Equal(
-            $$"""{"kinds":[1059],"#p":["aa","bb"],"since":{{1_800_000_000 - 172_800 - 3_600}}}""",
+            $$"""{"kinds":[1059],"#p":["aa","bb"],"since":{{1_800_000_000 - 172_800 - 3_600}},"limit":5000}""",
             Encoding.UTF8.GetString(filter.ToJson())
         );
     }

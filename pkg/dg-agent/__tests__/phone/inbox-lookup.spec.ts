@@ -194,6 +194,16 @@ describe("inbox relay lookup over sockets", () => {
 		expect(answer).toMatchObject({ events: [{ id: event.id }], complete: true });
 	});
 
+	it("holds only the newest events of a relay that sends more than the limit", async () => {
+		const events = [10, 40, 20, 50, 30].map((at) => list(INBOX, at));
+		const url = relay({ events });
+		used.push(url);
+
+		const answer = await pool.queryAnswered?.([url], { kinds: [INBOX_RELAY_KIND], authors: [pubkey], limit: 2 }, 5_000);
+
+		expect(answer?.events.map((event) => event.created_at).sort()).toEqual([40, 50]);
+	});
+
 	it("uses the signed event after a forged copy with the same id", async () => {
 		const event = list(INBOX, 100);
 		const forged = { ...event, sig: "0".repeat(128) };
