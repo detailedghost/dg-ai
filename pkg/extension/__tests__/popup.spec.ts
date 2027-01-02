@@ -8,7 +8,8 @@ import { DG_BROWSER_MSG } from "@/lib/dg-browser-messages";
 
 mock.module("wxt/browser", () => ({ browser: {} }));
 
-const { mountPopup, renderAgentItems } = await import("@/lib/features/popup");
+const { mountPopup } = await import("@/lib/features/popup");
+const { renderAgentItems } = await import("@/lib/features/popup-agent-row");
 
 type Row = Record<string, unknown>;
 
@@ -173,13 +174,23 @@ function byText<T extends Element>(root: ParentNode, selector: string, text: str
 }
 
 function cards(root: HTMLElement): HTMLElement[] {
-	return [...root.querySelectorAll<HTMLElement>(".ag")];
+	return [...root.querySelectorAll<HTMLElement>(".roster details.drive")];
 }
 
 function cardOf(root: HTMLElement, identity: string): HTMLElement {
 	const found = cards(root).find((card) => card.textContent?.includes(identity));
 	if (!found) throw new Error(`no card for ${identity}`);
 	return found;
+}
+
+function iconOf(root: HTMLElement, label: string): HTMLButtonElement | null {
+	return root.querySelector<HTMLButtonElement>(`.acts > [aria-label="${label}"]`);
+}
+
+function lineOf(card: HTMLElement, label: string): HTMLButtonElement | undefined {
+	return [...card.querySelectorAll<HTMLButtonElement>(".d-foot button")].find((item) =>
+		item.textContent?.includes(label),
+	);
 }
 
 function isHidden(node: Element | null | undefined): boolean {
@@ -225,7 +236,7 @@ describe("mountPopup header", () => {
 	test.each([
 		["empty", {}, "no agents"],
 		["daemon down", { port: undefined }, "daemon down"],
-		["paired", paired(session()), "pairing"],
+		["paired", paired(session()), "example.test · this tab"],
 	])("the %s state shows the ghost brand mark and the sub line", async (_name, world, sub) => {
 		const { root, handle } = await mounted(world as Partial<World>);
 
@@ -316,7 +327,7 @@ describe("mountPopup empty state", () => {
 		harness.broadcast(harness.world.connection);
 		await settle();
 
-		expect(harness.root.querySelector(".cnt")?.textContent).toContain("1 agent connected");
+		expect(harness.root.querySelector(".roster")?.getAttribute("aria-label")).toContain("1 agent connected");
 		expect(harness.root.querySelector(".note code")).toBeNull();
 		harness.handle.destroy();
 	});
@@ -331,28 +342,75 @@ describe("mountPopup paired view", () => {
 		presence: undefined,
 	});
 
-	test("counts the agents with the right plural", async () => {
+	test("names the list with the agent count and shows no section headings", async () => {
 		const two = await mounted(paired(alpha, beta));
-		expect(two.root.querySelector(".cnt")?.textContent?.trim()).toBe("2 agents connected to this browser");
+		expect(two.root.querySelector(".roster")?.getAttribute("aria-label")).toBe("2 agents connected to this browser");
+		expect(two.root.querySelector(".cnt")).toBeNull();
 		two.handle.destroy();
 
 		const one = await mounted(paired(alpha));
-		expect(one.root.querySelector(".cnt")?.textContent?.trim()).toBe("1 agent connected to this browser");
+		expect(one.root.querySelector(".roster")?.getAttribute("aria-label")).toBe("1 agent connected to this browser");
 		one.handle.destroy();
 	});
 
-	test("renders one card per agent with identity, short session id and Unpair", async () => {
+	test("the line under the title names the site of this tab", async () => {
+		const { root, handle } = await mounted(paired(alpha), { tab: { id: 7, url: "https://mail.example.test/inbox?q=1" } });
+
+		expect(root.querySelector(".sub")?.textContent).toBe("mail.example.test · this tab");
+		handle.destroy();
+	});
+
+	test.each([
+		["there is no active tab", { noActiveTab: true }],
+		["the tab shows a browser page", { tab: { id: 7, url: "chrome://extensions/" } }],
+	])("the line under the title counts the agents when %s", async (_name, options) => {
+		const { root, handle } = await mounted(paired(alpha, beta), options as BootOptions);
+
+		expect(root.querySelector(".sub")?.textContent).toBe("2 agents");
+		handle.destroy();
+	});
+
+	test("names the new site together with the rows, before the daemon probe answers", async () => {
+		const options: BootOptions = { tab: { id: 7, url: "https://old.test/" } };
+		const harness = await mounted(paired(beta), options);
+		options.tab = { id: 8, url: "https://new.test/" };
+		harness.world.port = new Promise(() => undefined) as never;
+
+		harness.broadcast({});
+		await settle();
+
+		expect(harness.root.querySelector(".sub")?.textContent).toBe("new.test · this tab");
+		harness.handle.destroy();
+	});
+
+	test("renders one row per agent with identity, chat and Unpair icons, and the short session id inside", async () => {
 		const { root, handle } = await mounted(paired(alpha, beta));
 
 		expect(cards(root)).toHaveLength(2);
 		const card = cardOf(root, "alpha");
-		expect(card.querySelector("b")?.textContent).toBe("alpha");
-		expect(card.textContent).toContain("aaaaaaaa");
+		const summary = card.querySelector("summary") as HTMLElement;
+		expect(summary.querySelector("b")?.textContent).toBe("alpha");
+		expect(summary.textContent).not.toContain("aaaaaaaa");
+		expect(card.querySelector(".d-body")?.textContent).toContain("aaaaaaaa");
 		expect(card.textContent).not.toContain("aaaaaaaa-0000");
-		const unpair = card.querySelector('[aria-label="Unpair alpha"]');
-		expect(unpair?.textContent?.trim()).toBe("Unpair");
-		expect(unpair?.classList.contains("btn-danger")).toBe(true);
+		expect([...summary.querySelectorAll("button")].map((item) => item.getAttribute("aria-label"))).toEqual([
+			"Open chat with alpha",
+			"Unpair alpha",
+		]);
+		for (const icon of summary.querySelectorAll("button")) {
+			expect(icon.getAttribute("title")).toBe(icon.getAttribute("aria-label"));
+			expect(icon.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+		}
+		expect(iconOf(root, "Unpair alpha")?.classList.contains("danger")).toBe(true);
 		expect(root.querySelectorAll('[aria-label^="Unpair "]')).toHaveLength(2);
+		handle.destroy();
+	});
+
+	test("adds the short id to the names of two agents with the same identity", async () => {
+		const { root, handle } = await mounted(paired(alpha, { ...beta, agentIdentity: "alpha" }));
+
+		expect(cards(root).map((card) => card.querySelector("b")?.textContent)).toEqual(["alpha (aaaaaaaa)", "alpha (bbbbbbbb)"]);
+		expect(iconOf(root, "Unpair alpha (bbbbbbbb)")).not.toBeNull();
 		handle.destroy();
 	});
 
@@ -366,7 +424,7 @@ describe("mountPopup paired view", () => {
 	])("pill for %s", async (_name, fields, label, variant) => {
 		const { root, handle } = await mounted(paired(session(fields as Row)));
 
-		const pill = root.querySelector(".ag .pill");
+		const pill = root.querySelector(".roster .pill");
 		expect(pill?.textContent?.trim()).toBe(label);
 		expect(pill?.classList.contains("on")).toBe(variant === "on");
 		expect(pill?.classList.contains("busy")).toBe(variant === "busy");
@@ -386,12 +444,9 @@ describe("mountPopup paired view", () => {
 		const { root, handle } = await mounted(paired(busy));
 
 		const rows = [...root.querySelectorAll("li.it.run")].map((row) => row.textContent?.trim());
-		expect(rows).toEqual([
-			"pw --ext · 6s",
-			"Prototype · 12s",
-			"Inbox · 1s",
-			"mystery-feature · 3s",
-		]);
+		expect(rows).toEqual(["pw --ext 6s", "Prototype 12s", "Inbox 1s", "mystery-feature 3s"]);
+		expect([...root.querySelectorAll("li.it.run .mono")].map((age) => age.textContent)).toEqual(["6s", "12s", "1s", "3s"]);
+		expect([...root.querySelectorAll("li.it.act")].map((row) => row.textContent)).toEqual(["pw --ext 6s"]);
 		expect(root.querySelector("ul.tree")).not.toBeNull();
 		handle.destroy();
 	});
@@ -401,25 +456,30 @@ describe("mountPopup paired view", () => {
 			paired(session({ runs: [run({ startedAt: NOW + 5_000 })] })),
 		);
 
-		expect(root.querySelector("li.it.run")?.textContent?.trim()).toBe("pw --ext · 0s");
+		expect(root.querySelector("li.it.run")?.textContent?.trim()).toBe("pw --ext 0s");
 		handle.destroy();
 	});
 
-	test("a card without rows gets nokids and no tree", async () => {
+	test("a row without runs has no tree", async () => {
 		const { root, handle } = await mounted(
 			paired(session({ agentIdentity: "busy", runs: [run()] }), alpha),
 		);
 
-		expect(cardOf(root, "alpha").classList.contains("nokids")).toBe(true);
 		expect(cardOf(root, "alpha").querySelector("ul.tree")).toBeNull();
-		expect(cardOf(root, "busy").classList.contains("nokids")).toBe(false);
+		expect(cardOf(root, "busy").querySelector(".d-body ul.tree")).not.toBeNull();
 		handle.destroy();
 	});
 
-	test("renders no pairing fold, code, QR or paste form", async () => {
+	test("shows a run age of a minute or more in minutes", async () => {
+		const { root, handle } = await mounted(paired(session({ runs: [run({ startedAt: NOW - 95_000 })] })));
+
+		expect(root.querySelector("li.it.run .mono")?.textContent).toBe("1m");
+		handle.destroy();
+	});
+
+	test("renders no code, QR or paste form", async () => {
 		const { root, handle } = await mounted(paired(alpha));
 
-		expect(root.querySelector("details")).toBeNull();
 		expect(root.querySelector("input")).toBeNull();
 		expect(root.querySelector(".body svg")).toBeNull();
 		expect(root.textContent).not.toContain("Pair another agent");
@@ -440,7 +500,7 @@ describe("mountPopup reading the agent list", () => {
 		await settle();
 
 		expect(harness.sent(MSG.connectionRequest).length).toBeGreaterThan(before);
-		expect(harness.root.querySelector(".cnt")?.textContent).toContain("2 agents");
+		expect(harness.root.querySelector(".roster")?.getAttribute("aria-label")).toContain("2 agents");
 		harness.handle.destroy();
 	});
 
@@ -477,14 +537,13 @@ describe("mountPopup reading the agent list", () => {
 		harness.handle.destroy();
 	});
 
-	test("a re-read keeps the card nodes and an open menu", async () => {
+	test("a re-read keeps the row node, its open state, its icons and the focus", async () => {
 		const alpha = session({ agentIdentity: "alpha" });
 		const harness = await mounted(paired(alpha));
-		const card = cardOf(harness.root, "alpha");
-		const trigger = card.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]');
-		trigger?.click();
-		await settle();
-		expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+		const card = cardOf(harness.root, "alpha") as HTMLDetailsElement;
+		const chat = iconOf(harness.root, "Open chat with alpha");
+		card.open = true;
+		chat?.focus();
 
 		harness.world.connection = paired({ ...alpha, runs: [run()] }).connection as Row;
 		harness.broadcast({});
@@ -492,7 +551,8 @@ describe("mountPopup reading the agent list", () => {
 
 		expect(cardOf(harness.root, "alpha")).toBe(card);
 		expect(card.querySelector(".pill")?.textContent?.trim()).toBe("Working");
-		expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+		expect(card.open).toBe(true);
+		expect(harness.root.ownerDocument.activeElement).toBe(chat);
 		harness.handle.destroy();
 	});
 
@@ -525,7 +585,7 @@ describe("mountPopup reading the agent list", () => {
 
 		expect(runtime.sendMessage.mock.calls).toHaveLength(before);
 		expect(root.textContent).not.toContain("ghost");
-		expect(root.querySelectorAll(".ag")).toHaveLength(0);
+		expect(root.querySelectorAll(".roster .drive")).toHaveLength(0);
 	});
 });
 
@@ -545,21 +605,13 @@ describe("mountPopup actions", () => {
 		harness.handle.destroy();
 	});
 
-	test("each card has its own menu with Open chat that sends the session id", async () => {
+	test("each row has its own chat icon that sends the session id", async () => {
 		const alpha = session({ sessionId: "aaaaaaaa-0000-0000-0000-000000000001", agentIdentity: "alpha" });
 		const beta = session({ sessionId: "bbbbbbbb-0000-0000-0000-000000000002", agentIdentity: "beta" });
 		const harness = await mounted(paired(alpha, beta));
-		expect(harness.root.querySelectorAll('[aria-label^="Menu for "]')).toHaveLength(2);
-		const trigger = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for beta"]');
-		expect(trigger?.getAttribute("aria-haspopup")).toBe("menu");
-		expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+		expect(harness.root.querySelectorAll('[aria-label^="Open chat with "]')).toHaveLength(2);
 
-		trigger?.click();
-		await settle();
-		expect(trigger?.getAttribute("aria-expanded")).toBe("true");
-		const item = byText<HTMLButtonElement>(harness.root, "[role='menuitem']", "Open chat");
-		expect(item?.tagName).toBe("BUTTON");
-		item?.click();
+		iconOf(harness.root, "Open chat with beta")?.click();
 		await settle();
 
 		expect(harness.sent(MSG.openChat)).toEqual([
@@ -568,22 +620,38 @@ describe("mountPopup actions", () => {
 		harness.handle.destroy();
 	});
 
-	test("a failed Open chat shows the reply error inside that card", async () => {
+	test("a failed Open chat opens that row and shows the reply error in it", async () => {
 		const harness = await mounted({
 			...paired(session({ agentIdentity: "alpha" })),
 			replies: {
 				[MSG.openChat]: { ok: false, error: "Daemon unreachable. Start it with dg agent start, then retry." },
 			},
 		});
+		const card = cardOf(harness.root, "alpha") as HTMLDetailsElement;
+		expect(card.open).toBe(false);
 
-		harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]')?.click();
-		await settle();
-		byText<HTMLButtonElement>(harness.root, "[role='menuitem']", "Open chat")?.click();
+		iconOf(harness.root, "Open chat with alpha")?.click();
 		await settle();
 
-		expect(cardOf(harness.root, "alpha").textContent).toContain(
+		expect(card.open).toBe(true);
+		expect(card.querySelector(".d-body .err[role='status']")?.textContent).toBe(
 			"Daemon unreachable. Start it with dg agent start, then retry.",
 		);
+		harness.handle.destroy();
+	});
+
+	test("a failed Unpair opens that row, shows the error and keeps the icon", async () => {
+		const harness = await mounted({
+			...paired(session({ agentIdentity: "alpha" })),
+			replies: { [MSG.sessionDisconnect]: { ok: false } },
+		});
+
+		iconOf(harness.root, "Unpair alpha")?.click();
+		await settle();
+
+		expect((cardOf(harness.root, "alpha") as HTMLDetailsElement).open).toBe(true);
+		expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("Could not unpair this agent. Try again.");
+		expect(iconOf(harness.root, "Unpair alpha")?.disabled).toBe(false);
 		harness.handle.destroy();
 	});
 
@@ -671,11 +739,10 @@ describe("mountPopup actions", () => {
 		harness.handle.destroy();
 	});
 
-	test.each(["header", "card"])("Escape closes the %s menu and returns focus to its trigger", async (which) => {
+	test("Escape closes the header menu and returns focus to its trigger", async () => {
 		supportVideo(true);
 		const harness = await mounted(paired(session({ agentIdentity: "alpha" })));
-		const label = which === "header" ? "Menu" : "Menu for alpha";
-		const trigger = harness.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+		const trigger = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu"]');
 
 		trigger?.click();
 		await settle();
@@ -689,10 +756,9 @@ describe("mountPopup actions", () => {
 		harness.handle.destroy();
 	});
 
-	test.each(["header", "card"])("an outside click closes the %s menu", async (which) => {
+	test("an outside click closes the header menu", async () => {
 		const harness = await mounted(paired(session({ agentIdentity: "alpha" })));
-		const label = which === "header" ? "Menu" : "Menu for alpha";
-		const trigger = harness.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+		const trigger = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu"]');
 
 		trigger?.click();
 		await settle();
@@ -701,25 +767,6 @@ describe("mountPopup actions", () => {
 		await settle();
 
 		expect(trigger?.getAttribute("aria-expanded")).toBe("false");
-		harness.handle.destroy();
-	});
-
-	test("opening one menu closes the other", async () => {
-		const harness = await mounted(paired(session({ agentIdentity: "alpha" })));
-		const header = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu"]');
-		const card = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]');
-
-		header?.click();
-		await settle();
-		card?.click();
-		await settle();
-
-		expect(card?.getAttribute("aria-expanded")).toBe("true");
-		expect(header?.getAttribute("aria-expanded")).toBe("false");
-		header?.click();
-		await settle();
-		expect(header?.getAttribute("aria-expanded")).toBe("true");
-		expect(card?.getAttribute("aria-expanded")).toBe("false");
 		harness.handle.destroy();
 	});
 });
@@ -734,7 +781,7 @@ describe("renderAgentItems", () => {
 
 		const rows = renderAgentItems(agent);
 
-		expect(rows.map((row) => row.textContent)).toEqual(["pw --ext · 6s"]);
+		expect(rows.map((row) => row.textContent)).toEqual(["pw --ext 6s"]);
 	});
 });
 
@@ -755,7 +802,7 @@ describe("mountPopup daemon down while paired", () => {
 		expect(
 			(banner as Node).compareDocumentPosition(firstCard) & 4,
 		).toBeTruthy();
-		expect(harness.root.querySelector(".ag .pill")?.textContent?.trim()).toBe("Idle");
+		expect(harness.root.querySelector(".roster .pill")?.textContent?.trim()).toBe("Idle");
 
 		retry?.click();
 		await settle();
@@ -791,9 +838,7 @@ describe("mountPopup daemon down while paired", () => {
 			replies: { [MSG.openChat]: { ok: false, error: "Daemon unreachable. Start it with dg agent start, then retry." } },
 		});
 
-		harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]')?.click();
-		await settle();
-		byText<HTMLButtonElement>(harness.root, "[role='menuitem']", "Open chat")?.click();
+		iconOf(harness.root, "Open chat with alpha")?.click();
 		await settle();
 
 		expect(cardOf(harness.root, "alpha").textContent).toContain("Daemon unreachable");
@@ -838,7 +883,7 @@ const driveTabs = (root: HTMLElement): string | undefined =>
 	root.querySelector(".drive .tabs")?.textContent ?? undefined;
 
 function treeOf(root: HTMLElement, identity: string): HTMLElement | null {
-	return cardOf(root, identity).parentElement?.querySelector("ul.tree") ?? null;
+	return cardOf(root, identity).querySelector("ul.tree") ?? null;
 }
 
 
@@ -852,12 +897,6 @@ function accessibleText(node: Element): string {
 	].join(" ");
 }
 
-function menuItemOf(root: HTMLElement, label: string): HTMLButtonElement | undefined {
-	return [...root.querySelectorAll<HTMLButtonElement>("[role='menuitem']")].find((item) =>
-		item.textContent?.includes(label),
-	);
-}
-
 function reasonOf(item: Element | undefined): string {
 	if (!item) return "";
 	const described = item.getAttribute("aria-describedby");
@@ -869,13 +908,6 @@ function reasonOf(item: Element | undefined): string {
 		item.textContent,
 		target,
 	].join(" ");
-}
-
-async function openAgentMenu(harness: Awaited<ReturnType<typeof mounted>>, identity: string) {
-	harness.root
-		.querySelector<HTMLButtonElement>(`[aria-label="Menu for ${identity}"]`)
-		?.click();
-	await settle();
 }
 
 const popupCss = ["popup", "options"]
@@ -895,7 +927,7 @@ describe("mountPopup agent tabs", () => {
 		);
 
 		expect(treeOf(harness.root, "alpha")).toBeNull();
-		expect(cardOf(harness.root, "alpha").parentElement?.textContent).not.toContain("First page");
+		expect(cardOf(harness.root, "alpha").textContent).not.toContain("First page");
 		expect(harness.root.querySelector(".drive")?.textContent).not.toContain("First page");
 		harness.handle.destroy();
 	});
@@ -911,17 +943,85 @@ describe("mountPopup agent tabs", () => {
 		const rows = [...(treeOf(harness.root, "alpha")?.querySelectorAll("li.it") ?? [])];
 
 		expect(rows.map((row) => row.classList.contains("run"))).toEqual([true]);
-		expect(cardOf(harness.root, "alpha").classList.contains("nokids")).toBe(false);
 		harness.handle.destroy();
 	});
 
-	test("marks an agent with no runs as nokids and renders no tree, with or without tabs", async () => {
-		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
+	test.each([
+		["with tabs and no run", [tabRow(11)], [], "Driving"],
+		["with tabs and a run", [tabRow(11)], [run({ sessionId: ALPHA_ID })], "Working"],
+		["with no tabs and no run", [], [], "Connected"],
+	])("one pill per agent %s", async (_name, tabs, runs, label) => {
+		const harness = await mounted(withTabs([{ ...alpha, runs }], [groupOf(ALPHA_ID, "blue", tabs as Row[])]));
 
-		expect(cardOf(harness.root, "alpha").classList.contains("nokids")).toBe(true);
-		expect(treeOf(harness.root, "alpha")).toBeNull();
-		expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Connected");
+		const pills = [...cardOf(harness.root, "alpha").querySelectorAll(".pill")].map((pill) => pill.textContent);
+		expect(pills).toEqual([label]);
 		harness.handle.destroy();
+	});
+
+	describe("this tab", () => {
+		const groups = [groupOf(ALPHA_ID, "blue", [tabRow(11)]), groupOf(BETA_ID, "red", [tabRow(7), tabRow(8)])];
+		const openRows = (root: HTMLElement) =>
+			cards(root).map((card) => [card.querySelector("b")?.textContent, (card as HTMLDetailsElement).open, card.classList.contains("here")]);
+
+		test("puts the agent that holds this tab first, marked and open, and the others closed", async () => {
+			const harness = await mounted(withTabs([alpha, beta], groups), { tabId: 7 });
+
+			expect(openRows(harness.root)).toEqual([["beta", true, true], ["alpha", false, false]]);
+			expect(cardOf(harness.root, "beta").querySelector("summary .here-tag")?.textContent).toBe("This tab");
+			expect(cardOf(harness.root, "alpha").querySelector(".here-tag")).toBeNull();
+			harness.handle.destroy();
+		});
+
+		test("opens no row when no agent holds this tab, and puts driving agents first", async () => {
+			const harness = await mounted(withTabs([alpha, beta], [groups[1] as Row]), { tabId: 99 });
+
+			expect(openRows(harness.root)).toEqual([["beta", false, false], ["alpha", false, false]]);
+			harness.handle.destroy();
+		});
+
+		test("keeps the row closed across a read after the person closes it", async () => {
+			const harness = await mounted(withTabs([alpha, beta], groups), { tabId: 7 });
+			(cardOf(harness.root, "beta") as HTMLDetailsElement).open = false;
+
+			harness.broadcast({});
+			await settle();
+
+			expect(openRows(harness.root)[0]).toEqual(["beta", false, true]);
+			harness.handle.destroy();
+		});
+
+		test("keeps the focus on the chat icon when its row starts to drive, gets the mark and moves", async () => {
+			const harness = await mounted(withTabs([alpha, beta], []), { tabId: 7 });
+			const chat = iconOf(harness.root, "Open chat with beta");
+			chat?.focus();
+			harness.world.agentTabs = { groups: [groups[1]] };
+
+			harness.broadcast({});
+			await settle();
+
+			expect(openRows(harness.root)[0]).toEqual(["beta", true, true]);
+			expect(harness.root.ownerDocument.activeElement).toBe(chat);
+			harness.handle.destroy();
+		});
+
+		test("moves the mark when the tab goes to another agent", async () => {
+			const harness = await mounted(withTabs([alpha, beta], groups), { tabId: 7 });
+			harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "blue", [tabRow(11), tabRow(7)]), groupOf(BETA_ID, "red", [tabRow(8)])] };
+
+			harness.broadcast({});
+			await settle();
+
+			expect(openRows(harness.root)).toEqual([["alpha", true, true], ["beta", true, false]]);
+			expect(harness.root.querySelectorAll(".here-tag")).toHaveLength(1);
+			harness.handle.destroy();
+		});
+	});
+
+	test("the row name stays on one line in the stylesheet", () => {
+		const rule = popupCss.match(/\.drive-head > \.grow\s*\{([^}]*)\}/)?.[1] ?? "";
+
+		expect(rule).toMatch(/white-space:\s*nowrap/);
+		expect(rule).toMatch(/text-overflow:\s*ellipsis/);
 	});
 
 	test("the run title cell shrinks and ellipsizes in the stylesheet", () => {
@@ -996,13 +1096,12 @@ describe("mountPopup agent tabs", () => {
 			},
 		);
 
-		test("hides the swatch and the screen-reader group text when no group record exists", async () => {
+		test("shows a grey swatch and no screen-reader group text when no group record exists", async () => {
 			const harness = await mounted(withTabs([alpha], []));
 
 			const card = cardOf(harness.root, "alpha");
 
-			expect(card.querySelector<HTMLElement>(".swatch")?.hidden).toBe(true);
-			expect(card.querySelector(".sr")?.textContent).toBe("");
+			expect(card.querySelector(".swatch")?.classList.contains("gc-grey")).toBe(true);
 			expect(accessibleText(card)).not.toContain("group");
 			harness.handle.destroy();
 		});
@@ -1014,7 +1113,6 @@ describe("mountPopup agent tabs", () => {
 
 			const card = cardOf(harness.root, "alpha");
 
-			expect(card.querySelector<HTMLElement>(".swatch")?.hidden).toBe(false);
 			expect(card.querySelector(".swatch")?.classList.contains("gc-grey")).toBe(true);
 			expect(accessibleText(card)).toContain("grey group");
 			harness.handle.destroy();
@@ -1041,15 +1139,14 @@ describe("mountPopup agent tabs", () => {
 			);
 			const before = harness.sent(MSG.agentTabsRequest).length;
 
-			await openAgentMenu(harness, "beta");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "beta"), "Add this tab");
 			expect(item).toBeDefined();
 			expect(item?.getAttribute("aria-disabled")).toBeNull();
 			item?.click();
 			await settle();
 
 			expect(harness.sent(MSG.agentTabAdopt)).toEqual([
-				{ type: MSG.agentTabAdopt, sessionId: BETA_ID, agentIdentity: "beta", tabId: 7 },
+				{ type: MSG.agentTabAdopt, sessionId: BETA_ID, agentIdentity: "beta", tabId: 7, origin: new URL(PAGE_URL).origin },
 			]);
 			expect(harness.sent(MSG.agentTabsRequest).length).toBeGreaterThan(before);
 			harness.handle.destroy();
@@ -1064,27 +1161,13 @@ describe("mountPopup agent tabs", () => {
 				{ tabId: 7 },
 			);
 
-			await openAgentMenu(harness, "beta");
-			menuItemOf(harness.root, "Add this tab")?.click();
+			lineOf(cardOf(harness.root, "beta"), "Add this tab")?.click();
 			await settle();
 
 			expect(cardOf(harness.root, "beta").querySelector(".note.err")?.textContent).toBe(
 				"incognito tabs cannot be shared",
 			);
 			expect(cardOf(harness.root, "alpha").querySelector(".note.err")).toBeNull();
-			harness.handle.destroy();
-		});
-
-		test("keeps Open chat first in the menu", async () => {
-			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]));
-
-			await openAgentMenu(harness, "alpha");
-
-			const labels = [...harness.root.querySelectorAll("[role='menuitem']")].map((item) =>
-				item.textContent?.trim(),
-			);
-			expect(labels[0]).toBe("Open chat");
-			expect(labels.some((label) => label?.includes("Add this tab"))).toBe(true);
 			harness.handle.destroy();
 		});
 
@@ -1097,8 +1180,7 @@ describe("mountPopup agent tabs", () => {
 				options as BootOptions,
 			);
 
-			await openAgentMenu(harness, "alpha");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "alpha"), "Add this tab");
 			item?.click();
 			await settle();
 
@@ -1119,8 +1201,7 @@ describe("mountPopup agent tabs", () => {
 				{ tab },
 			);
 
-			await openAgentMenu(harness, "alpha");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "alpha"), "Add this tab");
 			item?.click();
 			await settle();
 
@@ -1139,8 +1220,7 @@ describe("mountPopup agent tabs", () => {
 				{ tabId: 7 },
 			);
 
-			await openAgentMenu(harness, "beta");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "beta"), "Add this tab");
 			item?.click();
 			await settle();
 
@@ -1159,8 +1239,7 @@ describe("mountPopup agent tabs", () => {
 				{ tabId: 7 },
 			);
 
-			await openAgentMenu(harness, "beta");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "beta"), "Add this tab");
 
 			expect(item).toBeDefined();
 			expect(item?.getAttribute("aria-disabled")).toBeNull();
@@ -1173,8 +1252,7 @@ describe("mountPopup agent tabs", () => {
 				{ tabId: 7 },
 			);
 
-			await openAgentMenu(harness, "alpha");
-			const item = menuItemOf(harness.root, "Add this tab");
+			const item = lineOf(cardOf(harness.root, "alpha"), "Add this tab");
 			item?.click();
 			await settle();
 
@@ -1193,17 +1271,73 @@ describe("mountPopup agent tabs", () => {
 				{ tabId: 7 },
 			);
 
-			await openAgentMenu(harness, "alpha");
-			const item = menuItemOf(harness.root, "Select this tab");
+			const item = lineOf(cardOf(harness.root, "alpha"), "Select this tab");
 
-			expect(menuItemOf(harness.root, "Add this tab")).toBeUndefined();
+			expect(lineOf(cardOf(harness.root, "alpha"), "Add this tab")).toBeUndefined();
 			expect(item).toBeDefined();
 			expect(item?.getAttribute("aria-disabled")).toBeNull();
 			item?.click();
 			await settle();
 			expect(harness.sent(MSG.agentTabAdopt)).toEqual([
-				{ type: MSG.agentTabAdopt, sessionId: ALPHA_ID, agentIdentity: "alpha", tabId: 7 },
+				{ type: MSG.agentTabAdopt, sessionId: ALPHA_ID, agentIdentity: "alpha", tabId: 7, origin: new URL(PAGE_URL).origin },
 			]);
+			harness.handle.destroy();
+		});
+
+		test.each([
+			["became another tab", { id: 8, url: PAGE_URL }],
+			["went to another site", { id: 7, url: "https://other.test/page" }],
+		])("sends nothing and says why when this tab %s after the last read", async (_name, tab) => {
+			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
+			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
+			options.tab = tab;
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("The tab changed. Try again.");
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt).map((message) => message.tabId)).toEqual([tab.id]);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")).toBeNull();
+			harness.handle.destroy();
+		});
+
+		test.each([
+			["became another tab", { id: 8, url: PAGE_URL }],
+			["went to another site", { id: 7, url: "https://other.test/page" }],
+		])("asks again when this tab %s and the popup already read it", async (_name, tab) => {
+			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
+			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
+			options.tab = tab;
+			harness.broadcast({});
+			await settle();
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("The tab changed. Try again.");
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+			expect(harness.sent(MSG.agentTabAdopt).map((message) => message.tabId)).toEqual([tab.id]);
+			harness.handle.destroy();
+		});
+
+		test("sends nothing when this tab returns to the first site before the popup reads it again", async () => {
+			const options: BootOptions = { tab: { id: 7, url: PAGE_URL } };
+			const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [])]), options);
+			options.tab = { id: 7, url: "https://other.test/page" };
+			harness.broadcast({});
+			await settle();
+			options.tab = { id: 7, url: PAGE_URL };
+
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
+			await settle();
+
+			expect(harness.sent(MSG.agentTabAdopt)).toHaveLength(0);
+			expect(cardOf(harness.root, "alpha").querySelector(".err")?.textContent).toBe("The tab changed. Try again.");
 			harness.handle.destroy();
 		});
 
@@ -1239,7 +1373,7 @@ describe("mountPopup agent tabs", () => {
 
 			expect(harness.sent(MSG.connectionRequest).length).toBe(connections + 1);
 			expect(harness.sent(MSG.agentTabsRequest).length).toBe(lists + 1);
-			expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Connected");
+			expect(cardOf(harness.root, "alpha").querySelector(".pill")?.textContent?.trim()).toBe("Driving");
 			expect(driveTabs(harness.root)).toBe("1 tab");
 
 			release();
@@ -1250,12 +1384,12 @@ describe("mountPopup agent tabs", () => {
 			harness.handle.destroy();
 		});
 
-		test("an open menu survives the tick", async () => {
+		test("the open header menu survives the tick", async () => {
 			jest.useFakeTimers();
 			const harness = boot(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 			await harness.handle.ready;
 			await flush();
-			const trigger = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]');
+			const trigger = harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu"]');
 			trigger?.click();
 			await flush();
 			const panel = harness.root.querySelector("[role='menu']");
@@ -1305,7 +1439,7 @@ describe("mountPopup agent tabs", () => {
 			await flush();
 
 			expect(harness.root.querySelectorAll(".drive")).toHaveLength(0);
-			expect(harness.root.querySelectorAll(".ag")).toHaveLength(0);
+			expect(harness.root.querySelectorAll(".roster .drive")).toHaveLength(0);
 		});
 
 		test("an in-flight adopt suppresses the next tick and forces a re-read when it settles", async () => {
@@ -1320,9 +1454,7 @@ describe("mountPopup agent tabs", () => {
 			harness.world.holdAdopt = new Promise<void>((resolve) => {
 				release = resolve;
 			});
-			harness.root.querySelector<HTMLButtonElement>('[aria-label="Menu for alpha"]')?.click();
-			await flush();
-			menuItemOf(harness.root, "Add this tab")?.click();
+			lineOf(cardOf(harness.root, "alpha"), "Add this tab")?.click();
 			await flush();
 			const connections = harness.sent(MSG.connectionRequest).length;
 			const lists = harness.sent(MSG.agentTabsRequest).length;
@@ -1401,24 +1533,23 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 	const alpha = session({ sessionId: ALPHA_ID, agentIdentity: "alpha" });
 	const beta = session({ sessionId: BETA_ID, agentIdentity: "beta" });
 
-	const driving = (root: HTMLElement) => root.querySelector<HTMLElement>("section.driving");
-	const ALPHA = `alpha (${ALPHA_ID.slice(0, 8)})`;
-	const BETA = `beta (${BETA_ID.slice(0, 8)})`;
+	const driving = (root: HTMLElement) => root.querySelector<HTMLElement>("section.roster");
+	const ALPHA = "alpha";
+	const BETA = "beta";
 	const stopButton = (root: HTMLElement, label: string) =>
 		root.querySelector<HTMLButtonElement>(`[aria-label="Stop ${label}"]`);
 
 	test.each([
 		["no group", []],
 		["a group with no tabs", [groupOf(ALPHA_ID, "blue", [])]],
-	])("shows no Stop list when %s exists", async (_name, groups) => {
+	])("shows no Stop when %s exists", async (_name, groups) => {
 		const harness = await mounted(withTabs([alpha], groups as Row[]));
 
-		expect(driving(harness.root)).toBeNull();
-		expect(byText(harness.root, "button", "Stop")).toBeUndefined();
+		expect(stopButton(harness.root, ALPHA)).toBeNull();
 		harness.handle.destroy();
 	});
 
-	test("lists each session that drives tabs with its name and short id, tab count and a Stop button", async () => {
+	test("lists each session that drives tabs with its name, tab count and a Stop button", async () => {
 		const harness = await mounted(
 			withTabs(
 				[alpha, beta],
@@ -1432,12 +1563,12 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		const rows = [...(driving(harness.root)?.querySelectorAll(".drive") ?? [])];
 		expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual([ALPHA, BETA]);
 		expect(rows.map((row) => row.querySelector(".tabs")?.textContent)).toEqual(["1 tab", "2 tabs"]);
-		expect(stopButton(harness.root, ALPHA)?.textContent).toBe("Stop");
-		expect(stopButton(harness.root, BETA)?.textContent).toBe("Stop");
+		expect(stopButton(harness.root, ALPHA)?.closest(".drive")).toBe(rows[0] as Element);
+		expect(stopButton(harness.root, BETA)?.closest(".drive")).toBe(rows[1] as Element);
 		harness.handle.destroy();
 	});
 
-	test("shows each driving session as an accordion row: swatch, name, tab count and status, with Stop inside", async () => {
+	test("shows each driving session as an accordion row: swatch, name, tab count and status, with Stop in the line", async () => {
 		const harness = await mounted(
 			withTabs([alpha], [groupOf(ALPHA_ID, "orange", [tabRow(11), tabRow(12), tabRow(13)])]),
 		);
@@ -1445,14 +1576,16 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		const row = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
 		const summary = row?.querySelector("summary");
 
-		expect(row?.open).toBe(true);
+		expect(row?.open).toBe(false);
 		expect(summary?.querySelector(".swatch")?.classList.contains("gc-orange")).toBe(true);
 		expect(summary?.querySelector(".swatch")?.getAttribute("aria-hidden")).toBe("true");
 		expect(summary?.querySelector("b")?.textContent).toBe(ALPHA);
 		expect(summary?.querySelector(".tabs")?.textContent).toBe("3 tabs");
 		expect(summary?.querySelector(".pill")?.textContent).toBe("Driving");
-		expect(row?.querySelector(".d-body")?.contains(stopButton(harness.root, ALPHA))).toBe(true);
-		expect(summary?.contains(stopButton(harness.root, ALPHA))).toBe(false);
+		expect([...(summary?.querySelectorAll("button") ?? [])].map((item) => item.getAttribute("aria-label"))).toEqual([
+			"Open chat with alpha",
+			"Stop alpha",
+		]);
 		expect(row?.querySelector("li")).toBeNull();
 		harness.handle.destroy();
 	});
@@ -1460,7 +1593,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 	test("keeps the swatch color and the open state of a row across a refresh", async () => {
 		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 		const row = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
-		if (row) row.open = false;
+		if (row) row.open = true;
 		harness.world.agentTabs = { groups: [groupOf(ALPHA_ID, "red", [tabRow(11)])] };
 
 		stopButton(harness.root, ALPHA)?.click();
@@ -1469,7 +1602,7 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 
 		const same = driving(harness.root)?.querySelector<HTMLDetailsElement>("details.drive");
 		expect(same).toBe(row as HTMLDetailsElement);
-		expect(same?.open).toBe(false);
+		expect(same?.open).toBe(true);
 		expect(same?.querySelector(".swatch")?.classList.contains("gc-red")).toBe(true);
 		harness.handle.destroy();
 	});
@@ -1478,8 +1611,22 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		const harness = await mounted(withTabs([], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
 
 		expect(harness.root.querySelector(".sub")?.textContent).toBe("no agents");
+		expect(driving(harness.root)?.querySelector(".d-body")?.textContent).toBe(ALPHA_ID.slice(0, 8));
 		expect(driving(harness.root)?.querySelector("b")?.textContent).toBe(ALPHA_ID.slice(0, 8));
-		expect(stopButton(harness.root, ALPHA_ID.slice(0, 8))).not.toBeNull();
+		expect([...(driving(harness.root)?.querySelectorAll("button") ?? [])]).toEqual([
+			stopButton(harness.root, ALPHA_ID.slice(0, 8)) as HTMLButtonElement,
+		]);
+		harness.handle.destroy();
+	});
+
+	test("lets the person unpair an agent that drives tabs from its open row", async () => {
+		const harness = await mounted(withTabs([alpha], [groupOf(ALPHA_ID, "blue", [tabRow(11)])]));
+
+		expect(iconOf(harness.root, "Unpair alpha")).toBeNull();
+		lineOf(cardOf(harness.root, "alpha"), "Unpair")?.click();
+		await settle();
+
+		expect(harness.sent(MSG.sessionDisconnect)).toEqual([{ type: MSG.sessionDisconnect, sessionId: ALPHA_ID }]);
 		harness.handle.destroy();
 	});
 
@@ -1506,7 +1653,9 @@ describe("mountPopup Stop for agents that drive tabs", () => {
 		const row = driving(harness.root)?.querySelector(".drive");
 		expect(row?.querySelector("b")?.textContent).toBe(ALPHA);
 		expect(row?.querySelector("summary [role='status']")?.textContent).toBe("Stopped");
-		expect(stopButton(harness.root, ALPHA)).toBeNull();
+		expect(stopButton(harness.root, ALPHA)?.disabled).toBe(true);
+		expect(iconOf(harness.root, "Unpair alpha")).toBeNull();
+		expect(lineOf(cardOf(harness.root, "alpha"), "Unpair")).toBeDefined();
 		harness.handle.destroy();
 	});
 

@@ -84,3 +84,4 @@ export type AgentTabAdoptReply = { ok: true } | { ok: false; error: string };
 
 export const PRIVATE_TAB_ERROR = "incognito tabs cannot be shared";
 export const BLOCKED_TAB_ERROR = "this page cannot be shared with an agent";
+export const ADOPT_TAB_CHANGED_ERROR = "The tab changed. Try again.";

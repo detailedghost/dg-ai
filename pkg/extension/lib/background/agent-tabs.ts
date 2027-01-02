@@ -1,5 +1,6 @@
 import { describeError } from "@dg/common";
 import {
+	ADOPT_TAB_CHANGED_ERROR,
 	type AgentTabAdoptReply,
 	type AgentTabsReply,
 	BLOCKED_TAB_ERROR,
@@ -11,7 +12,7 @@ import { GROUP_COLORS, type GroupColor } from "@/lib/config";
 import { createPairingStore } from "./pairing-store";
 import { createSessionControl, ENDED_MESSAGE, readLocalByPrefix, stopExpired } from "./session-control";
 import { isOwnPageSender } from "./popup-sender";
-import { allowedPage, mailbox } from "./tab-guards";
+import { allowedPage, mailbox, siteOrigin } from "./tab-guards";
 
 export type BrowserTab = {
 	id?: number;
@@ -484,7 +485,7 @@ export function createAgentTabs({
 		return free.length === 1 ? free[0] : undefined;
 	}
 
-	async function recover(
+	async function savedGroup(
 		sessionId: string,
 	): Promise<{ record: AgentRecord; tabIds: number[] } | undefined> {
 		const taken = await agentGroupIds({ storage });
@@ -506,9 +507,13 @@ export function createAgentTabs({
 			return undefined;
 		}
 		const { windowId: _window, groupTitle: _title, ...kept } = saved;
-		const record: AgentRecord = { ...kept, lastActiveAt: now() };
-		await write(record);
-		return { record, tabIds };
+		return { record: { ...kept, lastActiveAt: now() }, tabIds };
+	}
+
+	async function recover(sessionId: string) {
+		const saved = await savedGroup(sessionId);
+		if (saved) await write(saved.record);
+		return saved;
 	}
 
 	async function rows(record: AgentRecord): Promise<AgentTab[]> {
@@ -606,6 +611,14 @@ export function createAgentTabs({
 		return { sessionId, agentIdentity, groupId, title, color };
 	}
 
+	async function requireShownTab({ tabId, origin }: { tabId: number; origin: string | undefined }): Promise<void> {
+		if (origin === undefined) return;
+		const tab = await api.tabs.get(tabId).catch(() => undefined);
+		const urls = [tab?.url, tab?.pendingUrl || tab?.url];
+		if (!tab?.active || urls.some((url) => !allowedPage(url) || siteOrigin(url) !== origin))
+			throw new Error(ADOPT_TAB_CHANGED_ERROR);
+	}
+
 	return {
 		open({
 			sessionId,
@@ -669,10 +682,13 @@ export function createAgentTabs({
 			sessionId,
 			agentIdentity,
 			tabId,
+			origin,
 		}: {
 			sessionId: string;
 			agentIdentity: string;
 			tabId: number;
+			/** The site the person saw; the tab must still be active and on it. */
+			origin?: string;
 		}): Promise<{ recoveredTabIds: number[] }> {
 			return locked(async () => {
 				requireLive(sessionId);
@@ -685,10 +701,11 @@ export function createAgentTabs({
 					throw new Error(BLOCKED_TAB_ERROR);
 				const records = await readRecords(storage);
 				const found = records.find((other) => other.sessionId === sessionId);
-				const recovered = found ? undefined : await recover(sessionId);
+				const recovered = found ? undefined : await savedGroup(sessionId);
 				const record = found ?? recovered?.record;
 				const recoveredTabIds = recovered?.tabIds ?? [];
 				if (record && tab.groupId === record.groupId) {
+					await requireShownTab({ tabId, origin });
 					await write({ ...record, selectedTabId: tabId, lastActiveAt: now() });
 					return { recoveredTabIds };
 				}
@@ -705,6 +722,7 @@ export function createAgentTabs({
 						MAX_AGENT_TABS
 				)
 					throw new AgentGroupFullError();
+				await requireShownTab({ tabId, origin });
 				const joined = await joinGroup({
 					record,
 					groupWindow,
@@ -1136,11 +1154,12 @@ export function createAgentTabs({
 export type AgentTabs = ReturnType<typeof createAgentTabs>;
 
 function adoptRequest(message: unknown) {
-	const { sessionId, agentIdentity, tabId } = message as Record<string, unknown>;
+	const { sessionId, agentIdentity, tabId, origin } = message as Record<string, unknown>;
 	return typeof sessionId === "string" &&
 		typeof agentIdentity === "string" &&
-		typeof tabId === "number"
-		? { sessionId, agentIdentity, tabId }
+		typeof tabId === "number" &&
+		(origin === undefined || typeof origin === "string")
+		? { sessionId, agentIdentity, tabId, origin }
 		: undefined;
 }
 

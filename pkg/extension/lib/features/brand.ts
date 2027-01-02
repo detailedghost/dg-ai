@@ -3,7 +3,7 @@ import { element } from "./dom";
 const SVG = "http://www.w3.org/2000/svg";
 const FILL_ID = "dg-brand-ghost-fill";
 
-function svg(doc: Document, tag: string, attributes: Record<string, string>): SVGElement {
+export function svg(doc: Document, tag: string, attributes: Record<string, string>): SVGElement {
 	const node = doc.createElementNS(SVG, tag);
 	for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
 	return node as SVGElement;

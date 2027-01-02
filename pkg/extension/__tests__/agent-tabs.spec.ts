@@ -17,6 +17,7 @@ import {
 	createFakeBrowser,
 	createLock,
 	type FakeBrowser,
+	type FakeTab,
 	recordOf,
 	tabOf,
 	windowOf,
@@ -1498,6 +1499,156 @@ describe("agent tabs messages", () => {
 		return { fake, send, adopt, list };
 	}
 
+
+	describe("adopt with the site the popup showed", () => {
+		const SHOWN = "https://shown.example.test";
+		const OTHER = "https://other.example.test/page";
+		const CHANGED = { ok: false, error: "The tab changed. Try again." };
+
+		function changeAfterFirstRead(fake: ReturnType<typeof boot>["fake"], tabId: number, change: Partial<FakeTab>) {
+			const read = fake.api.tabs.get;
+			let reads = 0;
+			fake.api.tabs.get = async (id: number) => {
+				const tab = { ...(await read(id)) };
+				if (id === tabId && ++reads === 1) Object.assign(fake.tabs.get(id)!, change);
+				return tab;
+			};
+		}
+
+		const shownTab = (id: number, overrides: Partial<FakeTab> = {}) =>
+			tabOf({ id, url: `${SHOWN}/a`, active: true, ...overrides });
+
+		const adoptFrom = (send: ReturnType<typeof boot>["send"], tabId: number, origin: unknown) =>
+			send({ type: MSG.agentTabAdopt, sessionId: SESSION_A, agentIdentity: "agent", tabId, origin });
+
+		it("does not group a tab that goes to another site during the adopt", async () => {
+			const { fake, send, list } = boot({ tabs: [shownTab(5)] });
+			changeAfterFirstRead(fake, 5, { url: OTHER });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+			expect((await list()).reply?.groups).toEqual([]);
+		});
+
+		it("does not select a group tab that goes to another site during the adopt", async () => {
+			const { fake, send, list } = boot({
+				tabs: [shownTab(5), shownTab(6, { url: `${SHOWN}/b`, active: false })],
+			});
+			await adoptFrom(send, 5, SHOWN);
+			await fake.api.tabs.update(6, { active: true });
+			await adoptFrom(send, 6, SHOWN);
+			await fake.api.tabs.update(5, { active: true });
+			changeAfterFirstRead(fake, 5, { url: OTHER });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			const groups = (await list()).reply?.groups as { tabs: { tabId: number; selected: boolean }[] }[];
+			expect(groups[0]?.tabs.filter((tab) => tab.selected).map((tab) => tab.tabId)).toEqual([6]);
+		});
+
+		it("does not group a tab that is on its way to another site", async () => {
+			const { fake, send } = boot({ tabs: [shownTab(5, { pendingUrl: OTHER })] });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+
+		it("does not group a tab that is loading a blob of that site", async () => {
+			const { fake, send } = boot({ tabs: [shownTab(5, { pendingUrl: `blob:${SHOWN}/0d5c` })] });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+
+		it("does not group a tab that stops being the active tab during the adopt", async () => {
+			const { fake, send } = boot({ tabs: [shownTab(5)] });
+			changeAfterFirstRead(fake, 5, { active: false });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual(CHANGED);
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+
+		describe("when the agent has a saved group", () => {
+			const SAVED_KEY = `agentTabsGroup:${SESSION_A}`;
+
+			async function bootWithSavedGroup(shown: Partial<FakeTab>) {
+				const adopted: number[] = [];
+				const booted = boot(
+					{ tabs: [shownTab(5, shown), tabOf({ id: 6, groupId: 10 })], groups: [{ id: 10, windowId: 1, title: "t", color: "blue" }] },
+					{ onAdopted: (tabId) => adopted.push(tabId) },
+				);
+				await booted.list();
+				await Bun.sleep(0);
+				const saved = { ...recordOf({ sessionId: SESSION_A, groupId: 10, title: "t" }), windowId: 1, groupTitle: "t" };
+				currentLocal.data[SAVED_KEY] = saved;
+				return { ...booted, adopted, saved };
+			}
+
+			it.each([
+				["a tab outside the group", 5],
+				["a tab of the group", 6],
+			])("restores nothing when it refuses %s", async (_name, tabId) => {
+				const { fake, send, adopted, saved } = await bootWithSavedGroup({});
+
+				const { reply } = await adoptFrom(send, tabId, "https://gone.example.test");
+
+				expect(reply).toEqual(CHANGED);
+				expect(fake.record(SESSION_A)).toBeUndefined();
+				expect(currentLocal.data[SAVED_KEY]).toEqual(saved);
+				expect(adopted).toEqual([]);
+			});
+
+			it("reports the recovered tabs when a later try succeeds", async () => {
+				const { fake, send, adopted } = await bootWithSavedGroup({ pendingUrl: OTHER });
+				await adoptFrom(send, 5, SHOWN);
+				fake.tabs.get(5)!.pendingUrl = undefined;
+
+				const { reply } = await adoptFrom(send, 5, SHOWN);
+
+				expect(reply).toEqual({ ok: true });
+				expect(fake.record(SESSION_A)?.groupId).toBe(10);
+				expect(adopted).toEqual([5, 6]);
+			});
+		});
+
+		it("hands over a tab that is loading another page of that site", async () => {
+			const { send } = boot({ tabs: [shownTab(5, { pendingUrl: `${SHOWN}/b` })] });
+
+			const { reply } = await adoptFrom(send, 5, SHOWN);
+
+			expect(reply).toEqual({ ok: true });
+		});
+
+		it.each([
+			["the tab is on another path of that site", SHOWN],
+			["the request names no site", undefined],
+		])("hands over the tab when %s", async (_name, origin) => {
+			const { fake, send } = boot({ tabs: [shownTab(5, { url: `${SHOWN}/deep/path?q=1` })] });
+
+			const { reply } = await adoptFrom(send, 5, origin);
+
+			expect(reply).toEqual({ ok: true });
+			expect(fake.tabs.get(5)?.groupId).toBeGreaterThanOrEqual(0);
+		});
+
+		it("refuses a site that is not a string", async () => {
+			const { fake, send } = boot({ tabs: [shownTab(5)] });
+
+			const { reply } = await adoptFrom(send, 5, 7);
+
+			expect(reply).toEqual({ ok: false, error: "invalid request" });
+			expect(fake.tabs.get(5)?.groupId ?? -1).toBe(-1);
+		});
+	});
 
 	it("registers exactly one runtime message listener", () => {
 		boot();
