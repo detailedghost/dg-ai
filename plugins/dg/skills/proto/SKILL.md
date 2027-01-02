@@ -77,8 +77,8 @@ A pick that no process waits on stays unclaimed. Once a round, the agent that ow
 
 - **Builder RETURN contract.** A builder subagent that mounts or serves a prototype does one of two things. It blocks on `dg prototype wait <chain> --json` itself, or it returns the required field `wait: dg prototype wait <chain> --json` in its result. A render check on a copy uses `--no-open` and is stopped before hand-over. No `wait` field is incomplete.
 - **The main loop arms the waiter.** Before it reports the prototype live, the main loop starts `dg prototype wait <chain> --json` in the background. Then it runs `dg prototype status <chain> --require-waiter`. A non-zero exit means no waiter is alive: arm one first. When the builder blocks on wait itself, it reports the pick: arm no second waiter.
-- **A route behind a login.** Before it returns, the builder runs `dg prototype sign-in <name> --sign-in=<loopback-url>` (or `--state=<pw state name>` for a saved browser state). When `wait` claims an approve, it reads the layout fingerprint signed in.
-- **Headless.** Run every browser step headless. Show a window once, for a sign-in only. See `local-build.md`.
+- **A route behind a login.** Before it returns, the builder runs `dg prototype sign-in <name> --sign-in=<loopback-url>` (or `--state=<pw state name>`). When `wait` claims an approve, it reads the layout fingerprint signed in.
+- **Headless.** Run `dg pw --local` headless. No `dg pw` window before the decision, even to sign in (`local-build.md`).
 - **An unheard pick.** If no waiter is alive when the user clicks, the page says "No agent is listening; tell your agent to check." The pick is saved. Run `dg prototype status <chain>`, then claim it.
 
 ## Refine chain

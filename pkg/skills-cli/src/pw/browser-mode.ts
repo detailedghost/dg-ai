@@ -10,6 +10,7 @@ export type BrowserModeInput = {
 	extConnected: boolean;
 	verb: string | undefined;
 	fits?: boolean;
+	headless?: boolean;
 };
 
 export type BrowserModeResult = { mode: "ext" | "local"; reason: string };
@@ -122,6 +123,7 @@ export function resolveBrowserMode(input: BrowserModeInput): BrowserModeResult {
 	if (input.verb !== undefined && LOCAL_ONLY_VERBS.has(input.verb))
 		return { mode: "local", reason: "verb is local-only" };
 	const forced = forcedBrowserMode(input);
+	if (input.headless) return { mode: "local", reason: "--headless" };
 	if (forced) return forced;
 	if (!isExtCapable(input.verb)) return { mode: "local", reason: "auto: verb is not ext-capable" };
 	if (input.fits === false) return { mode: "local", reason: "auto: call is not ext-compatible" };

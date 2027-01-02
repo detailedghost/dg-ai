@@ -37,11 +37,12 @@ wants something that opens with zero tooling, or a file to share.
 `dg prototype ui` opens its page itself: never also run `dg prototype open` for it, and never open a later round, since the tab reloads in place. For a page from `prototype serve`, a mounted route, or a file, run
 `dg prototype open <url-or-file>` once; it is WSL-aware and tries one platform opener. A builder subagent and the main loop must not both open it. Check a render with `dg prototype ui ... --no-open` on a throwaway chain (or `PROTOTYPE_UI_NO_OPEN=1`), and run `dg prototype stop` on it before hand-over; a second opened window can take the user's pick and lose it.
 
-**Show a visible browser at most once per run, and only for a sign-in** (login, MFA, CAPTCHA). Save the
-session with `dg pw state save <name>`, then pass `--from=<name>` to `dg pw open`, or `--state=<name>` to a `dg prototype` command, so every later step reuses it. Run
-every other browser step headless: render checks, `dg pw open --headless`, and the layout fingerprint
-(the capture is already headless). Never open a `dg pw` window to show the result. Hand it over with
-`dg prototype open` in the user's own browser.
+**Every automated browser step is headless and local until the user decides.** Render checks, screenshots, and
+the layout fingerprint (the capture is already headless) never show a window. Run each `dg pw` call as
+`dg pw --local <verb>` and open with `dg pw --local open --headless <url>`: a bare `dg pw` call goes to the user's real
+browser when the extension is paired, and a bare `open` shows a window. Never open a `dg pw` window, even for a sign-in. For a login that needs a person, stop and
+tell the user to run `dg pw --local open <url>`, sign in, and run `dg pw --local state save <name>` and `dg pw --local close` themselves, then pass `--from=<name>` to `dg pw --local open --headless`, or `--state=<name>` to a `dg prototype` command. On WSL with no Windows Chrome or Edge, that `open` needs `--wsl-headed` to show a window.
+Hand the result over with `dg prototype open` in the user's own browser.
 
 ## Rules that apply to every branch
 
@@ -133,7 +134,7 @@ See [../assets/README.md](../assets/README.md) for the switcher props and behavi
 
 With `--publish`, publish the winning variant as a shareable Artifact after the selection is confirmed.
 
-1. **Fetch the winning variant's HTML.** Prefer an already-installed Playwright (through the `pw` skill or an MCP tool): navigate to `http://localhost:<port>?variant=<key>` and read `document.documentElement.outerHTML`. Never install Playwright or download a browser for this step. Fall back to `curl -s "http://localhost:<port>?variant=<key>"`.
+1. **Fetch the winning variant's HTML.** Prefer an already-installed Playwright through `dg pw --local open --headless`: navigate to `http://localhost:<port>?variant=<key>` and read `document.documentElement.outerHTML`. Never install Playwright or download a browser for this step. Fall back to `curl -s "http://localhost:<port>?variant=<key>"`.
 2. **Strip the switcher bar.** Remove the switcher element (`id="prototype-switcher"` or the fixed bar at the bottom). It is tooling, not the design being shared.
 3. **Write to scratch.** Save the cleaned HTML to a file under the scratch directory printed by `dg stash prototype <name>-variant-<key>.html`.
 4. **Publish with the Artifact tool.** Title `<name>, variant <key>`. Label `variant-<key>-selected`. File: the scratch path.
@@ -167,7 +168,7 @@ with `dg prototype ui`. Prose, tables, code, and compare cards are plain HTML in
 variant, so no other viewer is needed. See [references/local-formats.md](local-formats.md).
 
 Verify the page renders before handing it over. Load it headless (an already-installed Playwright, through
-the `pw` skill with `dg pw open --headless`, or an MCP tool, or a check of the produced HTML) and confirm the real
+`dg pw --local open --headless`, or a check of the produced HTML) and confirm the real
 content is present — never install Playwright or download a browser for this check. Never ask "does
 this look right?" about a page you have not confirmed renders.
 
