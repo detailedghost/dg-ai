@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { ClipboardRun } from "./clipboard";
 import { isWSL, runCapture } from "./process";
 
@@ -12,6 +13,7 @@ export type NoticeSeams = {
 };
 
 const TIMEOUT_MS = 10_000;
+const WSL_POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
 
 const OSASCRIPT_SCRIPT = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run";
 
@@ -42,13 +44,25 @@ export function noticeTool(platform: NodeJS.Platform = process.platform, wsl: bo
 	return undefined;
 }
 
+/** The path of a notice tool. A service on WSL has no Windows folder in its PATH, so PowerShell has a fixed fallback. */
+export function findNoticeTool(
+	command: string,
+	onPath: (command: string) => string | null = (name) => Bun.which(name),
+	exists: (path: string) => boolean = existsSync,
+): string | null {
+	const found = onPath(command);
+	if (found || command !== "powershell.exe") return found;
+	return exists(WSL_POWERSHELL) ? WSL_POWERSHELL : null;
+}
+
 function invocation(notice: DesktopNotice, platform: NodeJS.Platform, wsl: boolean, which: (command: string) => string | null): Invocation | undefined {
 	const tool = noticeTool(platform, wsl);
-	if (!tool || !which(tool)) return undefined;
+	const found = tool && which(tool);
+	if (!tool || !found) return undefined;
 	if (tool === "osascript") return { command: tool, args: ["-e", OSASCRIPT_SCRIPT, notice.title, notice.body] };
 	if (tool === "powershell.exe") {
 		const line = Buffer.from(JSON.stringify({ title: notice.title, body: notice.body }), "utf8").toString("base64");
-		return { command: tool, args: ["-NoProfile", "-NonInteractive", "-Command", POWERSHELL_SCRIPT], input: Buffer.from(`${line}\n`, "utf8") };
+		return { command: found === WSL_POWERSHELL ? found : tool, args: ["-NoProfile", "-NonInteractive", "-Command", POWERSHELL_SCRIPT], input: Buffer.from(`${line}\n`, "utf8") };
 	}
 	return { command: tool, args: ["--app-name=dg", "--", notice.title, notice.body] };
 }
@@ -56,7 +70,7 @@ function invocation(notice: DesktopNotice, platform: NodeJS.Platform, wsl: boole
 /** Shows a plain desktop notice with the tool of the platform. Never throws: `off` means no tool, `failed` means the tool did not exit 0. */
 export async function sendDesktopNotice(notice: DesktopNotice, seams: NoticeSeams = {}): Promise<NoticeResult> {
 	try {
-		const which = seams.which ?? ((command: string) => Bun.which(command));
+		const which = seams.which ?? ((command: string) => findNoticeTool(command));
 		const call = invocation(notice, seams.platform ?? process.platform, seams.wsl ?? isWSL(), which);
 		if (!call) return "off";
 		const result = await (seams.run ?? defaultRun)(call.command, call.args, call.input);

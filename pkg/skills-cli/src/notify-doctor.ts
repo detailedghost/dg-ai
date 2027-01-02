@@ -1,7 +1,7 @@
 import { describeError } from "@dg/common";
+import { NOTICES_ON_COMMAND, noticesEnabled } from "@dg/common/node/notice-switch";
 import { noticeToolCheck } from "./doctor/checks";
 import { type DoctorCheck, fail, ok, warn } from "./doctor/types";
-import { NOTICES_ON_COMMAND, noticesEnabled } from "./notify";
 
 const switchCheck: DoctorCheck = {
 	id: "notify-switch",
