@@ -22,7 +22,7 @@ only orders the steps, waits for CI, and owns the merge gate.
 | `--rounds N` | `-r` | The number of review rounds in each review loop. | `3` |
 | `--no-early-stop` | none | Run all `N` rounds. Do not stop at the first dry round. | off |
 | `--ci-retries N` | `-c` | The safety ceiling on CI-fix cycles. Each cycle fixes the failed checks with `/dg:address`, pushes, runs a review loop on the fix, and waits for CI again. `0` means no ceiling. | `5` |
-| `--proxy <backend>` | `-p` | The review backend, passed to `/dg:review-loop -p`. One of `codex`, `pi`, `opencode`, `grok`. `copilot` is refused. | `codex` |
+| `--proxy <backend>` | `-p` | The review backend, passed to `/dg:review-loop -p`. One of `codex`, `pi`, `opencode`, `grok`. `copilot` is refused. | `REVIEW_LOOP_DEFAULT_PROXY_BACKEND`, else `codex` |
 | `--base <ref>` | `-b` | The diff base for the review rounds. | merge base with the PR's base branch |
 | `--wait-timeout <sec>` | `-w` | The cap for each CI wait. | `1800` |
 | `--no-merge` | none | Stop at "ready for your review" with no question, and print the merge command. | off |

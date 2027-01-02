@@ -140,6 +140,7 @@ function manifestVersion(dir: string): string {
 }
 
 function printSteps(target: Target, path: string): void {
+	console.log("\nLoad dg-ai-extension in your browser (skip this if it is already loaded):");
 	if (target === "firefox") {
 		console.log(
 			"Firefox (temporary add-on — reloads each session; use `dg pw --ext launch` to automate):",
@@ -150,12 +151,11 @@ function printSteps(target: Target, path: string): void {
 		return;
 	}
 	console.log(
-		"1. Open chrome://extensions (or your Chromium browser's extensions page).",
+		"1. Open chrome://extensions (brave://extensions in Brave, edge://extensions in Edge).",
 	);
 	console.log('2. Enable "Developer mode".');
 	console.log('3. Click "Load unpacked".');
 	console.log(`4. Select ${path}`);
-	console.log("5. Done.");
 }
 
 /** "already current" on a later install; "verified" for the binary bootstrap just wrote. */
@@ -322,7 +322,7 @@ async function installAgentOnly(keepCache: boolean, version?: string): Promise<v
 	pruneClaudePluginCache(keepCache);
 }
 
-/** Runs `stage`, then the staged/upgrade/first-install messaging and marker write shared by every install path. */
+/** Runs `stage`, then the staged/upgrade messaging and marker write shared by every install path. */
 function finishExtensionStage(
 	target: Target,
 	dest: { copyPath: string; printPath: string },
@@ -335,8 +335,6 @@ function finishExtensionStage(
 	console.log(`dg-ai-extension (${target}) staged at ${dest.printPath}`);
 	if (markerVersion && !moved) {
 		console.log("extension updated — click the reload icon on the extensions page.");
-	} else if (!moved) {
-		printSteps(target, dest.printPath);
 	}
 
 	writeMarkerEntry(target, version);
@@ -499,11 +497,12 @@ export async function runInstall(
 		await installAgentOnly(!!opts.keepCache || !!opts.local, opts.version);
 		return;
 	}
+	const browser: Target = target === "firefox" ? "firefox" : "chrome";
 	if (opts.cliOnly) {
 		await installCliOnly(!!opts.keepCache || !!opts.local, opts.version, opts.autostart);
 	} else {
 		await install(
-			target === "firefox" ? "firefox" : "chrome",
+			browser,
 			!!opts.local,
 			opts.repo,
 			opts.version,
@@ -514,4 +513,5 @@ export async function runInstall(
 	if (opts.withRecommended) {
 		withCurrentPins(() => installRecommendedForClaude(recommendedPlugins(), homedir(), runSync, console.log));
 	}
+	if (!opts.cliOnly) printSteps(browser, extensionDest(browser).printPath);
 }

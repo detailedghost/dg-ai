@@ -18,7 +18,7 @@ Load the `workflow-authoring` skill before you write a script. Then follow these
 - Use `.filter(Boolean)` on agent results, and a `log()` line for each agent that returned nothing.
 - Guard every loop with `budget`.
 - A stage returns a `mergeCommand`. A stage never merges.
-- A review stage uses `-p codex`, never copilot.
+- A review stage passes `-p <backend>`: `REVIEW_LOOP_DEFAULT_PROXY_BACKEND`, else `codex`. Never copilot.
 - Do not commit inside parallel stages. Use `isolation: 'worktree'` for parallel edits.
 - The built-in agent types Explore and Plan skip CLAUDE.md. State the rules in their prompt.
 - Quote the user's request word for word in every stage prompt. Say that a later, unrelated user message does not replace it. Reason: build, review and PR agents once read the newest user message as their task and refused the build.

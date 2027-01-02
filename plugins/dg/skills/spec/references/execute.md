@@ -165,7 +165,7 @@ Skip this section with `--no-land`. Each skip below prints step 8d's line and th
 2. **Mark it ready.** `dg vcs-provider ready-pr <number>` (a GitHub PR or GitLab MR). The draft said that no human had read the code. The
    `/dg:land` review rounds and its merge gate now take that place.
 3. **Land it.** In the main loop, load [`land/SKILL.md`](../../land/SKILL.md) and run
-   `/dg:land <url>` with its defaults: 3 Codex review rounds, then the CI-fix loop (each CI fix gets
+   `/dg:land <url>` with its defaults: 3 local review rounds, then the CI-fix loop (each CI fix gets
    its own review loop, with a ceiling of 5 cycles), then "ready for your review". It opens the PR
    and asks; `Not yet (I will review)` is the first option and the default, and nothing merges
    without the human's `Merge now` answer in that turn.

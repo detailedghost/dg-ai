@@ -17,14 +17,15 @@ describe("land skill", () => {
 		expect(SKILL).toMatch(/^---\nname: land\n/);
 	});
 
-	test("defaults to three Codex rounds and a CI-fix ceiling of five", () => {
+	test("defaults to three review rounds and a CI-fix ceiling of five", () => {
 		expect(SKILL).toMatch(/\| `--rounds N` \| `-r` \|[^\n]*\| `3` \|/);
 		expect(SKILL).toMatch(/\| `--ci-retries N` \| `-c` \|[^\n]*`0` means no ceiling\. \| `5` \|/);
-		expect(SKILL).toMatch(/\| `--proxy <backend>` \| `-p` \|[^\n]*\| `codex` \|/);
+		expect(SKILL).toMatch(/\| `--proxy <backend>` \| `-p` \|[^\n]*\| `REVIEW_LOOP_DEFAULT_PROXY_BACKEND`, else `codex` \|/);
+		expect(WORKFLOW).toContain("`backend` = `-p`, else `REVIEW_LOOP_DEFAULT_PROXY_BACKEND` when it is set, else `codex`.");
 	});
 
 	test("refuses the copilot backend before any step", () => {
-		expect(WORKFLOW).toContain("`-p copilot` → stop");
+		expect(WORKFLOW).toContain("`backend` is `copilot`, from `-p` or the variable → stop");
 		expect(SKILL).toContain("`copilot` is refused");
 	});
 

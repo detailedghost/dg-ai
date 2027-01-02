@@ -118,6 +118,23 @@ test("install updates the staged extension folder in place and writes the new ma
 	}
 });
 
+test("install ends with the load steps and the staged folder on the first run and on later runs", async () => {
+	const world = localInstallWorld();
+	try {
+		for (const build of ["first build", "second build"]) {
+			const { stdout, exitCode } = await runLocalInstall(world, build);
+			expect(exitCode).toBe(0);
+			const closing = stdout.trimEnd().split("\n").slice(-5);
+			expect(closing[0]).toContain("Load dg-ai-extension in your browser");
+			expect(closing[1]).toContain("brave://extensions");
+			expect(closing[3]).toContain("Load unpacked");
+			expect(closing[4]).toBe(`4. Select ${world.destination}`);
+		}
+	} finally {
+		rmSync(world.directory, { recursive: true, force: true });
+	}
+});
+
 test("install moves the staged extension to the data root once and says to load it from there", async () => {
 	const world = localInstallWorld();
 	try {
@@ -130,7 +147,7 @@ test("install moves the staged extension to the data root once and says to load 
 		expect({ exitCode: first.exitCode, stderr: first.stderr }).toEqual({ exitCode: 0, stderr: "" });
 		expect(existsSync(old)).toBe(false);
 		expect(readFileSync(join(world.destination, "background.js"), "utf8")).toBe("fresh local build");
-		const moved = first.stdout.split("\n").filter((line) => line.includes("chrome://extensions"));
+		const moved = first.stdout.split("\n").filter((line) => line.includes("folder moved"));
 		expect(moved).toHaveLength(1);
 		expect(moved[0]).toContain(world.destination);
 		expect(moved[0]).toContain("Load unpacked");
@@ -141,7 +158,7 @@ test("install moves the staged extension to the data root once and says to load 
 		expect(second.exitCode).toBe(0);
 		expect(statSync(world.destination).ino).toBe(inode);
 		expect(readFileSync(join(world.destination, "background.js"), "utf8")).toBe("next local build");
-		expect(second.stdout).not.toContain("chrome://extensions");
+		expect(second.stdout).not.toContain("folder moved");
 	} finally {
 		rmSync(world.directory, { recursive: true, force: true });
 	}
